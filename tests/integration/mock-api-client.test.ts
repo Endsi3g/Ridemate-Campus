@@ -1,0 +1,192 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { MockApiClient } from '@/lib/mock/mock-client';
+import {
+  migrateOrRecoverSnapshot,
+  MOCK_STORE_VERSION,
+  resetMockStore,
+} from '@/lib/mock/store';
+import { ApiError } from '@/lib/api/types';
+
+test('I1: full passenger -> driver seat booking lifecycle (accept, full, cancel restore, complete, verified review)', async () => {
+  resetMockStore();
+  const api = new MockApiClient();
+
+  // Start as Nadia (passenger)
+  await api.switchDemoPersona('nadia');
+  const offers = await api.listPublicOffers();
+  const malikOffer = offers.find((o) => o.id === 2);
+  assert.ok(malikOffer, 'Seeded Malik offer #2 should exist');
+  assert.equal(malikOffer.seats, 2);
+
+  // Request all 2 remaining seats
+  const { booking, conversationId } = await api.createBookingRequest({
+    offerId: 2,
+    seatsRequested: 2,
+    meetingSpotId: 'main-dropoff',
+    meetingSpotLabel: 'Station Montmorency — Sortie principale',
+    note: 'Bonjour Malik, je prends les 2 places !',
+  });
+  assert.equal(booking.status, 'pending');
+  assert.ok(conversationId > 0);
+
+  // Duplicate active booking on same offer is rejected
+  await assert.rejects(
+    () =>
+      api.createBookingRequest({
+        offerId: 2,
+        seatsRequested: 1,
+        meetingSpotId: 'main-dropoff',
+        meetingSpotLabel: 'Montmorency',
+        note: 'Second try',
+      }),
+    (err: unknown) =>
+      err instanceof ApiError && err.code === 'duplicate_active_booking'
+  );
+
+  // Switch to Camille/Alex to confirm driver-only accept check fails for non-driver
+  await api.switchDemoPersona('alex');
+  await assert.rejects(
+    () => api.transitionBooking(booking.id, 'accept'),
+    (err: unknown) =>
+      err instanceof ApiError && err.code === 'forbidden_driver_only'
+  );
+
+  // Switch back to Nadia -> test cancelling pending booking (no seat change)
+  await api.switchDemoPersona('nadia');
+  const cancelRes = await api.transitionBooking(booking.id, 'cancel');
+  assert.equal(cancelRes.booking.status, 'cancelled');
+  assert.equal(cancelRes.offer.seats, 2);
+
+  // Now test Alex -> Camille pending booking #201 accepted by Camille!
+  await api.switchDemoPersona('camille');
+  const beforeOffer1 = await api.getOffer(1);
+  assert.equal(beforeOffer1?.seats, 3);
+
+  const acceptRes = await api.transitionBooking(201, 'accept');
+  assert.equal(acceptRes.booking.status, 'accepted');
+  assert.equal(acceptRes.offer.seats, 2);
+
+  // System message was recorded in conversation #301
+  const thread = await api.getMessages(301);
+  assert.ok(
+    thread.messages.some(
+      (m) =>
+        m.messageType === 'system_booking' &&
+        m.systemMeta?.event === 'booking_accepted'
+    )
+  );
+
+  // Mark offer #1 completed -> booking #201 moves to completed
+  await api.markOfferCompleted(1);
+
+  // Switch back to Alex -> can now publish ONE verified review for Camille!
+  await api.switchDemoPersona('alex');
+  const revRes = await api.submitDriverReview({
+    driverId: 102,
+    bookingId: 201,
+    rating: 5,
+    comment: 'Super ponctuelle et trajet très fluide.',
+  });
+  assert.equal(revRes.review.rating, 5);
+
+  // Duplicate review for same booking is blocked
+  await assert.rejects(
+    () =>
+      api.submitDriverReview({
+        driverId: 102,
+        bookingId: 201,
+        rating: 4,
+        comment: 'Second review should fail',
+      }),
+    (err: unknown) => err instanceof ApiError && err.code === 'already_reviewed'
+  );
+});
+
+test('I2: accepted booking cancellation restores seats and reopens full offer', async () => {
+  resetMockStore();
+  const api = new MockApiClient();
+
+  // Switch to Camille, reduce offer #1 to 1 seat, then accept Alex's booking #201 -> offer becomes full (0 seats)
+  await api.switchDemoPersona('camille');
+  await api.adjustOfferSeats(1, -1); // 2
+  await api.adjustOfferSeats(1, -1); // 1
+  const accepted = await api.transitionBooking(201, 'accept');
+  assert.equal(accepted.offer.seats, 0);
+  assert.equal(accepted.offer.status, 'full');
+
+  // Alex cancels accepted booking -> offer reopens with 1 seat
+  await api.switchDemoPersona('alex');
+  const cancelled = await api.transitionBooking(201, 'cancel');
+  assert.equal(cancelled.booking.status, 'cancelled');
+  assert.equal(cancelled.offer.seats, 1);
+  assert.equal(cancelled.offer.status, 'open');
+});
+
+test('I3: recurring and round-trip offer creation + Law 25 JSON export & erasure', async () => {
+  resetMockStore();
+  const api = new MockApiClient();
+
+  await api.switchDemoPersona('alex');
+  const tomorrow = new Date(Date.now() + 86_400_000);
+  tomorrow.setHours(8, 0, 0, 0);
+
+  const created = await api.createOffer({
+    departure: 'Métro Longueuil–Université-de-Sherbrooke',
+    destination: 'Pavillon Roger-Gaudry — Université de Montréal',
+    departureTime: tomorrow.toISOString(),
+    seats: 3,
+    description: 'Trajet aller-retour test.',
+    vehicleModel: 'Honda Fit 2020',
+    createReturnTrip: true,
+    returnTime: '17:00',
+    recurrenceDays: ['mon', 'wed'],
+  });
+  assert.ok(created.offers.length >= 2, 'Should create outbound + return + recurring offers');
+  assert.ok(created.offers[0].returnOfferId, 'Outbound should link to return offer');
+
+  // Law 25 export contains user profile & offers
+  const exported = await api.exportPersonalData();
+  assert.equal(exported.legalBasis, 'Quebec Law 25 — Right to Data Portability');
+  assert.ok(Array.isArray(exported.offers));
+
+  // Law 25 account deletion releases Alex's accepted booking #202 on Sophie's offer #3 (3 -> 4 seats)
+  const sophieBefore = await api.getOffer(3);
+  assert.equal(sophieBefore?.seats, 3);
+  await api.deleteAccount();
+  const sophieAfter = await api.getOffer(3);
+  assert.equal(sophieAfter?.seats, 4);
+});
+
+test('I4: resilience simulator (failNextRequest, offlineMode) and corrupted store migration', async () => {
+  resetMockStore();
+  const api = new MockApiClient();
+
+  // Simulated transient failure fires once and auto-resets
+  api.setResilienceConfig?.({ failNextRequest: true });
+  await assert.rejects(
+    () => api.addFavorite(2),
+    (err: unknown) =>
+      err instanceof ApiError && err.code === 'simulated_network_error'
+  );
+  // Next call succeeds cleanly
+  const fav = await api.addFavorite(2);
+  assert.equal(fav.saved, true);
+
+  // Offline mode blocks mutations with isOffline=true
+  api.setResilienceConfig?.({ offlineMode: true });
+  await assert.rejects(
+    () => api.removeFavorite(2),
+    (err: unknown) => err instanceof ApiError && err.isOffline === true
+  );
+  api.setResilienceConfig?.({ offlineMode: false });
+
+  // Corrupted or legacy v1 snapshot recovers cleanly to v3
+  const recoveredFromV1 = migrateOrRecoverSnapshot({ version: 1, broken: true });
+  assert.equal(recoveredFromV1.version, MOCK_STORE_VERSION);
+  assert.ok(recoveredFromV1.schools.length >= 20);
+  assert.ok(recoveredFromV1.offers.length >= 15);
+
+  const recoveredFromNull = migrateOrRecoverSnapshot(null);
+  assert.equal(recoveredFromNull.version, MOCK_STORE_VERSION);
+});

@@ -1,11 +1,12 @@
 @import "tailwindcss";
+@plugin "@tailwindcss/typography";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  /* Editorial Warm Light Theme Tokens */
+  /* Section 0 — RideMate Campus Editorial Light Theme Tokens */
   --bg: #FAF7F2;
   --surface: #FFFFFF;
   --surface-muted: #F2EEE6;
@@ -13,18 +14,32 @@
   --ink-soft: #5B6470;
   --border: #E4E0D8;
 
+  /* Single Accent Color (primary action & active states only) */
   --primary: #C2410C;
   --primary-hover: #9A3412;
   --primary-foreground: #FFFFFF;
 
-  --accent: #EA580C;
-  --accent-foreground: #FFFFFF;
+  /* Neutral interactive hover accent (keeps shadcn & map controls neutral) */
+  --accent: #F2EEE6;
+  --accent-foreground: #1A1D21;
 
+  /* Semantic Status Tokens (status & validation only) */
   --success: #1F7A4D;
+  --success-foreground: #FFFFFF;
   --warning: #B26A00;
+  --warning-foreground: #FFFFFF;
   --danger: #B3261E;
+  --danger-foreground: #FFFFFF;
 
-  /* Mapped shadcn / Radix tokens */
+  /* Corner Radii (2 tokens max: controls + containers) */
+  --radius: 0.75rem;
+  --radius-control: 0.75rem;
+  --radius-container: 1rem;
+
+  /* Single Elevation Shadow Token (popovers, modals, menus, toasts only) */
+  --shadow-elevated: 0 10px 28px -6px rgba(26, 29, 33, 0.12), 0 2px 8px -2px rgba(26, 29, 33, 0.06);
+
+  /* Mapped shadcn / Base UI tokens */
   --background: #FAF7F2;
   --foreground: #1A1D21;
   --card: #FFFFFF;
@@ -38,13 +53,12 @@
   --destructive: #B3261E;
   --input: #E4E0D8;
   --ring: #C2410C;
-  --radius: 0.75rem;
 
   --chart-1: #C2410C;
-  --chart-2: #EA580C;
+  --chart-2: #5B6470;
   --chart-3: #1F7A4D;
   --chart-4: #B26A00;
-  --chart-5: #5B6470;
+  --chart-5: #1A1D21;
 
   --sidebar: #FAF7F2;
   --sidebar-foreground: #1A1D21;
@@ -57,7 +71,7 @@
 }
 
 .dark {
-  /* Editorial Dark Mode Variant */
+  /* Section 0 — RideMate Campus Editorial Dark Theme Tokens */
   --bg: #121417;
   --surface: #1B1F24;
   --surface-muted: #22272E;
@@ -65,18 +79,26 @@
   --ink-soft: #A6AFB8;
   --border: #2A3036;
 
+  /* Single Accent Color (dark mode WCAG AA compliant) */
   --primary: #FF7A2F;
   --primary-hover: #FF9252;
   --primary-foreground: #121417;
 
-  --accent: #FFA35C;
-  --accent-foreground: #121417;
+  /* Neutral interactive hover accent */
+  --accent: #22272E;
+  --accent-foreground: #F4F1EA;
 
+  /* Semantic Status Tokens (dark mode WCAG AA >= 4.5:1) */
   --success: #4AC285;
+  --success-foreground: #121417;
   --warning: #E8A63C;
+  --warning-foreground: #121417;
   --danger: #F06D65;
+  --danger-foreground: #121417;
 
-  /* Mapped shadcn / Radix tokens */
+  --shadow-elevated: 0 12px 32px -6px rgba(0, 0, 0, 0.48), 0 4px 12px -2px rgba(0, 0, 0, 0.32);
+
+  /* Mapped shadcn / Base UI tokens */
   --background: #121417;
   --foreground: #F4F1EA;
   --card: #1B1F24;
@@ -101,6 +123,17 @@
   --sidebar-ring: #FF7A2F;
 }
 
+@media (prefers-contrast: more) {
+  :root {
+    --ink-soft: #3D444E;
+    --border: #B8B2A6;
+  }
+  .dark {
+    --ink-soft: #CBD2D9;
+    --border: #4A525C;
+  }
+}
+
 @theme inline {
   --font-display: var(--font-display), "Fraunces", Georgia, serif;
   --font-sans: var(--font-sans), "Inter", system-ui, sans-serif;
@@ -108,7 +141,7 @@
   --font-mono: var(--font-mono), "JetBrains Mono", ui-monospace, monospace;
   --font-heading: var(--font-display), "Fraunces", Georgia, serif;
 
-  /* Semantic editorial palette utilities (bg-bg, bg-surface, text-ink, bg-brand, text-highlight, etc.) */
+  /* Semantic editorial palette utilities */
   --color-bg: var(--bg);
   --color-surface: var(--surface);
   --color-surface-muted: var(--surface-muted);
@@ -117,11 +150,21 @@
   --color-brand: var(--primary);
   --color-brand-hover: var(--primary-hover);
   --color-brand-fg: var(--primary-foreground);
-  --color-highlight: var(--accent);
-  --color-highlight-fg: var(--accent-foreground);
+  --color-highlight: var(--primary);
+  --color-highlight-fg: var(--primary-foreground);
   --color-success: var(--success);
+  --color-success-fg: var(--success-foreground);
   --color-warning: var(--warning);
+  --color-warning-fg: var(--warning-foreground);
   --color-danger: var(--danger);
+  --color-danger-fg: var(--danger-foreground);
+
+  /* Single shadow token */
+  --shadow-elevated: var(--shadow-elevated);
+
+  /* Controlled radii */
+  --radius-control: var(--radius-control);
+  --radius-container: var(--radius-container);
 
   /* shadcn standard tokens */
   --color-sidebar-ring: var(--sidebar-ring);
@@ -159,15 +202,15 @@
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  --radius-xl: var(--radius-container);
+  --radius-2xl: var(--radius-container);
 }
 
 @layer base {
   html {
     font-family: var(--font-sans), "Inter", system-ui, sans-serif;
+    font-size: 16px;
+    line-height: 1.5;
     background-color: var(--bg);
     color: var(--ink);
   }
@@ -175,10 +218,10 @@
   h1, h2, h3, h4 {
     font-family: var(--font-display), "Fraunces", Georgia, serif;
     text-wrap: balance;
+    line-height: 1.18;
     letter-spacing: -0.015em;
   }
 
-  /* Optical compensation for Fraunces serif strokes on dark backgrounds */
   .dark h1,
   .dark h2,
   .dark h3,
@@ -206,6 +249,16 @@
   body {
     background-color: var(--bg);
     color: var(--ink);
+    overflow-x: clip;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 
   .maplibregl-popup-content {
@@ -215,7 +268,7 @@
     @apply hidden!;
   }
   .maplibregl-ctrl-attrib {
-    @apply bg-surface! text-ink-soft! border-border! rounded-md! border! shadow-sm!;
+    @apply bg-surface! text-ink-soft! border-border! rounded-md! border!;
   }
   .maplibregl-ctrl-attrib a {
     @apply text-ink-soft!;

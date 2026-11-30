@@ -1,71 +1,46 @@
 'use client';
 
-import React, { useId, useState } from 'react';
+import React from 'react';
+import { Tooltip as BaseTooltip } from '@base-ui/react/tooltip';
+import { cn } from '@/lib/utils';
 
+export interface TooltipProps {
+  content: string;
+  children: React.ReactElement;
+  side?: 'top' | 'bottom' | 'left' | 'right';
+  className?: string;
+}
+
+/**
+ * Accessible Portal Tooltip powered by @base-ui/react/tooltip:
+ * - Never clipped by overflow-hidden ancestors
+ * - Viewport collision avoidance
+ * - Escape key dismissal (WCAG 1.4.13)
+ * - Proper aria-describedby wired directly onto trigger element
+ */
 export function Tooltip({
   content,
   children,
-  side = 'bottom',
-  align = 'center',
-  className = 'inline-flex items-center',
-}: {
-  content: string;
-  children: React.ReactNode;
-  side?: 'top' | 'bottom' | 'left' | 'right';
-  align?: 'center' | 'start' | 'end';
-  className?: string;
-}) {
-  const [visible, setVisible] = useState(false);
-  const tooltipId = useId();
-
-  if (!content) return <>{children}</>;
-
-  const positionClass =
-    side === 'top'
-      ? 'bottom-full mb-2'
-      : side === 'left'
-        ? 'right-full mr-2.5 top-1/2 -translate-y-1/2'
-        : side === 'right'
-          ? 'left-full ml-2.5 top-1/2 -translate-y-1/2'
-          : 'top-full mt-2';
-
-  const alignClass =
-    side === 'left' || side === 'right'
-      ? ''
-      : align === 'start'
-        ? 'left-0'
-        : align === 'end'
-          ? 'right-0'
-          : 'left-1/2 -translate-x-1/2';
+  side = 'top',
+  className,
+}: TooltipProps) {
+  if (!content) return children;
 
   return (
-    <span
-      className={`relative ${className}`}
-      onMouseEnter={() => setVisible(true)}
-      onMouseLeave={() => setVisible(false)}
-      onClick={() => setVisible(false)}
-      onFocus={(e) => {
-        if (
-          e.target instanceof HTMLElement &&
-          e.target.matches(':focus-visible')
-        ) {
-          setVisible(true);
-        }
-      }}
-      onBlur={() => setVisible(false)}
-      aria-describedby={visible ? tooltipId : undefined}
-    >
-      {children}
-      <span
-        id={tooltipId}
-        role="tooltip"
-        aria-hidden={!visible}
-        className={`pointer-events-none absolute z-50 px-2.5 py-1.5 rounded-md bg-ink text-bg text-[11px] font-medium leading-snug shadow-lg w-max max-w-[260px] whitespace-normal text-center transition-opacity duration-150 ${positionClass} ${alignClass} ${
-          visible ? 'opacity-100' : 'opacity-0'
-        }`}
-      >
-        {content}
-      </span>
-    </span>
+    <BaseTooltip.Root>
+      <BaseTooltip.Trigger render={children} />
+      <BaseTooltip.Portal>
+        <BaseTooltip.Positioner side={side} sideOffset={8} className="z-[70]">
+          <BaseTooltip.Popup
+            className={cn(
+              'max-w-xs rounded-[var(--radius-control)] border border-border bg-ink px-3 py-1.5 text-xs font-medium text-bg shadow-[var(--shadow-elevated)] transition-opacity duration-150',
+              className
+            )}
+          >
+            {content}
+          </BaseTooltip.Popup>
+        </BaseTooltip.Positioner>
+      </BaseTooltip.Portal>
+    </BaseTooltip.Root>
   );
 }

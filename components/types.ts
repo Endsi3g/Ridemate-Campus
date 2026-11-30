@@ -1,6 +1,18 @@
-import type { OfferStatus } from '../lib/ridemate-rules';
+import type {
+  CancellationKind,
+  OfferStatus,
+  WeekdayCode,
+} from '@/lib/ridemate-rules';
 
 export type ThemeMode = 'light' | 'dark';
+
+export type DemoPersonaId = 'alex' | 'camille' | 'nadia' | 'admin' | 'guest';
+
+export interface ResilienceConfig {
+  latencyMs: 0 | 300 | 1200;
+  failNextRequest: boolean;
+  offlineMode: boolean;
+}
 
 export interface SchoolItem {
   id: number;
@@ -12,6 +24,16 @@ export interface SchoolItem {
   googlePlaceId?: string | null;
   verifiedByGoogle?: boolean;
   institutionType?: string;
+}
+
+export interface VerifiedSchoolCandidate {
+  name: string;
+  formattedAddress: string;
+  placeId: string;
+  lat: number;
+  lng: number;
+  institutionType: 'university' | 'cegep' | 'training_center' | 'school';
+  verifiedByGoogle: boolean;
 }
 
 export interface UserProfile {
@@ -32,6 +54,7 @@ export interface UserProfile {
   defaultSeats?: number;
   preferredAmenities?: string[];
   bio?: string;
+  memberSince?: string;
 }
 
 export interface PublicAuthor {
@@ -42,11 +65,14 @@ export interface PublicAuthor {
   rating?: number;
   reviewCount?: number;
   completedRides?: number;
+  avatarUrl?: string | null;
 }
 
 export interface DriverReview {
   id: string;
   driverId: number;
+  bookingId?: number | null;
+  reviewerId?: number | null;
   reviewerName: string;
   reviewerSchool: string;
   rating: number;
@@ -69,14 +95,16 @@ export interface DriverTrackRecord {
   firstName: string;
   schoolName: string;
   emailVerified: boolean;
-  rating: number;
+  rating: number | null;
   reviewCount: number;
   completedRides: number;
-  punctualityPercent: number;
-  avgResponseMinutes: number;
+  punctualityPercent: number | null;
+  avgResponseMinutes: number | null;
+  acceptanceRatePercent?: number | null;
   memberSince: string;
   vehicleSummary: string;
   bio: string;
+  isNewDriver?: boolean;
   pastRides: DriverPastRide[];
   reviews: DriverReview[];
 }
@@ -100,6 +128,67 @@ export interface RideOffer {
   status: OfferStatus;
   createdAt: string;
   author: PublicAuthor;
+  recurrenceDays?: WeekdayCode[];
+  returnOfferId?: number | null;
+  seriesId?: string | null;
+  completedAt?: string | null;
+  estimatedKm?: number | null;
+  pendingRequestsCount?: number;
+}
+
+export type BookingStatus =
+  | 'pending'
+  | 'accepted'
+  | 'declined'
+  | 'cancelled'
+  | 'completed'
+  | 'expired';
+
+export interface SeatBooking {
+  id: number;
+  offerId: number;
+  conversationId: number;
+  passengerId: number;
+  passenger: PublicAuthor;
+  driverId: number;
+  seatsRequested: number;
+  meetingSpotId: string;
+  meetingSpotLabel: string;
+  note: string;
+  status: BookingStatus;
+  cancellationKind?: CancellationKind | null;
+  reviewedByPassenger?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type OfferTimeSlot = 'all' | 'morning' | 'midday' | 'evening';
+
+export type OfferSortBy =
+  | 'relevance'
+  | 'soonest'
+  | 'closest'
+  | 'rating'
+  | 'seats';
+
+export interface OfferSearchFilters {
+  departure?: string;
+  destination?: string;
+  date?: string;
+  campus?: string;
+  timeSlot?: OfferTimeSlot;
+  minSeats?: number;
+  preferences?: string[];
+  sortBy?: OfferSortBy;
+}
+
+export interface FuelShareEstimate {
+  distanceKm: number;
+  fuelCostTotalCad: number;
+  perPassengerCad: number;
+  occupants: number;
+  fuelPricePerLiter: number;
+  litersPer100Km: number;
 }
 
 export interface RouteOption {
@@ -126,6 +215,8 @@ export interface ConversationSummary {
   offerId: number;
   createdAt: string;
   isBlocked: boolean;
+  unreadCount?: number;
+  booking?: SeatBooking | null;
   offer: {
     id: number;
     departure: string;
@@ -134,6 +225,10 @@ export interface ConversationSummary {
     seats: number;
     status: string;
     authorId: number;
+    departureLat?: number | null;
+    departureLng?: number | null;
+    destinationLat?: number | null;
+    destinationLng?: number | null;
   };
   peer: PublicAuthor;
   lastMessage: {
@@ -144,6 +239,19 @@ export interface ConversationSummary {
   } | null;
 }
 
+export interface BookingSystemMeta {
+  event:
+    | 'booking_requested'
+    | 'booking_accepted'
+    | 'booking_declined'
+    | 'booking_cancelled'
+    | 'ride_completed';
+  bookingId: number;
+  seatsRequested: number;
+  meetingSpotLabel?: string;
+  cancellationKind?: CancellationKind | null;
+}
+
 export interface ChatMessage {
   id: number;
   conversationId: number;
@@ -152,6 +260,9 @@ export interface ChatMessage {
   body: string;
   emailNotified: boolean;
   sentAt: string;
+  messageType?: 'text' | 'system_booking';
+  systemMeta?: BookingSystemMeta | null;
+  readAt?: string | null;
 }
 
 export interface BlockedUserItem {
@@ -169,6 +280,40 @@ export interface AdminReportItem {
   status: 'open' | 'reviewed' | 'resolved';
   createdAt: string;
   reporterFirstName: string;
+}
+
+export interface NurturingStep {
+  step: number;
+  dayOffset: number;
+  title: string;
+  summary: string;
+  status: 'sent' | 'scheduled';
+}
+
+export interface CorridorAlertItem {
+  id: string;
+  origin: string;
+  destination: string;
+  campus?: string;
+  createdAt: string;
+}
+
+export interface GroundingMeetingSpotsResult {
+  text: string;
+  places: Array<{ title: string; uri: string }>;
+}
+
+export interface GroundingCampusInfoResult {
+  text: string;
+  sources: Array<{ title: string; uri: string }>;
+}
+
+export interface MockEventLogEntry {
+  id: string;
+  timestamp: string;
+  category: 'booking' | 'offer' | 'auth' | 'message' | 'system' | 'analytics';
+  action: string;
+  detail: string;
 }
 
 export type AppView =

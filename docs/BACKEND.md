@@ -1,88 +1,66 @@
 # Guide Backend & Base de données — RideMate Campus
 
-Ce guide détaille l’ensemble du backend Next.js (`app/api/*`), le schéma relationnel Drizzle (`src/db/schema.ts`), la gestion du pool PostgreSQL (`src/db/index.ts`) et les bonnes pratiques pour ajouter de nouvelles routes.
+Ce guide reflète exactement les **15 fichiers de routes API présents dans `app/api/`**, le schéma Drizzle actuel (`src/db/schema.ts`), le pool PostgreSQL (`src/db/index.ts`) et les évolutions prévues pour la reconnexion depuis `dev/frontend`.
 
 ---
 
 ## 1. Base de données PostgreSQL & Drizzle ORM
 
-### Configuration du pool (`src/db/index.ts`)
-Le projet se connecte à PostgreSQL (Cloud SQL) via `pg.Pool` avec des réglages pensés pour le **scale-to-zero** :
-- `idleTimeoutMillis: 10_000` : ferme proprement les connexions inactives avant que le serveur SQL ne se mette en veille.
-- `connectionTimeoutMillis: 20_000` : laisse le temps au réveil à froid d’une instance Cloud SQL.
-- `keepAlive: true` & `allowExitOnIdle: true`.
-- **`withDbRetry(operation, maxRetries = 2)`** : intercepte les codes PostgreSQL transitoires (`57P01`, `57P02`, `57P03`, `08000`, `08003`, `08006`) et les coupures de socket (`Connection terminated unexpectedly`, `ECONNRESET`), puis relance la requête automatiquement après un court délai progressif.
-
-> **Règle de contribution** : enveloppez toute nouvelle requête critique de lecture/écriture dans `withDbRetry(() => ...)` pour garantir une résilience complète après inactivité.
-
-### Tables relationnelles (`src/db/schema.ts`)
-
-| Table | Rôle principal | Colonnes clés |
-|---|---|---|
-| `schools` | Universités, cégeps et CFP | `id`, `name`, `emailDomains`, `campusLocation`, `lat`, `lng`, `googlePlaceId`, `verifiedByGoogle`, `institutionType` |
-| `users` | Comptes étudiants & admin | `id`, `uid` (unique), `schoolEmail`, `firstName`, `schoolId`, `role`, `authProvider`, `commuteRole`, `emailVerified`, `deletedAt` |
-| `offers` | Offres de covoiturage | `id`, `authorId`, `departure`, `destination`, `departureLat/Lng`, `destinationLat/Lng`, `departureTime`, `seats`, `vehicleModel`, `vehicleColor`, `ridePreferences`, `photoUrl`, `status` |
-| `conversations` | Fils privés liés à une offre | `id`, `offerId`, `initiatorId` (index unique `offerId + initiatorId`) |
-| `messages` | Messages privés | `id`, `conversationId`, `senderId`, `body`, `emailNotified`, `sentAt` |
-| `favorites` | Trajets mis en favoris | `id`, `userId`, `offerId` (index unique `userId + offerId`) |
-| `blocks` | Blocages bilatéraux | `id`, `authorId`, `blockedId` (index unique `authorId + blockedId`) |
-| `reports` | Signalements sécurité | `id`, `authorId`, `targetType` (`offer` \| `message`), `targetId`, `reason`, `details`, `status` |
-| `nurturingLeads` | Alertes trajets campus | `id`, `email` (unique), `firstName`, `schoolName`, `commuteRole`, `locale`, `sequenceStep` |
-
-### Mise à jour du schéma
-1. Modifier `src/db/schema.ts`.
-2. Appliquer la migration Drizzle avec `src/db/drizzle.config.ts` (ou l’outil dédié Cloud SQL dans l’environnement).
-3. Mettre à jour les types partagés dans `components/types.ts` si la forme JSON change.
+- **`src/db/index.ts`** : singleton `pg.Pool` sur `global._postgresPool`, configuré pour le scale-to-zero Cloud SQL (`idleTimeoutMillis: 10_000`, `connectionTimeoutMillis: 20_000`, `keepAlive: true`) + wrapper `withDbRetry(operation, maxRetries = 2)` pour les codes transitoires (`57P01`, `57P02`, `57P03`, `08000`, `08003`, `08006`, `ECONNRESET`).
+- **Tables actuelles (`src/db/schema.ts`)** : `schools`, `users`, `offers`, `conversations`, `messages`, `favorites`, `blocks`, `reports`, `nurturingLeads`.
+- **Évolutions cibles pour la reconnexion Backend** : voir [docs/DATA-MODEL.md](DATA-MODEL.md) et [HANDOFF.md](../HANDOFF.md) (ajout des tables `bookings` et `driver_reviews`, colonnes véhicule/bio/récurrence).
 
 ---
 
-## 2. Référence complète des endpoints API (`/app/api/*`)
+## 2. Inventaire Exact des 15 Routes API (`app/api/**`)
 
-Toutes les routes authentifiées attendent un en-tête :
-```http
-Authorization: Bearer <token>
-```
+Toutes les routes authentifiées attendent `Authorization: Bearer <token>` (jeton HMAC `rm_...` 7 jours ou Firebase ID token vérifié par `src/lib/auth-server.ts`).
 
-### Authentification & Profil (`/api/auth/*`)
-- `POST /api/auth/login` : connexion ou création par courriel, Google, Apple ou compte pilote. Retourne `{ token, user, blockedUsers }`.
-- `GET /api/auth/me` : récupère le profil connecté et la liste des utilisateurs bloqués.
-- `PATCH /api/auth/me` : met à jour prénom, école, rôle (`driver` / `passenger` / `both`), préférences et opt-in séquence de bienvenue.
-- `DELETE /api/auth/me` : suppression / anonymisation du compte (Loi 25).
+### Authentification & Profil
+- **`GET /api/auth/me`** *(auth)* : retourne `{ user, schools, blockedUsers }`.
+- **`PATCH /api/auth/me`** *(auth)* : met à jour `{ firstName?, schoolId?, commuteRole?, nurturingOptIn? }`. Retourne `{ user }`.
+- **`DELETE /api/auth/me`** *(auth)* : soft-delete des offres de l'utilisateur et anonymisation Loi 25 (`{ deleted: true }`).
+- **`POST /api/auth/school-verify`** *(public)* :
+  - `action: 'pilot'` : connexion instantanée du compte pilote `alex.roy@umontreal.ca` → `{ token, user }`.
+  - `action: 'request'` : envoie un code 6 chiffres (TTL 15 min) pour `{ email, firstName?, schoolId?, commuteRole?, nurturingOptIn?, locale? }`.
+  - `action: 'confirm'` : valide `{ email, code }` et retourne `{ token, user }`. *(Note : à étendre pour accepter également `action: 'verify'` lors de la reconnexion.)*
 
-### Offres de covoiturage (`/api/offers/*`)
-- `GET /api/offers` : liste les offres ouvertes et à venir (auto-expire celles dont `departureTime` est dépassée et masque celles d’utilisateurs bloqués).
-  - Query params : `departure`, `destination`, `date` (`YYYY-MM-DD`), ou `mine=1` (auth requise).
-- `POST /api/offers` *(auth)* : crée une offre après validation via `validateOfferInput()` et `validatePhotoDataUrl()` (max 400 Ko).
-- `PATCH /api/offers/[id]` *(auth, auteur)* : modifie une offre ou change son statut (`open`, `full`).
-- `DELETE /api/offers/[id]` *(auth, auteur)* : supprime (soft/hard) une offre.
+### Offres de covoiturage
+- **`GET /api/offers`** *(auth optionnelle)* : liste publique filtrable (`?departure=&destination=&date=YYYY-MM-DD`, auto-expiration + filtrage blocages bilatéraux) ou offres personnelles (`?mine=1`, auth requise).
+- **`POST /api/offers`** *(auth)* : crée une offre après `validateOfferInput()` et `validatePhotoDataUrl()`.
+- **`GET /api/offers/[id]`** *(public)* : retourne une offre unique (`404` si supprimée).
+- **`PATCH /api/offers/[id]`** *(auth, auteur/admin)* : bascule rapide `status: 'open' | 'full'` ou édition complète.
+- **`DELETE /api/offers/[id]`** *(auth, auteur/admin)* : soft-delete (`status = 'deleted'`).
 
-### Favoris (`/api/favorites`)
-- `GET /api/favorites` *(auth)* : retourne `{ offers, favoriteIds }` triés (trajets ouverts à venir en premier).
-- `POST /api/favorites` *(auth)* : ajoute ou retire un `offerId` des favoris.
+### Favoris
+- **`GET /api/favorites`** *(auth)* : retourne `{ favoriteIds, offers }` triés via `sortFavoriteOffers()`.
+- **`POST /api/favorites`** *(auth)* : ajoute `{ offerId }` (`201 { saved: true, offerId }`).
+- **`DELETE /api/favorites?offerId=<id>`** *(auth)* : retire des favoris (`200 { saved: false, offerId }`).
 
-### Messagerie privée (`/api/conversations/*`)
-- `GET /api/conversations` *(auth)* : liste les conversations de l’utilisateur avec aperçu du dernier message et métadonnées de l’offre.
-- `POST /api/conversations` *(auth)* : crée ou récupère la conversation pour `{ offerId, initialMessage }`. Refuse l’auto-contact, respecte les blocages bilatéraux et applique la limite anti-spam horaire.
-- `GET /api/conversations/[id]/messages` *(auth, participant)* : charge les messages du fil.
-- `POST /api/conversations/[id]/messages` *(auth, participant)* : envoie un nouveau message.
+### Messagerie privée
+- **`GET /api/conversations`** *(auth)* : liste les fils triés par dernier message avec `peer` sanitisé, `offer` et `isBlocked`.
+- **`POST /api/conversations`** *(auth)* : crée/récupère la conversation pour `{ offerId, initialMessage? }` (applique `canStartConversation()` : anti auto-contact, blocage bilatéral, limite 5 nouveaux fils/heure).
+- **`GET /api/conversations/[id]/messages`** *(auth, participant)* : retourne `{ isBlocked, messages }`.
+- **`POST /api/conversations/[id]/messages`** *(auth, participant)* : envoie `{ body }` (1–1000 car., bloqué si `isBlocked`).
 
-### Sécurité, Blocages & Signalements (`/api/blocks`, `/api/reports`)
-- `GET /api/blocks` / `POST /api/blocks` / `DELETE /api/blocks` *(auth)* : gestion des blocages mutuels.
-- `GET /api/reports` *(admin)* : liste les signalements ouverts.
-- `POST /api/reports` *(auth)* : crée un signalement (`offer` ou `message`) et retourne la référence de dossier.
+### Sécurité, Blocages & Modération
+- **`POST /api/blocks`** *(auth)* : bloque `{ blockedId }`. *(Les utilisateurs bloqués sont lus via `GET /api/auth/me`.)*
+- **`DELETE /api/blocks?blockedId=<id>`** *(auth)* : débloque un utilisateur.
+- **`GET /api/reports`** *(admin)* : liste les signalements (`{ reports }`).
+- **`POST /api/reports`** *(auth)* : crée un signalement `{ targetType, targetId, reason, details? }`.
+- **`PATCH /api/reports`** *(admin)* : met à jour `{ id, status: 'reviewed' | 'resolved' }`.
 
-### Écoles, Routage & Alertes (`/api/schools`, `/api/routes`, `/api/grounding`, `/api/nurturing`)
-- `GET /api/schools` / `POST /api/schools` : liste et ajout d’établissements québécois.
-- `POST /api/grounding/school` : vérifie un établissement manquant via recherche / Google Places.
-- `GET /api/routes` : calcule les itinéraires réels OSRM (`originLat`, `originLng`, `destLat`, `destLng`), retourne les alternatives, la géométrie GeoJSON `[lng, lat][]` et les durées calibrées Montréal.
-- `POST /api/nurturing` : inscrit un étudiant aux alertes de nouveaux départs sur son campus.
+### Écoles, Routage, Alertes & Grounding IA
+- **`GET /api/schools`** *(public)* : liste les établissements enregistrés (`{ schools }`).
+- **`POST /api/schools/verify`** *(public)* : `action: 'search'` (DB + Google Places Text Search) et `action: 'register'` (enregistrement idempotent).
+- **`POST /api/routes/plan`** *(public)* : calcule un itinéraire réel `{ originLabel?, destinationLabel?, originLat?, originLng?, destinationLat?, destinationLng? }` via OSRM (+ calibration Montréal), fallback Google Routes v2, fallback estimé Haversine.
+- **`GET /api/nurturing?locale=`** & **`POST /api/nurturing`** : séquence d'alertes campus (Jour 0 / +2 / +5 / +10).
+- **`POST /api/grounding/campus-info`** *(Gemini Search Grounding)* : infos trafic corridor (`mode: 'transit'`) ou règles covoiturage Québec (`mode: 'rules'`).
+- **`POST /api/grounding/meeting-spots`** *(Gemini Maps Grounding)* : suggestions de points de rencontre publics près de `location`.
 
 ---
 
-## 3. Ajouter une nouvelle route API (Checklist)
+## 3. Variables d'environnement complètes
 
-1. Créer `app/api/<ressource>/route.ts` avec `export const dynamic = 'force-dynamic';`.
-2. Vérifier la session via `const authUser = await resolveAuthFromRequest(req);` dès que l’action modifie des données ou accède à des données privées.
-3. Valider strictement le payload (types, longueurs max, bornes numériques) en plaçant toute nouvelle règle métier dans `lib/ridemate-rules.ts` + un test unitaire dans `lib/ridemate-rules.test.ts`.
-4. Exécuter les requêtes SQL avec Drizzle (requêtes paramétrées uniquement) enveloppées dans `withDbRetry()`.
-5. Nettoyer les champs privés avant de renvoyer tout objet utilisateur via `sanitizePublicUser()`.
+- **Mode Frontend Mock (défaut sur `dev/frontend`)** : aucune variable requise (`NEXT_PUBLIC_USE_MOCK_DATA` vaut `true` par défaut).
+- **Mode Backend réel (`NEXT_PUBLIC_USE_MOCK_DATA=false`)** : `SQL_HOST`, `SQL_USER`, `SQL_PASSWORD`, `SQL_DB_NAME`, `SESSION_SIGNING_SECRET`, `NEXT_PUBLIC_FIREBASE_*`, `FIREBASE_ADMIN_*`, et optionnellement `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`, `GOOGLE_MAPS_API_KEY`, `GEMINI_API_KEY`.

@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from 'next';
 import { Fraunces, Inter, JetBrains_Mono } from 'next/font/google';
 import './globals.css';
 import { cn } from '@/lib/utils';
+import { AppProviders } from '@/components/providers/AppProviders';
+import { AppShell } from '@/components/layout/AppShell';
 
 const fraunces = Fraunces({
   subsets: ['latin'],
@@ -34,9 +36,12 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: 'RideMate Campus — Covoiturage étudiant gratuit et vérifié',
+  title: {
+    default: 'RideMate Campus — Covoiturage étudiant gratuit et vérifié',
+    template: '%s · RideMate Campus',
+  },
   description:
-    "Application gratuite et bilingue de covoiturage entre étudiants d'un même campus — publication d'offres, filtres, messagerie intégrée, sécurité et carte interactive.",
+    'Covoiturage gratuit, bilingue et sans commission entre étudiants d’universités et de cégeps du Québec — réservations confirmées, carte interactive et conformité Loi 25.',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
@@ -54,16 +59,21 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'RideMate Campus — Covoiturage étudiant gratuit et vérifié',
     description:
-      "Trouvez ou partagez un trajet vers le campus entre étudiants vérifiés, sans frais ni paiement dans l'application.",
+      'Trouvez ou partagez un trajet vers le campus entre étudiants vérifiés du Québec, sans frais ni commission.',
     type: 'website',
   },
   twitter: {
     card: 'summary_large_image',
     title: 'RideMate Campus',
     description:
-      'Covoiturage simple, sûr et gratuit entre étudiants du même campus.',
+      'Covoiturage simple, sûr et gratuit entre étudiants du Québec.',
   },
 };
+
+/**
+ * Tiny synchronous pre-paint script preventing light/dark FOUC and honoring prefers-color-scheme.
+ */
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('ridemate_theme');var d=t==='dark'||(!t&&window.matchMedia('(prefers-color-scheme: dark)').matches);if(d){document.documentElement.classList.add('dark');}var l=localStorage.getItem('ridemate_locale');if(l==='en'||l==='fr'){document.documentElement.lang=l;}}catch(e){}})();`;
 
 export default function RootLayout({
   children,
@@ -81,11 +91,16 @@ export default function RootLayout({
         'font-sans'
       )}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body
         suppressHydrationWarning
-        className="min-h-screen bg-bg text-ink font-sans antialiased transition-colors duration-300 selection:bg-brand/15 selection:text-brand"
+        className="min-h-screen bg-bg text-ink font-sans antialiased transition-colors duration-200 selection:bg-brand/15 selection:text-brand"
       >
-        {children}
+        <AppProviders>
+          <AppShell>{children}</AppShell>
+        </AppProviders>
       </body>
     </html>
   );

@@ -1,548 +1,469 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import React, { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   ArrowLeft,
-  ArrowRight,
-  Car,
+  Calendar,
   CheckCircle2,
   Clock,
+  Info,
   MapPin,
   MessageSquare,
   Minus,
   Plus,
-  Send,
-  ShieldCheck,
-  Users,
 } from 'lucide-react';
-import {
-  buildPrefilledStarterMessage,
-  type Locale,
-} from '../lib/ridemate-rules';
-import {
-  formatRideDate,
-  formatRideTime24,
-  type Translations,
-} from '../lib/i18n';
-import { EDITORIAL_EASE, STEP_SLIDE_VARIANTS } from '../lib/motion-presets';
-import type { RideOffer, UserProfile } from './types';
+import type { RideOffer } from '@/components/types';
+import { useThemeLocale } from '@/components/providers/ThemeLocaleProvider';
+import { useRideMateStore } from '@/components/providers/RideMateStoreProvider';
+import { useAnalytics } from '@/components/providers/AnalyticsProvider';
+import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorBanner } from '@/components/ui/error-banner';
+import { Skeleton } from '@/components/ui/skeleton';
+import { getApiClient, type ApiError } from '@/lib/api/client';
+import { buildPrefilledStarterMessage } from '@/lib/ridemate-rules';
+import { formatRideDate, formatRideTime24 } from '@/lib/i18n';
+import { cn } from '@/lib/utils';
 
-export function ContactBookingFlow({
-  offer,
-  currentUser,
-  locale,
-  t,
-  onBack,
-  onSubmitMessage,
-  onOpenMessages,
-  onBackToOffers,
-}: {
-  offer: RideOffer;
-  currentUser: UserProfile;
-  locale: Locale;
-  t: Translations;
-  onBack: () => void;
-  onSubmitMessage: (offer: RideOffer, body: string) => Promise<void>;
-  onOpenMessages: () => void;
-  onBackToOffers: () => void;
-}) {
-  const maxSeats = Math.max(1, Math.min(offer.seats || 1, 6));
-  const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [direction, setDirection] = useState(1);
+const MAX_MSG_LENGTH = 1000;
 
-  const [requestedSeats, setRequestedSeats] = useState(1);
-  const meetingSpotOptions = useMemo(
-    () =>
-      locale === 'fr'
-        ? [
-            `Point principal : ${offer.departure}`,
-            'Entrée de la station de métro la plus proche',
-            'Débarcadère public éclairé du pavillon',
-          ]
-        : [
-            `Main pickup: ${offer.departure}`,
-            'Nearest metro station entrance',
-            'Well-lit campus public drop-off area',
-          ],
-    [locale, offer.departure]
-  );
-  const [meetingSpot, setMeetingSpot] = useState(meetingSpotOptions[0]);
-  const [safetyAgreed, setSafetyAgreed] = useState(true);
+export function ContactBookingFlow({ offerId }: { offerId: number }) {
+  const router = useRouter();
+  const { t, locale } = useThemeLocale();
+  const { currentUser, bookings, refreshAll } = useRideMateStore();
+  const { track } = useAnalytics();
+  const api = getApiClient();
 
-  const defaultStarter = useMemo(() => {
-    const base = buildPrefilledStarterMessage(locale, {
+  const [loadedState, setLoadedState] = useState<{
+    offerId: number;
+    offer: RideOffer | null;
+  } | null>(null);
+  const offer = loadedState?.offerId === offerId ? loadedState.offer : null;
+  const loading = loadedState?.offerId !== offerId;
+
+  const [seatsRequested, setSeatsRequested] = useState(1);
+  const [spotId, setSpotId] = useState<string>('main-dropoff');
+  const [customSpot, setCustomSpot] = useState('');
+  const [customSpotTouched, setCustomSpotTouched] = useState(false);
+
+  // Preserve custom user edits across spot & locale changes!
+  const [customMessage, setCustomMessage] = useState<string | null>(null);
+
+  const [submitting, setSubmitting] = useState(false);
+  const [errorInfo, setErrorInfo] = useState<{
+    what: string;
+    why?: string;
+    action: string;
+    offline?: boolean;
+  } | null>(null);
+  const [createdConversationId, setCreatedConversationId] = useState<
+    number | null
+  >(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void api.getOffer(offerId).then((found) => {
+      if (!cancelled) setLoadedState({ offerId, offer: found });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [offerId, api]);
+
+  const spotOptions = useMemo(() => {
+    const dep = offer?.departure ?? '';
+    return [
+      {
+        id: 'main-dropoff',
+        label:
+          locale === 'en'
+            ? `Main public drop-off — ${dep}`
+            : `Dépose-minute principal — ${dep}`,
+      },
+      {
+        id: 'transit-exit',
+        label:
+          locale === 'en'
+            ? `Nearest STM / REM entrance (${dep})`
+            : `Entrée STM / REM la plus proche (${dep})`,
+      },
+      {
+        id: 'custom',
+        label: t.booking.customSpotOption,
+      },
+    ];
+  }, [offer?.departure, locale, t.booking.customSpotOption]);
+
+  const defaultStarterMessage = useMemo(() => {
+    if (!offer) return '';
+    return buildPrefilledStarterMessage(locale, {
       driverFirstName: offer.author.firstName,
       departure: offer.departure,
       destination: offer.destination,
       departureTime: offer.departureTime,
     });
-    const seatSuffix =
-      locale === 'fr'
-        ? ` Je souhaiterais réserver ${requestedSeats} place${requestedSeats > 1 ? 's' : ''} (point de rencontre suggéré : ${meetingSpot}).`
-        : ` I would like to request ${requestedSeats} seat${requestedSeats > 1 ? 's' : ''} (suggested pickup: ${meetingSpot}).`;
-    return `${base}${seatSuffix}`;
-  }, [
-    locale,
-    offer.author.firstName,
-    offer.departure,
-    offer.destination,
-    offer.departureTime,
-    requestedSeats,
-    meetingSpot,
-  ]);
+  }, [offer, locale]);
 
-  const [customMessage, setCustomMessage] = useState<string | null>(null);
-  const messageText = customMessage ?? defaultStarter;
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const messageText = customMessage ?? defaultStarterMessage;
 
-  const goStep = (next: 1 | 2 | 3) => {
-    setDirection(next > step ? 1 : -1);
-    setStep(next);
-  };
+  const existingBooking = useMemo(() => {
+    if (!currentUser || !offer) return null;
+    return (
+      bookings.find(
+        (b) =>
+          b.offerId === offer.id &&
+          b.passengerId === currentUser.id &&
+          (b.status === 'pending' || b.status === 'accepted')
+      ) ?? null
+    );
+  }, [bookings, currentUser, offer]);
 
-  const handleConfirmSend = async (e: React.FormEvent) => {
+  if (!currentUser) {
+    return (
+      <div className="mx-auto max-w-[720px] px-4 py-16 sm:px-6">
+        <EmptyState
+          variant="no-permission"
+          title={t.errors.signInRequiredTitle}
+          body={t.errors.signInRequiredBody}
+          actionLabel={t.errors.signInCta}
+          onAction={() =>
+            router.push(
+              `/auth?next=${encodeURIComponent(`/offers/${offerId}/contact`)}`
+            )
+          }
+        />
+      </div>
+    );
+  }
+
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-[720px] space-y-6 px-4 py-12 sm:px-6">
+        <Skeleton className="h-8 w-48" />
+        <Skeleton className="h-64 w-full" />
+      </div>
+    );
+  }
+
+  if (!offer) {
+    return (
+      <div className="mx-auto max-w-[720px] px-4 py-16 sm:px-6">
+        <EmptyState
+          variant="no-results"
+          title={t.errors.notFoundTitle}
+          body={t.errors.notFoundBody}
+          actionLabel={t.offers.backToList}
+          onAction={() => router.push('/offers')}
+        />
+      </div>
+    );
+  }
+
+  // Peak-End Completion Screen
+  if (createdConversationId !== null) {
+    return (
+      <div className="mx-auto max-w-[720px] px-4 py-16 sm:px-6">
+        <div className="rounded-[var(--radius-container)] border border-border bg-surface p-8">
+          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-success/15 text-success">
+            <CheckCircle2 className="h-6 w-6" strokeWidth={1.75} aria-hidden="true" />
+          </div>
+          <h1 className="mt-4 font-display text-3xl font-bold text-ink">
+            {t.booking.doneTitle}
+          </h1>
+          <p className="mt-2 text-base text-ink">
+            {t.booking.doneBody(offer.author.firstName, seatsRequested)}
+          </p>
+          <p className="mt-2 text-sm text-ink-soft">{t.booking.doneWhatNext}</p>
+
+          <div className="mt-8 flex flex-wrap items-center gap-3">
+            <Button
+              variant="primary"
+              size="touch"
+              onClick={() => router.push(`/messages?c=${createdConversationId}`)}
+            >
+              <MessageSquare className="h-4 w-4" aria-hidden="true" />
+              {t.booking.openConversationCta}
+            </Button>
+            <Button
+              variant="outline"
+              size="touch"
+              onClick={() => router.push('/offers')}
+            >
+              {t.booking.backToOffersCta}
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const maxSeats = Math.max(1, offer.seats);
+  const selectedSpotObj =
+    spotOptions.find((s) => s.id === spotId) ?? spotOptions[0];
+  const resolvedSpotLabel =
+    spotId === 'custom' ? customSpot.trim() : selectedSpotObj.label;
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!messageText.trim()) {
-      setError(
-        locale === 'fr'
-          ? 'Veuillez écrire un court message avant d’envoyer.'
-          : 'Please write a short message before sending.'
-      );
+    setErrorInfo(null);
+    if (spotId === 'custom' && customSpot.trim().length < 3) {
+      setCustomSpotTouched(true);
       return;
     }
+
     setSubmitting(true);
-    setError(null);
     try {
-      await onSubmitMessage(offer, messageText.trim());
-      goStep(3);
-    } catch {
-      setError(t.common.errorGeneric);
+      const res = await api.createBookingRequest({
+        offerId: offer.id,
+        seatsRequested,
+        meetingSpotId: spotId,
+        meetingSpotLabel: resolvedSpotLabel,
+        note: messageText,
+      });
+      await refreshAll();
+      track('booking_requested', {
+        offerId: offer.id,
+        seatsRequested,
+      });
+      setCreatedConversationId(res.conversationId);
+    } catch (err) {
+      const apiErr = err as ApiError;
+      const why =
+        apiErr.code === 'rate_limit_exceeded'
+          ? t.messages.rateLimitError
+          : apiErr.code === 'user_blocked'
+            ? t.messages.blockedNotice
+            : apiErr.isOffline
+              ? t.errors.offlineWhy
+              : t.errors.networkWhy;
+      setErrorInfo({
+        what: t.errors.whatHappenedDefault,
+        why,
+        action: apiErr.isOffline
+          ? t.errors.offlineAction
+          : t.errors.networkAction,
+        offline: apiErr.isOffline,
+      });
     } finally {
       setSubmitting(false);
     }
   };
 
-  const progressPercent = step === 1 ? 35 : step === 2 ? 75 : 100;
-
   return (
-    <section className="max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-6">
-      {/* Top Bar */}
-      <div className="flex items-center justify-between gap-4">
-        {step < 3 ? (
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.97 }}
-            onClick={onBack}
-            className="inline-flex items-center gap-2 text-sm font-medium text-ink-soft hover:text-ink min-h-[44px]"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>
-              {locale === 'fr' ? 'Retour à l’offre' : 'Back to offer'}
-            </span>
-          </motion.button>
-        ) : (
-          <div />
-        )}
+    <div className="mx-auto max-w-[720px] px-4 py-8 sm:px-6 lg:py-12">
+      <Link
+        href={`/offers/${offer.id}`}
+        className="inline-flex min-h-[44px] items-center gap-2 text-sm font-medium text-ink-soft hover:text-ink"
+      >
+        <ArrowLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+        {t.common.back}
+      </Link>
 
-        <span className="font-mono text-xs text-ink-soft tabular-nums">
-          {step === 1
-            ? locale === 'fr'
-              ? 'Étape 1 / 2 · Place & point de rencontre'
-              : 'Step 1 / 2 · Seats & meeting spot'
-            : step === 2
-              ? locale === 'fr'
-                ? 'Étape 2 / 2 · Message au conducteur'
-                : 'Step 2 / 2 · Message driver'
-              : locale === 'fr'
-                ? 'Demande envoyée'
-                : 'Request sent'}
-        </span>
-      </div>
+      <header className="mt-4 space-y-2">
+        <h1 className="font-display text-3xl font-bold text-ink">
+          {t.booking.heading}
+        </h1>
+        <p className="text-base text-ink-soft">{t.booking.subheading}</p>
+      </header>
 
-      {/* Animated Progress Track */}
-      <div className="h-1.5 w-full rounded-full bg-surface-muted overflow-hidden">
-        <motion.div
-          className="h-full bg-brand rounded-full"
-          initial={false}
-          animate={{ width: `${progressPercent}%` }}
-          transition={{ duration: 0.35, ease: EDITORIAL_EASE }}
-        />
-      </div>
-
-      {/* Compact Linked Ride Summary Strip */}
-      <div className="rounded-2xl border border-border bg-surface p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-ink-soft tabular-nums">
-            <span className="font-semibold text-brand">
-              {formatRideDate(offer.departureTime, locale)}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span className="font-semibold text-ink">
-              {formatRideTime24(offer.departureTime, locale)}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>{t.offers.seatsLabel(offer.seats)}</span>
-          </div>
-          <h2 className="font-display text-lg sm:text-xl font-semibold text-ink">
-            {offer.departure} → {offer.destination}
-          </h2>
-        </div>
-
-        <div className="flex items-center gap-3 shrink-0">
-          <div className="w-10 h-10 rounded-full bg-brand text-brand-fg font-semibold text-sm flex items-center justify-center">
-            {offer.author.firstName.slice(0, 2).toUpperCase()}
-          </div>
-          <div className="text-xs">
-            <p className="font-semibold text-ink">{offer.author.firstName}</p>
-            <p className="text-ink-soft">{offer.author.schoolName}</p>
-          </div>
+      {/* Compact Ride Summary Context */}
+      <div className="mt-6 rounded-[var(--radius-container)] border border-border bg-surface p-5">
+        <p className="text-base font-semibold text-ink">
+          {offer.departure} → {offer.destination}
+        </p>
+        <div className="mt-2 flex flex-wrap items-center gap-4 font-mono text-xs tabular-nums text-ink-soft">
+          <span className="inline-flex items-center gap-1">
+            <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+            {formatRideDate(offer.departureTime, locale)}
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+            {formatRideTime24(offer.departureTime, locale)}
+          </span>
+          <span>
+            {offer.author.firstName} · {t.offers.seatsLabel(offer.seats)}
+          </span>
         </div>
       </div>
 
-      {/* Animated Multi-Step Content */}
-      <AnimatePresence mode="wait" custom={direction}>
-        {step === 1 && (
-          <motion.div
-            key="contact-step-1"
-            custom={direction}
-            variants={STEP_SLIDE_VARIANTS}
-            initial="enter"
-            animate="center"
-            exit="exit"
-            className="rounded-3xl border border-border bg-surface p-6 sm:p-8 space-y-6 shadow-xs"
+      {existingBooking ? (
+        <div className="mt-8 space-y-4 rounded-[var(--radius-container)] border border-border bg-surface p-6">
+          <p className="text-base font-medium text-ink">
+            {t.booking.alreadyBookedNotice}
+          </p>
+          <Button
+            variant="primary"
+            size="touch"
+            onClick={() =>
+              router.push(`/messages?c=${existingBooking.conversationId}`)
+            }
           >
-            <div>
-              <h1 className="font-display text-2xl sm:text-3xl font-semibold text-ink">
-                {locale === 'fr'
-                  ? `Réserver une place avec ${offer.author.firstName}`
-                  : `Request a seat with ${offer.author.firstName}`}
-              </h1>
-              <p className="text-sm text-ink-soft mt-1.5 max-w-[65ch]">
-                {locale === 'fr'
-                  ? 'Précisez le nombre de places souhaitées et le lieu de rencontre idéal avant d’envoyer votre message privé.'
-                  : 'Choose how many seats you need and suggest a safe public meeting spot before messaging the driver.'}
-              </p>
-            </div>
+            <MessageSquare className="h-4 w-4" aria-hidden="true" />
+            {t.booking.openExistingThread}
+          </Button>
+        </div>
+      ) : (
+        <form onSubmit={handleSubmit} className="mt-8 space-y-8" noValidate>
+          {errorInfo && (
+            <ErrorBanner
+              whatHappened={errorInfo.what}
+              why={errorInfo.why}
+              whatToDo={errorInfo.action}
+              isOffline={errorInfo.offline}
+            />
+          )}
 
-            {/* Seat Stepper */}
-            <div className="p-5 rounded-2xl border border-border bg-bg flex flex-wrap items-center justify-between gap-4">
-              <div className="space-y-0.5">
-                <p className="text-sm font-semibold text-ink flex items-center gap-2">
-                  <Users className="w-4 h-4 text-brand" />
-                  <span>
-                    {locale === 'fr'
-                      ? 'Nombre de places demandées'
-                      : 'Seats requested'}
-                  </span>
-                </p>
-                <p className="text-xs text-ink-soft">
-                  {locale === 'fr'
-                    ? `${maxSeats} place${maxSeats > 1 ? 's' : ''} disponible${maxSeats > 1 ? 's' : ''} dans ${offer.vehicleModel || 'le véhicule'}`
-                    : `${maxSeats} seat${maxSeats > 1 ? 's' : ''} available in ${offer.vehicleModel || 'this car'}`}
-                </p>
-              </div>
-
-              <div className="flex items-center gap-3">
-                <motion.button
-                  type="button"
-                  whileTap={{ scale: 0.9 }}
-                  disabled={requestedSeats <= 1}
-                  onClick={() => setRequestedSeats((n) => Math.max(1, n - 1))}
-                  aria-label={
-                    locale === 'fr' ? 'Réduire le nombre de places' : 'Decrease seats'
-                  }
-                  className="w-10 h-10 rounded-xl border border-border bg-surface hover:border-brand disabled:opacity-40 flex items-center justify-center text-ink transition-colors"
-                >
-                  <Minus className="w-4 h-4" />
-                </motion.button>
-                <span className="font-mono text-xl font-bold text-ink tabular-nums w-8 text-center">
-                  {requestedSeats}
-                </span>
-                <motion.button
-                  type="button"
-                  whileTap={{ scale: 0.9 }}
-                  disabled={requestedSeats >= maxSeats}
-                  onClick={() =>
-                    setRequestedSeats((n) => Math.min(maxSeats, n + 1))
-                  }
-                  aria-label={
-                    locale === 'fr'
-                      ? 'Augmenter le nombre de places'
-                      : 'Increase seats'
-                  }
-                  className="w-10 h-10 rounded-xl border border-border bg-surface hover:border-brand disabled:opacity-40 flex items-center justify-center text-ink transition-colors"
-                >
-                  <Plus className="w-4 h-4" />
-                </motion.button>
-              </div>
-            </div>
-
-            {/* Public Meeting Spot Selector */}
-            <div className="space-y-3">
-              <p className="text-sm font-semibold text-ink flex items-center gap-2">
-                <MapPin className="w-4 h-4 text-brand" />
-                <span>
-                  {locale === 'fr'
-                    ? 'Point de rencontre public suggéré'
-                    : 'Suggested public meeting spot'}
-                </span>
-              </p>
-              <div className="grid grid-cols-1 gap-2.5">
-                {meetingSpotOptions.map((opt) => {
-                  const selected = meetingSpot === opt;
-                  return (
-                    <motion.button
-                      key={opt}
-                      type="button"
-                      whileTap={{ scale: 0.99 }}
-                      onClick={() => {
-                        setMeetingSpot(opt);
-                        setCustomMessage(null);
-                      }}
-                      className={`w-full text-left p-4 rounded-xl border transition-all flex items-center justify-between gap-3 ${
-                        selected
-                          ? 'border-brand bg-brand/5 ring-1 ring-brand'
-                          : 'border-border bg-surface hover:border-brand/50'
-                      }`}
-                    >
-                      <span className="text-sm font-medium text-ink">{opt}</span>
-                      <span
-                        className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                          selected
-                            ? 'border-brand bg-brand text-brand-fg'
-                            : 'border-border'
-                        }`}
-                      >
-                        {selected && <CheckCircle2 className="w-3.5 h-3.5" />}
-                      </span>
-                    </motion.button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="pt-2 flex items-center justify-end">
-              <motion.button
-                type="button"
-                whileHover={{ scale: 1.01 }}
-                whileTap={{ scale: 0.98 }}
-                onClick={() => goStep(2)}
-                className="min-h-[48px] px-6 py-2.5 rounded-xl bg-brand hover:bg-brand-hover text-brand-fg text-sm font-semibold inline-flex items-center gap-2 transition-colors"
+          {/* Seats Needed */}
+          <div className="space-y-2">
+            <span className="block text-sm font-medium text-ink">
+              {t.booking.seatsLabel}
+            </span>
+            <div className="inline-flex items-center gap-4 rounded-[var(--radius-control)] border border-border bg-surface p-2">
+              <Button
+                variant="outline"
+                size="icon"
+                disabled={seatsRequested <= 1}
+                aria-label={t.publish.decreaseSeatsAria}
+                onClick={() => setSeatsRequested((s) => Math.max(1, s - 1))}
               >
-                <span>
-                  {locale === 'fr'
-                    ? 'Rédiger mon message'
-                    : 'Compose my message'}
-                </span>
-                <ArrowRight className="w-4 h-4" />
-              </motion.button>
-            </div>
-          </motion.div>
-        )}
-
-        {step === 2 && (
-          <motion.form
-            key="contact-step-2"
-            custom={direction}
-            variants={STEP_SLIDE_VARIANTS}
-            initial="enter"
-            animate="center"
-            exit="exit"
-            onSubmit={handleConfirmSend}
-            className="rounded-3xl border border-border bg-surface p-6 sm:p-8 space-y-6 shadow-xs"
-          >
-            <div>
-              <h1 className="font-display text-2xl sm:text-3xl font-semibold text-ink">
-                {locale === 'fr'
-                  ? `Écrire à ${offer.author.firstName}`
-                  : `Message ${offer.author.firstName}`}
-              </h1>
-              <p className="text-sm text-ink-soft mt-1.5">
-                {locale === 'fr'
-                  ? `Votre prénom (${currentUser.firstName}) et votre campus seront visibles dans le fil privé. Aucun numéro ni courriel n’est partagé.`
-                  : `Your first name (${currentUser.firstName}) and campus will appear in the private chat. Your email and phone stay private.`}
-              </p>
-            </div>
-
-            <div className="space-y-2">
-              <label
-                htmlFor="contact-flow-message"
-                className="block text-sm font-semibold text-ink"
-              >
-                {locale === 'fr'
-                  ? 'Message pré-rempli (modifiable)'
-                  : 'Prefilled message (editable)'}
-              </label>
-              <textarea
-                id="contact-flow-message"
-                rows={4}
-                required
-                value={messageText}
-                onChange={(e) => setCustomMessage(e.target.value)}
-                className="w-full px-4 py-3 text-sm rounded-xl border border-border bg-bg text-ink leading-relaxed focus:border-brand focus:outline-none"
-              />
-            </div>
-
-            {/* Free Carpooling & Public Meeting Safety Reminder */}
-            <label className="flex items-start gap-3 p-4 rounded-xl bg-bg border border-border cursor-pointer">
-              <input
-                type="checkbox"
-                checked={safetyAgreed}
-                onChange={(e) => setSafetyAgreed(e.target.checked)}
-                className="mt-1 h-4 w-4 accent-[var(--primary)]"
-              />
-              <span className="text-xs text-ink-soft leading-relaxed">
-                <strong className="text-ink">
-                  {locale === 'fr'
-                    ? 'Engagement covoiturage étudiant gratuit : '
-                    : 'Free student carpooling pledge: '}
-                </strong>
-                {locale === 'fr'
-                  ? 'Aucun paiement dans l’application, partage volontaire des frais d’essence uniquement et rencontre dans un lieu public.'
-                  : 'No in-app payments, voluntary fuel cost-sharing only, and pickup in a safe public place.'}
+                <Minus className="h-4 w-4" aria-hidden="true" />
+              </Button>
+              <span className="min-w-[84px] text-center font-mono text-base font-semibold tabular-nums text-ink">
+                {t.booking.seatsRequestedLabel(seatsRequested)}
               </span>
-            </label>
-
-            {error && (
-              <p
-                role="alert"
-                className="p-3 rounded-xl bg-danger/10 border border-danger/30 text-xs font-medium text-danger"
+              <Button
+                variant="outline"
+                size="icon"
+                disabled={seatsRequested >= maxSeats}
+                aria-label={t.publish.increaseSeatsAria}
+                onClick={() =>
+                  setSeatsRequested((s) => Math.min(maxSeats, s + 1))
+                }
               >
-                {error}
-              </p>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+              </Button>
+            </div>
+          </div>
+
+          {/* Accessible Radio Group for Meeting Spot */}
+          <fieldset className="space-y-3">
+            <legend className="text-sm font-medium text-ink">
+              {t.booking.meetingSpotLabel}
+            </legend>
+            <div role="radiogroup" className="space-y-2">
+              {spotOptions.map((opt) => {
+                const checked = spotId === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={checked}
+                    onClick={() => setSpotId(opt.id)}
+                    className={cn(
+                      'flex min-h-[48px] w-full items-center gap-3 rounded-[var(--radius-control)] border px-4 py-3 text-left text-sm transition-colors duration-150',
+                      checked
+                        ? 'border-brand bg-brand/10 font-medium text-ink'
+                        : 'border-border bg-surface text-ink-soft hover:text-ink'
+                    )}
+                  >
+                    <MapPin
+                      className={cn(
+                        'h-4 w-4 shrink-0',
+                        checked ? 'text-brand' : 'text-ink-soft'
+                      )}
+                      aria-hidden="true"
+                    />
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {spotId === 'custom' && (
+              <div className="space-y-2 pt-2">
+                <label
+                  htmlFor="booking-custom-spot"
+                  className="block text-sm font-medium text-ink"
+                >
+                  {t.booking.customSpotLabel}
+                </label>
+                <input
+                  id="booking-custom-spot"
+                  type="text"
+                  value={customSpot}
+                  onChange={(e) => setCustomSpot(e.target.value)}
+                  onBlur={() => setCustomSpotTouched(true)}
+                  placeholder={t.booking.customSpotPlaceholder}
+                  className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-surface px-4 text-sm text-ink"
+                />
+                {customSpotTouched && customSpot.trim().length < 3 && (
+                  <p role="alert" className="text-xs font-medium text-danger">
+                    {t.publish.errors.departure_required}
+                  </p>
+                )}
+              </div>
             )}
+          </fieldset>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.97 }}
-                onClick={() => goStep(1)}
-                className="min-h-[46px] px-4 py-2 rounded-xl text-sm font-semibold text-ink-soft hover:text-ink hover:bg-surface-muted inline-flex items-center gap-1.5 transition-colors"
+          {/* Message to Driver */}
+          <div className="space-y-2">
+            <div className="flex items-baseline justify-between">
+              <label
+                htmlFor="booking-message"
+                className="block text-sm font-medium text-ink"
               >
-                <ArrowLeft className="w-4 h-4" />
-                <span>{locale === 'fr' ? 'Retour' : 'Back'}</span>
-              </motion.button>
-
-              <motion.button
-                type="submit"
-                disabled={submitting || !safetyAgreed}
-                whileHover={{ scale: 1.01 }}
-                whileTap={{ scale: 0.98 }}
-                className="min-h-[48px] px-6 py-2.5 rounded-xl bg-brand hover:bg-brand-hover disabled:opacity-50 text-brand-fg text-sm font-semibold inline-flex items-center gap-2 transition-colors"
-              >
-                <Send className="w-4 h-4" />
-                <span>
-                  {submitting
-                    ? t.common.loading
-                    : locale === 'fr'
-                      ? 'Envoyer la demande de place'
-                      : 'Send seat request'}
-                </span>
-              </motion.button>
-            </div>
-          </motion.form>
-        )}
-
-        {step === 3 && (
-          <motion.div
-            key="contact-step-3"
-            custom={direction}
-            variants={STEP_SLIDE_VARIANTS}
-            initial="enter"
-            animate="center"
-            exit="exit"
-            className="rounded-3xl border border-border bg-surface p-8 sm:p-10 text-center space-y-6 shadow-xs"
-          >
-            <motion.div
-              initial={{ scale: 0.6, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              transition={{ type: 'spring', stiffness: 360, damping: 22 }}
-              className="w-16 h-16 mx-auto rounded-2xl bg-success/12 text-success flex items-center justify-center"
-            >
-              <CheckCircle2 className="w-9 h-9" />
-            </motion.div>
-
-            <div className="space-y-2 max-w-lg mx-auto">
-              <h1 className="font-display text-2xl sm:text-3xl font-semibold text-ink">
-                {locale === 'fr'
-                  ? `Votre message a été envoyé à ${offer.author.firstName}`
-                  : `Your request was sent to ${offer.author.firstName}`}
-              </h1>
-              <p className="text-sm text-ink-soft leading-relaxed">
-                {locale === 'fr'
-                  ? 'La conversation est ouverte dans votre messagerie privée. Vous pourrez y confirmer l’heure exacte et le point de rencontre.'
-                  : 'Your private conversation is now open in Messages so you can confirm the exact pickup time and spot.'}
-              </p>
-            </div>
-
-            <div className="max-w-md mx-auto p-4 rounded-2xl bg-bg border border-border text-left text-xs space-y-2">
-              <p className="flex items-center justify-between">
-                <span className="text-ink-soft">
-                  {locale === 'fr' ? 'Places demandées' : 'Seats requested'}
-                </span>
-                <span className="font-mono font-semibold text-ink">
-                  {requestedSeats}
-                </span>
-              </p>
-              <p className="flex items-center justify-between gap-2">
-                <span className="text-ink-soft shrink-0">
-                  {locale === 'fr' ? 'Rencontre' : 'Pickup'}
-                </span>
-                <span className="font-medium text-ink truncate">
-                  {meetingSpot}
-                </span>
-              </p>
-              <p className="flex items-center justify-between">
-                <span className="text-ink-soft">
-                  {locale === 'fr' ? 'Véhicule' : 'Vehicle'}
-                </span>
-                <span className="font-medium text-ink inline-flex items-center gap-1">
-                  <Car className="w-3.5 h-3.5 text-brand" />
-                  {offer.vehicleModel || 'Confirmé en chat'}
-                </span>
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-              <motion.button
-                type="button"
-                whileHover={{ scale: 1.015 }}
-                whileTap={{ scale: 0.98 }}
-                onClick={onOpenMessages}
-                className="min-h-[48px] px-6 py-2.5 rounded-xl bg-brand hover:bg-brand-hover text-brand-fg text-sm font-semibold inline-flex items-center gap-2 transition-colors"
-              >
-                <MessageSquare className="w-4 h-4" />
-                <span>
-                  {locale === 'fr'
-                    ? 'Ouvrir la conversation'
-                    : 'Open conversation'}
-                </span>
-              </motion.button>
-
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.98 }}
-                onClick={onBackToOffers}
-                className="min-h-[48px] px-5 py-2.5 rounded-xl border border-border bg-surface hover:border-brand text-ink text-sm font-semibold transition-colors"
-              >
-                {locale === 'fr' ? 'Retour aux offres' : 'Back to offers'}
-              </motion.button>
-            </div>
-
-            <p className="text-xs text-ink-soft inline-flex items-center justify-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-success" />
-              <Clock className="w-3.5 h-3.5 text-brand ml-1" />
-              <span>
-                {locale === 'fr'
-                  ? 'Temps de réponse habituel sur le campus : moins de 15 min'
-                  : 'Typical campus driver response time: under 15 min'}
+                {t.booking.messageLabel}
+              </label>
+              <span className="font-mono text-xs text-ink-soft">
+                {MAX_MSG_LENGTH - messageText.length}
               </span>
-            </p>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </section>
+            </div>
+            <p className="text-xs text-ink-soft">{t.booking.messageHelper}</p>
+            <textarea
+              id="booking-message"
+              rows={4}
+              maxLength={MAX_MSG_LENGTH}
+              value={messageText}
+              onChange={(e) => {
+                setCustomMessage(e.target.value);
+              }}
+              className="w-full rounded-[var(--radius-control)] border border-border bg-surface p-3 text-sm text-ink"
+            />
+          </div>
+
+          {/* Transparent Cancellation Policy Before Commitment */}
+          <div className="flex items-start gap-3 rounded-[var(--radius-control)] border border-border bg-surface-muted p-4 text-sm text-ink-soft">
+            <Info
+              className="mt-0.5 h-4 w-4 shrink-0 text-ink"
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+            <p>{t.booking.cancellationRuleNote}</p>
+          </div>
+
+          {/* Single Primary Submit CTA aligned left directly below form */}
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              type="submit"
+              variant="primary"
+              size="touch"
+              loading={submitting}
+            >
+              {t.booking.submitButton}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => router.push(`/offers/${offer.id}`)}
+            >
+              {t.common.cancel}
+            </Button>
+          </div>
+        </form>
+      )}
+    </div>
   );
 }

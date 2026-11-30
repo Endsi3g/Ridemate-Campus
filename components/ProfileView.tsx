@@ -1,261 +1,241 @@
 'use client';
 
-import React, { useState } from 'react';
-import { motion } from 'motion/react';
+import React, { useMemo, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   CheckCircle2,
-  LogIn,
-  LogOut,
-  Mail,
-  Shield,
+  Download,
+  ExternalLink,
+  ShieldAlert,
   ShieldCheck,
-  Sparkles,
   Trash2,
-  UserCheck,
-  UserPlus,
 } from 'lucide-react';
-import type { Locale } from '../lib/ridemate-rules';
-import type { Translations } from '../lib/i18n';
-import type {
-  AdminReportItem,
-  BlockedUserItem,
-  SchoolItem,
-  UserProfile,
-} from './types';
+import type { UserProfile } from '@/components/types';
+import { useThemeLocale } from '@/components/providers/ThemeLocaleProvider';
+import { useRideMateStore } from '@/components/providers/RideMateStoreProvider';
+import { useToast } from '@/components/providers/ToastProvider';
+import { useAnalytics } from '@/components/providers/AnalyticsProvider';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorBanner } from '@/components/ui/error-banner';
+import { getApiClient, type ApiError } from '@/lib/api/client';
+import {
+  RIDE_PREFERENCE_KEYS,
+  type ReportReason,
+  type RidePreferenceKey,
+} from '@/lib/ridemate-rules';
+import { formatRideDate } from '@/lib/i18n';
+import { cn } from '@/lib/utils';
 
-export function ProfileView({
-  user,
-  schools,
-  blockedUsers,
-  adminReports,
-  locale,
-  t,
-  onLocaleChange,
-  onUpdateProfile,
-  onUnblockUser,
-  onUpdateReportStatus,
-  onDeleteAccount,
-  onSignOut,
-  onOpenAuth,
-  onPilotSignIn,
-}: {
-  user: UserProfile | null;
-  schools: SchoolItem[];
-  blockedUsers: BlockedUserItem[];
-  adminReports: AdminReportItem[];
-  locale: Locale;
-  t: Translations;
-  onLocaleChange: (loc: Locale) => void;
-  onUpdateProfile: (payload: {
-    firstName: string;
-    schoolId: number;
-    commuteRole: 'driver' | 'passenger' | 'both';
-    nurturingOptIn: boolean;
-  }) => Promise<void>;
-  onUnblockUser: (blockedId: number) => Promise<void>;
-  onUpdateReportStatus: (
-    id: number,
-    status: 'reviewed' | 'resolved'
-  ) => Promise<void>;
-  onDeleteAccount: () => Promise<void>;
-  onSignOut: () => Promise<void>;
-  onOpenAuth: (mode: 'signin' | 'signup') => void;
-  onPilotSignIn: () => Promise<void>;
-}) {
-  const isDemoMode = !user;
+export function ProfileView() {
+  const router = useRouter();
+  const { t } = useThemeLocale();
+  const { currentUser } = useRideMateStore();
 
-  const [firstName, setFirstName] = useState(
-    user?.firstName ?? 'Alex (Aperçu)'
-  );
+  if (!currentUser) {
+    return (
+      <div className="mx-auto max-w-[720px] px-4 py-16 sm:px-6">
+        <EmptyState
+          variant="no-permission"
+          title={t.errors.signInRequiredTitle}
+          body={t.errors.signInRequiredBody}
+          actionLabel={t.errors.signInCta}
+          onAction={() => router.push('/auth?next=/profile')}
+        />
+      </div>
+    );
+  }
+
+  return <ProfileViewContent key={currentUser.id} currentUser={currentUser} />;
+}
+
+function ProfileViewContent({ currentUser }: { currentUser: UserProfile }) {
+  const router = useRouter();
+  const { t, locale, setLocale, theme, setTheme } = useThemeLocale();
+  const { schools, blockedUsers, adminReports, refreshAll } =
+    useRideMateStore();
+  const { pushToast } = useToast();
+  const { track } = useAnalytics();
+  const api = getApiClient();
+
+  const [firstName, setFirstName] = useState(currentUser.firstName);
   const [schoolId, setSchoolId] = useState<number>(
-    user?.schoolId ?? schools[0]?.id ?? 1
+    currentUser.schoolId ?? schools[0]?.id ?? 1
   );
-  const [commuteRole, setCommuteRole] = useState<
-    'driver' | 'passenger' | 'both'
-  >(user?.commuteRole ?? 'both');
-  const [nurturingOptIn, setNurturingOptIn] = useState<boolean>(
-    user?.nurturingOptIn ?? true
+  const [commuteRole, setCommuteRole] = useState<'driver' | 'passenger' | 'both'>(
+    currentUser.commuteRole ?? 'both'
   );
+  const [nurturingOptIn, setNurturingOptIn] = useState(
+    currentUser.nurturingOptIn ?? true
+  );
+  const [vehicleModel, setVehicleModel] = useState(
+    currentUser.vehicleModel ?? ''
+  );
+  const [vehicleColor, setVehicleColor] = useState(
+    currentUser.vehicleColor ?? ''
+  );
+  const [defaultSeats, setDefaultSeats] = useState(
+    currentUser.defaultSeats ?? 3
+  );
+  const [preferredAmenities, setPreferredAmenities] = useState<string[]>(
+    currentUser.preferredAmenities ?? []
+  );
+  const [bio, setBio] = useState(currentUser.bio ?? '');
+
   const [saving, setSaving] = useState(false);
-  const [savedNotice, setSavedNotice] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [unblockBusyId, setUnblockBusyId] = useState<number | null>(null);
+  const [reportFilter, setReportFilter] = useState<
+    'all' | 'open' | 'reviewed' | 'resolved'
+  >('all');
+  const [reportBusyId, setReportBusyId] = useState<number | null>(null);
+
+  const filteredReports = useMemo(() => {
+    if (reportFilter === 'all') return adminReports;
+    return adminReports.filter((r) => r.status === reportFilter);
+  }, [adminReports, reportFilter]);
+
+  const toggleAmenity = (key: string) => {
+    setPreferredAmenities((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+    );
+  };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isDemoMode) {
-      onOpenAuth('signup');
-      return;
-    }
-    if (!firstName.trim()) return;
     setSaving(true);
-    setSavedNotice(false);
+    setSaveError(null);
     try {
-      await onUpdateProfile({
-        firstName: firstName.trim(),
+      await api.updateProfile({
+        firstName,
         schoolId,
         commuteRole,
         nurturingOptIn,
+        vehicleModel,
+        vehicleColor,
+        defaultSeats,
+        preferredAmenities,
+        bio,
       });
-      setSavedNotice(true);
-      setTimeout(() => setSavedNotice(false), 3000);
+      await refreshAll();
+      pushToast({ message: t.profile.savedMessage, variant: 'success' });
+    } catch (err) {
+      const apiErr = err as ApiError;
+      setSaveError(
+        apiErr.isOffline ? t.errors.offlineAction : t.errors.networkAction
+      );
     } finally {
       setSaving(false);
     }
   };
 
-  const nurturingTimeline =
-    locale === 'fr'
-      ? [
-          {
-            day: 'Jour 0',
-            title: 'Bienvenue & guide sécurité campus',
-            status: 'Envoyé',
-          },
-          {
-            day: 'Jour +2',
-            title: 'Corridors actifs vers votre établissement',
-            status: 'Planifié',
-          },
-          {
-            day: 'Jour +5',
-            title: 'Points de rencontre publics & Loi 25',
-            status: 'Planifié',
-          },
-          {
-            day: 'Jour +10',
-            title: 'Astuces application mobile & cohorte',
-            status: 'Planifié',
-          },
-        ]
-      : [
-          {
-            day: 'Day 0',
-            title: 'Welcome & campus safety checklist',
-            status: 'Sent',
-          },
-          {
-            day: 'Day +2',
-            title: 'Active corridors near your campus',
-            status: 'Scheduled',
-          },
-          {
-            day: 'Day +5',
-            title: 'Safe public pickup spots & Law 25',
-            status: 'Scheduled',
-          },
-          {
-            day: 'Day +10',
-            title: 'Mobile app tips & classmate invites',
-            status: 'Scheduled',
-          },
-        ];
+  const handleExportLaw25 = async () => {
+    setExporting(true);
+    try {
+      const data = await api.exportPersonalData();
+      const blob = new Blob([JSON.stringify(data, null, 2)], {
+        type: 'application/json',
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `ridemate-law25-${currentUser.id}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      track('law25_export', { userId: currentUser.id });
+      pushToast({ message: t.profile.exportDataSuccess, variant: 'success' });
+    } catch (err) {
+      const apiErr = err as ApiError;
+      pushToast({
+        message: apiErr.isOffline
+          ? t.errors.offlineAction
+          : t.errors.networkAction,
+        variant: 'error',
+      });
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    setDeleting(true);
+    try {
+      await api.deleteAccount();
+      await refreshAll();
+      setDeleteOpen(false);
+      router.push('/');
+    } catch (err) {
+      const apiErr = err as ApiError;
+      pushToast({
+        message: apiErr.isOffline
+          ? t.errors.offlineAction
+          : t.errors.networkAction,
+        variant: 'error',
+      });
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   return (
-    <section className="max-w-3xl mx-auto px-4 sm:px-6 py-8 space-y-8">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-semibold text-ink tracking-tight">
+    <div className="mx-auto max-w-[720px] px-4 py-8 sm:px-6 lg:py-12">
+      <header className="space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="font-display text-3xl font-bold text-ink sm:text-4xl">
             {t.profile.heading}
           </h1>
-          <p className="text-sm text-ink-soft mt-1">{t.profile.subheading}</p>
+          <Badge variant={currentUser.emailVerified ? 'success' : 'warning'}>
+            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+            {currentUser.emailVerified
+              ? t.auth.verifiedBadge
+              : t.auth.unverifiedBadge}
+          </Badge>
         </div>
+        <p className="text-base text-ink-soft">{t.profile.subheading}</p>
+      </header>
 
-        {user && (
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.97 }}
-            onClick={() => void onSignOut()}
-            className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-danger bg-surface border border-danger/30 hover:bg-danger/10 rounded-xl transition-colors whitespace-nowrap self-start sm:self-auto"
-          >
-            <LogOut className="w-4 h-4" />
-            <span>{t.auth.signOut}</span>
-          </motion.button>
+      {/* Single-Column Form — Identity & Vehicle Defaults */}
+      <form onSubmit={handleSave} className="mt-10 space-y-10" noValidate>
+        {saveError && (
+          <ErrorBanner
+            whatHappened={t.errors.whatHappenedDefault}
+            whatToDo={saveError}
+          />
         )}
-      </div>
 
-      {/* Interactive Demo Mode Banner */}
-      {isDemoMode && (
-        <div className="p-5 rounded-2xl bg-brand/8 border border-brand/25 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <Sparkles className="w-5 h-5 text-brand shrink-0 mt-0.5" />
-            <div className="text-xs sm:text-sm space-y-0.5">
-              <p className="font-semibold text-ink">
-                {locale === 'fr'
-                  ? 'Aperçu du profil étudiant (Mode démo)'
-                  : 'Student Profile Preview (Demo Mode)'}
-              </p>
-              <p className="text-ink-soft">
-                {locale === 'fr'
-                  ? 'Connectez-vous ou inscrivez-vous pour personnaliser votre profil, enregistrer votre école et gérer vos préférences Loi 25.'
-                  : 'Sign in or create an account to save your campus profile, custom school, and Law 25 preferences.'}
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.97 }}
-              onClick={() => onOpenAuth('signin')}
-              className="min-h-[40px] px-3.5 py-2 text-xs font-semibold text-brand-fg bg-brand hover:bg-brand-hover rounded-lg inline-flex items-center gap-1.5"
-            >
-              <LogIn className="w-3.5 h-3.5" />
-              <span>{t.nav.signIn}</span>
-            </motion.button>
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.97 }}
-              onClick={() => onOpenAuth('signup')}
-              className="min-h-[40px] px-3.5 py-2 text-xs font-semibold text-ink bg-surface border border-border hover:border-brand rounded-lg inline-flex items-center gap-1.5"
-            >
-              <UserPlus className="w-3.5 h-3.5" />
-              <span>{locale === 'fr' ? 'S’inscrire' : 'Sign up'}</span>
-            </motion.button>
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.97 }}
-              onClick={() => void onPilotSignIn()}
-              className="min-h-[40px] px-3.5 py-2 text-xs font-semibold text-ink bg-surface-muted hover:bg-border/60 rounded-lg inline-flex items-center gap-1.5"
-            >
-              <ShieldCheck className="w-3.5 h-3.5 text-brand" />
-              <span>{locale === 'fr' ? 'Pilote' : 'Pilot'}</span>
-            </motion.button>
-          </div>
-        </div>
-      )}
+        <section className="space-y-6">
+          <h2 className="font-display text-2xl font-semibold text-ink">
+            {t.profile.identitySectionTitle}
+          </h2>
 
-      {/* Profile Form */}
-      <form
-        onSubmit={handleSave}
-        className="bg-surface border border-border rounded-2xl p-6 space-y-5 shadow-xs"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs font-semibold text-success">
-            <UserCheck className="w-4 h-4" />
-            <span>
-              {isDemoMode
-                ? locale === 'fr'
-                  ? 'Exemple de profil étudiant vérifié'
-                  : 'Sample verified student profile'
-                : user.emailVerified
-                  ? t.auth.verifiedBadge
-                  : locale === 'fr'
-                    ? 'Compte étudiant actif'
-                    : 'Active student account'}
-            </span>
+          <div className="space-y-2">
+            <label
+              htmlFor="profile-email"
+              className="block text-sm font-medium text-ink"
+            >
+              {t.profile.emailLabel}
+            </label>
+            <input
+              id="profile-email"
+              type="email"
+              readOnly
+              value={currentUser.schoolEmail}
+              className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-surface-muted px-4 text-sm text-ink-soft"
+            />
           </div>
-          {user?.authProvider && (
-            <span className="text-[11px] font-mono text-ink-soft">
-              {locale === 'fr' ? 'Méthode :' : 'Provider:'} {user.authProvider}
-            </span>
-          )}
-        </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
+          <div className="space-y-2">
             <label
               htmlFor="profile-firstname"
-              className="block text-sm font-medium text-ink mb-1.5"
+              className="block text-sm font-medium text-ink"
             >
               {t.profile.firstNameLabel}
             </label>
@@ -266,14 +246,14 @@ export function ProfileView({
               maxLength={60}
               value={firstName}
               onChange={(e) => setFirstName(e.target.value)}
-              className="w-full min-h-[44px] px-3.5 py-2 text-sm rounded-xl border border-border bg-bg text-ink focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
+              className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-surface px-4 text-sm text-ink"
             />
           </div>
 
-          <div>
+          <div className="space-y-2">
             <label
               htmlFor="profile-school"
-              className="block text-sm font-medium text-ink mb-1.5"
+              className="block text-sm font-medium text-ink"
             >
               {t.profile.schoolLabel}
             </label>
@@ -281,7 +261,7 @@ export function ProfileView({
               id="profile-school"
               value={schoolId}
               onChange={(e) => setSchoolId(Number(e.target.value))}
-              className="w-full min-h-[44px] px-3.5 py-2 text-sm rounded-xl border border-border bg-bg text-ink focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
+              className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-surface px-3 text-sm text-ink"
             >
               {schools.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -290,314 +270,433 @@ export function ProfileView({
               ))}
             </select>
           </div>
-        </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label
-              htmlFor="profile-email"
-              className="block text-sm font-medium text-ink mb-1.5"
-            >
-              {t.profile.emailLabel}
-            </label>
-            <input
-              id="profile-email"
-              type="email"
-              readOnly
-              value={user?.schoolEmail ?? 'alex.pilote@umontreal.ca'}
-              className="w-full min-h-[44px] px-3.5 py-2 text-sm rounded-xl border border-border bg-surface-muted/70 text-ink-soft"
+          <div className="space-y-2">
+            <span className="block text-sm font-medium text-ink">
+              {t.profile.commuteRoleLabel}
+            </span>
+            <div className="grid grid-cols-3 gap-2">
+              {(['passenger', 'driver', 'both'] as const).map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  aria-pressed={commuteRole === r}
+                  onClick={() => setCommuteRole(r)}
+                  className={cn(
+                    'min-h-[44px] rounded-[var(--radius-control)] border px-3 text-sm font-medium transition-colors duration-150',
+                    commuteRole === r
+                      ? 'border-brand bg-brand/10 text-brand'
+                      : 'border-border bg-surface text-ink-soft hover:text-ink'
+                  )}
+                >
+                  {t.onboarding.roles[r].title}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <span className="block text-sm font-medium text-ink">
+                {t.profile.languageLabel}
+              </span>
+              <div className="flex gap-2">
+                {(['fr', 'en'] as const).map((lang) => (
+                  <button
+                    key={lang}
+                    type="button"
+                    aria-pressed={locale === lang}
+                    onClick={() => setLocale(lang)}
+                    className={cn(
+                      'min-h-[44px] flex-1 rounded-[var(--radius-control)] border px-3 text-sm font-medium transition-colors duration-150',
+                      locale === lang
+                        ? 'border-brand bg-brand/10 text-brand'
+                        : 'border-border bg-surface text-ink-soft hover:text-ink'
+                    )}
+                  >
+                    {lang === 'fr' ? 'Français' : 'English'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <span className="block text-sm font-medium text-ink">
+                {t.profile.themeLabel}
+              </span>
+              <div className="flex gap-2">
+                {(['light', 'dark'] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    aria-pressed={theme === mode}
+                    onClick={() => setTheme(mode)}
+                    className={cn(
+                      'min-h-[44px] flex-1 rounded-[var(--radius-control)] border px-3 text-sm font-medium transition-colors duration-150',
+                      theme === mode
+                        ? 'border-brand bg-brand/10 text-brand'
+                        : 'border-border bg-surface text-ink-soft hover:text-ink'
+                    )}
+                  >
+                    {mode === 'light' ? 'Clair' : 'Sombre'}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-baseline justify-between">
+              <label
+                htmlFor="profile-bio"
+                className="block text-sm font-medium text-ink"
+              >
+                {t.profile.bioLabel}
+              </label>
+              <span className="text-xs text-ink-soft">
+                {t.common.optionalTag}
+              </span>
+            </div>
+            <textarea
+              id="profile-bio"
+              rows={3}
+              maxLength={300}
+              value={bio}
+              onChange={(e) => setBio(e.target.value)}
+              placeholder={t.profile.bioPlaceholder}
+              className="w-full rounded-[var(--radius-control)] border border-border bg-surface p-3 text-sm text-ink"
             />
           </div>
+        </section>
 
-          <div>
+        {/* Vehicle & Driving Defaults */}
+        <section className="space-y-6 border-t border-border pt-8">
+          <h2 className="font-display text-2xl font-semibold text-ink">
+            {t.profile.vehicleSectionTitle}
+          </h2>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <label
+                htmlFor="profile-vehicle"
+                className="block text-sm font-medium text-ink"
+              >
+                {t.publish.vehicleModelLabel}
+              </label>
+              <input
+                id="profile-vehicle"
+                type="text"
+                maxLength={80}
+                value={vehicleModel}
+                onChange={(e) => setVehicleModel(e.target.value)}
+                placeholder={t.publish.vehicleModelPlaceholder}
+                className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-surface px-4 text-sm text-ink"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <label
+                htmlFor="profile-color"
+                className="block text-sm font-medium text-ink"
+              >
+                {t.publish.vehicleColorLabel}
+              </label>
+              <input
+                id="profile-color"
+                type="text"
+                maxLength={40}
+                value={vehicleColor}
+                onChange={(e) => setVehicleColor(e.target.value)}
+                placeholder={t.publish.vehicleColorPlaceholder}
+                className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-surface px-4 text-sm text-ink"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2">
             <label
-              htmlFor="profile-commute-role"
-              className="block text-sm font-medium text-ink mb-1.5"
+              htmlFor="profile-seats"
+              className="block text-sm font-medium text-ink"
             >
-              {locale === 'fr' ? 'Rôle de covoiturage' : 'Carpool role'}
+              {t.onboarding.defaultSeatsLabel}
             </label>
             <select
-              id="profile-commute-role"
-              value={commuteRole}
-              onChange={(e) =>
-                setCommuteRole(
-                  e.target.value as 'driver' | 'passenger' | 'both'
-                )
-              }
-              className="w-full min-h-[44px] px-3.5 py-2 text-sm rounded-xl border border-border bg-bg text-ink focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
+              id="profile-seats"
+              value={defaultSeats}
+              onChange={(e) => setDefaultSeats(Number(e.target.value))}
+              className="h-11 w-32 rounded-[var(--radius-control)] border border-border bg-surface px-3 text-sm text-ink"
             >
-              <option value="both">
-                {locale === 'fr'
-                  ? 'Conducteur & Passager'
-                  : 'Driver & Passenger'}
-              </option>
-              <option value="passenger">
-                {locale === 'fr' ? 'Passager' : 'Passenger'}
-              </option>
-              <option value="driver">
-                {locale === 'fr' ? 'Conducteur' : 'Driver'}
-              </option>
+              {[1, 2, 3, 4, 5, 6].map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
             </select>
           </div>
-        </div>
 
+          <div className="space-y-2">
+            <span className="block text-sm font-medium text-ink">
+              {t.onboarding.amenitiesLabel}
+            </span>
+            <div className="flex flex-wrap gap-2">
+              {RIDE_PREFERENCE_KEYS.map((prefKey: RidePreferenceKey) => {
+                const active = preferredAmenities.includes(prefKey);
+                return (
+                  <button
+                    key={prefKey}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => toggleAmenity(prefKey)}
+                    className={cn(
+                      'min-h-[40px] rounded-[var(--radius-control)] border px-3 text-sm font-medium transition-colors duration-150',
+                      active
+                        ? 'border-brand bg-brand/10 text-brand'
+                        : 'border-border bg-surface text-ink-soft hover:text-ink'
+                    )}
+                  >
+                    {t.prefs[prefKey]}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <label className="flex min-h-[44px] cursor-pointer items-center gap-3">
+            <input
+              type="checkbox"
+              checked={nurturingOptIn}
+              onChange={(e) => setNurturingOptIn(e.target.checked)}
+              className="h-4 w-4 accent-brand"
+            />
+            <span className="text-sm text-ink">
+              {t.profile.nurturingOptInLabel}
+            </span>
+          </label>
+        </section>
+
+        {/* Single Primary Button aligned left directly below form */}
         <div>
-          <span className="block text-sm font-medium text-ink mb-2">
-            {t.profile.languageLabel}
-          </span>
-          <div className="inline-flex p-1 bg-surface-muted rounded-lg border border-border">
-            <button
-              type="button"
-              onClick={() => onLocaleChange('fr')}
-              className={`min-h-[38px] px-4 py-1.5 text-xs font-semibold rounded-md transition-colors ${
-                locale === 'fr'
-                  ? 'bg-surface text-ink shadow-xs'
-                  : 'text-ink-soft hover:text-ink'
-              }`}
-            >
-              Français (FR)
-            </button>
-            <button
-              type="button"
-              onClick={() => onLocaleChange('en')}
-              className={`min-h-[38px] px-4 py-1.5 text-xs font-semibold rounded-md transition-colors ${
-                locale === 'en'
-                  ? 'bg-surface text-ink shadow-xs'
-                  : 'text-ink-soft hover:text-ink'
-              }`}
-            >
-              English (EN)
-            </button>
-          </div>
-        </div>
-
-        {/* Nurturing Email Sequence Opt-in */}
-        <label className="flex items-start gap-3 p-3.5 rounded-xl bg-surface-muted/60 border border-border cursor-pointer">
-          <input
-            type="checkbox"
-            checked={nurturingOptIn}
-            onChange={(e) => setNurturingOptIn(e.target.checked)}
-            className="mt-0.5 h-4 w-4 accent-[var(--primary)]"
-          />
-          <span className="text-xs text-ink leading-relaxed">
-            {locale === 'fr'
-              ? 'Recevoir les courriels de bienvenue et les corridors populaires de mon établissement.'
-              : 'Receive student onboarding emails and active commute digests for my campus.'}
-          </span>
-        </label>
-
-        <div className="flex items-center justify-between gap-3 pt-2">
-          <div>
-            {savedNotice && (
-              <span
-                role="status"
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-success"
-              >
-                <CheckCircle2 className="w-4 h-4" />
-                {t.profile.savedMessage}
-              </span>
-            )}
-          </div>
-          <motion.button
-            type="submit"
-            whileTap={{ scale: 0.97 }}
-            disabled={saving}
-            className="min-h-[44px] px-5 py-2.5 text-sm font-semibold text-brand-fg bg-brand hover:bg-brand-hover disabled:opacity-60 rounded-xl transition-colors whitespace-nowrap"
-          >
-            {isDemoMode
-              ? locale === 'fr'
-                ? 'Créer mon vrai profil'
-                : 'Create my real profile'
-              : saving
-                ? t.common.loading
-                : t.profile.saveButton}
-          </motion.button>
+          <Button type="submit" variant="primary" size="touch" loading={saving}>
+            <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+            {t.profile.saveButton}
+          </Button>
         </div>
       </form>
 
-      {/* Active Student Email Nurturing Sequence */}
-      <div className="bg-surface border border-border rounded-2xl p-6 space-y-4 shadow-xs">
-        <div className="flex items-center gap-2">
-          <Mail className="w-4 h-4 text-brand" />
-          <h2 className="font-display text-lg font-semibold text-ink">
-            {locale === 'fr'
-              ? 'Séquence courriel étudiante (4 étapes)'
-              : 'Student Onboarding Email Sequence (4 Steps)'}
-          </h2>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {nurturingTimeline.map((item) => (
-            <div
-              key={item.day}
-              className="p-3.5 rounded-xl bg-surface-muted/60 border border-border flex items-start justify-between gap-3"
-            >
-              <div>
-                <p className="text-[11px] font-mono font-semibold text-brand">
-                  {item.day}
-                </p>
-                <p className="text-xs font-semibold text-ink mt-0.5">
-                  {item.title}
-                </p>
-              </div>
-              <span className="text-[11px] font-medium text-ink-soft shrink-0">
-                {item.status}
-              </span>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Blocked Users Section */}
-      {user && (
-        <div className="bg-surface border border-border rounded-2xl p-6 space-y-4 shadow-xs">
-          <h2 className="font-display text-lg font-semibold text-ink">
-            {t.profile.blockedSectionTitle}
-          </h2>
-          {blockedUsers.length === 0 ? (
-            <p className="text-sm text-ink-soft">{t.profile.blockedEmpty}</p>
-          ) : (
-            <ul className="divide-y divide-border">
-              {blockedUsers.map((b) => (
-                <li
-                  key={b.id}
-                  className="py-3 flex items-center justify-between gap-3"
+      {/* Blocked Users */}
+      <section className="mt-12 space-y-4 border-t border-border pt-10">
+        <h2 className="font-display text-2xl font-semibold text-ink">
+          {t.profile.blockedSectionTitle}
+        </h2>
+        {blockedUsers.length === 0 ? (
+          <p className="text-sm text-ink-soft">{t.profile.blockedEmpty}</p>
+        ) : (
+          <ul className="space-y-2">
+            {blockedUsers.map((b) => (
+              <li
+                key={b.id}
+                className="flex items-center justify-between gap-4 rounded-[var(--radius-control)] border border-border bg-surface px-4 py-3"
+              >
+                <div>
+                  <p className="text-sm font-semibold text-ink">{b.firstName}</p>
+                  <p className="text-xs text-ink-soft">{b.schoolName}</p>
+                </div>
+                <Button
+                  variant="outline"
+                  size="compact"
+                  loading={unblockBusyId === b.id}
+                  onClick={async () => {
+                    setUnblockBusyId(b.id);
+                    try {
+                      await api.unblockUser(b.id);
+                      await refreshAll();
+                    } finally {
+                      setUnblockBusyId(null);
+                    }
+                  }}
                 >
-                  <div>
-                    <p className="text-sm font-medium text-ink">
-                      {b.firstName}
-                    </p>
-                    <p className="text-xs text-ink-soft">{b.schoolName}</p>
+                  {t.profile.unblockButton}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {/* Admin Moderation Queue */}
+      {currentUser.role === 'admin' && (
+        <section className="mt-12 space-y-4 border-t border-border pt-10">
+          <div className="space-y-1">
+            <h2 className="flex items-center gap-2 font-display text-2xl font-semibold text-ink">
+              <ShieldAlert className="h-5 w-5 text-brand" aria-hidden="true" />
+              {t.profile.moderationTitle}
+            </h2>
+            <p className="text-sm text-ink-soft">
+              {t.profile.moderationSubtitle}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                { id: 'all', label: t.profile.filterAll },
+                { id: 'open', label: t.profile.filterOpen },
+                { id: 'reviewed', label: t.profile.filterReviewed },
+                { id: 'resolved', label: t.profile.filterResolved },
+              ] as const
+            ).map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                aria-pressed={reportFilter === f.id}
+                onClick={() => setReportFilter(f.id)}
+                className={cn(
+                  'min-h-[36px] rounded-[var(--radius-control)] border px-3 text-xs font-medium transition-colors duration-150',
+                  reportFilter === f.id
+                    ? 'border-brand bg-brand/10 text-brand'
+                    : 'border-border bg-surface text-ink-soft hover:text-ink'
+                )}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+
+          {filteredReports.length === 0 ? (
+            <p className="text-sm text-ink-soft">{t.profile.moderationEmpty}</p>
+          ) : (
+            <ul className="space-y-3">
+              {filteredReports.map((rep) => (
+                <li
+                  key={rep.id}
+                  className="space-y-3 rounded-[var(--radius-container)] border border-border bg-surface p-5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge
+                        variant={
+                          rep.status === 'open'
+                            ? 'danger'
+                            : rep.status === 'reviewed'
+                              ? 'warning'
+                              : 'success'
+                        }
+                      >
+                        {rep.status}
+                      </Badge>
+                      <span className="font-mono text-xs text-ink-soft">
+                        #{rep.id} · {formatRideDate(rep.createdAt, locale)}
+                      </span>
+                    </div>
+                    {rep.targetType === 'offer' && (
+                      <Link
+                        href={`/offers/${rep.targetId}`}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-brand hover:underline"
+                      >
+                        {t.myOffers.viewOffer}
+                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                      </Link>
+                    )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => void onUnblockUser(b.id)}
-                    className="min-h-[40px] px-3.5 py-1.5 text-xs font-medium text-ink hover:bg-surface-muted border border-border rounded-lg"
-                  >
-                    {t.profile.unblockButton}
-                  </button>
+
+                  <p className="text-sm font-semibold text-ink">
+                    {t.report.reasons[rep.reason as ReportReason] ?? rep.reason}
+                  </p>
+                  {rep.details && (
+                    <p className="text-sm text-ink-soft">{rep.details}</p>
+                  )}
+
+                  {rep.status !== 'resolved' && (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {rep.status === 'open' && (
+                        <Button
+                          variant="outline"
+                          size="compact"
+                          loading={reportBusyId === rep.id}
+                          onClick={async () => {
+                            setReportBusyId(rep.id);
+                            try {
+                              await api.updateReportStatus(rep.id, 'reviewed');
+                              await refreshAll();
+                            } finally {
+                              setReportBusyId(null);
+                            }
+                          }}
+                        >
+                          {t.profile.markReviewed}
+                        </Button>
+                      )}
+                      <Button
+                        variant="outline"
+                        size="compact"
+                        loading={reportBusyId === rep.id}
+                        onClick={async () => {
+                          setReportBusyId(rep.id);
+                          try {
+                            await api.updateReportStatus(rep.id, 'resolved');
+                            await refreshAll();
+                          } finally {
+                            setReportBusyId(null);
+                          }
+                        }}
+                      >
+                        {t.profile.markResolved}
+                      </Button>
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
           )}
-        </div>
+        </section>
       )}
 
-      {/* Admin Moderation Queue */}
-      {user?.role === 'admin' && (
-        <div className="bg-surface border border-border rounded-2xl p-6 space-y-4 shadow-xs">
-          <div className="flex items-center gap-2">
-            <Shield className="w-4 h-4 text-brand" />
-            <h2 className="font-display text-lg font-semibold text-ink">
-              {t.profile.moderationTitle}
-            </h2>
-          </div>
-          <p className="text-xs text-ink-soft">
-            {t.profile.moderationSubtitle}
-          </p>
+      {/* Quebec Law 25 — Portability & Erasure */}
+      <section className="mt-12 space-y-6 border-t border-border pt-10">
+        <h2 className="font-display text-2xl font-semibold text-ink">
+          {t.profile.law25SectionTitle}
+        </h2>
 
-          {adminReports.length === 0 ? (
-            <p className="text-sm text-ink-soft">
-              {t.profile.moderationEmpty}
-            </p>
-          ) : (
-            <div className="divide-y divide-border">
-              {adminReports.map((rep) => (
-                <div
-                  key={rep.id}
-                  className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                >
-                  <div className="space-y-0.5 text-sm">
-                    <p className="font-medium text-ink">
-                      {rep.targetType} #{rep.targetId} · {rep.reason}
-                    </p>
-                    <p className="text-xs text-ink-soft">
-                      {rep.details || '—'} · {rep.reporterFirstName} ·{' '}
-                      <span className="font-mono">{rep.status}</span>
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void onUpdateReportStatus(rep.id, 'reviewed')
-                      }
-                      className="min-h-[38px] px-3 py-1.5 text-xs font-medium text-ink border border-border hover:bg-surface-muted rounded-lg"
-                    >
-                      {t.profile.markReviewed}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void onUpdateReportStatus(rep.id, 'resolved')
-                      }
-                      className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-brand-fg bg-brand hover:bg-brand-hover rounded-lg"
-                    >
-                      {t.profile.markResolved}
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+        <div className="space-y-3 rounded-[var(--radius-container)] border border-border bg-surface p-6">
+          <h3 className="text-base font-semibold text-ink">
+            {t.profile.exportDataTitle}
+          </h3>
+          <p className="text-sm text-ink-soft">{t.profile.exportDataDesc}</p>
+          <Button
+            variant="outline"
+            loading={exporting}
+            onClick={() => void handleExportLaw25()}
+          >
+            <Download className="h-4 w-4" aria-hidden="true" />
+            {t.profile.exportDataButton}
+          </Button>
         </div>
-      )}
 
-      {/* Law 25 Account & Data Deletion */}
-      {user && (
-        <div className="bg-surface border border-danger/35 rounded-2xl p-6 space-y-4 shadow-xs">
-          <div className="space-y-1">
-            <h2 className="font-display text-lg font-semibold text-danger">
-              {t.profile.dangerZoneTitle}
-            </h2>
-            <p className="text-xs text-ink-soft leading-relaxed">
-              {t.profile.dangerZoneDesc}
-            </p>
-          </div>
-
-          {!confirmDelete ? (
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.97 }}
-              onClick={() => setConfirmDelete(true)}
-              className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-danger hover:bg-danger/10 border border-danger/40 rounded-lg transition-colors whitespace-nowrap"
-            >
-              <Trash2 className="w-4 h-4" />
-              {t.profile.deleteAccountButton}
-            </motion.button>
-          ) : (
-            <div className="p-4 rounded-xl bg-danger/10 border border-danger/30 space-y-3">
-              <p className="text-sm font-semibold text-danger">
-                {t.profile.deleteConfirmTitle}
-              </p>
-              <p className="text-xs text-ink">{t.profile.deleteConfirmDesc}</p>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  disabled={deleting}
-                  onClick={async () => {
-                    setDeleting(true);
-                    try {
-                      await onDeleteAccount();
-                    } finally {
-                      setDeleting(false);
-                    }
-                  }}
-                  className="min-h-[44px] px-4 py-2 text-xs font-semibold text-white bg-danger hover:opacity-90 rounded-lg"
-                >
-                  {deleting ? t.common.loading : t.profile.confirmDeleteAccount}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmDelete(false)}
-                  className="min-h-[44px] px-4 py-2 text-xs font-medium text-ink hover:bg-surface rounded-lg"
-                >
-                  {t.common.cancel}
-                </button>
-              </div>
-            </div>
-          )}
+        <div className="space-y-3 rounded-[var(--radius-container)] border border-danger/30 bg-surface p-6">
+          <h3 className="text-base font-semibold text-danger">
+            {t.profile.dangerZoneTitle}
+          </h3>
+          <p className="text-sm text-ink-soft">{t.profile.dangerZoneDesc}</p>
+          <Button
+            variant="destructive"
+            onClick={() => setDeleteOpen(true)}
+          >
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
+            {t.profile.deleteAccountButton}
+          </Button>
         </div>
-      )}
-    </section>
+      </section>
+
+      <ConfirmDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title={t.profile.deleteConfirmTitle}
+        description={t.profile.deleteConfirmDesc}
+        confirmLabel={t.profile.confirmDeleteAccount}
+        cancelLabel={t.common.cancel}
+        loading={deleting}
+        onConfirm={handleDeleteAccount}
+      />
+    </div>
   );
 }

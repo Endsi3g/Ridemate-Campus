@@ -1,658 +1,593 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
-import { motion } from 'motion/react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowLeft,
   Ban,
-  Check,
-  Clock,
+  Calendar,
+  ExternalLink,
   Flag,
-  LogIn,
-  MessageSquare,
   Send,
-  ShieldCheck,
-  Sparkles,
-  UserPlus,
+  ShieldAlert,
+  User,
 } from 'lucide-react';
-import type { Locale } from '../lib/ridemate-rules';
+import type { ChatMessage } from '@/components/types';
+import { useThemeLocale } from '@/components/providers/ThemeLocaleProvider';
+import { useRideMateStore } from '@/components/providers/RideMateStoreProvider';
+import { useToast } from '@/components/providers/ToastProvider';
+import { BookingStatusCard } from '@/components/booking/BookingStatusCard';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorBanner } from '@/components/ui/error-banner';
+import { InboxSkeleton } from '@/components/ui/skeleton';
+import { getApiClient, type ApiError } from '@/lib/api/client';
 import {
+  formatRelativeDayLabel,
   formatRideDate,
   formatRideTime24,
-  type Translations,
-} from '../lib/i18n';
-import { fetchRealRoadRoute } from '../lib/route-client';
-import type {
-  ChatMessage,
-  ConversationSummary,
-  RideOffer,
-  UserProfile,
-} from './types';
+} from '@/lib/i18n';
+import { cn } from '@/lib/utils';
 
-function buildDemoConversations(locale: Locale): {
-  conversations: ConversationSummary[];
-  messagesByConv: Record<number, ChatMessage[]>;
-} {
-  const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
-  const inTwoDays = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
-  const sent1 = new Date(Date.now() - 55 * 60 * 1000).toISOString();
-  const sent2 = new Date(Date.now() - 42 * 60 * 1000).toISOString();
-  const sent3 = new Date(Date.now() - 18 * 60 * 1000).toISOString();
+const MAX_MESSAGE_LEN = 1000;
 
-  const conversations: ConversationSummary[] = [
-    {
-      id: -101,
-      offerId: -1,
-      createdAt: sent1,
-      isBlocked: false,
-      offer: {
-        id: -1,
-        departure: 'Métro Longueuil–Université-de-Sherbrooke',
-        destination: 'Pavillon Roger-Gaudry — Université de Montréal',
-        departureTime: tomorrow,
-        seats: 3,
-        status: 'open',
-        authorId: -501,
-      },
-      peer: {
-        id: -501,
-        firstName: 'Camille',
-        schoolName: 'Université de Montréal',
-        emailVerified: true,
-      },
-      lastMessage: {
-        id: -2,
-        body:
-          locale === 'fr'
-            ? 'Oui j’ai encore 2 places ! Je serai devant la sortie principale en Honda Civic grise.'
-            : 'Yes, I still have 2 seats! I’ll be right outside the main exit in a grey Honda Civic.',
-        senderId: -501,
-        sentAt: sent2,
-      },
-    },
-    {
-      id: -102,
-      offerId: -2,
-      createdAt: sent3,
-      isBlocked: false,
-      offer: {
-        id: -2,
-        departure: 'Station Montmorency — Laval',
-        destination: 'Pavillon Principal — Polytechnique Montréal',
-        departureTime: inTwoDays,
-        seats: 2,
-        status: 'open',
-        authorId: -502,
-      },
-      peer: {
-        id: -502,
-        firstName: 'Malik',
-        schoolName: 'Polytechnique Montréal',
-        emailVerified: true,
-      },
-      lastMessage: {
-        id: -3,
-        body:
-          locale === 'fr'
-            ? 'Super, on se retrouve à 07 h 35 près du dépose-minute STM.'
-            : 'Sounds great, let’s meet at 07:35 near the STM drop-off lane.',
-        senderId: -502,
-        sentAt: sent3,
-      },
-    },
-  ];
+export function MessagesView() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const { t, locale } = useThemeLocale();
+  const {
+    currentUser,
+    sessionReady,
+    conversations,
+    refreshMessages,
+    refreshAll,
+  } = useRideMateStore();
+  const { pushToast } = useToast();
+  const api = getApiClient();
 
-  const messagesByConv: Record<number, ChatMessage[]> = {
-    [-101]: [
-      {
-        id: -1,
-        conversationId: -101,
-        senderId: 0,
-        senderFirstName: locale === 'fr' ? 'Vous (Démo)' : 'You (Demo)',
-        body:
-          locale === 'fr'
-            ? 'Bonjour Camille, j’ai vu ton trajet de Métro Longueuil vers Roger-Gaudry demain matin. As-tu encore une place disponible ?'
-            : 'Hi Camille, I saw your ride from Longueuil Metro to Roger-Gaudry tomorrow morning. Do you still have a seat available?',
-        emailNotified: true,
-        sentAt: sent1,
-      },
-      {
-        id: -2,
-        conversationId: -101,
-        senderId: -501,
-        senderFirstName: 'Camille',
-        body:
-          locale === 'fr'
-            ? 'Oui j’ai encore 2 places ! Je serai devant la sortie principale en Honda Civic grise. On partage juste l’essence.'
-            : 'Yes, I still have 2 seats! I’ll be right outside the main exit in a grey Honda Civic. We just split gas.',
-        emailNotified: true,
-        sentAt: sent2,
-      },
-    ],
-    [-102]: [
-      {
-        id: -3,
-        conversationId: -102,
-        senderId: -502,
-        senderFirstName: 'Malik',
-        body:
-          locale === 'fr'
-            ? 'Super, on se retrouve à 07 h 35 près du dépose-minute STM.'
-            : 'Sounds great, let’s meet at 07:35 near the STM drop-off lane.',
-        emailNotified: true,
-        sentAt: sent3,
-      },
-    ],
-  };
-
-  return { conversations, messagesByConv };
-}
-
-export function MessagesView({
-  currentUser,
-  conversations,
-  selectedConversationId,
-  messages,
-  pendingDraftOffer,
-  initialDraftText,
-  loadingInbox,
-  loadingThread,
-  locale,
-  t,
-  onSelectConversation,
-  onSendInExisting,
-  onStartNewConversation,
-  onReportMessage,
-  onBlockUser,
-  onBrowseOffers,
-  onOpenAuth,
-  onPilotSignIn,
-}: {
-  currentUser: UserProfile | null;
-  conversations: ConversationSummary[];
-  selectedConversationId: number | null;
-  messages: ChatMessage[];
-  pendingDraftOffer: RideOffer | null;
-  initialDraftText: string;
-  loadingInbox: boolean;
-  loadingThread: boolean;
-  locale: Locale;
-  t: Translations;
-  onSelectConversation: (conversationId: number | null) => void;
-  onSendInExisting: (conversationId: number, text: string) => Promise<void>;
-  onStartNewConversation: (offerId: number, text: string) => Promise<void>;
-  onReportMessage: (messageId: number) => void;
-  onBlockUser: (peerId: number, peerName: string) => Promise<void>;
-  onBrowseOffers: () => void;
-  onOpenAuth: (mode: 'signin' | 'signup') => void;
-  onPilotSignIn: () => Promise<void>;
-}) {
-  const isDemoMode = !currentUser;
-  const demoData = buildDemoConversations(locale);
-  const [demoSelectedId, setDemoSelectedId] = useState<number>(-101);
-  const [demoPromptVisible, setDemoPromptVisible] = useState(false);
-
-  const displayedConversations = isDemoMode
-    ? demoData.conversations
-    : conversations;
-  const effectiveSelectedId = isDemoMode
-    ? demoSelectedId
-    : selectedConversationId;
-  const displayedMessages = isDemoMode
-    ? demoData.messagesByConv[demoSelectedId] ?? []
-    : messages;
-
-  const syncKey = `${effectiveSelectedId ?? 'new'}:${pendingDraftOffer?.id ?? 0}:${initialDraftText}`;
-  const [prevSyncKey, setPrevSyncKey] = useState(syncKey);
-  const [draft, setDraft] = useState(initialDraftText);
-  const [sending, setSending] = useState(false);
-  const [sendError, setSendError] = useState<string | null>(null);
-  const bottomRef = useRef<HTMLDivElement | null>(null);
-
-  if (prevSyncKey !== syncKey) {
-    setPrevSyncKey(syncKey);
-    setDraft(initialDraftText);
-    setSendError(null);
-  }
-
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [displayedMessages.length]);
-
-  const activeConversation =
-    displayedConversations.find((c) => c.id === effectiveSelectedId) ?? null;
-
-  const activeOrigin =
-    activeConversation?.offer.departure ?? pendingDraftOffer?.departure ?? '';
-  const activeDest =
-    activeConversation?.offer.destination ?? pendingDraftOffer?.destination ?? '';
-
-  const [linkedRouteEta, setLinkedRouteEta] = useState<{
-    key: string;
-    durationMinutes: number;
-    distanceKm: number;
+  const initialConvParam = Number(searchParams.get('c') ?? '0') || null;
+  const [selectionOverride, setSelectionOverride] = useState<{
+    param: number | null;
+    id: number | null;
   } | null>(null);
 
-  useEffect(() => {
-    if (!activeOrigin || !activeDest) return;
-    const key = `${activeOrigin}->${activeDest}`;
-    let cancelled = false;
-    void fetchRealRoadRoute({
-      originLabel: activeOrigin,
-      destinationLabel: activeDest,
-    }).then((route) => {
-      if (!cancelled && route) {
-        setLinkedRouteEta({
-          key,
-          durationMinutes: route.durationMinutes,
-          distanceKm: route.distanceKm,
+  const selectedId =
+    selectionOverride && selectionOverride.param === initialConvParam
+      ? selectionOverride.id
+      : (initialConvParam ?? conversations[0]?.id ?? null);
+
+  const setSelectedId = (id: number | null) =>
+    setSelectionOverride({ param: initialConvParam, id });
+
+  const [threadState, setThreadState] = useState<{
+    convId: number;
+    messages: ChatMessage[];
+    isBlocked: boolean;
+    error: string | null;
+  } | null>(null);
+  const messages =
+    threadState?.convId === selectedId ? threadState.messages : [];
+  const isBlocked =
+    threadState?.convId === selectedId ? threadState.isBlocked : false;
+  const loadingThread =
+    Boolean(currentUser && selectedId) && threadState?.convId !== selectedId;
+
+  const [draft, setDraft] = useState('');
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
+  const [blockOpen, setBlockOpen] = useState(false);
+  const [blockBusy, setBlockBusy] = useState(false);
+
+  // Internal scroll container ref (NEVER scrolls the outer window!)
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+
+  const activeConversation = useMemo(
+    () => conversations.find((c) => c.id === selectedId) ?? null,
+    [conversations, selectedId]
+  );
+
+  const loadThread = useCallback(
+    async (convId: number) => {
+      try {
+        const res = await api.getMessages(convId);
+        setThreadState({
+          convId,
+          messages: res.messages,
+          isBlocked: res.isBlocked,
+          error: null,
+        });
+        await api.markConversationRead(convId);
+        await refreshMessages();
+      } catch (err) {
+        const apiErr = err as ApiError;
+        setThreadState({
+          convId,
+          messages: [],
+          isBlocked: false,
+          error: apiErr.isOffline
+            ? t.errors.offlineAction
+            : t.errors.networkAction,
         });
       }
-    });
+    },
+    [api, refreshMessages, t]
+  );
+
+  useEffect(() => {
+    if (!currentUser || !selectedId) return;
+    let cancelled = false;
+    void api
+      .getMessages(selectedId)
+      .then(async (res) => {
+        if (cancelled) return;
+        setThreadState({
+          convId: selectedId,
+          messages: res.messages,
+          isBlocked: res.isBlocked,
+          error: null,
+        });
+        await api.markConversationRead(selectedId);
+        if (!cancelled) await refreshMessages();
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        const apiErr = err as ApiError;
+        setThreadState({
+          convId: selectedId,
+          messages: [],
+          isBlocked: false,
+          error: apiErr.isOffline
+            ? t.errors.offlineAction
+            : t.errors.networkAction,
+        });
+      });
     return () => {
       cancelled = true;
     };
-  }, [activeOrigin, activeDest]);
+  }, [currentUser, selectedId, api, refreshMessages, t]);
 
-  const activeEta =
-    linkedRouteEta && linkedRouteEta.key === `${activeOrigin}->${activeDest}`
-      ? linkedRouteEta
-      : null;
-
-  const isComposingNew =
-    !isDemoMode && Boolean(pendingDraftOffer && !activeConversation);
-  const hasRightPane = Boolean(activeConversation || isComposingNew);
-
-  const handleSend = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (isDemoMode) {
-      setDemoPromptVisible(true);
-      return;
+  // Keep internal chat panel scrolled to bottom without moving the outer page
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
     }
-    const trimmed = draft.trim();
-    if (!trimmed) return;
+  }, [messages.length, selectedId]);
+
+  const handleSend = async (textOverride?: string) => {
+    if (!activeConversation) return;
+    const text = (textOverride ?? draft).trim();
+    if (!text) return;
     setSending(true);
     setSendError(null);
     try {
-      if (isComposingNew && pendingDraftOffer) {
-        await onStartNewConversation(pendingDraftOffer.id, trimmed);
-      } else if (activeConversation) {
-        await onSendInExisting(activeConversation.id, trimmed);
-      }
-      setDraft('');
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : '';
-      if (msg === 'rate_limit_exceeded') {
-        setSendError(t.messages.rateLimitError);
-      } else if (msg === 'user_blocked') {
-        setSendError(t.messages.blockedNotice);
-      } else {
-        setSendError(t.common.errorGeneric);
-      }
+      const res = await api.sendMessage(activeConversation.id, text);
+      setThreadState((prev) => ({
+        convId: activeConversation.id,
+        messages: [...(prev?.convId === activeConversation.id ? prev.messages : []), res.message],
+        isBlocked: prev?.isBlocked ?? false,
+        error: null,
+      }));
+      if (!textOverride) setDraft('');
+      await refreshMessages();
+    } catch (err) {
+      const apiErr = err as ApiError;
+      setSendError(
+        apiErr.code === 'user_blocked'
+          ? t.messages.blockedNotice
+          : apiErr.isOffline
+            ? t.errors.offlineAction
+            : t.errors.networkAction
+      );
     } finally {
       setSending(false);
     }
   };
 
-  return (
-    <section className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-semibold text-ink tracking-tight">
-            {t.messages.heading}
-          </h1>
-          <p className="text-sm text-ink-soft mt-1">{t.messages.subheading}</p>
-        </div>
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      void handleSend();
+    }
+  };
+
+  const handleBlockPeer = async () => {
+    if (!activeConversation) return;
+    setBlockBusy(true);
+    try {
+      await api.blockUser(activeConversation.peer.id);
+      await refreshAll();
+      setThreadState((prev) =>
+        prev ? { ...prev, isBlocked: true } : prev
+      );
+      setBlockOpen(false);
+      pushToast({ message: t.offers.blockConfirmAction, variant: 'info' });
+    } finally {
+      setBlockBusy(false);
+    }
+  };
+
+  if (!currentUser && sessionReady) {
+    return (
+      <div className="mx-auto max-w-[720px] px-4 py-16 sm:px-6">
+        <EmptyState
+          variant="no-permission"
+          title={t.errors.signInRequiredTitle}
+          body={t.errors.signInRequiredBody}
+          actionLabel={t.errors.signInCta}
+          onAction={() => router.push('/auth?next=/messages')}
+        />
       </div>
+    );
+  }
 
-      {/* Interactive Demo Mode Banner for Guests */}
-      {isDemoMode && (
-        <div className="p-4 sm:p-5 rounded-2xl bg-brand/8 border border-brand/25 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <Sparkles className="w-5 h-5 text-brand shrink-0 mt-0.5" />
-            <div className="text-xs sm:text-sm text-ink space-y-0.5">
-              <p className="font-semibold text-ink">
-                {locale === 'fr'
-                  ? 'Aperçu interactif de la messagerie (Mode démo)'
-                  : 'Interactive Messaging Preview (Demo Mode)'}
-              </p>
-              <p className="text-ink-soft">
-                {locale === 'fr'
-                  ? 'Explorez comment les étudiants coordonnent leur trajet en toute confidentialité. Connectez-vous pour envoyer de vrais messages.'
-                  : 'Explore how students coordinate pickup details privately. Sign in to send real messages to drivers.'}
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.97 }}
-              onClick={() => onOpenAuth('signin')}
-              className="min-h-[40px] px-3.5 py-2 text-xs font-semibold text-brand-fg bg-brand hover:bg-brand-hover rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap"
-            >
-              <LogIn className="w-3.5 h-3.5" />
-              <span>{t.nav.signIn}</span>
-            </motion.button>
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.97 }}
-              onClick={() => void onPilotSignIn()}
-              className="min-h-[40px] px-3.5 py-2 text-xs font-semibold text-ink bg-surface border border-border hover:border-brand rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap"
-            >
-              <ShieldCheck className="w-3.5 h-3.5 text-brand" />
-              <span>{locale === 'fr' ? 'Compte pilote' : 'Pilot Account'}</span>
-            </motion.button>
-          </div>
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+      <header className="space-y-1">
+        <h1 className="font-display text-3xl font-bold text-ink">
+          {t.messages.heading}
+        </h1>
+        <p className="text-base text-ink-soft">{t.messages.subheading}</p>
+      </header>
+
+      {!sessionReady ? (
+        <div className="mt-6 rounded-[var(--radius-container)] border border-border bg-surface">
+          <InboxSkeleton />
         </div>
-      )}
-
-      {!isDemoMode &&
-      !loadingInbox &&
-      displayedConversations.length === 0 &&
-      !isComposingNew ? (
-        <div className="bg-surface border border-border rounded-2xl p-10 text-center max-w-xl mx-auto shadow-xs">
-          <MessageSquare className="w-7 h-7 text-ink-soft mx-auto mb-3" />
-          <h2 className="font-display text-lg font-semibold text-ink">
-            {t.messages.emptyTitle}
-          </h2>
-          <p className="text-sm text-ink-soft mt-2">{t.messages.emptyBody}</p>
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.97 }}
-            onClick={onBrowseOffers}
-            className="mt-6 min-h-[44px] px-5 py-2.5 text-sm font-semibold text-brand-fg bg-brand hover:bg-brand-hover rounded-xl transition-colors whitespace-nowrap"
-          >
-            {t.hero.primaryCta}
-          </motion.button>
+      ) : conversations.length === 0 ? (
+        <div className="mt-8">
+          <EmptyState
+            variant="first-run"
+            title={t.messages.emptyTitle}
+            body={t.messages.emptyBody}
+            actionLabel={t.messages.emptyCta}
+            onAction={() => router.push('/offers')}
+          />
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 bg-surface border border-border rounded-2xl overflow-hidden min-h-[560px] shadow-xs">
-          {/* Left Pane: Conversations List */}
+        <div className="mt-6 grid h-[calc(100dvh-230px)] min-h-[540px] grid-cols-1 overflow-hidden rounded-[var(--radius-container)] border border-border bg-surface lg:grid-cols-12">
+          {/* Inbox Sidebar */}
           <aside
-            className={`lg:col-span-4 border-b lg:border-b-0 lg:border-r border-border divide-y divide-border overflow-y-auto ${
-              hasRightPane ? 'hidden lg:block' : 'block'
-            }`}
-          >
-            {isComposingNew && pendingDraftOffer && (
-              <div className="p-4 bg-brand/8">
-                <p className="text-xs font-semibold text-brand">
-                  {locale === 'fr'
-                    ? 'Nouvelle discussion'
-                    : 'New conversation'}
-                </p>
-                <p className="text-sm font-semibold text-ink mt-0.5">
-                  {pendingDraftOffer.author.firstName} ·{' '}
-                  {pendingDraftOffer.author.schoolName}
-                </p>
-                <p className="text-xs text-ink-soft truncate mt-0.5">
-                  {pendingDraftOffer.departure} → {pendingDraftOffer.destination}
-                </p>
-              </div>
+            className={cn(
+              'flex flex-col border-border lg:col-span-4 lg:border-r',
+              selectedId !== null && 'hidden lg:flex'
             )}
+          >
+            <ul className="flex-1 divide-y divide-border overflow-y-auto">
+              {conversations.map((conv) => {
+                const active = conv.id === selectedId;
+                const hasUnread = (conv.unreadCount ?? 0) > 0;
+                const timeIso = conv.lastMessage?.sentAt ?? conv.createdAt;
 
-            {displayedConversations.map((conv) => {
-              const selected = conv.id === effectiveSelectedId;
-              return (
-                <button
-                  key={conv.id}
-                  type="button"
-                  onClick={() => {
-                    if (isDemoMode) {
-                      setDemoSelectedId(conv.id);
-                    } else {
-                      onSelectConversation(conv.id);
-                    }
-                  }}
-                  className={`w-full text-left p-4 transition-colors min-h-[76px] ${
-                    selected
-                      ? 'bg-surface-muted border-l-2 border-l-brand'
-                      : 'hover:bg-surface-muted/50'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-ink truncate">
-                      {conv.peer.firstName}
-                    </span>
-                    <span className="text-[11px] font-mono tabular-nums text-ink-soft shrink-0">
-                      {formatRideDate(conv.offer.departureTime, locale)}
-                    </span>
-                  </div>
-                  <p className="text-xs text-ink-soft truncate mt-0.5">
-                    {conv.offer.departure} → {conv.offer.destination}
-                  </p>
-                  {conv.lastMessage && (
-                    <p className="text-xs text-ink-soft/90 truncate mt-1.5">
-                      {conv.lastMessage.body}
-                    </p>
-                  )}
-                </button>
-              );
-            })}
+                return (
+                  <li key={conv.id}>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedId(conv.id)}
+                      className={cn(
+                        'flex min-h-[76px] w-full flex-col gap-1 px-4 py-3 text-left transition-colors duration-150',
+                        active
+                          ? 'bg-brand/8'
+                          : 'hover:bg-surface-muted/60'
+                      )}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-2 font-semibold text-ink">
+                          {hasUnread && (
+                            <span
+                              className="h-2.5 w-2.5 shrink-0 rounded-full bg-brand"
+                              aria-label={t.messages.unreadBadge(
+                                conv.unreadCount ?? 1
+                              )}
+                            />
+                          )}
+                          <span className="truncate">{conv.peer.firstName}</span>
+                        </span>
+                        <span className="shrink-0 font-mono text-xs tabular-nums text-ink-soft">
+                          {formatRideTime24(timeIso, locale)}
+                        </span>
+                      </div>
+
+                      <p className="truncate text-xs font-medium text-ink-soft">
+                        {conv.offer.departure} → {conv.offer.destination}
+                      </p>
+
+                      <div className="mt-1 flex items-center justify-between gap-2">
+                        <p className="truncate text-xs text-ink-soft">
+                          {conv.lastMessage?.body ?? ''}
+                        </p>
+                        {conv.booking && (
+                          <Badge
+                            variant={
+                              conv.booking.status === 'accepted' ||
+                              conv.booking.status === 'completed'
+                                ? 'success'
+                                : conv.booking.status === 'pending'
+                                  ? 'brand'
+                                  : 'neutral'
+                            }
+                          >
+                            {t.booking.statusBadge[conv.booking.status]}
+                          </Badge>
+                        )}
+                      </div>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
           </aside>
 
-          {/* Right Pane: Active Thread or Prefilled New Thread */}
-          <div
-            className={`lg:col-span-8 flex flex-col ${
-              hasRightPane ? 'flex' : 'hidden lg:flex'
-            }`}
+          {/* Active Conversation Pane */}
+          <section
+            className={cn(
+              'flex min-h-0 flex-col lg:col-span-8',
+              selectedId === null && 'hidden lg:flex'
+            )}
           >
-            {!hasRightPane ? (
-              <div className="flex-1 flex items-center justify-center p-8 text-sm text-ink-soft">
+            {!activeConversation ? (
+              <div className="flex flex-1 items-center justify-center p-8 text-center text-sm text-ink-soft">
                 {t.messages.selectConversation}
               </div>
             ) : (
               <>
-                <header className="px-5 py-4 border-b border-border flex flex-wrap items-center justify-between gap-3 bg-surface-muted/50">
-                  <div className="flex items-center gap-3 min-w-0">
-                    {!isDemoMode && (
-                      <button
-                        type="button"
-                        onClick={() => onSelectConversation(null)}
-                        aria-label={t.messages.backToInbox}
-                        className="lg:hidden min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-surface-muted text-ink"
-                      >
-                        <ArrowLeft className="w-4 h-4" />
-                      </button>
-                    )}
+                {/* Thread Header with Clickable Ride & Driver Links */}
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={t.messages.backToInbox}
+                      onClick={() => setSelectedId(null)}
+                      className="lg:hidden"
+                    >
+                      <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+                    </Button>
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-ink truncate">
-                        {activeConversation
-                          ? `${activeConversation.peer.firstName} · ${activeConversation.peer.schoolName}`
-                          : `${pendingDraftOffer?.author.firstName} · ${pendingDraftOffer?.author.schoolName}`}
-                      </p>
-                      <p className="text-xs text-ink-soft truncate">
-                        {t.messages.linkedRide} :{' '}
-                        {activeConversation
-                          ? `${activeConversation.offer.departure} → ${activeConversation.offer.destination} (${formatRideDate(activeConversation.offer.departureTime, locale)} · ${formatRideTime24(activeConversation.offer.departureTime, locale)})`
-                          : pendingDraftOffer
-                            ? `${pendingDraftOffer.departure} → ${pendingDraftOffer.destination} (${formatRideDate(pendingDraftOffer.departureTime, locale)} · ${formatRideTime24(pendingDraftOffer.departureTime, locale)})`
-                            : ''}
-                      </p>
-                      {activeEta && (
-                        <p className="text-[11px] font-mono tabular-nums text-brand font-semibold inline-flex items-center gap-1 mt-0.5">
-                          <Clock className="w-3 h-3 shrink-0" />
-                          <span>
-                            {locale === 'fr' ? 'Durée estimée :' : 'Est. trip:'}{' '}
-                            ~{activeEta.durationMinutes} min ·{' '}
-                            {activeEta.distanceKm} km
-                          </span>
-                        </p>
-                      )}
+                      <div className="flex items-center gap-2">
+                        <Link
+                          href={`/drivers/${activeConversation.peer.id}`}
+                          className="inline-flex items-center gap-1.5 font-semibold text-ink hover:text-brand hover:underline"
+                        >
+                          <User className="h-4 w-4" aria-hidden="true" />
+                          <span>{activeConversation.peer.firstName}</span>
+                        </Link>
+                        <span className="truncate text-xs text-ink-soft">
+                          · {activeConversation.peer.schoolName}
+                        </span>
+                      </div>
+                      <Link
+                        href={`/offers/${activeConversation.offer.id}`}
+                        className="mt-0.5 inline-flex max-w-full items-center gap-1.5 truncate text-xs text-ink-soft hover:text-brand hover:underline"
+                      >
+                        <Calendar className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span className="truncate">
+                          {activeConversation.offer.departure} →{' '}
+                          {activeConversation.offer.destination} ·{' '}
+                          {formatRideDate(
+                            activeConversation.offer.departureTime,
+                            locale
+                          )}
+                        </span>
+                        <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      </Link>
                     </div>
                   </div>
 
-                  {!isDemoMode &&
-                    activeConversation &&
-                    !activeConversation.isBlocked && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void onBlockUser(
-                            activeConversation.peer.id,
-                            activeConversation.peer.firstName
-                          )
-                        }
-                        className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-ink-soft hover:text-danger hover:bg-danger/10 rounded-lg transition-colors whitespace-nowrap"
+                  <div className="flex items-center gap-2">
+                    <Link
+                      href={`/report?type=message&targetId=${messages[messages.length - 1]?.id ?? activeConversation.id}&authorId=${activeConversation.peer.id}&authorName=${encodeURIComponent(activeConversation.peer.firstName)}&next=${encodeURIComponent(`/messages?c=${activeConversation.id}`)}`}
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[var(--radius-control)] border border-border px-3 text-xs font-medium text-ink-soft hover:bg-surface-muted hover:text-ink"
+                    >
+                      <Flag className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span className="hidden sm:inline">
+                        {t.messages.reportMessage}
+                      </span>
+                    </Link>
+
+                    {!isBlocked && (
+                      <Button
+                        variant="destructiveOutline"
+                        size="compact"
+                        onClick={() => setBlockOpen(true)}
                       >
-                        <Ban className="w-3.5 h-3.5" />
-                        {t.messages.blockPerson}
-                      </button>
+                        <Ban className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span className="hidden sm:inline">
+                          {t.messages.blockPerson}
+                        </span>
+                      </Button>
                     )}
-                </header>
-
-                {/* Messages Stream */}
-                <div className="flex-1 overflow-y-auto p-5 space-y-4 max-h-[440px]">
-                  <div className="p-3 rounded-xl bg-surface-muted/70 border border-border text-xs text-ink-soft">
-                    {t.offers.safetyNotice}
                   </div>
+                </div>
 
-                  {isComposingNew ? (
-                    <p className="text-xs text-ink-soft text-center py-6">
-                      {t.messages.starterHint}
-                    </p>
-                  ) : !isDemoMode && loadingThread ? (
-                    <p className="text-xs text-ink-soft text-center py-6">
-                      {t.common.loading}
-                    </p>
+                {/* Live Contextual Booking Status Card */}
+                {activeConversation.booking && (
+                  <div className="border-b border-border px-4 py-3">
+                    <BookingStatusCard
+                      booking={activeConversation.booking}
+                      departureTime={activeConversation.offer.departureTime}
+                      peerName={activeConversation.peer.firstName}
+                      onUpdated={() => loadThread(activeConversation.id)}
+                    />
+                  </div>
+                )}
+
+                {/* Messages Scroll Area (internal scroll only) */}
+                <div
+                  ref={scrollContainerRef}
+                  className="flex-1 space-y-3 overflow-y-auto px-4 py-4"
+                >
+                  {loadingThread && messages.length === 0 ? (
+                    <InboxSkeleton />
                   ) : (
-                    displayedMessages.map((msg) => {
-                      const mine = isDemoMode
-                        ? msg.senderId === 0
-                        : msg.senderId === currentUser.id;
+                    messages.map((msg, idx) => {
+                      const prev = messages[idx - 1];
+                      const currentDay = formatRelativeDayLabel(
+                        msg.sentAt,
+                        locale,
+                        t.messages.todayLabel,
+                        t.messages.yesterdayLabel
+                      );
+                      const prevDay = prev
+                        ? formatRelativeDayLabel(
+                            prev.sentAt,
+                            locale,
+                            t.messages.todayLabel,
+                            t.messages.yesterdayLabel
+                          )
+                        : null;
+                      const showDivider = currentDay !== prevDay;
+                      const isMine =
+                        currentUser && msg.senderId === currentUser.id;
+                      const isSystem = msg.messageType === 'system_booking';
+
                       return (
-                        <div
-                          key={msg.id}
-                          className={`flex flex-col ${
-                            mine ? 'items-end' : 'items-start'
-                          }`}
-                        >
-                          <div
-                            className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
-                              mine
-                                ? 'bg-brand text-brand-fg'
-                                : 'bg-surface-muted text-ink'
-                            }`}
-                          >
-                            <p className="whitespace-pre-wrap break-words">
-                              {msg.body}
-                            </p>
-                          </div>
-                          <div className="mt-1 flex items-center gap-2 text-[11px] text-ink-soft font-mono tabular-nums">
-                            <span>
-                              {msg.senderFirstName} ·{' '}
-                              {formatRideTime24(msg.sentAt, locale)}
-                            </span>
-                            {mine && msg.emailNotified && (
-                              <span className="inline-flex items-center gap-1 font-sans text-ink-soft">
-                                <Check className="w-3 h-3 text-success" />
-                                {t.messages.emailNotifiedHint}
+                        <React.Fragment key={msg.id}>
+                          {showDivider && (
+                            <div className="flex items-center justify-center py-2">
+                              <span className="rounded-full bg-surface-muted px-3 py-0.5 text-xs font-medium text-ink-soft">
+                                {currentDay}
                               </span>
-                            )}
-                            {!isDemoMode && !mine && (
-                              <button
-                                type="button"
-                                onClick={() => onReportMessage(msg.id)}
-                                className="font-sans inline-flex items-center gap-1 text-ink-soft hover:text-danger ml-1"
+                            </div>
+                          )}
+
+                          {isSystem ? (
+                            <div className="flex justify-center">
+                              <p className="max-w-md rounded-[var(--radius-control)] border border-border bg-bg px-4 py-2 text-center text-xs font-medium text-ink-soft">
+                                {msg.body}
+                              </p>
+                            </div>
+                          ) : (
+                            <div
+                              className={cn(
+                                'flex flex-col',
+                                isMine ? 'items-end' : 'items-start'
+                              )}
+                            >
+                              <div
+                                className={cn(
+                                  'max-w-[82%] rounded-[var(--radius-container)] px-4 py-2.5 text-sm leading-relaxed',
+                                  isMine
+                                    ? 'bg-brand text-brand-fg'
+                                    : 'border border-border bg-bg text-ink'
+                                )}
                               >
-                                <Flag className="w-3 h-3" />
-                                {t.messages.reportMessage}
-                              </button>
-                            )}
-                          </div>
-                        </div>
+                                <p className="whitespace-pre-wrap break-words">
+                                  {msg.body}
+                                </p>
+                              </div>
+                              <span className="mt-1 font-mono text-[11px] tabular-nums text-ink-soft">
+                                {msg.senderFirstName} ·{' '}
+                                {formatRideTime24(msg.sentAt, locale)}
+                              </span>
+                            </div>
+                          )}
+                        </React.Fragment>
                       );
                     })
                   )}
-                  <div ref={bottomRef} />
                 </div>
 
-                {/* Composer */}
-                <div className="p-4 border-t border-border bg-surface">
-                  {demoPromptVisible && isDemoMode && (
-                    <div className="mb-3 p-3.5 rounded-xl bg-ink text-bg text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <span>
-                        {locale === 'fr'
-                          ? 'Créez un compte ou connectez-vous pour envoyer de vrais messages aux conducteurs.'
-                          : 'Sign in or create an account to send real messages to campus drivers.'}
-                      </span>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => onOpenAuth('signup')}
-                          className="px-3 py-1.5 rounded-lg bg-brand text-brand-fg hover:bg-brand-hover font-semibold inline-flex items-center gap-1"
-                        >
-                          <UserPlus className="w-3.5 h-3.5" />
-                          <span>
-                            {locale === 'fr' ? 'S’inscrire' : 'Sign up'}
-                          </span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void onPilotSignIn()}
-                          className="px-3 py-1.5 rounded-lg bg-bg/15 hover:bg-bg/25 font-semibold"
-                        >
-                          {locale === 'fr' ? 'Pilote' : 'Pilot'}
-                        </button>
-                      </div>
+                {/* Compose Footer */}
+                <div className="border-t border-border bg-bg px-4 py-3">
+                  {sendError && (
+                    <div className="mb-3">
+                      <ErrorBanner
+                        whatHappened={t.errors.whatHappenedDefault}
+                        whatToDo={sendError}
+                      />
                     </div>
                   )}
 
-                  {activeConversation?.isBlocked ? (
-                    <p
+                  {isBlocked ? (
+                    <div
                       role="status"
-                      className="text-xs font-medium text-danger text-center py-2"
+                      className="flex items-center gap-2 rounded-[var(--radius-control)] border border-danger/30 bg-danger/10 p-3 text-sm text-ink"
                     >
-                      {t.messages.blockedNotice}
-                    </p>
+                      <ShieldAlert
+                        className="h-4 w-4 shrink-0 text-danger"
+                        aria-hidden="true"
+                      />
+                      <span>{t.messages.blockedNotice}</span>
+                    </div>
                   ) : (
-                    <form onSubmit={handleSend} className="space-y-2">
-                      {sendError && (
-                        <p
-                          role="alert"
-                          className="text-xs font-medium text-danger"
-                        >
-                          {sendError}
-                        </p>
-                      )}
-                      <div className="flex flex-col sm:flex-row gap-2">
-                        <label htmlFor="message-composer" className="sr-only">
-                          {t.messages.composePlaceholder}
-                        </label>
-                        <textarea
-                          id="message-composer"
-                          rows={isComposingNew ? 4 : 3}
-                          maxLength={1000}
-                          value={draft}
-                          onChange={(e) => setDraft(e.target.value)}
-                          placeholder={
-                            isDemoMode
-                              ? locale === 'fr'
-                                ? 'Écrivez un message test (mode démo)…'
-                                : 'Type a sample message (demo mode)…'
-                              : t.messages.composePlaceholder
-                          }
-                          className={`flex-1 px-3.5 py-2.5 text-sm leading-relaxed rounded-xl border border-border bg-bg text-ink placeholder:text-ink-soft/70 resize-none focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand ${
-                            isComposingNew ? 'min-h-[112px]' : 'min-h-[76px]'
-                          }`}
-                        />
-                        <motion.button
-                          type="submit"
-                          whileTap={{ scale: 0.97 }}
-                          disabled={sending || (!isDemoMode && !draft.trim())}
-                          className="min-h-[44px] px-5 py-2.5 text-sm font-semibold text-brand-fg bg-brand hover:bg-brand-hover disabled:opacity-50 rounded-xl transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap self-end sm:self-stretch"
-                        >
-                          <Send className="w-4 h-4" />
-                          {t.messages.sendButton}
-                        </motion.button>
+                    <div className="space-y-2">
+                      {/* Campus Quick Replies */}
+                      <div className="flex flex-wrap gap-1.5">
+                        {t.messages.quickReplies.map((reply) => (
+                          <button
+                            key={reply}
+                            type="button"
+                            disabled={sending}
+                            onClick={() => void handleSend(reply)}
+                            className="min-h-[32px] rounded-full border border-border bg-surface px-3 text-xs font-medium text-ink-soft transition-colors duration-150 hover:border-brand/50 hover:text-ink"
+                          >
+                            {reply}
+                          </button>
+                        ))}
                       </div>
-                    </form>
+
+                      <div className="flex items-end gap-2">
+                        <div className="flex-1">
+                          <label htmlFor="chat-compose" className="sr-only">
+                            {t.messages.composeLabel}
+                          </label>
+                          <textarea
+                            id="chat-compose"
+                            rows={2}
+                            maxLength={MAX_MESSAGE_LEN}
+                            value={draft}
+                            onChange={(e) => setDraft(e.target.value)}
+                            onKeyDown={handleKeyDown}
+                            placeholder={t.messages.composePlaceholder}
+                            className="w-full resize-none rounded-[var(--radius-control)] border border-border bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-soft/75 focus-visible:outline-2 focus-visible:outline-brand"
+                          />
+                        </div>
+                        <Button
+                          variant="primary"
+                          loading={sending}
+                          disabled={!draft.trim()}
+                          onClick={() => void handleSend()}
+                        >
+                          <Send className="h-4 w-4" aria-hidden="true" />
+                          <span className="hidden sm:inline">
+                            {t.messages.sendButton}
+                          </span>
+                        </Button>
+                      </div>
+
+                      <div className="flex items-center justify-between text-xs text-ink-soft">
+                        <span>{t.messages.enterHint}</span>
+                        <span className="font-mono tabular-nums">
+                          {draft.length}/{MAX_MESSAGE_LEN}
+                        </span>
+                      </div>
+                    </div>
                   )}
                 </div>
+
+                <ConfirmDialog
+                  open={blockOpen}
+                  onOpenChange={setBlockOpen}
+                  title={t.offers.blockConfirmTitle(
+                    activeConversation.peer.firstName
+                  )}
+                  description={t.offers.blockConfirmBody(
+                    activeConversation.peer.firstName
+                  )}
+                  confirmLabel={t.offers.blockConfirmAction}
+                  cancelLabel={t.common.cancel}
+                  loading={blockBusy}
+                  onConfirm={handleBlockPeer}
+                />
               </>
             )}
-          </div>
+          </section>
         </div>
       )}
-    </section>
+    </div>
   );
 }

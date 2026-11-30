@@ -1,19 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  applyBookingTransition,
   buildPrefilledStarterMessage,
+  buildRideIcsContent,
   calibrateCampusDrivingMinutes,
+  canLeaveVerifiedReview,
   canStartConversation,
+  classifyCancellationTiming,
   computeEffectiveOfferStatus,
   computeHaversineKm,
   estimateDrivingMinutes,
+  estimateFuelShareCad,
   filterAndSortPublicOffers,
+  findMatchingSpotCoords,
   isAuthorizedSchoolEmail,
   isValidEmailAddress,
   sanitizePublicUser,
   sanitizeRidePreferences,
   sortFavoriteOffers,
   toggleFavoriteId,
+  validateBookingRequest,
   validateOfferInput,
   validatePhotoDataUrl,
 } from './ridemate-rules';
@@ -21,7 +28,11 @@ import {
   computeAverageRating,
   getDriverTrackRecord,
 } from './driver-track-record';
-import { computeLiveTrackingMetrics } from './route-client';
+import {
+  computeLiveTrackingMetrics,
+  decodeEncodedPolylineToLngLat,
+} from './route-client';
+import { DICTIONARY, formatRideTime24 } from './i18n';
 import {
   formatSafetyCaseReference,
   getAdaptiveOnboardingSteps,
@@ -283,75 +294,204 @@ test('Universal email, photo upload validation, ride preferences & route distanc
   assert.equal(calibrated, 36);
 });
 
-test('Driver star ratings & public track record merge live user reviews accurately', () => {
-  assert.equal(computeAverageRating([5, 4, 5]), 4.7);
-  assert.equal(computeAverageRating([]), 5.0);
-
-  const camille = {
-    id: 101,
-    firstName: 'Camille',
-    schoolName: 'Université de Montréal',
-    emailVerified: true,
-  };
-  const baseRecord = getDriverTrackRecord(camille, [], 'fr', []);
-  assert.ok(baseRecord.rating >= 4.5 && baseRecord.rating <= 5.0);
-  assert.ok(baseRecord.completedRides >= 10);
-  assert.ok(baseRecord.pastRides.length >= 2);
-  assert.ok(baseRecord.reviews.length >= 2);
-
-  const withCustom = getDriverTrackRecord(camille, [], 'fr', [
+test('Driver star ratings & public track record stay honest (no fabricated ratings)', () => {
+  const sampleReviews = [
     {
-      id: 'custom-1',
+      id: 'r1',
       driverId: 101,
       reviewerName: 'Marc',
       reviewerSchool: 'Polytechnique Montréal',
       rating: 5,
-      comment: 'Super ponctuelle et trajet fluide !',
+      comment: 'Ponctuelle',
       corridor: 'Longueuil → UdeM',
       createdAt: '2026-11-27T10:00:00Z',
     },
-  ]);
-  assert.equal(withCustom.reviewCount, baseRecord.reviewCount + 1);
-  assert.equal(withCustom.reviews[0]?.id, 'custom-1');
+    {
+      id: 'r2',
+      driverId: 101,
+      reviewerName: 'Lea',
+      reviewerSchool: 'HEC Montréal',
+      rating: 4,
+      comment: 'Très bien',
+      corridor: 'Longueuil → UdeM',
+      createdAt: '2026-11-28T10:00:00Z',
+    },
+    {
+      id: 'r3',
+      driverId: 101,
+      reviewerName: 'Sam',
+      reviewerSchool: 'UdeM',
+      rating: 5,
+      comment: 'Parfait',
+      corridor: 'Longueuil → UdeM',
+      createdAt: '2026-11-29T10:00:00Z',
+    },
+  ];
+  assert.equal(computeAverageRating(sampleReviews), 4.7);
+  assert.equal(computeAverageRating([]), 0);
+
+  const newDriver = {
+    id: 999,
+    firstName: 'Camille',
+    schoolName: 'Université de Montréal',
+    emailVerified: true,
+    completedRides: 0,
+  };
+  const honestNew = getDriverTrackRecord(newDriver, [], [], 'fr');
+  assert.equal(honestNew.isNewDriver, true);
+  assert.equal(honestNew.rating, null);
+  assert.equal(honestNew.reviewCount, 0);
+
+  const withReviews = getDriverTrackRecord(newDriver, [], sampleReviews, 'fr');
+  assert.equal(withReviews.reviewCount, 3);
+  assert.equal(withReviews.rating, 4.7);
 });
 
 test('Live trip tracking computes remaining distance, ETA, and status phase along OSM coordinates', () => {
-  const start = computeLiveTrackingMetrics({
-    progress: 0,
-    totalDistanceKm: 12,
-    totalDurationMinutes: 20,
-  });
-  assert.equal(start.phase, 'pickup');
-  assert.equal(start.progressPercent, 0);
+  const start = computeLiveTrackingMetrics(20, 12, 0);
+  assert.equal(start.status, 'boarding');
   assert.equal(start.remainingKm, 12);
   assert.equal(start.remainingMinutes, 20);
 
-  const mid = computeLiveTrackingMetrics({
-    progress: 0.5,
-    totalDistanceKm: 12,
-    totalDurationMinutes: 20,
-  });
-  assert.equal(mid.phase, 'en_route');
-  assert.equal(mid.progressPercent, 50);
+  const mid = computeLiveTrackingMetrics(20, 12, 0.5);
+  assert.equal(mid.status, 'en_route');
   assert.equal(mid.remainingKm, 6);
   assert.equal(mid.remainingMinutes, 10);
 
-  const arriving = computeLiveTrackingMetrics({
-    progress: 0.9,
-    totalDistanceKm: 12,
-    totalDurationMinutes: 20,
-  });
-  assert.equal(arriving.phase, 'arriving');
-  assert.equal(arriving.progressPercent, 90);
+  const arriving = computeLiveTrackingMetrics(20, 12, 0.9);
+  assert.equal(arriving.status, 'approaching');
 
-  const done = computeLiveTrackingMetrics({
-    progress: 1,
-    totalDistanceKm: 12,
-    totalDurationMinutes: 20,
-  });
-  assert.equal(done.phase, 'arrived');
+  const done = computeLiveTrackingMetrics(20, 12, 1);
+  assert.equal(done.status, 'arrived');
   assert.equal(done.remainingKm, 0);
   assert.equal(done.remainingMinutes, 0);
+});
+
+test('Phase 2: booking state machine enforces permissions, atomic seats, early/late cancellation & verified reviews', () => {
+  const now = new Date('2026-12-01T10:00:00Z');
+  const soon = new Date('2026-12-01T11:00:00Z'); // 60 min away -> late
+  const later = new Date('2026-12-01T18:00:00Z'); // 8 hours away -> early
+
+  assert.equal(classifyCancellationTiming(soon, now), 'late');
+  assert.equal(classifyCancellationTiming(later, now), 'early');
+
+  // Cannot book own offer
+  assert.equal(
+    validateBookingRequest({
+      offerAuthorId: 10,
+      passengerId: 10,
+      offerStatus: 'open',
+      offerSeats: 2,
+      departureTime: later,
+      seatsRequested: 1,
+      hasActiveBookingForOffer: false,
+      isBlockedEitherWay: false,
+      now,
+    }).reason,
+    'cannot_book_own_offer'
+  );
+
+  // Driver accepts 2-seat request on 2-seat offer -> seats=0, status='full'
+  const accepted = applyBookingTransition({
+    action: 'accept',
+    actorId: 10,
+    driverId: 10,
+    passengerId: 20,
+    currentBookingStatus: 'pending',
+    seatsRequested: 2,
+    currentOfferSeats: 2,
+    currentOfferStatus: 'open',
+    departureTime: later,
+    now,
+  });
+  assert.equal(accepted.ok, true);
+  assert.equal(accepted.nextOfferSeats, 0);
+  assert.equal(accepted.nextOfferStatus, 'full');
+
+  // Late passenger cancellation restores 2 seats & reopens full offer
+  const cancelledLate = applyBookingTransition({
+    action: 'cancel',
+    actorId: 20,
+    driverId: 10,
+    passengerId: 20,
+    currentBookingStatus: 'accepted',
+    seatsRequested: 2,
+    currentOfferSeats: 0,
+    currentOfferStatus: 'full',
+    departureTime: soon,
+    now,
+  });
+  assert.equal(cancelledLate.ok, true);
+  assert.equal(cancelledLate.cancellationKind, 'late');
+  assert.equal(cancelledLate.nextOfferSeats, 2);
+  assert.equal(cancelledLate.nextOfferStatus, 'open');
+
+  // Verified review rules
+  assert.equal(
+    canLeaveVerifiedReview({
+      reviewerId: 10,
+      driverId: 10,
+      hasCompletedBookingWithDriver: true,
+      alreadyReviewedBooking: false,
+    }).reason,
+    'cannot_review_self'
+  );
+  assert.equal(
+    canLeaveVerifiedReview({
+      reviewerId: 20,
+      driverId: 10,
+      hasCompletedBookingWithDriver: true,
+      alreadyReviewedBooking: false,
+    }).allowed,
+    true
+  );
+});
+
+test('Phase 3: SAAQ fuel share estimator, spot matcher, polyline decoder, .ics export & i18n zero-pluralization', () => {
+  const est = estimateFuelShareCad(14.7, 3);
+  assert.equal(est.distanceKm, 14.7);
+  assert.ok(est.perPassengerCad >= 1 && est.perPassengerCad <= 5);
+
+  // Short ambiguous strings must not false-match spots
+  assert.equal(findMatchingSpotCoords('de'), null);
+  assert.ok(findMatchingSpotCoords('Métro Longueuil'));
+
+  // Encoded polyline decoding
+  const decoded = decodeEncodedPolylineToLngLat('_p~iF~ps|U_ulLnnqC_mqNvxq`@');
+  assert.equal(decoded.length, 3);
+
+  // i18n 0-pluralization fixed
+  assert.equal(DICTIONARY.en.offers.seatsLabel(0), 'Full (0 seats)');
+  assert.equal(DICTIONARY.fr.favorites.countLabel(0), '0 trajet sauvegardé');
+  assert.ok(formatRideTime24('2026-12-01T13:30:00Z', 'fr').includes('h'));
+
+  // .ics calendar export contains standard VEVENT fields
+  const ics = buildRideIcsContent(
+    {
+      id: 7,
+      authorId: 102,
+      departure: 'Métro Longueuil',
+      destination: 'UdeM',
+      departureLat: 45.5252,
+      departureLng: -73.5219,
+      destinationLat: 45.5017,
+      destinationLng: -73.6157,
+      departureTime: '2026-12-02T12:45:00Z',
+      seats: 2,
+      description: 'Dépose-minute',
+      vehicleModel: 'Honda Civic 2022',
+      vehicleColor: 'Gris',
+      photoUrl: null,
+      ridePreferences: [],
+      status: 'open',
+      createdAt: '2026-12-01T10:00:00Z',
+      author: { id: 102, firstName: 'Camille', schoolName: 'UdeM' },
+    },
+    'fr'
+  );
+  assert.ok(ics.includes('BEGIN:VCALENDAR'));
+  assert.ok(ics.includes('BEGIN:VEVENT'));
+  assert.ok(ics.includes('UID:ridemate-offer-7@ridemate.campus'));
 });
 
 test('Adaptive onboarding inserts vehicle step for drivers/both and omits it for passengers', () => {

@@ -1,16 +1,16 @@
-import { defineConfig } from "eslint/config";
-import next from "eslint-config-next";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+import { defineConfig } from 'eslint/config';
+import next from 'eslint-config-next';
 
 export default defineConfig([
-    {
-        ignores: [".next/**", ".next-dev/**", "components/ui/map.tsx"],
-    },
-    {
-        extends: [...next],
-    },
+  {
+    ignores: [
+      '.next/**',
+      '.next-dev/**',
+      'public/maplibre-gl-worker.mjs',
+      'components/ui/map.tsx',
+    ],
+  },
+  {
+    extends: [...next],
+  },
 ]);

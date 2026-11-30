@@ -1,16 +1,16 @@
 'use client';
 
-import React from 'react';
+import React, { useMemo } from 'react';
+import QRCode from 'qrcode';
 import GoogleIcon from '@thesvg/react/google';
 import AppleIcon from '@thesvg/react/apple';
 import GoogleMapsIcon from '@thesvg/react/google-maps';
-import GooglePlayIcon from '@thesvg/react/google-play';
 import OpenStreetMapIcon from '@thesvg/react/openstreetmap';
 import SafariIcon from '@thesvg/react/safari';
 import ChromeIcon from '@thesvg/react/chrome';
 import AndroidIcon from '@thesvg/react/android';
 
-/** Official Google brand mark powered by @thesvg/react (glincker/thesvg) */
+/** Official Google brand mark powered by @thesvg/react */
 export function GoogleLogo({ className = 'w-4 h-4' }: { className?: string }) {
   return (
     <GoogleIcon
@@ -22,7 +22,7 @@ export function GoogleLogo({ className = 'w-4 h-4' }: { className?: string }) {
   );
 }
 
-/** Official Apple silhouette brand mark powered by @thesvg/react (uses mono variant for light/dark contrast) */
+/** Official Apple silhouette brand mark (mono variant for light/dark contrast) */
 export function AppleLogo({ className = 'w-4 h-4' }: { className?: string }) {
   return (
     <AppleIcon
@@ -34,7 +34,7 @@ export function AppleLogo({ className = 'w-4 h-4' }: { className?: string }) {
   );
 }
 
-/** Official Google Maps brand mark powered by @thesvg/react */
+/** Official Google Maps brand mark */
 export function GoogleMapsLogo({
   className = 'w-4 h-4',
 }: {
@@ -50,23 +50,7 @@ export function GoogleMapsLogo({
   );
 }
 
-/** Official Google Play brand mark powered by @thesvg/react */
-export function GooglePlayLogo({
-  className = 'w-4 h-4',
-}: {
-  className?: string;
-}) {
-  return (
-    <GooglePlayIcon
-      variant="default"
-      className={className}
-      aria-hidden="true"
-      focusable="false"
-    />
-  );
-}
-
-/** Official OpenStreetMap brand mark powered by @thesvg/react */
+/** Official OpenStreetMap brand mark */
 export function OpenStreetMapLogo({
   className = 'w-4 h-4',
 }: {
@@ -82,7 +66,7 @@ export function OpenStreetMapLogo({
   );
 }
 
-/** Official Safari brand mark powered by @thesvg/react */
+/** Official Safari brand mark */
 export function SafariLogo({ className = 'w-4 h-4' }: { className?: string }) {
   return (
     <SafariIcon
@@ -94,7 +78,7 @@ export function SafariLogo({ className = 'w-4 h-4' }: { className?: string }) {
   );
 }
 
-/** Official Chrome brand mark powered by @thesvg/react */
+/** Official Chrome brand mark */
 export function ChromeLogo({ className = 'w-4 h-4' }: { className?: string }) {
   return (
     <ChromeIcon
@@ -106,7 +90,7 @@ export function ChromeLogo({ className = 'w-4 h-4' }: { className?: string }) {
   );
 }
 
-/** Official Android brand mark powered by @thesvg/react */
+/** Official Android brand mark */
 export function AndroidLogo({ className = 'w-4 h-4' }: { className?: string }) {
   return (
     <AndroidIcon
@@ -119,86 +103,71 @@ export function AndroidLogo({ className = 'w-4 h-4' }: { className?: string }) {
 }
 
 /**
- * Deterministic SVG QR visual matrix derived from the current URL
- * with standard finder patterns so desktop users get a clean mobile handoff card.
+ * Genuine ISO-18004 scannable QR Code SVG powered by `qrcode`.
+ * Renders crisp modules with mandatory 4-module quiet zone for reliable iOS/Android camera scanning.
+ * Quiet zone intentionally uses high-contrast white/dark ink even in dark mode for camera readability.
  */
 export function MobileQrMatrix({
   value,
-  size = 132,
+  size = 168,
+  ariaLabel,
 }: {
   value: string;
   size?: number;
+  ariaLabel?: string;
 }) {
-  const cells = 21;
-  const grid: boolean[][] = Array.from({ length: cells }, () =>
-    Array.from({ length: cells }, () => false)
-  );
-
-  const drawFinder = (r0: number, c0: number) => {
-    for (let r = 0; r < 7; r++) {
-      for (let c = 0; c < 7; c++) {
-        const isBorder = r === 0 || r === 6 || c === 0 || c === 6;
-        const isCenter = r >= 2 && r <= 4 && c >= 2 && c <= 4;
-        grid[r0 + r][c0 + c] = isBorder || isCenter;
-      }
+  const qr = useMemo(() => {
+    try {
+      const created = QRCode.create(value || 'https://ridemate.campus', {
+        errorCorrectionLevel: 'M',
+      });
+      return {
+        size: created.modules.size,
+        data: Array.from(created.modules.data),
+      };
+    } catch {
+      return null;
     }
-  };
+  }, [value]);
 
-  drawFinder(0, 0);
-  drawFinder(0, cells - 7);
-  drawFinder(cells - 7, 0);
+  if (!qr) return null;
 
-  for (let i = 8; i < cells - 8; i++) {
-    grid[6][i] = i % 2 === 0;
-    grid[i][6] = i % 2 === 0;
-  }
-
-  let seed = 2166136261;
-  for (let i = 0; i < value.length; i++) {
-    seed ^= value.charCodeAt(i);
-    seed = Math.imul(seed, 16777619);
-  }
-
-  const isProtected = (r: number, c: number) =>
-    (r < 8 && c < 8) ||
-    (r < 8 && c >= cells - 8) ||
-    (r >= cells - 8 && c < 8) ||
-    r === 6 ||
-    c === 6;
-
-  for (let r = 0; r < cells; r++) {
-    for (let c = 0; c < cells; c++) {
-      if (isProtected(r, c)) continue;
-      seed = Math.imul(seed ^ (r * 31 + c * 17), 1664525) + 1013904223;
-      grid[r][c] = ((seed >>> 24) & 1) === 1;
+  const quiet = 3;
+  const total = qr.size + quiet * 2;
+  const rects: Array<{ x: number; y: number }> = [];
+  for (let y = 0; y < qr.size; y++) {
+    for (let x = 0; x < qr.size; x++) {
+      if (qr.data[y * qr.size + x]) {
+        rects.push({ x: x + quiet, y: y + quiet });
+      }
     }
   }
 
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox={`0 0 ${cells + 2} ${cells + 2}`}
+    <div
+      className="inline-flex items-center justify-center rounded-[var(--radius-container)] border border-border bg-[#FFFFFF] p-3"
       role="img"
-      aria-label={`QR code for ${value}`}
-      className="rounded-lg bg-white p-1.5 border border-border"
+      aria-label={ariaLabel ?? `QR code for ${value}`}
     >
-      <rect width={cells + 2} height={cells + 2} fill="#FFFFFF" />
-      {grid.map((row, r) =>
-        row.map((filled, c) =>
-          filled ? (
-            <rect
-              key={`${r}-${c}`}
-              x={c + 1}
-              y={r + 1}
-              width={1}
-              height={1}
-              rx={0.12}
-              fill="#1A1D21"
-            />
-          ) : null
-        )
-      )}
-    </svg>
+      <svg
+        width={size}
+        height={size}
+        viewBox={`0 0 ${total} ${total}`}
+        shapeRendering="crispEdges"
+        aria-hidden="true"
+      >
+        <rect width={total} height={total} fill="#FFFFFF" />
+        {rects.map((cell) => (
+          <rect
+            key={`${cell.x}-${cell.y}`}
+            x={cell.x}
+            y={cell.y}
+            width={1}
+            height={1}
+            fill="#1A1D21"
+          />
+        ))}
+      </svg>
+    </div>
   );
 }
