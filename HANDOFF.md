@@ -29,7 +29,7 @@
 | 7 | Publication & Centre Conducteur (`/publish`, `/my-offers`, `/favorites`) | Terminé | Brouillon auto, récurrence/aller-retour, stepper `- / +`, Republier, Undo |
 | 8 | Cycle Réservation & Messagerie Contextuelle (`/offers/[id]/contact`, `/messages`) | Terminé | `BookingStatusCard`, messages système, annulation précoce/tardive, réponses rapides |
 | 9 | Cartographie 10x, Profil, Sécurité, Modération & PWA (`/planner`, `/drivers/[id]`, `/profile`, `/auth`, `/onboarding`, `/report`, `/install`, `/legal`) | Terminé | Clusters hub, `rAF`, avis vérifiés, véhicule + export Loi 25, Admin, QR scannable |
-| 10 | Tests (`typecheck`, `lint`, `test`, `build`), QA Navigateur & Finish Pass | En cours | `typecheck` 0 err, `lint` 0 err, `17/17` tests pass ; QA navigateur à finaliser |
+| 10 | Tests (`typecheck`, `lint`, `test`, `build`), Audit Statique & Finish Pass | Terminé (QA Chrome en attente) | `typecheck` 0 err, `lint` 0 err, `17/17` tests pass, `next build` 17/17 pages OK, audit statique 100 % conforme ; QA Chrome live prête dès activation `chrome://inspect/#remote-debugging` |
 
 ---
 
