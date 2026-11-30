@@ -1,5 +1,5 @@
-import { and, desc, eq, gte, inArray, isNull, or } from 'drizzle-orm';
-import { db } from './index.ts';
+import { and, desc, eq, gte, inArray, isNull, like, or } from 'drizzle-orm';
+import { db, withDbRetry } from './index.ts';
 import {
   blocks,
   conversations,
@@ -88,7 +88,55 @@ export async function ensureSeedData(): Promise<void> {
       }
 
       const existingOffers = await db.select().from(offers).limit(1);
-      if (existingOffers.length > 0) return;
+      if (existingOffers.length > 0) {
+        // Ensure pilot campus offers stay upcoming when testing on future dates
+        const now = new Date();
+        const openUpcoming = await db
+          .select({ id: offers.id })
+          .from(offers)
+          .where(and(eq(offers.status, 'open'), gte(offers.departureTime, now)))
+          .limit(1);
+
+        if (openUpcoming.length === 0) {
+          const pilotDrivers = await db
+            .select({ id: users.id })
+            .from(users)
+            .where(like(users.uid, 'pilot-driver-%'));
+
+          if (pilotDrivers.length > 0) {
+            const pilotOfferRows = await db
+              .select({ id: offers.id })
+              .from(offers)
+              .where(
+                inArray(
+                  offers.authorId,
+                  pilotDrivers.map((d) => d.id)
+                )
+              );
+
+            const scheduleOffsets: [number, number, number][] = [
+              [1, 7, 45],
+              [1, 8, 15],
+              [2, 8, 0],
+              [2, 16, 45],
+              [3, 9, 10],
+            ];
+
+            for (let i = 0; i < pilotOfferRows.length; i++) {
+              const [daysAhead, hour, minute] =
+                scheduleOffsets[i % scheduleOffsets.length];
+              const nextDt = new Date();
+              nextDt.setDate(nextDt.getDate() + daysAhead);
+              nextDt.setHours(hour, minute, 0, 0);
+              await db
+                .update(offers)
+                .set({ departureTime: nextDt, status: 'open' })
+                .where(eq(offers.id, pilotOfferRows[i].id));
+            }
+          }
+        }
+        return;
+      }
 
       // Seed pilot student drivers (real records in Cloud SQL for initial campus pilot)
       const seedDrivers = [
@@ -245,10 +293,12 @@ export async function ensureSeedData(): Promise<void> {
 
 export async function getBlockedUserIdsFor(userId: number): Promise<Set<number>> {
   try {
-    const rows = await db
-      .select()
-      .from(blocks)
-      .where(or(eq(blocks.authorId, userId), eq(blocks.blockedId, userId)));
+    const rows = await withDbRetry(() =>
+      db
+        .select()
+        .from(blocks)
+        .where(or(eq(blocks.authorId, userId), eq(blocks.blockedId, userId)))
+    );
     const blocked = new Set<number>();
     for (const row of rows) {
       if (row.authorId === userId) blocked.add(row.blockedId);
@@ -263,8 +313,10 @@ export async function getBlockedUserIdsFor(userId: number): Promise<Set<number>>
 
 export async function listAllSchools() {
   try {
-    await ensureSeedData();
-    return await db.select().from(schools);
+    return await withDbRetry(async () => {
+      await ensureSeedData();
+      return await db.select().from(schools);
+    });
   } catch (error) {
     console.error('Failed to load schools:', error);
     throw new Error('Unable to load campus list.', { cause: error });
@@ -278,20 +330,21 @@ export async function listPublicOffers(params: {
   date?: string;
 }) {
   try {
-    await ensureSeedData();
-    const now = new Date();
+    return await withDbRetry(async () => {
+      await ensureSeedData();
+      const now = new Date();
 
-    // Auto-expire past open offers in DB (F4)
-    const allOpen = await db
-      .select({
-        offer: offers,
-        author: users,
-        school: schools,
-      })
-      .from(offers)
-      .innerJoin(users, eq(offers.authorId, users.id))
-      .leftJoin(schools, eq(users.schoolId, schools.id))
-      .where(and(eq(offers.status, 'open'), isNull(users.deletedAt)));
+      // Auto-expire past open offers in DB (F4)
+      const allOpen = await db
+        .select({
+          offer: offers,
+          author: users,
+          school: schools,
+        })
+        .from(offers)
+        .innerJoin(users, eq(offers.authorId, users.id))
+        .leftJoin(schools, eq(users.schoolId, schools.id))
+        .where(and(eq(offers.status, 'open'), isNull(users.deletedAt)));
 
     const expiredIds: number[] = [];
     const activeRows = [];
@@ -374,6 +427,7 @@ export async function listPublicOffers(params: {
           emailVerified: author.emailVerified,
         }),
       }));
+    });
   } catch (error) {
     console.error('Failed to list public offers:', error);
     throw new Error('Unable to load ride offers.', { cause: error });

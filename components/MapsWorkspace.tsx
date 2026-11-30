@@ -138,10 +138,10 @@ export function MapsProviderShell({
   );
 }
 
-/** Graceful error boundary if WebGL2 is unavailable on an older device */
+/** Graceful error boundary if WebGL2 is unavailable or a stale dev chunk triggers ChunkLoadError */
 class MapErrorBoundary extends Component<
   { fallbackLabel: string; heightClass: string; children: React.ReactNode },
-  { hasError: boolean }
+  { hasError: boolean; isChunkError: boolean; retryKey: number }
 > {
   constructor(props: {
     fallbackLabel: string;
@@ -149,24 +149,65 @@ class MapErrorBoundary extends Component<
     children: React.ReactNode;
   }) {
     super(props);
-    this.state = { hasError: false };
+    this.state = { hasError: false, isChunkError: false, retryKey: 0 };
   }
 
-  static getDerivedStateFromError() {
-    return { hasError: true };
+  static getDerivedStateFromError(error: Error) {
+    const msg = `${error?.name ?? ''} ${error?.message ?? ''}`.toLowerCase();
+    const isChunkError =
+      msg.includes('chunkloaderror') ||
+      msg.includes('loading chunk') ||
+      msg.includes("unexpected token '<'");
+    return { hasError: true, isChunkError };
+  }
+
+  componentDidCatch(error: Error) {
+    const msg = `${error?.name ?? ''} ${error?.message ?? ''}`.toLowerCase();
+    const isChunkError =
+      msg.includes('chunkloaderror') ||
+      msg.includes('loading chunk') ||
+      msg.includes("unexpected token '<'");
+    if (isChunkError && typeof window !== 'undefined') {
+      try {
+        const key = 'ridemate_chunk_reload_once';
+        if (!window.sessionStorage.getItem(key)) {
+          window.sessionStorage.setItem(key, '1');
+          window.location.reload();
+        }
+      } catch {
+        // ignore storage errors
+      }
+    }
   }
 
   render() {
     if (this.state.hasError) {
       return (
         <div
-          className={`w-full ${this.props.heightClass} rounded-xl border border-stone-200 bg-stone-100 flex items-center justify-center p-6 text-center text-sm text-stone-600`}
+          className={`w-full ${this.props.heightClass} rounded-2xl border border-border bg-surface flex flex-col items-center justify-center gap-3 p-6 text-center text-sm text-ink-soft`}
         >
-          {this.props.fallbackLabel}
+          <p className="max-w-sm">{this.props.fallbackLabel}</p>
+          <button
+            type="button"
+            onClick={() => {
+              if (this.state.isChunkError && typeof window !== 'undefined') {
+                window.location.reload();
+              } else {
+                this.setState((s) => ({
+                  hasError: false,
+                  isChunkError: false,
+                  retryKey: s.retryKey + 1,
+                }));
+              }
+            }}
+            className="min-h-[38px] px-4 py-1.5 rounded-xl bg-brand hover:bg-brand-hover text-brand-fg text-xs font-semibold transition-colors"
+          >
+            Recharger la carte
+          </button>
         </div>
       );
     }
-    return this.props.children;
+    return <React.Fragment key={this.state.retryKey}>{this.props.children}</React.Fragment>;
   }
 }
 
@@ -465,14 +506,14 @@ export function CampusOffersMap({
               <MapRoute
                 id={`offer-osm-preview-${activeOffer.id}`}
                 coordinates={previewRouteCoords}
-                color={theme === 'dark' ? '#4FB3AE' : '#0F5F5C'}
+                color={theme === 'dark' ? '#FF7A2F' : '#C2410C'}
                 width={4.5}
                 opacity={0.94}
                 interactive={false}
               >
                 <RouteMarker at="end">
                   <MarkerContent>
-                    <div className="flex size-6 items-center justify-center rounded-full border-2 border-white bg-[#E07A3F] text-[11px] font-bold text-white shadow-md">
+                    <div className="flex size-6 items-center justify-center rounded-full border-2 border-white bg-[#1A1D21] text-[11px] font-bold text-white shadow-md">
                       B
                     </div>
                   </MarkerContent>
@@ -496,8 +537,8 @@ export function CampusOffersMap({
                       className={cn(
                         'flex items-center gap-1 rounded-full border-2 border-white px-2.5 py-1 text-[11px] font-bold text-white shadow-md transition-transform',
                         isHighlighted
-                          ? 'bg-[#E07A3F] scale-110 ring-2 ring-[#0F5F5C]/40'
-                          : 'bg-[#0F5F5C] hover:scale-105'
+                          ? 'bg-[#EA580C] scale-110 ring-2 ring-[#C2410C]/40'
+                          : 'bg-[#C2410C] hover:scale-105'
                       )}
                     >
                       <Car className="size-3 shrink-0" />
@@ -725,7 +766,7 @@ export function RideDetailMap({
     offer.destinationLat,
   ]);
 
-  const primaryHex = theme === 'dark' ? '#4FB3AE' : '#0F5F5C';
+  const primaryHex = theme === 'dark' ? '#FF7A2F' : '#C2410C';
 
   return (
     <MapErrorBoundary
@@ -764,7 +805,7 @@ export function RideDetailMap({
 
                 <RouteMarker at="start">
                   <MarkerContent>
-                    <div className="flex size-7 items-center justify-center rounded-full border-2 border-white bg-[#0F5F5C] text-[11px] font-bold text-white shadow-md">
+                    <div className="flex size-7 items-center justify-center rounded-full border-2 border-white bg-[#C2410C] text-[11px] font-bold text-white shadow-md">
                       A
                     </div>
                   </MarkerContent>
@@ -776,7 +817,7 @@ export function RideDetailMap({
                     <div
                       className={cn(
                         'grid size-8 place-items-center rounded-full bg-[#1A1D21] shadow-lg ring-2 ring-white',
-                        liveTracking && 'ring-[#4FB3AE]'
+                        liveTracking && 'ring-[#FF7A2F]'
                       )}
                     >
                       <Car className="size-4 text-white" />
@@ -794,7 +835,7 @@ export function RideDetailMap({
 
                 <RouteMarker at="end">
                   <MarkerContent>
-                    <div className="flex size-7 items-center justify-center rounded-full border-2 border-white bg-[#E07A3F] text-[11px] font-bold text-white shadow-md">
+                    <div className="flex size-7 items-center justify-center rounded-full border-2 border-white bg-[#1A1D21] text-[11px] font-bold text-white shadow-md">
                       B
                     </div>
                   </MarkerContent>
@@ -809,7 +850,7 @@ export function RideDetailMap({
                     latitude={offer.departureLat!}
                   >
                     <MarkerContent>
-                      <div className="flex size-7 items-center justify-center rounded-full border-2 border-white bg-[#0F5F5C] text-[11px] font-bold text-white shadow-md">
+                      <div className="flex size-7 items-center justify-center rounded-full border-2 border-white bg-[#C2410C] text-[11px] font-bold text-white shadow-md">
                         A
                       </div>
                     </MarkerContent>
@@ -822,7 +863,7 @@ export function RideDetailMap({
                     latitude={offer.destinationLat!}
                   >
                     <MarkerContent>
-                      <div className="flex size-7 items-center justify-center rounded-full border-2 border-white bg-[#E07A3F] text-[11px] font-bold text-white shadow-md">
+                      <div className="flex size-7 items-center justify-center rounded-full border-2 border-white bg-[#1A1D21] text-[11px] font-bold text-white shadow-md">
                         B
                       </div>
                     </MarkerContent>
@@ -1068,7 +1109,7 @@ export function TripPlannerMap({
       })
     : null;
 
-  const primaryHex = theme === 'dark' ? '#4FB3AE' : '#0F5F5C';
+  const primaryHex = theme === 'dark' ? '#FF7A2F' : '#C2410C';
 
   return (
     <MapErrorBoundary
@@ -1124,7 +1165,7 @@ export function TripPlannerMap({
 
                       <RouteMarker at="start">
                         <MarkerContent>
-                          <div className="flex size-7 items-center justify-center rounded-full border-2 border-white bg-[#0F5F5C] text-[11px] font-bold text-white shadow-md">
+                          <div className="flex size-7 items-center justify-center rounded-full border-2 border-white bg-[#C2410C] text-[11px] font-bold text-white shadow-md">
                             A
                           </div>
                         </MarkerContent>
@@ -1138,7 +1179,7 @@ export function TripPlannerMap({
                           <div
                             className={cn(
                               'grid size-8 place-items-center rounded-full bg-[#1A1D21] shadow-md ring-2 ring-white',
-                              liveTracking && 'ring-[#4FB3AE]'
+                              liveTracking && 'ring-[#FF7A2F]'
                             )}
                           >
                             <Car className="size-4 text-white" />
@@ -1156,7 +1197,7 @@ export function TripPlannerMap({
 
                       <RouteMarker at="end">
                         <MarkerContent>
-                          <div className="flex size-7 items-center justify-center rounded-full border-2 border-white bg-[#E07A3F] text-[11px] font-bold text-white shadow-md">
+                          <div className="flex size-7 items-center justify-center rounded-full border-2 border-white bg-[#1A1D21] text-[11px] font-bold text-white shadow-md">
                             B
                           </div>
                         </MarkerContent>

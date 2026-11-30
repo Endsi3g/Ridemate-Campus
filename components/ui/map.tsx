@@ -27,7 +27,7 @@ type MapLibreModule = typeof MapLibreGL;
 let maplibrePromise: Promise<MapLibreModule> | null = null;
 
 function loadMapLibre() {
-  maplibrePromise ??= import("maplibre-gl")
+  maplibrePromise ??= import(/* webpackMode: "eager" */ "maplibre-gl")
     .then((lib) => {
       if (!lib.getWorkerUrl()) {
         lib.setWorkerUrl(

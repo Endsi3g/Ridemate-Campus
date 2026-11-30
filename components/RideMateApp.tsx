@@ -286,7 +286,7 @@ export function RideMateApp({
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
-  // Gentle slow-scroll damper so vertical wheel scrolling feels unhurried and editorial
+  // Gentle slow-scroll damper for mouse wheels that immediately yields to native scrollbar dragging, touch, and keyboard navigation
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const reducedMotionQuery = window.matchMedia(
@@ -296,19 +296,38 @@ export function RideMateApp({
 
     let rafId: number | null = null;
     let targetY = window.scrollY;
+    let lastProgrammaticY = window.scrollY;
     let isAnimating = false;
+
+    const stopAnimationAndSync = () => {
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      isAnimating = false;
+      targetY = window.scrollY;
+      lastProgrammaticY = window.scrollY;
+    };
 
     const animateScroll = () => {
       const currentY = window.scrollY;
+      // If user dragged the browser scrollbar or jumped via browser controls, immediately stop fighting it
+      if (Math.abs(currentY - lastProgrammaticY) > 4) {
+        stopAnimationAndSync();
+        return;
+      }
+
       const diff = targetY - currentY;
       if (Math.abs(diff) < 0.75) {
-        window.scrollTo(0, targetY);
+        lastProgrammaticY = targetY;
+        window.scrollTo({ top: targetY, behavior: 'instant' });
         isAnimating = false;
         rafId = null;
         return;
       }
-      const nextY = currentY + diff * 0.14;
-      window.scrollTo(0, nextY);
+      const nextY = currentY + diff * 0.16;
+      lastProgrammaticY = nextY;
+      window.scrollTo({ top: nextY, behavior: 'instant' });
       rafId = window.requestAnimationFrame(animateScroll);
     };
 
@@ -323,13 +342,16 @@ export function RideMateApp({
       // Normalize line/page scroll modes to pixel deltas
       const lineMultiplier = e.deltaMode === 1 ? 28 : e.deltaMode === 2 ? 320 : 1;
       const rawDelta = e.deltaY * lineMultiplier;
-      // Scale downward/upward speed gently (~52% of raw mouse wheel velocity)
-      const dampedDelta = rawDelta * 0.52;
+      // Scale downward/upward speed gently (~55% of raw mouse wheel velocity)
+      const dampedDelta = rawDelta * 0.55;
 
-      const maxScroll =
-        document.documentElement.scrollHeight - window.innerHeight;
+      const maxScroll = Math.max(
+        0,
+        document.documentElement.scrollHeight - window.innerHeight
+      );
       if (!isAnimating) {
         targetY = window.scrollY;
+        lastProgrammaticY = window.scrollY;
       }
       targetY = Math.max(0, Math.min(maxScroll, targetY + dampedDelta));
 
@@ -342,14 +364,46 @@ export function RideMateApp({
     const handleNativeScrollSync = () => {
       if (!isAnimating) {
         targetY = window.scrollY;
+        lastProgrammaticY = window.scrollY;
+      } else if (Math.abs(window.scrollY - lastProgrammaticY) > 4) {
+        // User actively moved the scrollbar thumb while wheel animation was still coasting
+        stopAnimationAndSync();
+      }
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.key === 'PageUp' ||
+        e.key === 'PageDown' ||
+        e.key === 'Home' ||
+        e.key === 'End' ||
+        e.key === 'ArrowUp' ||
+        e.key === 'ArrowDown' ||
+        e.key === ' '
+      ) {
+        stopAnimationAndSync();
       }
     };
 
     window.addEventListener('wheel', handleWheel, { passive: false });
     window.addEventListener('scroll', handleNativeScrollSync, { passive: true });
+    window.addEventListener('pointerdown', stopAnimationAndSync, {
+      passive: true,
+    });
+    window.addEventListener('mousedown', stopAnimationAndSync, {
+      passive: true,
+    });
+    window.addEventListener('touchstart', stopAnimationAndSync, {
+      passive: true,
+    });
+    window.addEventListener('keydown', handleKeyDown, { passive: true });
     return () => {
       window.removeEventListener('wheel', handleWheel);
       window.removeEventListener('scroll', handleNativeScrollSync);
+      window.removeEventListener('pointerdown', stopAnimationAndSync);
+      window.removeEventListener('mousedown', stopAnimationAndSync);
+      window.removeEventListener('touchstart', stopAnimationAndSync);
+      window.removeEventListener('keydown', handleKeyDown);
       if (rafId !== null) window.cancelAnimationFrame(rafId);
     };
   }, [menuOpen]);
@@ -531,9 +585,18 @@ export function RideMateApp({
         qs.set('destination', destinationFilter.trim());
       if (dateFilter.trim()) qs.set('date', dateFilter.trim());
 
-      const res = await fetch(`/api/offers?${qs.toString()}`, {
-        headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
-      });
+      const requestUrl = `/api/offers?${qs.toString()}`;
+      const reqHeaders: HeadersInit = authToken
+        ? { Authorization: `Bearer ${authToken}` }
+        : {};
+
+      let res = await fetch(requestUrl, { headers: reqHeaders });
+      if (!res.ok && res.status >= 500) {
+        // Retry once transparently if Cloud SQL just woke from scale-to-zero
+        await new Promise((resolve) => setTimeout(resolve, 450));
+        if (seq !== offersReqSeqRef.current) return;
+        res = await fetch(requestUrl, { headers: reqHeaders });
+      }
       const data = await res.json();
       if (seq !== offersReqSeqRef.current) return;
       if (!res.ok) {
@@ -1322,50 +1385,6 @@ export function RideMateApp({
     setView(target);
   };
 
-  const activeViewLabel = (() => {
-    const fr = locale === 'fr';
-    switch (view) {
-      case 'welcome':
-        return fr ? 'Accueil' : 'Home';
-      case 'offers':
-        return t.nav.offers;
-      case 'offer-detail':
-        return fr ? 'Détail du trajet' : 'Ride detail';
-      case 'planner':
-        return fr ? 'Carte interactive' : 'Interactive map';
-      case 'publish':
-        return fr ? 'Publier un trajet' : 'Publish ride';
-      case 'favorites':
-        return t.nav.favorites;
-      case 'my-offers':
-        return t.nav.myOffers;
-      case 'messages':
-        return t.nav.messages;
-      case 'profile':
-        return t.nav.profile;
-      case 'driver-profile':
-        return fr ? 'Profil conducteur' : 'Driver profile';
-      case 'auth':
-        return authMode === 'signup'
-          ? fr
-            ? 'Inscription'
-            : 'Sign up'
-          : fr
-            ? 'Connexion'
-            : 'Sign in';
-      case 'onboarding':
-        return fr ? 'Configuration campus' : 'Campus setup';
-      case 'contact-flow':
-        return fr ? 'Demande de place' : 'Seat request';
-      case 'report-flow':
-        return fr ? 'Sécurité & signalement' : 'Safety report';
-      case 'mobile-app':
-        return fr ? 'App mobile' : 'Mobile app';
-      default:
-        return t.brand;
-    }
-  })();
-
   return (
     <MotionConfig reducedMotion="user">
       <MapsProviderShell apiKey={mapsApiKey} locale={locale}>
@@ -1401,23 +1420,9 @@ export function RideMateApp({
                 </motion.button>
               </div>
 
-              {/* Center Zone: Desktop Nav (when expanded) OR Subtle Active Section Label (when compressed into wider pill) */}
+              {/* Center Zone: Desktop Nav (hidden completely when compressed into clean floating pill) */}
               <AnimatePresence mode="wait" initial={false}>
-                {isHeaderCompressed ? (
-                  <motion.div
-                    key="pill-active-indicator"
-                    initial={{ opacity: 0, y: 4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -4 }}
-                    transition={{ duration: 0.35, ease: EDITORIAL_EASE }}
-                    className="hidden sm:flex items-center gap-2 text-xs font-medium text-ink-soft"
-                  >
-                    <span className="size-1.5 rounded-full bg-brand shrink-0" />
-                    <span className="truncate max-w-[220px]">
-                      {activeViewLabel}
-                    </span>
-                  </motion.div>
-                ) : (
+                {!isHeaderCompressed && (
                   <motion.nav
                     key="top-desktop-nav"
                     aria-label="Navigation principale"

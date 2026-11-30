@@ -720,7 +720,7 @@ export function AuthPanel({
               {/* 3 Concise Mobile Highlights */}
               <ul className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1 text-xs text-[#A6AFB8]">
                 <li className="flex items-start gap-2.5">
-                  <Navigation className="w-4 h-4 text-[#4FB3AE] shrink-0 mt-0.5" />
+                  <Navigation className="w-4 h-4 text-[#FF7A2F] shrink-0 mt-0.5" />
                   <span>
                     {locale === 'fr'
                       ? 'Carte routière plein écran avec itinéraires A → B'
@@ -728,7 +728,7 @@ export function AuthPanel({
                   </span>
                 </li>
                 <li className="flex items-start gap-2.5">
-                  <MessageSquare className="w-4 h-4 text-[#4FB3AE] shrink-0 mt-0.5" />
+                  <MessageSquare className="w-4 h-4 text-[#FF7A2F] shrink-0 mt-0.5" />
                   <span>
                     {locale === 'fr'
                       ? 'Messagerie privée instantanée entre étudiants'
@@ -736,7 +736,7 @@ export function AuthPanel({
                   </span>
                 </li>
                 <li className="flex items-start gap-2.5">
-                  <Download className="w-4 h-4 text-[#4FB3AE] shrink-0 mt-0.5" />
+                  <Download className="w-4 h-4 text-[#FF7A2F] shrink-0 mt-0.5" />
                   <span>
                     {locale === 'fr'
                       ? 'Installation directe par code QR · 0 Mo superflu'
@@ -752,7 +752,7 @@ export function AuthPanel({
                   whileHover={{ y: -1 }}
                   whileTap={{ scale: 0.98 }}
                   onClick={onOpenPwaModal}
-                  className="min-h-[48px] px-6 py-3 text-sm font-semibold text-[#121417] bg-[#4FB3AE] hover:bg-[#3fa09b] rounded-xl inline-flex items-center gap-2.5 transition-colors whitespace-nowrap"
+                  className="min-h-[48px] px-6 py-3 text-sm font-semibold text-[#121417] bg-[#FF7A2F] hover:bg-[#FF9252] rounded-xl inline-flex items-center gap-2.5 transition-colors whitespace-nowrap"
                 >
                   <Download className="w-4 h-4" />
                   <span>
@@ -768,7 +768,7 @@ export function AuthPanel({
                   onClick={() => onOpenPlanner()}
                   className="min-h-[48px] px-5 py-3 text-sm font-semibold text-[#F4F1EA] bg-white/8 hover:bg-white/14 border border-[#2A3036] rounded-xl inline-flex items-center gap-2 transition-colors whitespace-nowrap"
                 >
-                  <MapIcon className="w-4 h-4 text-[#F0A062]" />
+                  <MapIcon className="w-4 h-4 text-[#FFA35C]" />
                   <span>
                     {locale === 'fr'
                       ? 'Tester la carte maintenant'
@@ -797,7 +797,7 @@ export function AuthPanel({
               </div>
             </div>
 
-            {/* Right Column: Editorial Cream & Deep Teal Phone Frame */}
+            {/* Right Column: Editorial Cream & Signature Orange Phone Frame */}
             <div className="lg:col-span-5 flex justify-center lg:justify-end">
               <div className="w-full max-w-[300px] rounded-[2rem] bg-[#1B1F24] p-3 border border-[#2A3036] shadow-2xl">
                 <div className="rounded-[1.5rem] overflow-hidden bg-[#FAF7F2] text-[#1A1D21]">
@@ -813,21 +813,21 @@ export function AuthPanel({
                     <div className="relative h-28 rounded-xl bg-[#EAE4D9] border border-[#E4E0D8] overflow-hidden p-3 flex flex-col justify-between">
                       <div className="flex items-center justify-between text-[10px] font-semibold">
                         <span className="inline-flex items-center gap-1 bg-white/95 px-2 py-0.5 rounded-md text-[#1A1D21] shadow-xs">
-                          <MapPin className="w-3 h-3 text-[#0F5F5C]" />
+                          <MapPin className="w-3 h-3 text-[#C2410C]" />
                           Métro Longueuil
                         </span>
-                        <span className="font-mono text-[#0F5F5C] bg-white/95 px-2 py-0.5 rounded-md shadow-xs">
+                        <span className="font-mono text-[#C2410C] bg-white/95 px-2 py-0.5 rounded-md shadow-xs">
                           36 min
                         </span>
                       </div>
 
                       <div className="flex items-center gap-2 my-auto">
-                        <span className="size-2.5 rounded-full bg-[#0F5F5C] ring-2 ring-white shrink-0" />
-                        <span className="h-1 flex-1 rounded-full bg-[#0F5F5C]" />
+                        <span className="size-2.5 rounded-full bg-[#C2410C] ring-2 ring-white shrink-0" />
+                        <span className="h-1 flex-1 rounded-full bg-[#C2410C]" />
                         <span className="size-6 rounded-full bg-[#1A1D21] text-white grid place-items-center shadow-sm shrink-0">
                           <Car className="w-3 h-3" />
                         </span>
-                        <span className="h-1 w-10 rounded-full bg-[#E07A3F]" />
+                        <span className="h-1 w-10 rounded-full bg-[#EA580C]/50" />
                         <span className="size-2.5 rounded-full bg-[#1A1D21] ring-2 ring-white shrink-0" />
                       </div>
 
@@ -844,7 +844,7 @@ export function AuthPanel({
                     <div className="w-9 h-1 rounded-full bg-[#E4E0D8] mx-auto -mt-1" />
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="size-9 rounded-full bg-[#0F5F5C] text-white text-xs font-bold grid place-items-center shrink-0">
+                        <div className="size-9 rounded-full bg-[#C2410C] text-white text-xs font-bold grid place-items-center shrink-0">
                           CA
                         </div>
                         <div className="min-w-0">
@@ -857,7 +857,7 @@ export function AuthPanel({
                           </p>
                         </div>
                       </div>
-                      <span className="text-[11px] font-mono font-bold text-[#0F5F5C] shrink-0">
+                      <span className="text-[11px] font-mono font-bold text-[#C2410C] shrink-0">
                         07:45
                       </span>
                     </div>
@@ -866,7 +866,7 @@ export function AuthPanel({
                       type="button"
                       whileTap={{ scale: 0.97 }}
                       onClick={onOpenPwaModal}
-                      className="w-full min-h-[38px] rounded-xl bg-[#0F5F5C] hover:bg-[#0B4A48] text-white text-xs font-semibold transition-colors"
+                      className="w-full min-h-[38px] rounded-xl bg-[#C2410C] hover:bg-[#9A3412] text-white text-xs font-semibold transition-colors"
                     >
                       {locale === 'fr'
                         ? 'Installer sur mon téléphone'
