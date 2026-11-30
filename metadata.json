@@ -1,0 +1,6 @@
+{
+  "name": "RideMate Campus",
+  "description": "Application gratuite et bilingue de covoiturage entre étudiants d'un même campus — publication d'offres, filtres, messagerie intégrée, sécurité et carte interactive.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

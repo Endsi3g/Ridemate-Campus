@@ -1,0 +1,230 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  /* Editorial Warm Light Theme Tokens */
+  --bg: #FAF7F2;
+  --surface: #FFFFFF;
+  --surface-muted: #F2EEE6;
+  --ink: #1A1D21;
+  --ink-soft: #5B6470;
+  --border: #E4E0D8;
+
+  --primary: #0F5F5C;
+  --primary-hover: #0B4A48;
+  --primary-foreground: #FFFFFF;
+
+  --accent: #E07A3F;
+  --accent-foreground: #FFFFFF;
+
+  --success: #1F7A4D;
+  --warning: #B26A00;
+  --danger: #B3261E;
+
+  /* Mapped shadcn / Radix tokens */
+  --background: #FAF7F2;
+  --foreground: #1A1D21;
+  --card: #FFFFFF;
+  --card-foreground: #1A1D21;
+  --popover: #FFFFFF;
+  --popover-foreground: #1A1D21;
+  --secondary: #F2EEE6;
+  --secondary-foreground: #1A1D21;
+  --muted: #F2EEE6;
+  --muted-foreground: #5B6470;
+  --destructive: #B3261E;
+  --input: #E4E0D8;
+  --ring: #0F5F5C;
+  --radius: 0.75rem;
+
+  --chart-1: #0F5F5C;
+  --chart-2: #E07A3F;
+  --chart-3: #1F7A4D;
+  --chart-4: #B26A00;
+  --chart-5: #5B6470;
+
+  --sidebar: #FAF7F2;
+  --sidebar-foreground: #1A1D21;
+  --sidebar-primary: #0F5F5C;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #F2EEE6;
+  --sidebar-accent-foreground: #1A1D21;
+  --sidebar-border: #E4E0D8;
+  --sidebar-ring: #0F5F5C;
+}
+
+.dark {
+  /* Editorial Dark Mode Variant */
+  --bg: #121417;
+  --surface: #1B1F24;
+  --surface-muted: #22272E;
+  --ink: #F4F1EA;
+  --ink-soft: #A6AFB8;
+  --border: #2A3036;
+
+  --primary: #4FB3AE;
+  --primary-hover: #67C6C1;
+  --primary-foreground: #0D1F1E;
+
+  --accent: #F0A062;
+  --accent-foreground: #121417;
+
+  --success: #4AC285;
+  --warning: #E8A63C;
+  --danger: #F06D65;
+
+  /* Mapped shadcn / Radix tokens */
+  --background: #121417;
+  --foreground: #F4F1EA;
+  --card: #1B1F24;
+  --card-foreground: #F4F1EA;
+  --popover: #1B1F24;
+  --popover-foreground: #F4F1EA;
+  --secondary: #22272E;
+  --secondary-foreground: #F4F1EA;
+  --muted: #22272E;
+  --muted-foreground: #A6AFB8;
+  --destructive: #F06D65;
+  --input: #2A3036;
+  --ring: #4FB3AE;
+
+  --sidebar: #121417;
+  --sidebar-foreground: #F4F1EA;
+  --sidebar-primary: #4FB3AE;
+  --sidebar-primary-foreground: #0D1F1E;
+  --sidebar-accent: #22272E;
+  --sidebar-accent-foreground: #F4F1EA;
+  --sidebar-border: #2A3036;
+  --sidebar-ring: #4FB3AE;
+}
+
+@theme inline {
+  --font-display: var(--font-display), "Fraunces", Georgia, serif;
+  --font-sans: var(--font-sans), "Inter", system-ui, sans-serif;
+  --font-body: var(--font-sans), "Inter", system-ui, sans-serif;
+  --font-mono: var(--font-mono), "JetBrains Mono", ui-monospace, monospace;
+  --font-heading: var(--font-display), "Fraunces", Georgia, serif;
+
+  /* Semantic editorial palette utilities (bg-bg, bg-surface, text-ink, bg-brand, text-highlight, etc.) */
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-brand: var(--primary);
+  --color-brand-hover: var(--primary-hover);
+  --color-brand-fg: var(--primary-foreground);
+  --color-highlight: var(--accent);
+  --color-highlight-fg: var(--accent-foreground);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+
+  /* shadcn standard tokens */
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans), "Inter", system-ui, sans-serif;
+    scroll-behavior: smooth;
+    background-color: var(--bg);
+    color: var(--ink);
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display), "Fraunces", Georgia, serif;
+    text-wrap: balance;
+    letter-spacing: -0.015em;
+  }
+
+  /* Optical compensation for Fraunces serif strokes on dark backgrounds */
+  .dark h1,
+  .dark h2,
+  .dark h3,
+  .dark h4 {
+    font-weight: 600;
+    letter-spacing: -0.008em;
+  }
+
+  button:not(:disabled),
+  a[href],
+  select,
+  [role="button"] {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  body {
+    background-color: var(--bg);
+    color: var(--ink);
+  }
+
+  .maplibregl-popup-content {
+    @apply bg-transparent! shadow-none! p-0! rounded-none!;
+  }
+  .maplibregl-popup-tip {
+    @apply hidden!;
+  }
+  .maplibregl-ctrl-attrib {
+    @apply bg-surface! text-ink-soft! border-border! rounded-md! border! shadow-sm!;
+  }
+  .maplibregl-ctrl-attrib a {
+    @apply text-ink-soft!;
+  }
+  .maplibregl-ctrl-attrib a:hover {
+    @apply text-ink!;
+  }
+  .maplibregl-ctrl-attrib-button {
+    @apply bg-transparent! dark:invert;
+  }
+}
