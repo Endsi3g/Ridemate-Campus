@@ -66,12 +66,32 @@ export function TripPlannerView() {
   const initialDest =
     searchParams.get('destination') ||
     'Centre de formation professionnelle des Riverains (CFPR)';
+  const parsedOLat = Number(searchParams.get('oLat'));
+  const parsedOLng = Number(searchParams.get('oLng'));
+  const parsedDLat = Number(searchParams.get('dLat'));
+  const parsedDLng = Number(searchParams.get('dLng'));
+  const initialOriginCoords =
+    searchParams.has('oLat') &&
+    searchParams.has('oLng') &&
+    Number.isFinite(parsedOLat) &&
+    Number.isFinite(parsedOLng)
+      ? { lat: parsedOLat, lng: parsedOLng }
+      : findMatchingSpotCoords(initialOrigin) ?? { lat: null, lng: null };
+  const initialDestCoords =
+    searchParams.has('dLat') &&
+    searchParams.has('dLng') &&
+    Number.isFinite(parsedDLat) &&
+    Number.isFinite(parsedDLng)
+      ? { lat: parsedDLat, lng: parsedDLng }
+      : findMatchingSpotCoords(initialDest) ?? { lat: null, lng: null };
 
   return (
     <TripPlannerInner
-      key={`${initialOrigin}|${initialDest}`}
+      key={`${initialOrigin}|${initialDest}|${initialOriginCoords.lat ?? ''}|${initialDestCoords.lat ?? ''}`}
       initialOrigin={initialOrigin}
       initialDest={initialDest}
+      initialOriginCoords={initialOriginCoords}
+      initialDestCoords={initialDestCoords}
     />
   );
 }
@@ -79,9 +99,13 @@ export function TripPlannerView() {
 function TripPlannerInner({
   initialOrigin,
   initialDest,
+  initialOriginCoords,
+  initialDestCoords,
 }: {
   initialOrigin: string;
   initialDest: string;
+  initialOriginCoords: { lat: number | null; lng: number | null };
+  initialDestCoords: { lat: number | null; lng: number | null };
 }) {
   const router = useRouter();
   const { t, locale, theme } = useThemeLocale();
@@ -92,11 +116,11 @@ function TripPlannerInner({
   const [originCoords, setOriginCoords] = useState<{
     lat: number | null;
     lng: number | null;
-  }>(() => findMatchingSpotCoords(initialOrigin) ?? { lat: null, lng: null });
+  }>(initialOriginCoords);
   const [destCoords, setDestCoords] = useState<{
     lat: number | null;
     lng: number | null;
-  }>(() => findMatchingSpotCoords(initialDest) ?? { lat: null, lng: null });
+  }>(initialDestCoords);
 
   const [route, setRoute] = useState<PlannedRouteSummary | null>(null);
   const [selectedRouteIndex, setSelectedRouteIndex] = useState(0);
@@ -142,21 +166,16 @@ function TripPlannerInner({
     []
   );
 
-  // Compute cleanly for the exact URL corridor on mount (fixes hardcoded Longueuil→UdeM override bug!)
+  // Compute cleanly for the exact URL corridor on mount
   useEffect(() => {
     let cancelled = false;
-    const oC = findMatchingSpotCoords(initialOrigin) ?? {
-      lat: null,
-      lng: null,
-    };
-    const dC = findMatchingSpotCoords(initialDest) ?? { lat: null, lng: null };
     void fetchRealRoadRoute({
       originLabel: initialOrigin,
       destinationLabel: initialDest,
-      originLat: oC.lat,
-      originLng: oC.lng,
-      destinationLat: dC.lat,
-      destinationLng: dC.lng,
+      originLat: initialOriginCoords.lat,
+      originLng: initialOriginCoords.lng,
+      destinationLat: initialDestCoords.lat,
+      destinationLng: initialDestCoords.lng,
     }).then((planned) => {
       if (!cancelled) {
         setRoute(planned);
@@ -166,7 +185,7 @@ function TripPlannerInner({
     return () => {
       cancelled = true;
     };
-  }, [initialOrigin, initialDest]);
+  }, [initialOrigin, initialDest, initialOriginCoords, initialDestCoords]);
 
   const activeOption = useMemo(() => {
     if (!route) return null;
@@ -220,17 +239,17 @@ function TripPlannerInner({
   };
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:py-12">
+    <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:py-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1">
           <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.05em] text-ink-soft">
             <OpenStreetMapLogo className="h-4 w-4" />
             <span>{t.planner.poweredByOsm}</span>
           </div>
-          <h1 className="font-display text-3xl font-bold text-ink sm:text-4xl">
+          <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
             {t.planner.heading}
           </h1>
-          <p className="max-w-[65ch] text-base text-ink-soft">
+          <p className="max-w-[65ch] text-sm text-ink-soft">
             {t.planner.subheading}
           </p>
         </div>
@@ -257,15 +276,15 @@ function TripPlannerInner({
       {/* Main Layout (pure CSS Grid — no Framer Motion layout stretch on WebGL!) */}
       <div
         className={cn(
-          'mt-8 grid grid-cols-1 gap-8',
+          'mt-5 grid grid-cols-1 gap-5',
           !expanded && 'lg:grid-cols-12'
         )}
       >
         {/* Controls & Route Summary */}
-        <div className={cn('space-y-6', !expanded && 'lg:col-span-5')}>
+        <div className={cn('space-y-4', !expanded && 'lg:col-span-5')}>
           <form
             onSubmit={handleSubmit}
-            className="space-y-4 rounded-[var(--radius-container)] border border-border bg-surface p-6"
+            className="space-y-3 rounded-[var(--radius-container)] border border-border bg-surface p-4"
           >
             <LocationAutocompleteField
               id="planner-origin"
@@ -358,14 +377,6 @@ function TripPlannerInner({
                   </dt>
                   <dd className="mt-1 font-mono text-xl font-semibold tabular-nums text-ink">
                     {activeOption.distanceKm} {t.common.kmUnit}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs uppercase tracking-[0.05em] text-ink-soft">
-                    {t.hero.statsFeeLabel}
-                  </dt>
-                  <dd className="mt-1 font-mono text-base font-semibold text-success">
-                    {t.hero.statsFeeValue}
                   </dd>
                 </div>
               </dl>

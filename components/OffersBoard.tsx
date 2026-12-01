@@ -853,9 +853,6 @@ export function OffersBoard() {
                       </div>
 
                       <div className="flex items-center gap-3 font-mono text-xs tabular-nums text-ink-soft">
-                        <Badge variant="neutral" className="font-sans text-[11px]">
-                          {t.offers.fuelShareLabel('0')}
-                        </Badge>
                         <span className="inline-flex items-center gap-1">
                           <Route className="h-3.5 w-3.5" aria-hidden="true" />
                           {km} {t.common.kmUnit}

@@ -2,7 +2,7 @@ import type { Translations } from './types';
 
 export const FR_TRANSLATIONS: Translations = {
   brand: 'RideMate CSSDA',
-  tagline: 'Covoiturage gratuit entre membres du CSSDA',
+  tagline: 'Covoiturage entre membres du CSSDA',
   skipToMain: 'Aller au contenu principal',
   nav: {
     home: 'Accueil',
@@ -28,7 +28,7 @@ export const FR_TRANSLATIONS: Translations = {
     groupExplore: 'Explorer',
     groupDrive: 'Conduire',
     groupNetwork: 'Réseau CSSDA',
-    networkBadge: 'Réseau fermé · 0 $',
+    networkBadge: 'Réseau CSSDA',
     commandTrigger: 'Rechercher une école, un trajet…',
     commandPlaceholder: 'Taper une école (Riverains, Félix-Leclerc…), une page ou une action…',
     commandEmpty: 'Aucun résultat pour cette recherche.',
@@ -74,24 +74,24 @@ export const FR_TRANSLATIONS: Translations = {
     fri: { short: 'Ven', full: 'Vendredi' },
   },
   hero: {
-    kicker: 'Centre de services scolaire des Affluents · 100 % gratuit',
+    kicker: 'Centre de services scolaire des Affluents',
     title: 'Partagez vos trajets entre établissements du CSSDA.',
     subtitle:
-      'Trouvez un départ gratuit entre élèves et personnel des CFP, centres d’adultes et écoles secondaires du CSSDA, sans frais ni commission.',
+      'Trouvez un départ entre élèves et personnel des CFP, centres d’adultes et écoles secondaires du CSSDA.',
     primaryCta: 'Voir les trajets',
     secondaryCta: 'Planifier sur la carte',
     pilotCta: 'Entrer en tant qu’Alex (CFP des Riverains)',
     browseGuestCta: 'Connexion CSSDA',
     quickSearchHeading: 'Trouver un trajet maintenant',
-    originLabel: 'Point de départ',
-    destinationLabel: 'École ou centre CSSDA',
+    originLabel: 'Départ (adresse, gare, ville…)',
+    destinationLabel: 'Destination (école, adresse, lieu…)',
     searchRidesCta: 'Voir les trajets',
     openPlannerCta: 'Tracer sur la carte',
     corridorsHeading: 'Corridors populaires du CSSDA',
     statsRidesLabel: 'Trajets ouverts',
     statsCampusesLabel: 'Établissements CSSDA',
-    statsFeeLabel: 'Tarif',
-    statsFeeValue: '100 % gratuit',
+    statsFeeLabel: 'Réseau',
+    statsFeeValue: 'CSSDA',
     howHeading: 'Comment ça fonctionne',
     howSteps: [
       {
@@ -116,7 +116,7 @@ export const FR_TRANSLATIONS: Translations = {
     nurturingSubmit: 'Activer les alertes',
     nurturingSuccess: 'Alertes activées pour votre établissement CSSDA.',
     whereToHeading: 'Où allez-vous ?',
-    whereToPlaceholder: 'Ex. CFP des Riverains, Félix-Leclerc, CFP des Moulins…',
+    whereToPlaceholder: 'École, adresse, gare Exo, ville…',
     quickDestinationsHeading: 'Accès rapide CSSDA',
     nextRideLabel: 'Prochain départ',
     openDriverModeCta: 'Ouvrir l’écran conduite',
@@ -231,7 +231,7 @@ export const FR_TRANSLATIONS: Translations = {
   },
   offers: {
     heading: 'Trajets CSSDA',
-    subheading: 'Départs gratuits entre membres vérifiés du Centre de services scolaire des Affluents.',
+    subheading: 'Départs entre membres vérifiés du Centre de services scolaire des Affluents.',
     filterDeparture: 'Départ',
     filterDestination: 'Destination',
     filterDate: 'Date',
@@ -286,11 +286,11 @@ export const FR_TRANSLATIONS: Translations = {
     createCorridorAlert: 'M’aviser pour ce corridor',
     alertCreated: 'Alerte enregistrée pour ce corridor.',
     costSharingNotice:
-      'Covoiturage 100 % gratuit entre membres du CSSDA. Aucun frais ni paiement n’est demandé.',
-    fuelShareLabel: () => 'Gratuit',
-    fuelShareTitle: 'Covoiturage 100 % gratuit (CSSDA)',
+      'Covoiturage entre membres vérifiés du CSSDA.',
+    fuelShareLabel: () => 'CSSDA',
+    fuelShareTitle: 'Trajet CSSDA',
     fuelShareDisclaimer:
-      'Entraide gratuite entre élèves et membres du personnel du CSSDA. Aucun paiement dans ou hors de l’application.',
+      'Entraide entre élèves et membres du personnel du CSSDA.',
     fuelShareFormula: (km) => `Trajet estimé d’environ ${km} km sur le territoire du CSSDA.`,
     safetyNotice:
       'Privilégiez toujours un point de rencontre public et éclairé (gare Exo, terminus ou entrée principale de l’établissement).',
@@ -343,7 +343,7 @@ export const FR_TRANSLATIONS: Translations = {
     messageLabel: 'Message au conducteur',
     messageHelper: 'Présentez brièvement votre point de départ ou vos bagages éventuels.',
     cancellationRuleNote:
-      'Annulation gratuite à tout moment. Une annulation à moins de 2 heures du départ est signalée comme tardive au conducteur.',
+      'Annulation possible à tout moment. Une annulation à moins de 2 heures du départ est signalée comme tardive au conducteur.',
     submitButton: 'Envoyer la demande de place',
     alreadyBookedNotice: 'Vous avez déjà une demande ou conversation active pour ce trajet.',
     openExistingThread: 'Ouvrir ma conversation',
@@ -472,7 +472,7 @@ export const FR_TRANSLATIONS: Translations = {
       'Ex. Rendez-vous au dépose-minute sortie principale. Espace coffre disponible.',
     charsRemaining: (n) => `${n} caractères restants`,
     costSharingBanner:
-      'RideMate CSSDA est 100 % gratuit : aucune contribution financière n’est demandée aux passagers.',
+      'Réservé aux membres vérifiés du CSSDA.',
     previewHeading: 'Aperçu tel que les passagers le verront',
     submitButton: 'Publier le trajet',
     saveChangesButton: 'Enregistrer les modifications',
@@ -1053,14 +1053,14 @@ export const FR_TRANSLATIONS: Translations = {
         'Les demandes encore en attente seront fermées et les passagers présents seront comptabilisés dans votre carnet d’impact.',
       step2Title: 'Récapitulatif d’impact',
       step2Body:
-        'Trajet 100 % gratuit entre membres du CSSDA. Voici votre distance partagée et votre réduction d’émissions.',
+        'Voici votre distance partagée et votre réduction d’émissions.',
       step3Title: 'Avis rapide & passagers habituels',
       step3Body:
         'Notez vos passagers en une touche et ajoutez vos covoitureurs réguliers.',
       onboardCountLabel: 'Passagers à bord',
       distanceSharedLabel: 'Distance partagée',
       co2SavedLabel: 'CO₂ évité sur ce trajet',
-      freeRideLabel: 'Trajet 100 % gratuit (CSSDA)',
+      freeRideLabel: 'Trajet CSSDA',
       ratePassengerTitle: (name) => `Comment s’est passé le trajet avec ${name} ?`,
       tags: {
         punctual: 'Ponctuel',
@@ -1076,7 +1076,7 @@ export const FR_TRANSLATIONS: Translations = {
     ledger: {
       heading: 'Carnet de trajets & impact',
       subheading:
-        'Historique personnel de vos trajets gratuits partagés au sein du CSSDA.',
+        'Historique personnel de vos trajets partagés au sein du CSSDA.',
       periodMonth: '30 derniers jours',
       periodTerm: 'Session (4 mois)',
       periodAll: 'Tout l’historique',
@@ -1084,9 +1084,9 @@ export const FR_TRANSLATIONS: Translations = {
       kpiKm: 'Kilomètres partagés',
       kpiCo2: 'CO₂ évité',
       kpiOccupancy: 'Taux d’occupation moyen',
-      freeBannerTitle: 'Covoiturage 100 % gratuit — CSSDA',
+      freeBannerTitle: 'Carnet CSSDA',
       freeBannerBody:
-        'Aucun frais ni montant monétaire n’est calculé ou échangé. Ce carnet mesure uniquement vos trajets complétés, les kilomètres partagés et le CO₂ évité.',
+        'Ce carnet mesure vos trajets complétés, les kilomètres partagés et le CO₂ évité.',
       exportCsvCta: 'Exporter en CSV (Excel)',
       exportJsonCta: 'Exporter en JSON',
       emptyTitle: 'Aucun trajet terminé dans cette période',

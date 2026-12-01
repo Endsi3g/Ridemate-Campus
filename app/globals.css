@@ -7,21 +7,21 @@
 
 :root {
   /* Section 0 — RideMate Campus Editorial Light Theme Tokens */
-  --bg: #FAF7F2;
+  --bg: #F7F8FA;
   --surface: #FFFFFF;
-  --surface-muted: #F2EEE6;
-  --ink: #1A1D21;
-  --ink-soft: #5B6470;
-  --border: #E4E0D8;
+  --surface-muted: #EEF0F4;
+  --ink: #0F172A;
+  --ink-soft: #5B6577;
+  --border: #E2E5EB;
 
   /* Single Accent Color (primary action & active states only) */
-  --primary: #C2410C;
-  --primary-hover: #9A3412;
+  --primary: #2563EB;
+  --primary-hover: #1D4ED8;
   --primary-foreground: #FFFFFF;
 
   /* Neutral interactive hover accent (keeps shadcn & map controls neutral) */
-  --accent: #F2EEE6;
-  --accent-foreground: #1A1D21;
+  --accent: #EEF0F4;
+  --accent-foreground: #0F172A;
 
   /* Semantic Status Tokens (status & validation only) */
   --success: #1F7A4D;
@@ -32,101 +32,101 @@
   --danger-foreground: #FFFFFF;
 
   /* Corner Radii (2 tokens max: controls + containers) */
-  --radius: 0.75rem;
-  --radius-control: 0.75rem;
-  --radius-container: 1rem;
+  --radius: 0.5rem;
+  --radius-control: 0.5rem;
+  --radius-container: 0.75rem;
 
   /* Single Elevation Shadow Token (popovers, modals, menus, toasts only) */
   --shadow-elevated: 0 10px 28px -6px rgba(26, 29, 33, 0.12), 0 2px 8px -2px rgba(26, 29, 33, 0.06);
 
   /* Mapped shadcn / Base UI tokens */
-  --background: #FAF7F2;
-  --foreground: #1A1D21;
+  --background: #F7F8FA;
+  --foreground: #0F172A;
   --card: #FFFFFF;
-  --card-foreground: #1A1D21;
+  --card-foreground: #0F172A;
   --popover: #FFFFFF;
-  --popover-foreground: #1A1D21;
-  --secondary: #F2EEE6;
-  --secondary-foreground: #1A1D21;
-  --muted: #F2EEE6;
-  --muted-foreground: #5B6470;
+  --popover-foreground: #0F172A;
+  --secondary: #EEF0F4;
+  --secondary-foreground: #0F172A;
+  --muted: #EEF0F4;
+  --muted-foreground: #5B6577;
   --destructive: #B3261E;
-  --input: #E4E0D8;
-  --ring: #C2410C;
+  --input: #E2E5EB;
+  --ring: #2563EB;
 
-  --chart-1: #C2410C;
-  --chart-2: #5B6470;
+  --chart-1: #2563EB;
+  --chart-2: #5B6577;
   --chart-3: #1F7A4D;
   --chart-4: #B26A00;
-  --chart-5: #1A1D21;
+  --chart-5: #0F172A;
 
-  --sidebar: #FAF7F2;
-  --sidebar-foreground: #1A1D21;
-  --sidebar-primary: #C2410C;
+  --sidebar: #F7F8FA;
+  --sidebar-foreground: #0F172A;
+  --sidebar-primary: #2563EB;
   --sidebar-primary-foreground: #FFFFFF;
-  --sidebar-accent: #F2EEE6;
-  --sidebar-accent-foreground: #1A1D21;
-  --sidebar-border: #E4E0D8;
-  --sidebar-ring: #C2410C;
+  --sidebar-accent: #EEF0F4;
+  --sidebar-accent-foreground: #0F172A;
+  --sidebar-border: #E2E5EB;
+  --sidebar-ring: #2563EB;
 }
 
 .dark {
   /* Section 0 — RideMate Campus Editorial Dark Theme Tokens */
-  --bg: #121417;
-  --surface: #1B1F24;
-  --surface-muted: #22272E;
-  --ink: #F4F1EA;
-  --ink-soft: #A6AFB8;
-  --border: #2A3036;
+  --bg: #0B0D11;
+  --surface: #12151B;
+  --surface-muted: #1A1E26;
+  --ink: #ECEFF4;
+  --ink-soft: #9AA4B5;
+  --border: #232833;
 
   /* Single Accent Color (dark mode WCAG AA compliant) */
-  --primary: #FF7A2F;
-  --primary-hover: #FF9252;
-  --primary-foreground: #121417;
+  --primary: #6B9BFF;
+  --primary-hover: #8DB1FF;
+  --primary-foreground: #0B0D11;
 
   /* Neutral interactive hover accent */
-  --accent: #22272E;
-  --accent-foreground: #F4F1EA;
+  --accent: #1A1E26;
+  --accent-foreground: #ECEFF4;
 
   /* Semantic Status Tokens (dark mode WCAG AA >= 4.5:1) */
   --success: #4AC285;
-  --success-foreground: #121417;
+  --success-foreground: #0B0D11;
   --warning: #E8A63C;
-  --warning-foreground: #121417;
+  --warning-foreground: #0B0D11;
   --danger: #F06D65;
-  --danger-foreground: #121417;
+  --danger-foreground: #0B0D11;
 
   --shadow-elevated: 0 12px 32px -6px rgba(0, 0, 0, 0.48), 0 4px 12px -2px rgba(0, 0, 0, 0.32);
 
   /* Mapped shadcn / Base UI tokens */
-  --background: #121417;
-  --foreground: #F4F1EA;
-  --card: #1B1F24;
-  --card-foreground: #F4F1EA;
-  --popover: #1B1F24;
-  --popover-foreground: #F4F1EA;
-  --secondary: #22272E;
-  --secondary-foreground: #F4F1EA;
-  --muted: #22272E;
-  --muted-foreground: #A6AFB8;
+  --background: #0B0D11;
+  --foreground: #ECEFF4;
+  --card: #12151B;
+  --card-foreground: #ECEFF4;
+  --popover: #12151B;
+  --popover-foreground: #ECEFF4;
+  --secondary: #1A1E26;
+  --secondary-foreground: #ECEFF4;
+  --muted: #1A1E26;
+  --muted-foreground: #9AA4B5;
   --destructive: #F06D65;
-  --input: #2A3036;
-  --ring: #FF7A2F;
+  --input: #232833;
+  --ring: #6B9BFF;
 
-  --sidebar: #121417;
-  --sidebar-foreground: #F4F1EA;
-  --sidebar-primary: #FF7A2F;
-  --sidebar-primary-foreground: #121417;
-  --sidebar-accent: #22272E;
-  --sidebar-accent-foreground: #F4F1EA;
-  --sidebar-border: #2A3036;
-  --sidebar-ring: #FF7A2F;
+  --sidebar: #0B0D11;
+  --sidebar-foreground: #ECEFF4;
+  --sidebar-primary: #6B9BFF;
+  --sidebar-primary-foreground: #0B0D11;
+  --sidebar-accent: #1A1E26;
+  --sidebar-accent-foreground: #ECEFF4;
+  --sidebar-border: #232833;
+  --sidebar-ring: #6B9BFF;
 }
 
 @media (prefers-contrast: more) {
   :root {
     --ink-soft: #3D444E;
-    --border: #B8B2A6;
+    --border: #AEB4C0;
   }
   .dark {
     --ink-soft: #CBD2D9;
@@ -135,11 +135,11 @@
 }
 
 @theme inline {
-  --font-display: var(--font-display), "Fraunces", Georgia, serif;
+  --font-display: var(--font-sans), "Inter", system-ui, sans-serif;
   --font-sans: var(--font-sans), "Inter", system-ui, sans-serif;
   --font-body: var(--font-sans), "Inter", system-ui, sans-serif;
   --font-mono: var(--font-mono), "JetBrains Mono", ui-monospace, monospace;
-  --font-heading: var(--font-display), "Fraunces", Georgia, serif;
+  --font-heading: var(--font-sans), "Inter", system-ui, sans-serif;
 
   /* Semantic editorial palette utilities */
   --color-bg: var(--bg);
@@ -209,17 +209,18 @@
 @layer base {
   html {
     font-family: var(--font-sans), "Inter", system-ui, sans-serif;
-    font-size: 16px;
+    font-size: 15px;
     line-height: 1.5;
     background-color: var(--bg);
     color: var(--ink);
   }
 
   h1, h2, h3, h4 {
-    font-family: var(--font-display), "Fraunces", Georgia, serif;
+    font-family: var(--font-sans), "Inter", system-ui, sans-serif;
+    font-weight: 600;
     text-wrap: balance;
     line-height: 1.18;
-    letter-spacing: -0.015em;
+    letter-spacing: -0.02em;
   }
 
   .dark h1,

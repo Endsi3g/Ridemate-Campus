@@ -1987,7 +1987,7 @@ export function buildOfflinePlannedRoute(params: {
         encodedPolyline: null,
         coordinates: corridor.primary.coordinates,
         alternatives: options,
-        source: 'osrm',
+        source: 'estimated',
       };
     }
 
@@ -2019,7 +2019,7 @@ export function buildOfflinePlannedRoute(params: {
         encodedPolyline: null,
         coordinates: revPrimary.coordinates,
         alternatives: [revPrimary, ...revAlts],
-        source: 'osrm',
+        source: 'estimated',
       };
     }
   }

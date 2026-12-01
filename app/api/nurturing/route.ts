@@ -39,9 +39,9 @@ function buildNurturingSequence(
   if (locale === 'en') {
     const roleTip =
       commuteRole === 'driver'
-        ? 'Share empty seats freely across CSSDA — 100 % free, zero payments.'
+        ? 'Share your empty seats across CSSDA schools.'
         : commuteRole === 'passenger'
-          ? 'Find free morning rides and save your regular CSSDA corridors.'
+          ? 'Find morning rides and save your regular CSSDA corridors.'
           : 'Switch seamlessly between offering empty seats and finding a ride back.';
 
     return [
@@ -81,9 +81,9 @@ function buildNurturingSequence(
 
   const roleTipFr =
     commuteRole === 'driver'
-      ? 'Partagez vos places libres 100 % gratuitement entre membres du CSSDA.'
+      ? 'Partagez vos places libres entre membres du CSSDA.'
       : commuteRole === 'passenger'
-        ? 'Trouvez facilement un trajet gratuit vers votre école ou CFP et sauvegardez vos favoris.'
+        ? 'Trouvez facilement un trajet vers votre école ou CFP et sauvegardez vos favoris.'
         : 'Alternez facilement entre proposer vos places libres et réserver un retour.';
 
   return [

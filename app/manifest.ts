@@ -6,13 +6,13 @@ export default function manifest(): MetadataRoute.Manifest {
     name: 'RideMate Campus — Covoiturage étudiant',
     short_name: 'RideMate',
     description:
-      'Covoiturage simple, sûr et gratuit entre étudiants du Québec — planification sur carte, réservations vérifiées et messagerie privée.',
+      'Covoiturage entre membres du CSSDA — planification sur carte, réservations vérifiées et messagerie privée.',
     start_url: '/',
     scope: '/',
     display: 'standalone',
     orientation: 'portrait-primary',
-    background_color: '#FAF7F2',
-    theme_color: '#C2410C',
+    background_color: '#F7F8FA',
+    theme_color: '#2563EB',
     categories: ['travel', 'transportation', 'education'],
     icons: [
       {

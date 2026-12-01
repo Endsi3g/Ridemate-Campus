@@ -638,26 +638,12 @@ export function OfferDetail({ offerId }: { offerId: number }) {
         />
       </section>
 
-      {/* CSSDA 100% Free Carpool & Route Summary (zero prices) */}
-      <section className="mt-8 rounded-[var(--radius-container)] border border-border bg-surface p-5">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-1">
-            <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-ink">
-              <ShieldCheck className="h-5 w-5 text-success" strokeWidth={1.75} aria-hidden="true" />
-              {t.offers.fuelShareTitle}
-            </h2>
-            <p className="max-w-[65ch] text-sm text-ink-soft">
-              {t.offers.fuelShareDisclaimer}
-            </p>
-          </div>
-          <div className="flex items-center gap-3 font-mono text-sm tabular-nums text-ink">
-            <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-border bg-bg px-3 py-1.5">
-              <Route className="h-4 w-4 text-brand" strokeWidth={1.75} aria-hidden="true" />
-              {distanceKm} {t.common.kmUnit}
-            </span>
-            <Badge variant="success">{t.hero.statsFeeValue}</Badge>
-          </div>
-        </div>
+      {/* Route summary */}
+      <section className="mt-6 flex items-center gap-3 font-mono text-sm tabular-nums text-ink">
+        <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-border bg-surface px-3 py-1.5">
+          <Route className="h-4 w-4 text-brand" strokeWidth={1.75} aria-hidden="true" />
+          {distanceKm} {t.common.kmUnit}
+        </span>
       </section>
 
       {/* Driver & Vehicle Details — separated by spacing & horizontal rule, ZERO nested cards */}
@@ -933,7 +919,7 @@ export function OfferDetail({ offerId }: { offerId: number }) {
         <div className="mx-auto flex max-w-lg items-center justify-between gap-3">
           <div>
             <p className="font-mono text-sm font-semibold tabular-nums text-ink">
-              {distanceKm} {t.common.kmUnit} · {t.offers.fuelShareLabel('0')}
+              {distanceKm} {t.common.kmUnit}
             </p>
             <p className="text-xs text-ink-soft">
               {t.offers.seatsLabel(offer.seats)}

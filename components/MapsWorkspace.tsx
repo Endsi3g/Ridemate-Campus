@@ -432,14 +432,24 @@ export function CampusOffersMap({
           <MapControls position="bottom-right" showZoom showCompass />
 
           {previewRoute && previewRoute.length >= 2 && (
-            <MapRoute
-              id="offers-hover-preview"
-              coordinates={previewRoute}
-              color={palette.primary}
-              width={4}
-              opacity={0.9}
-              interactive={false}
-            />
+            <>
+              <MapRoute
+                id="offers-hover-preview-casing"
+                coordinates={previewRoute}
+                color={palette.markerOutline}
+                width={8}
+                opacity={0.9}
+                interactive={false}
+              />
+              <MapRoute
+                id="offers-hover-preview"
+                coordinates={previewRoute}
+                color={palette.primary}
+                width={4.5}
+                opacity={1}
+                interactive={false}
+              />
+            </>
           )}
 
           {hubs.map((hub) => {
@@ -692,41 +702,62 @@ export function RouteStudioMap({
             className="h-full w-full"
           >
             <MapAutoResize />
-            <FitBoundsOnce coords={fitCoords} boundsId={routeKey} />
+            <FitBoundsOnce
+              coords={fitCoords}
+              boundsId={`${routeKey}_${route?.source ?? 'none'}_${activeCoords.length}`}
+            />
             <MapControls position="bottom-right" showZoom showCompass />
 
-            {/* Unselected alternatives rendered first */}
+            {/* Unselected alternatives rendered first with subtle casing */}
             {routeOptions.map((opt, idx) => {
               if (idx === safeIndex || opt.coordinates.length < 2) return null;
               return (
-                <MapRoute
-                  key={`alt-${idx}`}
-                  id={`route-alt-${idx}`}
-                  coordinates={opt.coordinates}
-                  color={palette.routeAlt}
-                  width={4}
-                  opacity={0.6}
-                  dashArray={[2, 2]}
-                  interactive={Boolean(onSelectRouteIndex)}
-                  onClick={
-                    onSelectRouteIndex
-                      ? () => onSelectRouteIndex(idx)
-                      : undefined
-                  }
-                />
+                <React.Fragment key={`alt-${idx}`}>
+                  <MapRoute
+                    id={`route-alt-${idx}-casing`}
+                    coordinates={opt.coordinates}
+                    color={palette.markerOutline}
+                    width={6.5}
+                    opacity={0.75}
+                    interactive={false}
+                  />
+                  <MapRoute
+                    id={`route-alt-${idx}`}
+                    coordinates={opt.coordinates}
+                    color={palette.routeAlt}
+                    width={3.5}
+                    opacity={0.8}
+                    interactive={Boolean(onSelectRouteIndex)}
+                    onClick={
+                      onSelectRouteIndex
+                        ? () => onSelectRouteIndex(idx)
+                        : undefined
+                    }
+                  />
+                </React.Fragment>
               );
             })}
 
-            {/* Selected active route */}
+            {/* Selected active route — Waze/Uber double-cased crisp blue line */}
             {activeCoords.length >= 2 && (
-              <MapRoute
-                id="route-active"
-                coordinates={activeCoords}
-                color={palette.primary}
-                width={5}
-                opacity={0.95}
-                interactive={false}
-              />
+              <>
+                <MapRoute
+                  id="route-active-casing"
+                  coordinates={activeCoords}
+                  color={palette.markerOutline}
+                  width={9}
+                  opacity={0.95}
+                  interactive={false}
+                />
+                <MapRoute
+                  id="route-active"
+                  coordinates={activeCoords}
+                  color={palette.primary}
+                  width={5}
+                  opacity={1}
+                  interactive={false}
+                />
+              </>
             )}
 
             {/* Origin A Marker — always shown even when estimated */}
@@ -889,8 +920,73 @@ export function RouteStudioMap({
 }
 
 /* =========================================================================
- * 3. LocationAutocompleteField — Zero-Key Quebec Campus & Transit Picker
+ * 3. LocationAutocompleteField — Universal Place, Street & CSSDA Picker
  * ========================================================================= */
+
+interface PlaceSuggestion {
+  key: string;
+  label: string;
+  subtitle: string;
+  lat: number | null;
+  lng: number | null;
+}
+
+interface NominatimAddress {
+  house_number?: string;
+  road?: string;
+  city?: string;
+  town?: string;
+  village?: string;
+  municipality?: string;
+  county?: string;
+  state?: string;
+}
+
+interface NominatimResultItem {
+  place_id?: number;
+  name?: string;
+  display_name?: string;
+  lat?: string;
+  lon?: string;
+  address?: NominatimAddress;
+}
+
+function formatNominatimSuggestion(item: NominatimResultItem): PlaceSuggestion | null {
+  const lat = item.lat ? Number(item.lat) : Number.NaN;
+  const lng = item.lon ? Number(item.lon) : Number.NaN;
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+
+  const addr = item.address ?? {};
+  const city = addr.city || addr.town || addr.village || addr.municipality || '';
+  const street = addr.road
+    ? `${addr.house_number ? `${addr.house_number} ` : ''}${addr.road}`
+    : '';
+  const firstSegment = (item.display_name || '').split(',')[0]?.trim() || '';
+  const baseLabel = item.name?.trim() || street || firstSegment;
+  if (!baseLabel) return null;
+
+  const label =
+    city && !baseLabel.toLowerCase().includes(city.toLowerCase())
+      ? `${baseLabel}, ${city}`
+      : baseLabel;
+  const subtitleParts = [city || addr.county || '', addr.state || ''].filter(
+    Boolean
+  );
+  const fallbackSub = (item.display_name || '')
+    .split(',')
+    .slice(1, 3)
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .join(', ');
+
+  return {
+    key: `osm-${item.place_id ?? `${lat}-${lng}`}`,
+    label,
+    subtitle: subtitleParts.join(', ') || fallbackSub || 'Québec',
+    lat,
+    lng,
+  };
+}
 
 export function LocationAutocompleteField({
   id,
@@ -920,11 +1016,49 @@ export function LocationAutocompleteField({
 }) {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
+  const [remoteState, setRemoteState] = useState<{
+    query: string;
+    items: PlaceSuggestion[];
+  }>({ query: '', items: [] });
   const listboxId = `${id}-listbox`;
 
-  const suggestions = useMemo(() => {
+  useEffect(() => {
+    const q = value.trim();
+    if (!open || q.length < 3) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      const url =
+        `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=5&countrycodes=ca` +
+        `&viewbox=-74.8,46.4,-72.5,45.0&q=${encodeURIComponent(q)}`;
+      fetch(url, {
+        signal: controller.signal,
+        headers: { Accept: 'application/json' },
+      })
+        .then((res) => (res.ok ? res.json() : []))
+        .then((raw: NominatimResultItem[]) => {
+          const parsed = Array.isArray(raw)
+            ? raw
+                .map(formatNominatimSuggestion)
+                .filter((x): x is PlaceSuggestion => x !== null)
+            : [];
+          setRemoteState({ query: q, items: parsed });
+        })
+        .catch(() => {
+          // Keep local suggestions silently on abort/network errors
+        });
+    }, 300);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [open, value]);
+
+  const localSuggestions = useMemo(() => {
     const q = stripDiacritics(value);
-    const pool = [
+    const pool: PlaceSuggestion[] = [
       ...QUEBEC_CAMPUS_SPOTS.map((s) => ({
         key: `spot-${s.id}`,
         label: s.label,
@@ -956,8 +1090,29 @@ export function LocationAutocompleteField({
           stripDiacritics(item.label).includes(q) ||
           stripDiacritics(item.subtitle).includes(q)
       )
-      .slice(0, 6);
+      .slice(0, 4);
   }, [value, schools]);
+
+  const suggestions = useMemo(() => {
+    const trimmed = value.trim();
+    const remoteItems =
+      trimmed.length >= 3 && remoteState.query === trimmed
+        ? remoteState.items
+        : [];
+    if (remoteItems.length === 0) return localSuggestions;
+
+    const seen = new Set(localSuggestions.map((l) => stripDiacritics(l.label)));
+    const merged = [...localSuggestions];
+    for (const r of remoteItems) {
+      const norm = stripDiacritics(r.label);
+      if (!seen.has(norm)) {
+        seen.add(norm);
+        merged.push(r);
+      }
+      if (merged.length >= 7) break;
+    }
+    return merged;
+  }, [localSuggestions, remoteState, value]);
 
   return (
     <div className="relative space-y-2">
@@ -1048,7 +1203,7 @@ export function LocationAutocompleteField({
             setActiveIndex(-1);
           }}
           className={cn(
-            'h-11 w-full rounded-[var(--radius-control)] border bg-surface pl-10 pr-4 text-sm text-ink placeholder:text-ink-soft/75 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+            'h-10 w-full rounded-[var(--radius-control)] border bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-ink-soft/75 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
             error ? 'border-danger' : 'border-border'
           )}
         />
@@ -1081,7 +1236,7 @@ export function LocationAutocompleteField({
                   }}
                   onMouseEnter={() => setActiveIndex(idx)}
                   className={cn(
-                    'flex min-h-[44px] w-full flex-col items-start justify-center rounded-[var(--radius-control)] px-3 py-2 text-left transition-colors duration-150',
+                    'flex min-h-[40px] w-full flex-col items-start justify-center rounded-[var(--radius-control)] px-2.5 py-1.5 text-left transition-colors duration-150',
                     isHighlighted ? 'bg-surface-muted' : 'hover:bg-surface-muted'
                   )}
                 >

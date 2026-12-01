@@ -23,8 +23,8 @@ export default function GlobalError({
           alignItems: 'center',
           justifyContent: 'center',
           padding: '24px',
-          backgroundColor: '#FAF7F2',
-          color: '#1A1D21',
+          backgroundColor: '#F7F8FA',
+          color: '#0F172A',
           fontFamily:
             'Inter, system-ui, -apple-system, BlinkMacSystemFont, sans-serif',
         }}
@@ -35,7 +35,7 @@ export default function GlobalError({
             maxWidth: '520px',
             width: '100%',
             backgroundColor: '#FFFFFF',
-            border: '1px solid #E4E0D8',
+            border: '1px solid #E2E5EB',
             borderRadius: '16px',
             padding: '32px',
           }}
@@ -47,7 +47,7 @@ export default function GlobalError({
               fontWeight: 600,
               letterSpacing: '0.06em',
               textTransform: 'uppercase',
-              color: '#C2410C',
+              color: '#2563EB',
             }}
           >
             RideMate Campus
@@ -67,7 +67,7 @@ export default function GlobalError({
               margin: '0 0 24px',
               fontSize: '16px',
               lineHeight: 1.6,
-              color: '#5B6470',
+              color: '#5B6577',
             }}
           >
             L’application a rencontré une interruption inattendue. Vos données
@@ -79,7 +79,7 @@ export default function GlobalError({
                 margin: '0 0 20px',
                 fontSize: '12px',
                 fontFamily: 'monospace',
-                color: '#5B6470',
+                color: '#5B6577',
               }}
             >
               Ref: {error.digest}
@@ -94,7 +94,7 @@ export default function GlobalError({
                 padding: '0 20px',
                 borderRadius: '12px',
                 border: 'none',
-                backgroundColor: '#C2410C',
+                backgroundColor: '#2563EB',
                 color: '#FFFFFF',
                 fontSize: '14px',
                 fontWeight: 600,
@@ -112,9 +112,9 @@ export default function GlobalError({
                 minHeight: '44px',
                 padding: '0 20px',
                 borderRadius: '12px',
-                border: '1px solid #E4E0D8',
+                border: '1px solid #E2E5EB',
                 backgroundColor: '#FFFFFF',
-                color: '#1A1D21',
+                color: '#0F172A',
                 fontSize: '14px',
                 fontWeight: 500,
                 cursor: 'pointer',

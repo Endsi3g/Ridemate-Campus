@@ -1,17 +1,10 @@
 import type { Metadata, Viewport } from 'next';
-import { Fraunces, Inter, JetBrains_Mono } from 'next/font/google';
+import { Inter, JetBrains_Mono } from 'next/font/google';
 import './globals.css';
 import { cn } from '@/lib/utils';
 import { AppProviders } from '@/components/providers/AppProviders';
 import { AppShell } from '@/components/layout/AppShell';
 import { getPublicAppUrl } from '@/src/lib/env';
-
-const fraunces = Fraunces({
-  subsets: ['latin'],
-  weight: ['600', '700'],
-  variable: '--font-display',
-  display: 'swap',
-});
 
 const inter = Inter({
   subsets: ['latin'],
@@ -29,8 +22,8 @@ const jetbrainsMono = JetBrains_Mono({
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#C2410C' },
-    { media: '(prefers-color-scheme: dark)', color: '#121417' },
+    { media: '(prefers-color-scheme: light)', color: '#2563EB' },
+    { media: '(prefers-color-scheme: dark)', color: '#0B0D11' },
   ],
   width: 'device-width',
   initialScale: 1,
@@ -39,11 +32,11 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL(getPublicAppUrl()),
   title: {
-    default: 'RideMate CSSDA — Covoiturage gratuit du Centre de services scolaire des Affluents',
+    default: 'RideMate CSSDA — Covoiturage du Centre de services scolaire des Affluents',
     template: '%s · RideMate CSSDA',
   },
   description:
-    'Covoiturage 100 % gratuit et réservé aux élèves et au personnel du CSSDA (CFP des Riverains, CFP des Moulins, centres d’adultes et écoles secondaires).',
+    'Covoiturage réservé aux élèves et au personnel du CSSDA (CFP des Riverains, CFP des Moulins, centres d’adultes et écoles secondaires).',
   alternates: {
     canonical: '/',
     languages: {
@@ -66,16 +59,16 @@ export const metadata: Metadata = {
     ],
   },
   openGraph: {
-    title: 'RideMate CSSDA — Covoiturage 100 % gratuit du CSSDA',
+    title: 'RideMate CSSDA — Covoiturage du CSSDA',
     description:
-      'Partagez vos trajets gratuitement entre les établissements du Centre de services scolaire des Affluents.',
+      'Partagez vos trajets entre les établissements du Centre de services scolaire des Affluents.',
     type: 'website',
   },
   twitter: {
     card: 'summary_large_image',
     title: 'RideMate CSSDA',
     description:
-      'Covoiturage 100 % gratuit et réservé au réseau CSSDA.',
+      'Covoiturage réservé au réseau CSSDA.',
   },
 };
 
@@ -94,7 +87,6 @@ export default function RootLayout({
       lang="fr"
       suppressHydrationWarning
       className={cn(
-        fraunces.variable,
         inter.variable,
         jetbrainsMono.variable,
         'font-sans'

@@ -28,9 +28,9 @@ Ce fichier définit les règles strictes pour Gemini / Antigravity travaillant s
 
 | Dimension | Tokens obligatoires |
 |---|---|
-| **Accent unique** | `--primary` (`#C2410C` clair / `#FF7A2F` sombre), `--primary-hover` (`#9A3412` / `#FF9252`), `--primary-foreground` (`#FFFFFF` / `#121417`). **Un seul accent à l'écran** — uniquement l'action primaire et l'état actif. |
-| **Échelle neutre** | `--bg` (`#FAF7F2` / `#121417`), `--surface` (`#FFFFFF` / `#1B1F24`), `--surface-muted` (`#F2EEE6` / `#22272E`), `--border` (`#E4E0D8` / `#2A3036`), `--ink` (`#1A1D21` / `#F4F1EA`), `--ink-soft` (`#5B6470` / `#A6AFB8`). |
-| **États sémantiques** | `--success`, `--warning`, `--danger`, `--danger-foreground` (`#FFFFFF` / `#121417`). Statut/validation uniquement, jamais décoratifs, toujours doublés de texte ou d'une icône. |
+| **Accent unique** | `--primary` (`#2563EB` clair / `#6B9BFF` sombre), `--primary-hover` (`#1D4ED8` / `#8DB1FF`), `--primary-foreground` (`#FFFFFF` / `#0B0D11`). **Un seul accent à l'écran** — uniquement l'action primaire et l'état actif. |
+| **Échelle neutre** | `--bg` (`#F7F8FA` / `#0B0D11`), `--surface` (`#FFFFFF` / `#12151B`), `--surface-muted` (`#EEF0F4` / `#1A1E26`), `--border` (`#E2E5EB` / `#232833`), `--ink` (`#0F172A` / `#ECEFF4`), `--ink-soft` (`#5B6577` / `#9AA4B5`). |
+| **États sémantiques** | `--success`, `--warning`, `--danger`, `--danger-foreground` (`#FFFFFF` / `#0B0D11`). Statut/validation uniquement, jamais décoratifs, toujours doublés de texte ou d'une icône. |
 | **Typographie** | `Inter` (UI/corps), `Fraunces` (titres `h1`–`h3`), `JetBrains Mono` (`tabular-nums` pour horaires, distances, places, \$ CAD, références). Échelle ≥ 1,25 (max 5 tailles/vue) : `12px` micro-label (`tracking-[0.05em]`), `14px` meta, `16px` corps (`leading-relaxed`, mesure `65ch–75ch`), `20px`, `25px`, `32–40px` (`h1` ≥ 2× corps). Max 3 graisses (`400`, `500`, `600/700`). |
 | **Grille & Espacement** | Grille stricte `8px` (`4px` interne compact uniquement) : `4, 8, 16, 24, 32, 48, 64, 96`. Écart inter-groupes ≥ 2× écart intra-groupe. Max width `1280px` (app) / `720px` (formulaires & lecture). |
 | **Rayons & Ombre** | Max 2 rayons : `--radius-control` (`12px`) et `--radius-container` (`16px`). Max 1 ombre : `--shadow-elevated` (menus/popovers/modales/toasts). Bordures `1px border-border`. **Jamais de carte dans une carte.** |

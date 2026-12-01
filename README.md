@@ -49,7 +49,7 @@ Pour reconnecter le backend réel, définissez `NEXT_PUBLIC_USE_MOCK_DATA=false`
 | Couche | Technologies |
 |---|---|
 | **Framework** | Next.js 15+ (App Router), React 19, TypeScript strict |
-| **Design System & UI** | **shadcn/ui (`base-nova` sur `@base-ui/react`)**, Tailwind CSS v4, tokens Section 0 Crème (`#FAF7F2`) / Sombre (`#121417`), accent unique Terracotta (`#C2410C` / `#FF7A2F`) |
+| **Design System & UI** | **shadcn/ui (`base-nova` sur `@base-ui/react`)**, Tailwind CSS v4, tokens Section 0 Crème (`#F7F8FA`) / Sombre (`#0B0D11`), accent unique Terracotta (`#2563EB` / `#6B9BFF`) |
 | **Typographie** | `Inter` (UI/corps), `Fraunces` (titres `h1`–`h3`), `JetBrains Mono` (`tabular-nums`) |
 | **Cartographie & GPS** | MapLibre GL (worker auto-hébergé `/maplibre-gl-worker.mjs`), polylignes Lanaudière-Sud + OSRM, lancement Waze & Google Maps |
 | **Icônes, Logos & QR** | `lucide-react` (UI), `@thesvg/react` (`MicrosoftTeamsLogo`, `WazeLogo`, `GoogleMapsLogo`), `qrcode` (ISO-18004) |

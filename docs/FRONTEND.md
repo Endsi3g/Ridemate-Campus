@@ -8,13 +8,13 @@ Ce guide résume l'organisation frontend. Pour le référentiel normatif complet
 
 | Token Tailwind | Rôle | Mode Clair (`:root`) | Mode Sombre (`.dark`) |
 |---|---|---|---|
-| `bg-bg` | Fond de page | `#FAF7F2` | `#121417` |
-| `bg-surface` | Cartes & panneaux | `#FFFFFF` | `#1B1F24` |
-| `bg-surface-muted` | Surfaces secondaires | `#F2EEE6` | `#22272E` |
-| `text-ink` / `text-ink-soft` | Texte primaire / secondaire | `#1A1D21` / `#5B6470` | `#F4F1EA` / `#A6AFB8` |
-| `border-border` | Bordures 1px | `#E4E0D8` | `#2A3036` |
-| `bg-brand` / `text-brand-fg` | **Accent primaire unique** | `#C2410C` / `#FFFFFF` | `#FF7A2F` / `#121417` |
-| `bg-danger` / `text-danger-fg` | Actions destructives (WCAG AA) | `#B3261E` / `#FFFFFF` | `#F06D65` / `#121417` |
+| `bg-bg` | Fond de page | `#F7F8FA` | `#0B0D11` |
+| `bg-surface` | Cartes & panneaux | `#FFFFFF` | `#12151B` |
+| `bg-surface-muted` | Surfaces secondaires | `#EEF0F4` | `#1A1E26` |
+| `text-ink` / `text-ink-soft` | Texte primaire / secondaire | `#0F172A` / `#5B6577` | `#ECEFF4` / `#9AA4B5` |
+| `border-border` | Bordures 1px | `#E2E5EB` | `#232833` |
+| `bg-brand` / `text-brand-fg` | **Accent primaire unique** | `#2563EB` / `#FFFFFF` | `#6B9BFF` / `#0B0D11` |
+| `bg-danger` / `text-danger-fg` | Actions destructives (WCAG AA) | `#B3261E` / `#FFFFFF` | `#F06D65` / `#0B0D11` |
 | `text-success` / `text-warning` | Statuts uniquement | `#1F7A4D` / `#B26A00` | `#4AC285` / `#E8A63C` |
 
 - **Typographie** : `Inter` (`font-sans`), `Fraunces` (`font-display` pour `h1`–`h3`), `JetBrains Mono` (`font-mono tabular-nums`).

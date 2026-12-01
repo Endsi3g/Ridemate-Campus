@@ -6,7 +6,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 export const metadata: Metadata = {
   title: 'Conditions & Confidentialité (Loi 25)',
   description:
-    'Conditions d’utilisation RideMate CSSDA (covoiturage 100 % gratuit) et Politique de confidentialité conforme à la Loi 25.',
+    'Conditions d’utilisation RideMate CSSDA (réseau CSSDA) et Politique de confidentialité conforme à la Loi 25.',
 };
 
 export default function LegalPage() {

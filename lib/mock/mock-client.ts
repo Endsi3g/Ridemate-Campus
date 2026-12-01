@@ -22,6 +22,7 @@ import type {
   RegularRider,
   RideOffer,
   RideTemplate,
+  RouteOption,
   SchoolItem,
   SeatBooking,
   UserProfile,
@@ -126,6 +127,88 @@ const WEEKDAY_INDEX: Record<WeekdayCode, number> = {
 function sleep(ms: number): Promise<void> {
   if (ms <= 0) return Promise.resolve();
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+const geocodeCache = new Map<string, { lat: number; lng: number } | null>();
+
+async function geocodePlaceOnline(
+  query: string
+): Promise<{ lat: number; lng: number } | null> {
+  const clean = query.trim();
+  if (typeof window === 'undefined' || clean.length < 2) return null;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return null;
+  if (getResilienceConfig().offlineMode) return null;
+
+  const key = clean.toLowerCase();
+  if (geocodeCache.has(key)) return geocodeCache.get(key) ?? null;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4000);
+  try {
+    const url =
+      `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=ca` +
+      `&viewbox=-74.8,46.4,-72.5,45.0&q=${encodeURIComponent(clean)}`;
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) return null;
+    const items = (await res.json()) as Array<{ lat?: string; lon?: string }>;
+    const first = items[0];
+    const lat = first?.lat ? Number(first.lat) : Number.NaN;
+    const lng = first?.lon ? Number(first.lon) : Number.NaN;
+    const resolved =
+      Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
+    geocodeCache.set(key, resolved);
+    return resolved;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Tracé routier réel via OSRM (réseau routier OpenStreetMap), navigateur seulement.
+ * Retourne null hors ligne, en test ou en cas d'échec : l'appelant se replie alors
+ * sur le tracé local.
+ */
+async function fetchOsrmRoutes(
+  origin: { lat: number; lng: number },
+  destination: { lat: number; lng: number }
+): Promise<RouteOption[] | null> {
+  if (typeof window === 'undefined') return null;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return null;
+  if (getResilienceConfig().offlineMode) return null;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6000);
+  try {
+    const url =
+      `https://router.project-osrm.org/route/v1/driving/` +
+      `${origin.lng},${origin.lat};${destination.lng},${destination.lat}` +
+      `?overview=full&geometries=geojson&alternatives=true&steps=false`;
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) return null;
+    const json = (await res.json()) as {
+      code?: string;
+      routes?: Array<{
+        distance: number;
+        duration: number;
+        geometry: { coordinates: [number, number][] };
+      }>;
+    };
+    if (json.code !== 'Ok' || !json.routes?.length) return null;
+    return json.routes.slice(0, 3).map((r) => ({
+      coordinates: r.geometry.coordinates,
+      distanceKm: Math.round((r.distance / 1000) * 10) / 10,
+      durationMinutes: Math.max(1, Math.round(r.duration / 60)),
+    }));
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function applyResilienceGate(options?: { allowOffline?: boolean }): Promise<void> {
@@ -2324,25 +2407,47 @@ export class MockApiClient implements RideMateApiClient {
   async planRoute(payload: PlanRoutePayload): Promise<PlannedRouteSummary> {
     await applyResilienceGate({ allowOffline: true });
     const originResolved =
-      payload.originLat != null && payload.originLng != null
+      (payload.originLat != null && payload.originLng != null
         ? { lat: payload.originLat, lng: payload.originLng }
-        : findMatchingSpotCoords(payload.originLabel ?? '') ?? {
-            lat: 45.7623,
-            lng: -73.4757,
-          };
+        : findMatchingSpotCoords(payload.originLabel ?? '') ??
+          (await geocodePlaceOnline(payload.originLabel ?? ''))) ?? {
+        lat: 45.7623,
+        lng: -73.4757,
+      };
     const destResolved =
-      payload.destinationLat != null && payload.destinationLng != null
+      (payload.destinationLat != null && payload.destinationLng != null
         ? { lat: payload.destinationLat, lng: payload.destinationLng }
-        : findMatchingSpotCoords(payload.destinationLabel ?? '') ?? {
-            lat: 45.7517,
-            lng: -73.4437,
-          };
+        : findMatchingSpotCoords(payload.destinationLabel ?? '') ??
+          (await geocodePlaceOnline(payload.destinationLabel ?? ''))) ?? {
+        lat: 45.7517,
+        lng: -73.4437,
+      };
+
+    const originLabel = payload.originLabel?.trim() || 'Gare Exo Repentigny';
+    const destinationLabel =
+      payload.destinationLabel?.trim() ||
+      'Centre de formation professionnelle des Riverains (CFPR)';
+
+    // Vrai tracé routier (OSRM) dans le navigateur ; repli sur le tracé local hors ligne.
+    const live = await fetchOsrmRoutes(originResolved, destResolved);
+    if (live && live.length > 0) {
+      return {
+        originLabel,
+        destinationLabel,
+        origin: originResolved,
+        destination: destResolved,
+        distanceKm: live[0].distanceKm,
+        durationMinutes: live[0].durationMinutes,
+        encodedPolyline: null,
+        coordinates: live[0].coordinates,
+        alternatives: live,
+        source: 'osrm',
+      };
+    }
 
     return buildOfflinePlannedRoute({
-      originLabel: payload.originLabel?.trim() || 'Gare Exo Repentigny',
-      destinationLabel:
-        payload.destinationLabel?.trim() ||
-        'Centre de formation professionnelle des Riverains (CFPR)',
+      originLabel,
+      destinationLabel,
       origin: originResolved,
       destination: destResolved,
     });

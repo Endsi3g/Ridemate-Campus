@@ -20,7 +20,7 @@
    - Suppression totale des montants `$` / `CAD`, estimateurs d'essence, sélecteur `costShareMode` (forcé à `'free'`), champ `fuelLPer100Km` et cases `settledOffApp`.
    - `/my-offers/ledger` transformé en **Carnet de trajets & impact** (Trajets, Km partagés, CO₂ évité, Taux d'occupation %) avec export CSV UTF-8 BOM et JSON sans aucune colonne monétaire.
 4. **Refonte UI/UX Linear × Vercel × Uber × Waze sur `shadcn/ui` (`base-nova`)** :
-   - Conservation intégrale des tokens Section 0 (`#FAF7F2` / `#121417`, terracotta `#C2410C` / `#FF7A2F`, `Fraunces` / `Inter` / `JetBrains Mono`).
+   - Conservation intégrale des tokens Section 0 (`#F7F8FA` / `#0B0D11`, terracotta `#2563EB` / `#6B9BFF`, `Fraunces` / `Inter` / `JetBrains Mono`).
    - Desktop : `Sidebar` pliable (`variant="inset"`), `Breadcrumb`, palette `⌘K` (`CommandDialog`), vue scindée Liste + Carte, tableau `Table` sur le carnet d'impact.
    - Auth : `login-05` officiel avec `Tabs`, `Field`, `InputOTP` (6 cases), `MicrosoftTeamsLogo`.
    - Mobile & Conduite : accueil Uber « Où allez-vous ? », barre 5 onglets, cockpit conducteur plein écran avec **Waze** (`WazeLogo`) + **Google Maps** (`GoogleMapsLogo`) et `Sheet` sécurité 911.

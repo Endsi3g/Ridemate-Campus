@@ -1104,10 +1104,6 @@ function PublishOfferWizard({
                 ))}
               </div>
             </div>
-
-            <p className="rounded-[var(--radius-control)] border border-border bg-surface-muted px-4 py-3 text-sm text-ink-soft">
-              {t.publish.costSharingBanner}
-            </p>
           </div>
         )}
 
@@ -1614,7 +1610,7 @@ function PublishOfferWizard({
                 </span>
                 <span className="inline-flex items-center gap-1.5 font-mono text-xs tabular-nums">
                   <Route className="h-4 w-4 text-brand" aria-hidden="true" />
-                  {t.driver.closure.freeRideLabel} · ~{estimatedKm} {t.common.kmUnit}
+                  ~{estimatedKm} {t.common.kmUnit}
                 </span>
               </div>
 

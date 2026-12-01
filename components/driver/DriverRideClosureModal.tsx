@@ -3,7 +3,6 @@
 import React, { useMemo, useState } from 'react';
 import {
   Check,
-  CheckCircle2,
   Leaf,
   Route,
   Star,
@@ -322,12 +321,6 @@ export function DriverRideClosureModal({
                 <dd className="mt-1 font-mono text-base font-semibold tabular-nums text-success">
                   {co2SavedKg} kg
                 </dd>
-              </div>
-              <div className="flex items-center">
-                <Badge variant="success">
-                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  {t.driver.closure.freeRideLabel}
-                </Badge>
               </div>
             </dl>
 

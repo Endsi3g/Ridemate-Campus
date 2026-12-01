@@ -3,7 +3,7 @@ import { getApiClient } from '@/lib/api/client';
 
 const routeCache = new Map<string, PlannedRouteSummary>();
 const inFlightRequests = new Map<string, Promise<PlannedRouteSummary | null>>();
-const ROUTE_CACHE_STORAGE_KEY = 'ridemate_route_cache_v1';
+const ROUTE_CACHE_STORAGE_KEY = 'ridemate_route_cache_v2';
 const MAX_CACHED_ROUTES = 32;
 
 function buildCacheKey(params: {
@@ -79,7 +79,9 @@ export async function fetchRealRoadRoute(params: {
   const promise = (async () => {
     try {
       const route = await getApiClient().planRoute(params);
-      if (route) {
+      // Les tracés approximatifs (hors ligne) ne sont jamais mis en cache :
+      // le prochain appel retente un vrai tracé routier.
+      if (route && route.source !== 'estimated') {
         if (routeCache.size >= MAX_CACHED_ROUTES) {
           const oldestKey = routeCache.keys().next().value;
           if (oldestKey) routeCache.delete(oldestKey);

@@ -35,7 +35,7 @@ npm run build       # next build (zéro env DB/Firebase/Maps/Gemini)
 
 Vérification sur `http://localhost:3000` sur 4 conditions :
 - **Viewports** : Desktop `1440×900`, Tablette `834×1194`, Mobile **`375×812`**, et **Zoom `200 %`**.
-- **Modes** : Clair Crème (`#FAF7F2`) & Sombre (`#121417`), Français (`fr`) & Anglais (`en`).
+- **Modes** : Clair Crème (`#F7F8FA`) & Sombre (`#0B0D11`), Français (`fr`) & Anglais (`en`).
 - **Clavier seul** : parcours `Tab` / `Shift+Tab` / `Enter` / `Escape` sur chaque vue et modale (`FullScreenMenu`, `ConfirmDialog`, `Tooltip`, étoiles d'avis).
 - **Conditions dégradées** : latence `1200ms`, panne simulée et mode hors ligne activés via `DemoPersonaBar` (vérification de la formule d'erreur en 4 temps et préservation des saisies/brouillons).
 - **Zéro erreur console** et zéro requête externe `unpkg.com` / PostgreSQL / Firebase.

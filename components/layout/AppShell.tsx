@@ -28,6 +28,7 @@ import { useThemeLocale } from '@/components/providers/ThemeLocaleProvider';
 import { useRideMateStore } from '@/components/providers/RideMateStoreProvider';
 import { DemoPersonaBar } from './DemoPersonaBar';
 import { CommandPalette } from './CommandPalette';
+import { NavGroup } from './NavGroup';
 import { FullScreenMenu } from '@/components/FullScreenMenu';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
@@ -52,13 +53,9 @@ import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
-  SidebarGroup,
-  SidebarGroupContent,
-  SidebarGroupLabel,
   SidebarHeader,
   SidebarInset,
   SidebarMenu,
-  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
@@ -90,12 +87,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isPublicRoute = PUBLIC_ROUTES.some((prefix) =>
     pathname.startsWith(prefix)
   );
+  const isPublicLanding = sessionReady && !currentUser && pathname === '/';
   const isLiveDrivingRoute =
     pathname.startsWith('/my-offers/') && pathname.endsWith('/live');
 
-  // Strict global CSSDA auth gate: every route except /auth and /legal requires an active CSSDA session
+  // Strict global CSSDA auth gate: every route except /, /auth and /legal requires an active CSSDA session
   useEffect(() => {
-    if (sessionReady && !currentUser && !isPublicRoute) {
+    if (sessionReady && !currentUser && !isPublicRoute && pathname !== '/') {
       const nextParam =
         pathname && pathname !== '/'
           ? `?next=${encodeURIComponent(pathname)}`
@@ -138,8 +136,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return t.brand;
   })();
 
-  // Unauthenticated gate screen (clean, never flashes private workspace)
-  if (!isPublicRoute && (!sessionReady || !currentUser)) {
+  // Unauthenticated / hydrating gate screen (never flashes wrong workspace)
+  if (!isPublicRoute && (!sessionReady || (!currentUser && pathname !== '/'))) {
     return (
       <div className="flex min-h-screen flex-col bg-bg text-ink">
         <DemoPersonaBar />
@@ -151,8 +149,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  // Focused full-bleed shell for /auth, /legal (when signed out or focused), and Waze-style live driving cockpit
-  if (isPublicRoute || isLiveDrivingRoute) {
+  // Focused full-bleed shell for / (unauthenticated landing), /auth, /legal, and live driving cockpit
+  if (isPublicRoute || isPublicLanding || isLiveDrivingRoute) {
     return (
       <div className="flex min-h-screen flex-col bg-bg text-ink">
         <a
@@ -166,13 +164,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         {!isLiveDrivingRoute && (
           <header className="sticky top-0 z-40 border-b border-border bg-bg/95 backdrop-blur-sm">
-            <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6">
+            <div className="mx-auto flex h-12 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
               <Link
-                href={currentUser ? '/' : '/auth'}
-                className="flex min-h-[44px] items-center gap-2.5 font-display text-base font-bold tracking-tight text-ink transition-colors duration-150 hover:text-brand"
+                href="/"
+                className="flex min-h-[40px] items-center gap-2 text-sm font-semibold tracking-tight text-ink transition-colors duration-150 hover:text-brand"
               >
                 <span
-                  className="flex h-7 w-7 items-center justify-center rounded-[var(--radius-control)] bg-brand font-mono text-xs font-bold text-brand-fg"
+                  className="flex h-6 w-6 items-center justify-center rounded-[var(--radius-control)] bg-brand font-mono text-[11px] font-bold text-brand-fg"
                   aria-hidden="true"
                 >
                   RM
@@ -185,9 +183,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   type="button"
                   onClick={toggleLocale}
                   aria-label={t.nav.switchLang}
-                  className="inline-flex h-10 min-w-[44px] items-center justify-center gap-1 rounded-[var(--radius-control)] px-2.5 text-xs font-mono font-semibold uppercase text-ink-soft transition-colors duration-150 hover:bg-surface-muted hover:text-ink"
+                  className="inline-flex h-9 min-w-[40px] items-center justify-center gap-1 rounded-[var(--radius-control)] px-2 text-xs font-mono font-semibold uppercase text-ink-soft transition-colors duration-150 hover:bg-surface-muted hover:text-ink"
                 >
-                  <Globe className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                  <Globe className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                   <span>{locale === 'fr' ? 'EN' : 'FR'}</span>
                 </button>
 
@@ -197,14 +195,31 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   aria-label={
                     theme === 'dark' ? t.nav.themeLight : t.nav.themeDark
                   }
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-[var(--radius-control)] text-ink-soft transition-colors duration-150 hover:bg-surface-muted hover:text-ink"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-control)] text-ink-soft transition-colors duration-150 hover:bg-surface-muted hover:text-ink"
                 >
                   {theme === 'dark' ? (
-                    <Sun className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                    <Sun className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                   ) : (
-                    <Moon className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                    <Moon className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                   )}
                 </button>
+
+                {!currentUser && pathname !== '/auth' && (
+                  <>
+                    <Link
+                      href="/auth"
+                      className="inline-flex h-8 items-center rounded-[var(--radius-control)] px-2.5 text-xs font-medium text-ink-soft transition-colors duration-150 hover:bg-surface-muted hover:text-ink"
+                    >
+                      {t.nav.signIn}
+                    </Link>
+                    <Link
+                      href="/auth?mode=signup"
+                      className="inline-flex h-8 items-center rounded-[var(--radius-control)] bg-brand px-3 text-xs font-medium text-brand-fg transition-colors duration-150 hover:bg-brand-hover"
+                    >
+                      {t.nav.signUp}
+                    </Link>
+                  </>
+                )}
               </div>
             </div>
           </header>
@@ -213,6 +228,32 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">
           {children}
         </main>
+
+        {isPublicLanding && (
+          <footer className="border-t border-border bg-surface/60">
+            <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+              <div className="flex items-center gap-2 text-xs text-ink-soft">
+                <span className="font-semibold text-ink">{t.brand}</span>
+                <span>·</span>
+                <span>{t.tagline}</span>
+              </div>
+              <nav
+                aria-label="Footer navigation"
+                className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-ink-soft"
+              >
+                <Link href="/auth" className="hover:text-ink">
+                  {t.nav.signIn}
+                </Link>
+                <Link href="/legal?tab=terms" className="hover:text-ink">
+                  {t.legal.termsLink}
+                </Link>
+                <Link href="/legal?tab=privacy" className="hover:text-ink">
+                  {t.legal.privacyLink}
+                </Link>
+              </nav>
+            </div>
+          </footer>
+        )}
       </div>
     );
   }
@@ -305,97 +346,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </SidebarMenu>
         </SidebarHeader>
 
-        <SidebarContent>
-          <SidebarGroup>
-            <SidebarGroupLabel>{t.nav.groupExplore}</SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                {exploreLinks.map((item) => {
-                  const Icon = item.icon;
-                  const active = isActive(item.href);
-                  return (
-                    <SidebarMenuItem key={item.href}>
-                      <SidebarMenuButton
-                        render={<Link href={item.href} />}
-                        isActive={active}
-                        tooltip={item.label}
-                        className={cn(
-                          active && 'bg-brand/10 font-medium text-brand hover:bg-brand/15 hover:text-brand'
-                        )}
-                      >
-                        <Icon className="size-4" strokeWidth={1.75} />
-                        <span>{item.label}</span>
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  );
-                })}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-
-          <SidebarGroup>
-            <SidebarGroupLabel>{t.nav.groupDrive}</SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                {driveLinks.map((item) => {
-                  const Icon = item.icon;
-                  const active = isActive(item.href);
-                  return (
-                    <SidebarMenuItem key={item.href}>
-                      <SidebarMenuButton
-                        render={<Link href={item.href} />}
-                        isActive={active}
-                        tooltip={item.label}
-                        className={cn(
-                          active && 'bg-brand/10 font-medium text-brand hover:bg-brand/15 hover:text-brand'
-                        )}
-                      >
-                        <Icon className="size-4" strokeWidth={1.75} />
-                        <span>{item.label}</span>
-                      </SidebarMenuButton>
-                      {item.badge !== undefined && item.badge > 0 && (
-                        <SidebarMenuBadge className="rounded-full bg-brand px-1.5 font-mono text-[11px] font-semibold text-brand-fg">
-                          {item.badge}
-                        </SidebarMenuBadge>
-                      )}
-                    </SidebarMenuItem>
-                  );
-                })}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-
-          <SidebarGroup>
-            <SidebarGroupLabel>{t.nav.groupNetwork}</SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                {networkLinks.map((item) => {
-                  const Icon = item.icon;
-                  const active = isActive(item.href);
-                  return (
-                    <SidebarMenuItem key={item.href}>
-                      <SidebarMenuButton
-                        render={<Link href={item.href} />}
-                        isActive={active}
-                        tooltip={item.label}
-                        className={cn(
-                          active && 'bg-brand/10 font-medium text-brand hover:bg-brand/15 hover:text-brand'
-                        )}
-                      >
-                        <Icon className="size-4" strokeWidth={1.75} />
-                        <span>{item.label}</span>
-                      </SidebarMenuButton>
-                      {item.badge !== undefined && item.badge > 0 && (
-                        <SidebarMenuBadge className="rounded-full bg-brand px-1.5 font-mono text-[11px] font-semibold text-brand-fg">
-                          {item.badge}
-                        </SidebarMenuBadge>
-                      )}
-                    </SidebarMenuItem>
-                  );
-                })}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
+        <SidebarContent className="gap-0">
+          <NavGroup
+            label={t.nav.groupExplore}
+            items={exploreLinks}
+            isActive={isActive}
+          />
+          <NavGroup
+            label={t.nav.groupDrive}
+            items={driveLinks}
+            isActive={isActive}
+          />
+          <NavGroup
+            label={t.nav.groupNetwork}
+            items={networkLinks}
+            isActive={isActive}
+            defaultOpen={false}
+          />
         </SidebarContent>
 
         <SidebarFooter className="border-t border-border p-2">
@@ -481,7 +448,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <DemoPersonaBar />
 
         {/* Single sticky header — Vercel precision */}
-        <header className="sticky top-0 z-40 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-bg/95 px-4 backdrop-blur-sm sm:px-6">
+        <header className="sticky top-0 z-40 flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border bg-bg/95 px-4 backdrop-blur-sm sm:px-6">
           <div className="flex min-w-0 items-center gap-2">
             <SidebarTrigger
               aria-label={t.nav.sidebarToggle}
@@ -592,45 +559,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           tabIndex={-1}
           className={cn(
             'flex-1 focus:outline-none',
-            showMobileBar ? 'pb-24 md:pb-0' : 'pb-8 md:pb-0'
+            showMobileBar ? 'pb-20 md:pb-0' : 'pb-4 md:pb-0'
           )}
         >
           {children}
         </main>
-
-        {/* Compact Vercel-style Footer */}
-        <footer className="mt-12 border-t border-border bg-surface/60">
-          <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-6 sm:px-6 md:flex-row md:items-center md:justify-between">
-            <div className="flex items-center gap-2 text-xs text-ink-soft">
-              <span className="font-display font-semibold text-ink">
-                {t.brand}
-              </span>
-              <span>·</span>
-              <span>{t.tagline}</span>
-            </div>
-
-            <nav
-              aria-label="Footer navigation"
-              className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-ink-soft"
-            >
-              <Link href="/offers" className="hover:text-ink">
-                {t.nav.offers}
-              </Link>
-              <Link href="/my-offers/ledger" className="hover:text-ink">
-                {t.nav.ledger}
-              </Link>
-              <Link href="/install" className="hover:text-ink">
-                {t.nav.installApp}
-              </Link>
-              <Link href="/legal?tab=terms" className="hover:text-ink">
-                {t.legal.termsLink}
-              </Link>
-              <Link href="/legal?tab=privacy" className="hover:text-ink">
-                {t.legal.privacyLink}
-              </Link>
-            </nav>
-          </div>
-        </footer>
       </SidebarInset>
 
       {/* Mobile Uber/Waze Bottom Navigation Bar */}

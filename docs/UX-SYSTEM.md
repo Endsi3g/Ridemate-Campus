@@ -21,9 +21,9 @@ Lorsque deux règles entrent en tension, trancher strictement dans cet ordre :
 
 ## 2. Section 0 — Project Tokens (`app/globals.css` & `lib/design/tokens.ts`)
 
-- **Accent color (unique)** : `--primary` (`#C2410C` clair / `#FF7A2F` sombre), hover (`#9A3412` / `#FF9252`), foreground (`#FFFFFF` / `#121417`). Marque uniquement l'action primaire et l'état actif.
-- **Neutral scale** : `--bg` (`#FAF7F2` / `#121417`), `--surface` (`#FFFFFF` / `#1B1F24`), `--surface-muted` (`#F2EEE6` / `#22272E`), `--border` (`#E4E0D8` / `#2A3036`), `--ink` (`#1A1D21` / `#F4F1EA`), `--ink-soft` (`#5B6470` / `#A6AFB8`).
-- **Semantic status** : `--success`, `--warning`, `--danger`, `--danger-foreground` (`#FFFFFF` / `#121417`). Statut/validation uniquement, jamais décoratif, jamais couleur seule (toujours doublé d'icône ou de texte).
+- **Accent color (unique)** : `--primary` (`#2563EB` clair / `#6B9BFF` sombre), hover (`#1D4ED8` / `#8DB1FF`), foreground (`#FFFFFF` / `#0B0D11`). Marque uniquement l'action primaire et l'état actif.
+- **Neutral scale** : `--bg` (`#F7F8FA` / `#0B0D11`), `--surface` (`#FFFFFF` / `#12151B`), `--surface-muted` (`#EEF0F4` / `#1A1E26`), `--border` (`#E2E5EB` / `#232833`), `--ink` (`#0F172A` / `#ECEFF4`), `--ink-soft` (`#5B6577` / `#9AA4B5`).
+- **Semantic status** : `--success`, `--warning`, `--danger`, `--danger-foreground` (`#FFFFFF` / `#0B0D11`). Statut/validation uniquement, jamais décoratif, jamais couleur seule (toujours doublé d'icône ou de texte).
 - **Typeface** : `Inter` (UI/corps), `Fraunces` (titres `h1`–`h3`), `JetBrains Mono` (`tabular-nums`).
 - **Type scale (ratio ≥ 1,25 ; ≤ 5 tailles/vue)** : `12px` micro-label uppercase (`tracking-[0.05em]`), `14px` meta, `16px` corps (`leading-relaxed` ≥ 1,5 ; mesure `65ch–75ch`), `20px` sous-titre, `25px` `h2`, `32–40px` `h1` (`leading-[1.15]`, ≥ 2× corps). Max 3 graisses (`400`, `500`, `600/700`). Alignement à gauche.
 - **Spacing scale (grille 8px stricte)** : `4` (interne compact), `8`, `16`, `24`, `32`, `48`, `64`, `96`. Écart inter-groupes ≥ 2× écart intra-groupe.

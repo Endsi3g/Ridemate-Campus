@@ -10,7 +10,6 @@ import {
   FileSpreadsheet,
   Leaf,
   Route,
-  ShieldCheck,
   Users,
 } from 'lucide-react';
 import type {
@@ -20,7 +19,6 @@ import type {
 import { useThemeLocale } from '@/components/providers/ThemeLocaleProvider';
 import { useRideMateStore } from '@/components/providers/RideMateStoreProvider';
 import { useAnalytics } from '@/components/providers/AnalyticsProvider';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -293,17 +291,6 @@ export function DriverSaaqLedgerView() {
           </CardContent>
         </Card>
       </dl>
-
-      {/* Free Carpool Notice */}
-      <Alert className="mt-6 rounded-[var(--radius-container)] border-border bg-surface p-4 text-ink">
-        <ShieldCheck className="h-4 w-4 text-success" strokeWidth={1.75} aria-hidden="true" />
-        <AlertTitle className="text-sm font-semibold text-ink">
-          {t.driver.ledger.freeBannerTitle}
-        </AlertTitle>
-        <AlertDescription className="text-xs leading-relaxed text-ink-soft">
-          {t.driver.ledger.freeBannerBody}
-        </AlertDescription>
-      </Alert>
 
       {loadError && (
         <div className="mt-6">

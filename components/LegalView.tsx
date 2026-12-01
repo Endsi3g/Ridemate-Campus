@@ -74,14 +74,14 @@ export function LegalView() {
         {tab === 'terms' ? (
           locale === 'fr' ? (
             <div className="prose max-w-none text-ink dark:prose-invert">
-              <h2>1. Réseau fermé CSSDA &amp; covoiturage 100 % gratuit</h2>
+              <h2>1. Réseau fermé CSSDA</h2>
               <p>
                 RideMate CSSDA est réservé exclusivement aux élèves (
                 <code>@ele.cssda.gouv.qc.ca</code>) et au personnel (
                 <code>@cssda.gouv.qc.ca</code>) du Centre de services scolaire
-                des Affluents. Tous les trajets sont 100 % gratuits : aucun
-                prix, aucune contribution obligatoire et aucun paiement ne sont
-                permis dans ou hors de l&apos;application.
+                des Affluents. Il s&apos;agit d&apos;un réseau d&apos;entraide
+                sans but lucratif : les trajets ne donnent lieu à aucun
+                paiement.
               </p>
               <h2>2. Inscription via Microsoft Teams</h2>
               <p>
@@ -106,13 +106,13 @@ export function LegalView() {
             </div>
           ) : (
             <div className="prose max-w-none text-ink dark:prose-invert">
-              <h2>1. Closed CSSDA Network &amp; 100% Free Carpooling</h2>
+              <h2>1. Closed CSSDA Network</h2>
               <p>
                 RideMate CSSDA is exclusively reserved for students (
                 <code>@ele.cssda.gouv.qc.ca</code>) and staff (
                 <code>@cssda.gouv.qc.ca</code>) of the Centre de services
-                scolaire des Affluents. All rides are 100% free: no fares,
-                payments, or commercial trips are permitted.
+                scolaire des Affluents. It is a non-profit mutual-aid network:
+                rides involve no payments.
               </p>
               <h2>2. Registration via Microsoft Teams</h2>
               <p>

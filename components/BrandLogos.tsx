@@ -168,7 +168,7 @@ export function MobileQrMatrix({
             y={cell.y}
             width={1}
             height={1}
-            fill="#1A1D21"
+            fill="#0F172A"
           />
         ))}
       </svg>

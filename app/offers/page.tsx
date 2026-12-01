@@ -6,7 +6,7 @@ import { RideCardSkeleton } from '@/components/ui/skeleton';
 export const metadata: Metadata = {
   title: 'Trajets disponibles',
   description:
-    'Recherchez un covoiturage 100 % gratuit entre les 20 établissements du CSSDA (Repentigny, Terrebonne, Mascouche, L’Assomption).',
+    'Recherchez un covoiturage entre les 20 établissements du CSSDA (Repentigny, Terrebonne, Mascouche, L’Assomption).',
 };
 
 export default function OffersPage() {
