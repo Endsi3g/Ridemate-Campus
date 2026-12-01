@@ -190,3 +190,41 @@ test('I4: resilience simulator (failNextRequest, offlineMode) and corrupted stor
   const recoveredFromNull = migrateOrRecoverSnapshot(null);
   assert.equal(recoveredFromNull.version, MOCK_STORE_VERSION);
 });
+
+test('I5: CSSDA domain access control (rejects external emails, accepts @ele.cssda.gouv.qc.ca & @cssda.gouv.qc.ca) and 20 CSSDA schools', async () => {
+  resetMockStore();
+  const api = new MockApiClient();
+
+  const schools = await api.listSchools();
+  assert.equal(schools.length, 20);
+  assert.ok(schools.some((s) => s.name.includes('des Riverains')));
+  assert.ok(schools.some((s) => s.name.includes('Félix-Leclerc')));
+
+  await assert.rejects(
+    () => api.requestEmailVerification({ email: 'stranger@gmail.com', locale: 'fr' }),
+    (err: unknown) =>
+      err instanceof ApiError &&
+      err.status === 403 &&
+      err.code === 'cssda_domain_required'
+  );
+
+  await assert.rejects(
+    () => api.requestEmailVerification({ email: 'student@umontreal.ca', locale: 'fr' }),
+    (err: unknown) =>
+      err instanceof ApiError &&
+      err.status === 403 &&
+      err.code === 'cssda_domain_required'
+  );
+
+  const reqRes = await api.requestEmailVerification({
+    email: 'nouveau.eleve@ele.cssda.gouv.qc.ca',
+    locale: 'fr',
+  });
+  assert.ok(reqRes.previewCode);
+  const verified = await api.verifyEmailCode({
+    email: 'nouveau.eleve@ele.cssda.gouv.qc.ca',
+    code: reqRes.previewCode!,
+  });
+  assert.equal(verified.user.emailVerified, true);
+  assert.equal(verified.user.schoolEmail, 'nouveau.eleve@ele.cssda.gouv.qc.ca');
+});

@@ -1,79 +1,46 @@
-# RideMate Campus
+# RideMate CSSDA
 
-Plateforme gratuite, bilingue (**FR / EN**) et sans commission de covoiturage entre étudiants d'universités, de cégeps et de centres de formation du Québec.
+Plateforme **100 % gratuite**, bilingue (**FR / EN**) et sans aucun échange d'argent pour le covoiturage réservé exclusivement aux élèves (`@ele.cssda.gouv.qc.ca`) et au personnel (`@cssda.gouv.qc.ca`) du **Centre de services scolaire des Affluents (CSSDA)** — Repentigny, Terrebonne, Mascouche et L'Assomption.
 
-RideMate Campus permet aux étudiants de découvrir et filtrer des trajets par campus ou station STM/REM, de planifier leurs corridors `A → B` sur carte MapLibre/OpenStreetMap, de publier des départs ponctuels, récurrents ou aller-retour, de gérer le cycle complet de réservation de place dans la messagerie privée, d'estimer le partage d'essence dans le cadre non lucratif **SAAQ** et d'exercer leurs droits **Loi 25 du Québec** (export JSON et effacement).
+RideMate CSSDA couvre les **20 établissements du CSSDA** (CFP des Riverains, CFP des Moulins Terrebonne & Mascouche, SAE des Affluents, Centres FGA L'Avenir & La Croisée, et les 14 écoles secondaires dont Félix-Leclerc, Jean-Baptiste-Meilleur, Armand-Corbeil, des Rives, Le Prélude, etc.) avec une interface inspirée de **Linear, Vercel, Uber et Waze** construite sur **shadcn/ui (`base-nova`)**.
 
 ---
 
 ## Démarrage rapide (Mode Frontend Mock Autonome)
 
-Sur la branche `dev/frontend`, l'application fonctionne **100 % hors backend par défaut** (`NEXT_PUBLIC_USE_MOCK_DATA !== 'false'`) avec un store relationnel persistant (`ridemate_mock_store_v3` sur `localStorage`) — **zéro PostgreSQL, zéro Firebase, zéro clé Google Maps et zéro clé Gemini requis** :
+Sur la branche `dev/frontend`, l'application fonctionne **100 % hors backend par défaut** (`NEXT_PUBLIC_USE_MOCK_DATA !== 'false'`) avec un store relationnel persistant (`ridemate_mock_store_v5` sur `localStorage`) — **zéro PostgreSQL, zéro Firebase, zéro clé Google Maps et zéro clé Gemini requis** :
 
 ```bash
 bun install      # installe les dépendances et copie public/maplibre-gl-worker.mjs
 bun run dev      # démarre sur http://localhost:3000
 ```
 
+### Accès strict CSSDA & Inscription via Microsoft Teams
+- **Accès verrouillé** : toute route hors `/auth` et `/legal` redirige automatiquement un visiteur non connecté vers `/auth`.
+- **Domaine obligatoire** : seules les adresses `@ele.cssda.gouv.qc.ca` et `@cssda.gouv.qc.ca` sont acceptées côté client et serveur (`403 cssda_domain_required` sinon). Zéro bouton Apple ou Google.
+- **Inscription via Microsoft Teams** : l'onglet *S'inscrire (Teams)* guide les nouveaux membres vers le canal officiel Microsoft Teams du CSSDA (`NEXT_PUBLIC_CSSDA_TEAMS_SIGNUP_URL`, par défaut `https://teams.microsoft.com`).
+
 ### Barre « Mode Démo » intégrée
 En haut de l'application (uniquement en mode Mock) :
-- **5 personas instantanés** : **Alex** (Passager & Conducteur · UdeM), **Camille** (Conductrice vérifiée · UdeM), **Nadia** (Passagère · Concordia), **Admin** (Modération), et **Visiteur** (non connecté).
-- **Simulateur de résilience** : latence réseau (`0 / 300 / 1200 ms`), injection d'erreur sur la prochaine action, mode hors ligne simulé et journal d'événements en direct.
-- **Réinitialisation en 1 clic** du jeu de données québécois (24 campus, 18 trajets, réservations actives/complétées, conversations, avis vérifiés et signalements).
+- **5 personas CSSDA instantanés** : **Alex** (CFP des Riverains), **Camille** (CFP des Moulins — Terrebonne, départ imminent `#19`), **Nadia** (É.S. Félix-Leclerc), **Admin** (`admin@cssda.gouv.qc.ca`), et **Visiteur** (non connecté — teste la barrière `/auth`).
+- **Simulateur de résilience** : latence réseau (`0 / 300 / 1200 ms`), injection d'erreur sur la prochaine action, mode hors ligne simulé et réinitialisation en 1 clic.
 
 Pour reconnecter le backend réel, définissez `NEXT_PUBLIC_USE_MOCK_DATA=false` dans `.env.local` (voir [HANDOFF.md](HANDOFF.md)).
 
 ---
 
-## Fonctionnalités clés
+## Fonctionnalités clés (0 \$ · Passager + Conducteur bout en bout)
 
-- **Découverte & recherche URL-synced (`/`, `/offers`)** : filtres synchronisés dans l'URL (`?from=&to=&date=&campus=&slot=&seats=&prefs=&sort=`), swap `A ↔ B`, pilules campus québécois, carte interactive groupée par pôle (`CampusOffersMap`), alertes corridor et estimation indicative d'essence SAAQ.
-- **Fiche trajet partageable (`/offers/[id]`)** : carte panoramique avec suivi live fluide `requestAnimationFrame`, calcul transparent du partage d'essence non lucratif, partage d'URL, export calendrier `.ics`, aide contextuelle (points de rencontre sûrs & règles SAAQ) en Markdown typographié et barre d'action sticky mobile unique.
-- **Cycle complet de réservation (`/offers/[id]/contact` → `/messages`)** : demande structurée (places + point de rencontre public ou personnalisé), carte interactive `BookingStatusCard` (*Accepter / Refuser / Annuler / Marquer terminé*), décrémentation/restitution atomique des places, passage auto en *Complet*, distinction annulation précoce (> 2 h) vs tardive (≤ 2 h), messages système horodatés et puces de réponse rapide.
-- **Publication assistée & Centre conducteur (`/publish`, `/my-offers`)** : wizard 4 étapes en 1 colonne avec brouillon auto-sauvegardé (`localStorage`), aller-retour lié, récurrence hebdomadaire (`Lun–Ven`), onglets *À venir / Demandes en attente / Passés*, stepper `- / +` direct sur les places et *Republier en 1 clic*.
-- **Cartographie offline-ready (`/planner`)** : worker MapLibre auto-hébergé (`/maplibre-gl-worker.mjs`), polylignes réalistes pré-calculées + alternatives synchronisées avec la fiche résumé, matching géographique Haversine et `cooperativeGestures`.
-- **Confiance, Profil, Loi 25 & PWA (`/drivers/[id]`, `/profile`, `/report`, `/install`, `/legal`)** : avis vérifiés strictement liés aux trajets complétés, édition véhicule/bio persistée, export JSON Loi 25, suppression de compte, file de modération Admin, ressources urgence 911/811, vrai code QR ISO-18004 scannable et parité légale FR/EN complète.
-
----
-
-## Architecture & Routes Next.js App Router
-
-```text
-app/
-├── layout.tsx               # Script zéro-FOUC thème/langue, polices, AppProviders + AppShell
-├── page.tsx                 # Accueil éditorial + recherche rapide A → B
-├── offers/                  # /offers, /offers/[id], /offers/[id]/contact
-├── planner/                 # Studio cartographique A → B + suivi live
-├── publish/                 # Assistant publication (?edit= / ?duplicate=)
-├── my-offers/               # Centre de contrôle conducteur
-├── favorites/               # Favoris avec Undo toast & nettoyage expirés
-├── messages/                # Messagerie contextuelle (?c=<id>) + BookingStatusCard
-├── drivers/[id]/            # Profil public conducteur & avis vérifiés
-├── profile/                 # Identité, véhicule, Loi 25 (export/effacement) & Admin
-├── auth/ & onboarding/      # Connexion/inscription & onboarding adaptatif
-├── report/                  # Signalement sécurité + 911/811
-├── install/ & legal/        # Guide PWA + QR code ISO-18004 & Conditions/Loi 25
-└── api/                     # 22 Route Handlers SaaS complets (health, auth, Loi 25 export, offers, bookings, drivers, reviews, messages, alerts, grounding)
-
-components/
-├── layout/                  # AppShell, DemoPersonaBar
-├── providers/               # ThemeLocale, Toast (Undo), Analytics, RideMateStore, AppProviders
-├── booking/                 # BookingStatusCard
-├── ui/                      # Primitives 14 états (Button, Slider, ConfirmDialog, EmptyState, ErrorBanner, Skeleton, Badge, ProgressSteps, Map)
-└── *.tsx                    # Vues métier découplées du backend
-
-lib/
-├── api/                     # Contrat unique RideMateApiClient + sélecteur Mock/HTTP + HttpApiClient
-├── mock/                    # Store versionné v3 (localStorage) + seed Québec bilingue + chaos sim
-├── design/tokens.ts         # Tokens Section 0 alignés sur app/globals.css
-├── i18n/                    # Dictionnaires FR/EN modulaires + formateurs America/Toronto
-├── analytics/events.ts      # Journal d'événements produit
-├── ridemate-rules.ts        # Règles métier pures (offres, réservations, SAAQ, Haversine, .ics, sécurité)
-└── route-client.ts          # Planification d'itinéraires, cache offline & télémétrie live
-
-tests/
-└── integration/             # Tests contrat RideMateApiClient & résilience
-```
+- **Navigation Linear × Vercel (`/`, `⌘K` Command Palette)** : barre latérale pliable (`Sidebar` shadcn `variant="inset"`), fil d'Ariane dynamique, palette de commandes `⌘K` / `Ctrl+K` cherchant les 20 établissements CSSDA et les actions rapides, et barre mobile 5 onglets inspirée d'Uber.
+- **Accueil Uber « Où allez-vous ? » (`/`)** : bannière de départ imminent vers le cockpit Waze, recherche rapide `A → B`, puces 1-clic vers les écoles CSSDA et carte interactive MapLibre centrée sur Lanaudière-Sud.
+- **Recherche & fiche trajet 100 % gratuites (`/offers`, `/offers/[id]`)** : filtres synchronisés dans l'URL, liste des 20 établissements CSSDA + 8 pôles Exo, carte synchronisée, partage d'URL, export `.ics` et zéro montant `$` / `CAD`.
+- **Cycle de réservation & messagerie (`/offers/[id]/contact` → `/messages`)** : demande structurée (places + point de rencontre public), carte interactive `BookingStatusCard`, décrémentation/restitution atomique des places, messages système et avis vérifiés mutuels.
+- **Suite Conducteur complète (`/publish`, `/my-offers`, `/my-offers/[id]/live`, `/my-offers/ledger`)** :
+  - **Publication 4 étapes** avec modèles réutilisables, détection de conflits horaires, récurrence multi-semaines avec conservation de l'heure locale `America/Toronto` au changement d'heure (DST), aller-retour et garde-fous non lucratifs.
+  - **Centre conducteur** avec bannière départ imminent, manifeste passagers, liste d'attente promouvable, diffusion groupée (`DriverBroadcastSheet`), feuille de demande entrante (`DriverIncomingRequestSheet`) et gestion des séries récurrentes.
+  - **Cockpit Live Waze × Uber (`/my-offers/[id]/live`)** : plein écran sans en-tête parasite, lancement GPS 1-clic vers **Waze** et **Google Maps**, retards rapides `+5 / +10 / +15 min`, file d'actions hors ligne FIFO, embarquement passagers, bouclier sécurité (`Sheet` shadcn + appel 911) et clôture en 30 s.
+  - **Carnet de trajets & impact (`/my-offers/ledger`)** : suivi personnel 100 % gratuit (Trajets, Km partagés, CO₂ évité, Taux d'occupation %) dans un tableau `shadcn/ui Table` avec export CSV UTF-8 BOM et JSON Loi 25 (zéro colonne monétaire).
+- **Profil, Loi 25 & PWA (`/profile`, `/drivers/[id]`, `/report`, `/install`, `/legal`)** : indice de préparation conducteur (`Progress`), pneus d'hiver Québec, plaque confidentielle masquée (Loi 25), export JSON Loi 25, suppression de compte, modération admin, vrai code QR ISO-18004 scannable et textes légaux FR/EN.
 
 ---
 
@@ -82,13 +49,11 @@ tests/
 | Couche | Technologies |
 |---|---|
 | **Framework** | Next.js 15+ (App Router), React 19, TypeScript strict |
-| **Style & Design** | Tailwind CSS v4 (`@plugin "@tailwindcss/typography"`), tokens Section 0 Crème (`#FAF7F2`) / Sombre (`#121417`), accent unique Orange (`#C2410C` / `#FF7A2F`) |
+| **Design System & UI** | **shadcn/ui (`base-nova` sur `@base-ui/react`)**, Tailwind CSS v4, tokens Section 0 Crème (`#FAF7F2`) / Sombre (`#121417`), accent unique Terracotta (`#C2410C` / `#FF7A2F`) |
 | **Typographie** | `Inter` (UI/corps), `Fraunces` (titres `h1`–`h3`), `JetBrains Mono` (`tabular-nums`) |
-| **Primitives UI & A11y** | `@base-ui/react`, `components/ui/*`, focus traps, WCAG POUR (clavier, `375px`, zoom `200 %`) |
-| **Animations** | Motion (`motion/react`), durées `120–300ms`, `prefers-reduced-motion` |
-| **Cartographie & Routes** | MapLibre GL (worker local `/maplibre-gl-worker.mjs`), polylignes locales + OSRM |
-| **Icônes, Logos & QR** | `lucide-react` (UI), `@thesvg/react` (logos tiers), `qrcode` (QR ISO-18004 scannable) |
-| **Couche Données** | Frontière unique `RideMateApiClient` : `MockApiClient` (`ridemate_mock_store_v3`) ↔ `HttpApiClient` (PostgreSQL/Drizzle + Firebase Auth) |
+| **Cartographie & GPS** | MapLibre GL (worker auto-hébergé `/maplibre-gl-worker.mjs`), polylignes Lanaudière-Sud + OSRM, lancement Waze & Google Maps |
+| **Icônes, Logos & QR** | `lucide-react` (UI), `@thesvg/react` (`MicrosoftTeamsLogo`, `WazeLogo`, `GoogleMapsLogo`), `qrcode` (ISO-18004) |
+| **Couche Données** | Frontière unique `RideMateApiClient` : `MockApiClient` (`ridemate_mock_store_v5`) ↔ `HttpApiClient` (PostgreSQL/Drizzle + sessions `HttpOnly` CSSDA) |
 
 ---
 
@@ -97,19 +62,8 @@ tests/
 ```bash
 bun run dev          # Serveur local http://localhost:3000 (mode Mock autonome)
 bun run typecheck    # TypeScript strict (tsc --noEmit)
-bun run lint         # ESLint flat config
-bun test             # Tests unitaires, sécurité, parité i18n & contrats Mock/HTTP (28 tests)
+bun run lint         # ESLint flat config (0 erreur, 0 warning)
+bun test             # 40 tests unitaires, sécurité, parité i18n & contrats Mock/HTTP
 bun run build        # Build de production Next.js App Router (sans backend)
 bun run verify       # Pipeline complet CI (typecheck + lint + test + build)
 ```
-
----
-
-## Documentation détaillée
-
-- **[GEMINI.md](GEMINI.md)** — Instructions opérationnelles Antigravity/Gemini & 10-Point Visual Finish Pass
-- **[AGENTS.md](AGENTS.md)** — Guide d'ingénierie multi-agents, pièges résolus et Definition of Done
-- **[HANDOFF.md](HANDOFF.md)** — Journal des décisions, état d'avancement et guide pas-à-pas de reconnexion Backend
-- **[docs/UX-SYSTEM.md](docs/UX-SYSTEM.md)** — Section 0 Tokens, 15 règles Visual Design et 51 règles UX (Nielsen + WCAG POUR)
-- **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** · **[docs/PRODUCT.md](docs/PRODUCT.md)** · **[docs/DATA-MODEL.md](docs/DATA-MODEL.md)** · **[docs/TEST-PLAN.md](docs/TEST-PLAN.md)**
-- **[docs/FRONTEND.md](docs/FRONTEND.md)** · **[docs/BACKEND.md](docs/BACKEND.md)**

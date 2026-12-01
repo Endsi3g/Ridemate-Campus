@@ -14,16 +14,18 @@ import {
   Clock,
   ExternalLink,
   Flag,
-  Fuel,
   Info,
   MapPin,
   MessageSquare,
+  Navigation,
   Pencil,
   Repeat,
+  Route,
   Share2,
   ShieldCheck,
   Sparkles,
   Star,
+  UserPlus,
   Users,
 } from 'lucide-react';
 import type {
@@ -37,6 +39,8 @@ import { useRideMateStore } from '@/components/providers/RideMateStoreProvider';
 import { useToast } from '@/components/providers/ToastProvider';
 import { useAnalytics } from '@/components/providers/AnalyticsProvider';
 import { RouteStudioMap } from '@/components/MapsWorkspace';
+import { DriverBroadcastSheet } from '@/components/driver/DriverBroadcastSheet';
+import { DriverPassengerManifest } from '@/components/driver/DriverPassengerManifest';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -47,11 +51,10 @@ import { getApiClient, type ApiError } from '@/lib/api/client';
 import { fetchRealRoadRoute } from '@/lib/route-client';
 import {
   buildRideIcsContent,
-  estimateFuelShareCad,
   estimateOfferDistanceKm,
   type RidePreferenceKey,
 } from '@/lib/ridemate-rules';
-import { formatCadAmount, formatRideDate, formatRideTime24 } from '@/lib/i18n';
+import { formatRideDate, formatRideTime24 } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 export function OfferDetail({ offerId }: { offerId: number }) {
@@ -113,6 +116,9 @@ export function OfferDetail({ offerId }: { offerId: number }) {
   const [blockDialogOpen, setBlockDialogOpen] = useState(false);
   const [blockBusy, setBlockBusy] = useState(false);
   const [statusBusy, setStatusBusy] = useState(false);
+  const [broadcastOpen, setBroadcastOpen] = useState(false);
+  const [waitlistBusy, setWaitlistBusy] = useState(false);
+  const [waitlistJoined, setWaitlistJoined] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
   const infoReqSeq = useRef(0);
@@ -192,13 +198,8 @@ export function OfferDetail({ offerId }: { offerId: number }) {
   const distanceKm = useMemo(() => {
     if (route?.distanceKm) return route.distanceKm;
     if (offer?.estimatedKm) return offer.estimatedKm;
-    return offer ? estimateOfferDistanceKm(offer) : 14;
+    return offer ? estimateOfferDistanceKm(offer) : 10;
   }, [route, offer]);
-
-  const fuelEstimate = useMemo(
-    () => estimateFuelShareCad(distanceKm),
-    [distanceKm]
-  );
 
   const handleShare = async () => {
     if (!offer || typeof window === 'undefined') return;
@@ -341,6 +342,41 @@ export function OfferDetail({ offerId }: { offerId: number }) {
       setStatusBusy(false);
     }
   };
+
+  const handleJoinWaitlist = async () => {
+    if (!offer || !currentUser) return;
+    setWaitlistBusy(true);
+    try {
+      await api.joinOfferWaitlist({
+        offerId: offer.id,
+        seatsRequested: 1,
+        meetingSpotLabel:
+          offer.approvedMeetingSpots?.[0]?.label ?? offer.departure,
+      });
+      setWaitlistJoined(true);
+      pushToast({
+        message: t.driver.commandCenter.joinWaitlistDone,
+        variant: 'success',
+      });
+    } catch (err) {
+      const apiErr = err as ApiError;
+      pushToast({
+        message: apiErr.isOffline
+          ? t.errors.offlineAction
+          : t.errors.networkAction,
+        variant: 'error',
+      });
+    } finally {
+      setWaitlistBusy(false);
+    }
+  };
+
+  const offerAcceptedBookings = useMemo(() => {
+    if (!offer) return [];
+    return bookings.filter(
+      (b) => b.offerId === offer.id && b.status === 'accepted'
+    );
+  }, [bookings, offer]);
 
   if (loading) {
     return (
@@ -488,16 +524,43 @@ export function OfferDetail({ offerId }: { offerId: number }) {
           </Button>
 
           {isOwnOffer && offer.status !== 'expired' && (
-            <Button
-              variant="outline"
-              loading={statusBusy}
-              onClick={() => void handleToggleOwnStatus()}
-            >
-              {offer.status === 'open'
-                ? t.myOffers.markFull
-                : t.myOffers.reopenOffer}
-            </Button>
+            <>
+              <Button
+                variant="outline"
+                onClick={() => router.push(`/my-offers/${offer.id}/live`)}
+              >
+                <Navigation className="h-4 w-4 text-brand" strokeWidth={1.75} aria-hidden="true" />
+                {t.driver.commandCenter.nextDepartureLiveCta}
+              </Button>
+              <Button
+                variant="outline"
+                loading={statusBusy}
+                onClick={() => void handleToggleOwnStatus()}
+              >
+                {offer.status === 'open'
+                  ? t.myOffers.markFull
+                  : t.myOffers.reopenOffer}
+              </Button>
+            </>
           )}
+
+          {!isOwnOffer &&
+            !canRequestSeat &&
+            !existingBooking &&
+            offer.status === 'full' &&
+            currentUser && (
+              <Button
+                variant="outline"
+                disabled={waitlistJoined}
+                loading={waitlistBusy}
+                onClick={() => void handleJoinWaitlist()}
+              >
+                <UserPlus className="h-4 w-4 text-brand" strokeWidth={1.75} aria-hidden="true" />
+                {waitlistJoined
+                  ? t.driver.commandCenter.joinWaitlistDone
+                  : t.driver.commandCenter.joinWaitlistCta}
+              </Button>
+            )}
 
           {!isOwnOffer && (
             <Button
@@ -526,12 +589,44 @@ export function OfferDetail({ offerId }: { offerId: number }) {
           </Button>
         </div>
 
+        {!isOwnOffer && offer.revealedPlate && (
+          <div
+            role="status"
+            className="inline-flex items-center gap-2 rounded-[var(--radius-control)] border border-success/40 bg-success/10 px-3.5 py-2 font-mono text-xs font-semibold text-ink"
+          >
+            <ShieldCheck className="h-4 w-4 text-success" aria-hidden="true" />
+            {t.driver.commandCenter.revealedPlateBanner(offer.revealedPlate)}
+          </div>
+        )}
+
         {!isOwnOffer && !canRequestSeat && !existingBooking && currentUser && (
           <p className="text-sm font-medium text-warning">
             {t.offers.status[offer.status]} — {t.offers.seatsLabel(offer.seats)}
           </p>
         )}
       </header>
+
+      {/* Owner Command Band (Manifest, Broadcast & Waitlist) */}
+      {isOwnOffer && (
+        <section className="mt-6">
+          <DriverPassengerManifest
+            offer={offer}
+            acceptedBookings={offerAcceptedBookings}
+            onOpenBroadcast={() => setBroadcastOpen(true)}
+            onUpdated={async () => {
+              await refreshAll();
+              setReloadKey((k) => k + 1);
+            }}
+          />
+          <DriverBroadcastSheet
+            open={broadcastOpen}
+            onOpenChange={setBroadcastOpen}
+            offer={offer}
+            acceptedBookings={offerAcceptedBookings}
+            onSent={refreshAll}
+          />
+        </section>
+      )}
 
       {/* Panoramic Route Map */}
       <section className="mt-8">
@@ -543,30 +638,25 @@ export function OfferDetail({ offerId }: { offerId: number }) {
         />
       </section>
 
-      {/* Indicative SAAQ Fuel Sharing Breakdown (flat surface, zero nested cards) */}
-      <section className="mt-10 rounded-[var(--radius-container)] border border-border bg-surface p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
+      {/* CSSDA 100% Free Carpool & Route Summary (zero prices) */}
+      <section className="mt-8 rounded-[var(--radius-container)] border border-border bg-surface p-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1">
-            <h2 className="flex items-center gap-2 font-display text-xl font-semibold text-ink">
-              <Fuel className="h-5 w-5 text-brand" strokeWidth={1.75} aria-hidden="true" />
+            <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-ink">
+              <ShieldCheck className="h-5 w-5 text-success" strokeWidth={1.75} aria-hidden="true" />
               {t.offers.fuelShareTitle}
             </h2>
             <p className="max-w-[65ch] text-sm text-ink-soft">
-              {t.offers.fuelShareFormula(
-                fuelEstimate.distanceKm,
-                formatCadAmount(fuelEstimate.fuelCostTotalCad, locale),
-                fuelEstimate.occupants
-              )}
-            </p>
-            <p className="text-xs text-ink-soft">
               {t.offers.fuelShareDisclaimer}
             </p>
           </div>
-          <p className="font-mono text-2xl font-semibold tabular-nums text-ink">
-            {t.offers.fuelShareLabel(
-              formatCadAmount(fuelEstimate.perPassengerCad, locale)
-            )}
-          </p>
+          <div className="flex items-center gap-3 font-mono text-sm tabular-nums text-ink">
+            <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-border bg-bg px-3 py-1.5">
+              <Route className="h-4 w-4 text-brand" strokeWidth={1.75} aria-hidden="true" />
+              {distanceKm} {t.common.kmUnit}
+            </span>
+            <Badge variant="success">{t.hero.statsFeeValue}</Badge>
+          </div>
         </div>
       </section>
 
@@ -843,9 +933,7 @@ export function OfferDetail({ offerId }: { offerId: number }) {
         <div className="mx-auto flex max-w-lg items-center justify-between gap-3">
           <div>
             <p className="font-mono text-sm font-semibold tabular-nums text-ink">
-              {t.offers.fuelShareLabel(
-                formatCadAmount(fuelEstimate.perPassengerCad, locale)
-              )}
+              {distanceKm} {t.common.kmUnit} · {t.offers.fuelShareLabel('0')}
             </p>
             <p className="text-xs text-ink-soft">
               {t.offers.seatsLabel(offer.seats)}

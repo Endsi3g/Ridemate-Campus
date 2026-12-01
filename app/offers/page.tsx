@@ -6,7 +6,7 @@ import { RideCardSkeleton } from '@/components/ui/skeleton';
 export const metadata: Metadata = {
   title: 'Trajets disponibles',
   description:
-    'Recherchez un covoiturage étudiant vérifié par campus, station STM/REM, date ou créneau horaire au Québec.',
+    'Recherchez un covoiturage 100 % gratuit entre les 20 établissements du CSSDA (Repentigny, Terrebonne, Mascouche, L’Assomption).',
 };
 
 export default function OffersPage() {

@@ -54,7 +54,7 @@ import {
 import { formatRideTime24, type Translations } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
-const DEFAULT_CENTER: [number, number] = [-73.59, 45.515];
+const DEFAULT_CENTER: [number, number] = [-73.58, 45.73];
 
 /* =========================================================================
  * Localized Map Error Boundary (Zero WebGL crash / clean list fallback)
@@ -213,16 +213,75 @@ function interpolatePoint(
 
 function LiveVehicleMarker({
   coordinates,
-  progress,
+  playing,
+  speed,
+  seedProgress,
+  routeKey,
   theme,
+  onHudTick,
+  onArrived,
 }: {
   coordinates: [number, number][];
-  progress: number;
+  playing: boolean;
+  speed: 1 | 2;
+  seedProgress: number;
+  routeKey: string;
   theme: ThemeMode;
+  onHudTick: (progress: number) => void;
+  onArrived: () => void;
 }) {
   const palette = getMapPalette(theme);
-  const [lng, lat] = interpolatePoint(coordinates, progress);
-  const bearing = computeRouteBearing(coordinates, progress);
+  const [animState, setAnimState] = useState<{ key: string; progress: number }>({
+    key: routeKey,
+    progress: seedProgress,
+  });
+  const progressRef = useRef(seedProgress);
+  const lastHudSyncRef = useRef(0);
+
+  // Sync ref when user scrubs slider or resets
+  useEffect(() => {
+    progressRef.current = seedProgress;
+    const timer = window.setTimeout(() => {
+      setAnimState({ key: routeKey, progress: seedProgress });
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [seedProgress, routeKey]);
+
+  useEffect(() => {
+    if (!playing || coordinates.length < 2) return;
+    let rafId = 0;
+    let lastTs = performance.now();
+    const durationMs = speed === 2 ? 9_000 : 18_000;
+
+    const tick = (now: number) => {
+      const dt = now - lastTs;
+      lastTs = now;
+      const next = Math.min(1, progressRef.current + dt / durationMs);
+      progressRef.current = next;
+      setAnimState({ key: routeKey, progress: next });
+
+      if (now - lastHudSyncRef.current >= 220 || next >= 1) {
+        lastHudSyncRef.current = now;
+        onHudTick(next);
+      }
+
+      if (next >= 1) {
+        onArrived();
+        return;
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [playing, speed, coordinates.length, routeKey, onHudTick, onArrived]);
+
+  const activeProgress =
+    animState.key === routeKey ? animState.progress : seedProgress;
+  if (activeProgress <= 0) return null;
+
+  const [lng, lat] = interpolatePoint(coordinates, activeProgress);
+  const bearing = computeRouteBearing(coordinates, activeProgress);
 
   return (
     <MapMarker longitude={lng} latitude={lat}>
@@ -499,10 +558,9 @@ export function RouteStudioMap({
   const [playback, setPlayback] = useState<{
     key: string;
     playing: boolean;
-    progress: number;
-  }>({ key: '', playing: false, progress: 0 });
-  const rafRef = useRef<number | null>(null);
-  const lastFrameRef = useRef<number>(0);
+    seedProgress: number;
+    hudProgress: number;
+  }>({ key: '', playing: false, seedProgress: 0, hudProgress: 0 });
 
   const routeOptions = useMemo<RouteOption[]>(() => {
     if (!route) return [];
@@ -549,36 +607,26 @@ export function RouteStudioMap({
     ? `${route.origin.lat.toFixed(4)}_${route.origin.lng.toFixed(4)}_${route.destination.lat.toFixed(4)}_${route.destination.lng.toFixed(4)}_${safeIndex}`
     : 'none';
   const playing = playback.key === routeKey ? playback.playing : false;
-  const progress = playback.key === routeKey ? playback.progress : 0;
+  const seedProgress = playback.key === routeKey ? playback.seedProgress : 0;
+  const progress = playback.key === routeKey ? playback.hudProgress : 0;
 
-  // Smooth 60fps requestAnimationFrame live simulation (stops cleanly on arrival!)
-  useEffect(() => {
-    if (!playing || activeCoords.length < 2) {
-      if (rafRef.current != null) cancelAnimationFrame(rafRef.current);
-      return;
-    }
-    lastFrameRef.current = performance.now();
-    const durationMs = speed === 2 ? 9_000 : 18_000;
+  const handleHudTick = useCallback(
+    (nextProgress: number) => {
+      setPlayback((prev) =>
+        prev.key === routeKey ? { ...prev, hudProgress: nextProgress } : prev
+      );
+    },
+    [routeKey]
+  );
 
-    const tick = (now: number) => {
-      const dt = now - lastFrameRef.current;
-      lastFrameRef.current = now;
-      setPlayback((prev) => {
-        if (prev.key !== routeKey || !prev.playing) return prev;
-        const next = prev.progress + dt / durationMs;
-        if (next >= 1) {
-          return { key: routeKey, playing: false, progress: 1 };
-        }
-        return { key: routeKey, playing: true, progress: next };
-      });
-      rafRef.current = requestAnimationFrame(tick);
-    };
-
-    rafRef.current = requestAnimationFrame(tick);
-    return () => {
-      if (rafRef.current != null) cancelAnimationFrame(rafRef.current);
-    };
-  }, [playing, speed, activeCoords.length, routeKey]);
+  const handleArrived = useCallback(() => {
+    setPlayback({
+      key: routeKey,
+      playing: false,
+      seedProgress: 1,
+      hudProgress: 1,
+    });
+  }, [routeKey]);
 
   const metrics = useMemo(() => {
     if (!activeOption) return null;
@@ -592,11 +640,22 @@ export function RouteStudioMap({
   const handleTogglePlay = useCallback(() => {
     setPlayback((prev) => {
       const curPlaying = prev.key === routeKey ? prev.playing : false;
-      const curProgress = prev.key === routeKey ? prev.progress : 0;
+      const curProgress = prev.key === routeKey ? prev.hudProgress : 0;
       if (curProgress >= 0.99) {
-        return { key: routeKey, playing: true, progress: 0 };
+        return {
+          key: routeKey,
+          playing: true,
+          seedProgress: 0.001,
+          hudProgress: 0.001,
+        };
       }
-      return { key: routeKey, playing: !curPlaying, progress: curProgress };
+      const nextSeed = curProgress <= 0 ? 0.001 : curProgress;
+      return {
+        key: routeKey,
+        playing: !curPlaying,
+        seedProgress: nextSeed,
+        hudProgress: nextSeed,
+      };
     });
   }, [routeKey]);
 
@@ -707,11 +766,16 @@ export function RouteStudioMap({
             )}
 
             {/* Live animated vehicle marker */}
-            {showLiveControls && activeCoords.length >= 2 && progress > 0 && (
+            {showLiveControls && activeCoords.length >= 2 && (
               <LiveVehicleMarker
                 coordinates={activeCoords}
-                progress={progress}
+                playing={playing}
+                speed={speed}
+                seedProgress={seedProgress}
+                routeKey={routeKey}
                 theme={theme}
+                onHudTick={handleHudTick}
+                onArrived={handleArrived}
               />
             )}
           </MapcnMap>
@@ -762,7 +826,12 @@ export function RouteStudioMap({
                     size="compact"
                     aria-label={t.planner.liveTrackingReset}
                     onClick={() =>
-                      setPlayback({ key: routeKey, playing: false, progress: 0 })
+                      setPlayback({
+                        key: routeKey,
+                        playing: false,
+                        seedProgress: 0,
+                        hudProgress: 0,
+                      })
                     }
                   >
                     <RotateCcw className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
@@ -796,10 +865,12 @@ export function RouteStudioMap({
                 aria-label={t.planner.liveTrackingPlay}
                 onValueChange={(val) => {
                   const num = Array.isArray(val) ? val[0] : val;
+                  const nextVal = Math.max(0, Math.min(1, num / 100));
                   setPlayback({
                     key: routeKey,
                     playing: false,
-                    progress: Math.max(0, Math.min(1, num / 100)),
+                    seedProgress: nextVal,
+                    hudProgress: nextVal,
                   });
                 }}
               />
@@ -848,6 +919,8 @@ export function LocationAutocompleteField({
   optionalTag?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const listboxId = `${id}-listbox`;
 
   const suggestions = useMemo(() => {
     const q = stripDiacritics(value);
@@ -906,15 +979,63 @@ export function LocationAutocompleteField({
         <input
           id={id}
           type="text"
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={open && suggestions.length > 0}
+          aria-controls={listboxId}
+          aria-activedescendant={
+            open && activeIndex >= 0 && suggestions[activeIndex]
+              ? `${id}-option-${activeIndex}`
+              : undefined
+          }
           value={value}
           placeholder={placeholder}
           autoComplete="off"
           aria-invalid={Boolean(error) || undefined}
           aria-describedby={error ? `${id}-error` : undefined}
-          onFocus={() => setOpen(true)}
+          onFocus={() => {
+            setOpen(true);
+            setActiveIndex(-1);
+          }}
           onBlur={() => {
-            setTimeout(() => setOpen(false), 160);
+            setTimeout(() => {
+              setOpen(false);
+              setActiveIndex(-1);
+            }, 160);
             onBlur?.();
+          }}
+          onKeyDown={(e) => {
+            if (!open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+              setOpen(true);
+              setActiveIndex(0);
+              e.preventDefault();
+              return;
+            }
+            if (!open || suggestions.length === 0) return;
+            if (e.key === 'ArrowDown') {
+              e.preventDefault();
+              setActiveIndex((prev) => (prev + 1) % suggestions.length);
+            } else if (e.key === 'ArrowUp') {
+              e.preventDefault();
+              setActiveIndex((prev) =>
+                prev <= 0 ? suggestions.length - 1 : prev - 1
+              );
+            } else if (e.key === 'Enter' && activeIndex >= 0) {
+              const selected = suggestions[activeIndex];
+              if (selected) {
+                e.preventDefault();
+                onChange(selected.label, {
+                  lat: selected.lat,
+                  lng: selected.lng,
+                });
+                setOpen(false);
+                setActiveIndex(-1);
+              }
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              setOpen(false);
+              setActiveIndex(-1);
+            }
           }}
           onChange={(e) => {
             const next = e.target.value;
@@ -924,6 +1045,7 @@ export function LocationAutocompleteField({
               lng: matched?.lng ?? null,
             });
             setOpen(true);
+            setActiveIndex(-1);
           }}
           className={cn(
             'h-11 w-full rounded-[var(--radius-control)] border bg-surface pl-10 pr-4 text-sm text-ink placeholder:text-ink-soft/75 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
@@ -934,27 +1056,43 @@ export function LocationAutocompleteField({
 
       {open && suggestions.length > 0 && (
         <ul
+          id={listboxId}
           role="listbox"
+          aria-label={label}
           className="absolute left-0 right-0 z-30 mt-1 max-h-60 overflow-y-auto rounded-[var(--radius-control)] border border-border bg-surface p-1 shadow-[var(--shadow-elevated)]"
         >
-          {suggestions.map((item) => (
-            <li key={item.key}>
-              <button
-                type="button"
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  onChange(item.label, { lat: item.lat, lng: item.lng });
-                  setOpen(false);
-                }}
-                className="flex min-h-[44px] w-full flex-col items-start justify-center rounded-[var(--radius-control)] px-3 py-2 text-left transition-colors duration-150 hover:bg-surface-muted"
+          {suggestions.map((item, idx) => {
+            const isHighlighted = idx === activeIndex;
+            return (
+              <li
+                key={item.key}
+                id={`${id}-option-${idx}`}
+                role="option"
+                aria-selected={isHighlighted}
               >
-                <span className="text-sm font-medium text-ink">
-                  {item.label}
-                </span>
-                <span className="text-xs text-ink-soft">{item.subtitle}</span>
-              </button>
-            </li>
-          ))}
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    onChange(item.label, { lat: item.lat, lng: item.lng });
+                    setOpen(false);
+                    setActiveIndex(-1);
+                  }}
+                  onMouseEnter={() => setActiveIndex(idx)}
+                  className={cn(
+                    'flex min-h-[44px] w-full flex-col items-start justify-center rounded-[var(--radius-control)] px-3 py-2 text-left transition-colors duration-150',
+                    isHighlighted ? 'bg-surface-muted' : 'hover:bg-surface-muted'
+                  )}
+                >
+                  <span className="text-sm font-medium text-ink">
+                    {item.label}
+                  </span>
+                  <span className="text-xs text-ink-soft">{item.subtitle}</span>
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
 

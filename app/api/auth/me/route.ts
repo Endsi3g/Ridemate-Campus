@@ -6,9 +6,15 @@ import {
   blocks,
   bookings,
   corridorAlerts,
+  driverLedgerEntries,
+  driverMutationReceipts,
   favorites,
   nurturingLeads,
   offers,
+  offerWaitlist,
+  passengerReviews,
+  regularRiders,
+  rideTemplates,
   schools,
   users,
 } from '../../../../src/db/schema.ts';
@@ -31,6 +37,17 @@ import { logger } from '../../../../src/lib/logger.ts';
 
 export const dynamic = 'force-dynamic';
 
+const FavoriteCorridorSchema = z.object({
+  id: z.string().trim().min(1).max(60),
+  label: z.string().trim().min(1).max(120),
+  origin: z.string().trim().min(2).max(160),
+  destination: z.string().trim().min(2).max(160),
+  originLat: z.number().min(-90).max(90).nullable().optional(),
+  originLng: z.number().min(-180).max(180).nullable().optional(),
+  destinationLat: z.number().min(-90).max(90).nullable().optional(),
+  destinationLng: z.number().min(-180).max(180).nullable().optional(),
+});
+
 const UpdateProfileSchema = z.object({
   firstName: z.string().trim().min(1).max(60).optional(),
   schoolId: z.number().int().positive().nullable().optional(),
@@ -38,6 +55,17 @@ const UpdateProfileSchema = z.object({
   nurturingOptIn: z.boolean().optional(),
   vehicleModel: z.string().trim().max(80).optional(),
   vehicleColor: z.string().trim().max(40).optional(),
+  vehicleBodyType: z
+    .enum(['compact', 'sedan', 'hatchback', 'suv', 'minivan'])
+    .optional(),
+  vehiclePowertrain: z.enum(['gas', 'hybrid', 'ev']).optional(),
+  fuelLPer100Km: z.number().min(0).max(25).optional(),
+  winterTiresEquipped: z.boolean().optional(),
+  trunkCapacity: z.enum(['backpacks', 'medium', 'large']).optional(),
+  licensePlate: z.string().trim().max(16).optional(),
+  revealFullPlateAtPickup: z.boolean().optional(),
+  driverAttestationAccepted: z.boolean().optional(),
+  favoriteCorridors: z.array(FavoriteCorridorSchema).max(6).optional(),
   defaultSeats: z.number().int().min(1).max(6).optional(),
   preferredAmenities: z.array(z.string().max(40)).max(12).optional(),
   bio: z.string().trim().max(400).optional(),
@@ -137,6 +165,17 @@ export async function PATCH(req: NextRequest) {
         ? sanitizeRidePreferences(body.preferredAmenities)
         : authUser.preferredAmenities.join(',');
 
+    const nextAttestationAt =
+      body.driverAttestationAccepted === true
+        ? authUser.driverAttestationAcceptedAt
+          ? new Date(authUser.driverAttestationAcceptedAt)
+          : new Date()
+        : body.driverAttestationAccepted === false
+          ? null
+          : authUser.driverAttestationAcceptedAt
+            ? new Date(authUser.driverAttestationAcceptedAt)
+            : null;
+
     const [updated] = await db
       .update(users)
       .set({
@@ -146,6 +185,21 @@ export async function PATCH(req: NextRequest) {
         nurturingOptIn: body.nurturingOptIn ?? authUser.nurturingOptIn,
         vehicleModel: body.vehicleModel ?? authUser.vehicleModel,
         vehicleColor: body.vehicleColor ?? authUser.vehicleColor,
+        vehicleBodyType: body.vehicleBodyType ?? authUser.vehicleBodyType,
+        vehiclePowertrain: body.vehiclePowertrain ?? authUser.vehiclePowertrain,
+        fuelLPer100Km: body.fuelLPer100Km ?? authUser.fuelLPer100Km,
+        winterTiresEquipped:
+          body.winterTiresEquipped ?? authUser.winterTiresEquipped,
+        trunkCapacity: body.trunkCapacity ?? authUser.trunkCapacity,
+        licensePlate:
+          body.licensePlate !== undefined
+            ? body.licensePlate.toUpperCase()
+            : authUser.licensePlate,
+        revealFullPlateAtPickup:
+          body.revealFullPlateAtPickup ?? authUser.revealFullPlateAtPickup,
+        driverAttestationAcceptedAt: nextAttestationAt,
+        favoriteCorridors:
+          body.favoriteCorridors ?? authUser.favoriteCorridors,
         defaultSeats: body.defaultSeats ?? authUser.defaultSeats,
         preferredAmenities: preferredAmenitiesCsv,
         bio: body.bio ?? authUser.bio,
@@ -176,6 +230,17 @@ export async function PATCH(req: NextRequest) {
         nurturingOptIn: updated.nurturingOptIn,
         vehicleModel: updated.vehicleModel || '',
         vehicleColor: updated.vehicleColor || '',
+        vehicleBodyType: updated.vehicleBodyType,
+        vehiclePowertrain: updated.vehiclePowertrain,
+        fuelLPer100Km: updated.fuelLPer100Km,
+        winterTiresEquipped: updated.winterTiresEquipped,
+        trunkCapacity: updated.trunkCapacity,
+        licensePlate: updated.licensePlate || '',
+        revealFullPlateAtPickup: updated.revealFullPlateAtPickup,
+        driverAttestationAcceptedAt: updated.driverAttestationAcceptedAt
+          ? updated.driverAttestationAcceptedAt.toISOString()
+          : null,
+        favoriteCorridors: updated.favoriteCorridors ?? [],
         defaultSeats: updated.defaultSeats ?? 3,
         preferredAmenities: updated.preferredAmenities
           ? updated.preferredAmenities.split(',').filter(Boolean)
@@ -254,6 +319,34 @@ export async function DELETE(req: NextRequest) {
         .delete(corridorAlerts)
         .where(eq(corridorAlerts.userId, authUser.id));
       await tx
+        .delete(rideTemplates)
+        .where(eq(rideTemplates.ownerId, authUser.id));
+      await tx
+        .delete(offerWaitlist)
+        .where(eq(offerWaitlist.passengerId, authUser.id));
+      await tx
+        .delete(driverLedgerEntries)
+        .where(eq(driverLedgerEntries.driverId, authUser.id));
+      await tx
+        .delete(passengerReviews)
+        .where(
+          or(
+            eq(passengerReviews.driverId, authUser.id),
+            eq(passengerReviews.passengerId, authUser.id)
+          )
+        );
+      await tx
+        .delete(regularRiders)
+        .where(
+          or(
+            eq(regularRiders.driverId, authUser.id),
+            eq(regularRiders.passengerId, authUser.id)
+          )
+        );
+      await tx
+        .delete(driverMutationReceipts)
+        .where(eq(driverMutationReceipts.driverId, authUser.id));
+      await tx
         .delete(blocks)
         .where(
           or(eq(blocks.authorId, authUser.id), eq(blocks.blockedId, authUser.id))
@@ -270,6 +363,10 @@ export async function DELETE(req: NextRequest) {
           avatarUrl: null,
           vehicleModel: '',
           vehicleColor: '',
+          licensePlate: '',
+          revealFullPlateAtPickup: false,
+          driverAttestationAcceptedAt: null,
+          favoriteCorridors: [],
           preferredAmenities: '',
           bio: '',
           emailVerified: false,

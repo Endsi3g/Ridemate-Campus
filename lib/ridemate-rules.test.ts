@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   applyBookingTransition,
+  buildDriverLedgerCsv,
   buildPrefilledStarterMessage,
   buildRideIcsContent,
   calibrateCampusDrivingMinutes,
@@ -15,7 +16,9 @@ import {
   filterAndSortPublicOffers,
   findMatchingSpotCoords,
   isAuthorizedSchoolEmail,
+  isCssdaEmail,
   isValidEmailAddress,
+  QUEBEC_CAMPUS_SPOTS,
   sanitizePublicUser,
   sanitizeRidePreferences,
   sortFavoriteOffers,
@@ -38,13 +41,20 @@ import {
   getAdaptiveOnboardingSteps,
 } from './motion-presets';
 
-test('F1: authorizes allowed school domains and rejects public consumer domains', () => {
-  assert.equal(isAuthorizedSchoolEmail('camille.tremblay@umontreal.ca').valid, true);
-  assert.equal(isAuthorizedSchoolEmail('alex@polymtl.ca').valid, true);
-  assert.equal(isAuthorizedSchoolEmail('student@sub.mcgill.ca').valid, true);
+test('F1: strictly authorizes CSSDA domains (@ele.cssda.gouv.qc.ca / @cssda.gouv.qc.ca) and rejects external domains', () => {
+  assert.equal(isCssdaEmail('camille.tremblay@ele.cssda.gouv.qc.ca'), true);
+  assert.equal(isCssdaEmail('marc.gagnon@cssda.gouv.qc.ca'), true);
+  assert.equal(isCssdaEmail('student@umontreal.ca'), false);
+  assert.equal(isCssdaEmail('stranger@gmail.com'), false);
+  assert.equal(isCssdaEmail('spoof@cssda.gouv.qc.ca.evil.com'), false);
+  assert.equal(isCssdaEmail('not-an-email'), false);
+
+  assert.equal(isAuthorizedSchoolEmail('camille.tremblay@ele.cssda.gouv.qc.ca').valid, true);
+  assert.equal(isAuthorizedSchoolEmail('marc.gagnon@cssda.gouv.qc.ca').valid, true);
   assert.equal(isAuthorizedSchoolEmail('stranger@gmail.com').valid, false);
+  assert.equal(isAuthorizedSchoolEmail('student@umontreal.ca').valid, false);
   assert.equal(isAuthorizedSchoolEmail('not-an-email').valid, false);
-  assert.equal(isAuthorizedSchoolEmail('admin@ridemate.campus').isAdminOverride, true);
+  assert.equal(isAuthorizedSchoolEmail('admin@cssda.gouv.qc.ca').isAdminOverride, true);
 });
 
 test('F2: validates departure, destination, future datetime, seats 1..6, and description <= 500 chars', () => {
@@ -216,24 +226,26 @@ test('F5, F7, F9: prevents self-contact, respects blocks, enforces hourly limit,
   assert.equal('schoolEmail' in sanitized, false);
 });
 
-test('F6 & F11: builds bilingual prefilled starter messages', () => {
+test('F6 & F11: builds bilingual 0 $ prefilled starter messages (zero cost-sharing mention)', () => {
   const fr = buildPrefilledStarterMessage('fr', {
     driverFirstName: 'Camille',
-    departure: 'Métro Longueuil',
-    destination: 'Pavillon Roger-Gaudry',
+    departure: 'Gare Exo Repentigny',
+    destination: 'CFP des Riverains — Repentigny',
     departureTime: '2026-11-28T08:15:00',
   });
   assert.ok(fr.includes('Bonjour Camille'));
-  assert.ok(fr.includes('partage des frais'));
+  assert.equal(fr.includes('partage des frais'), false);
+  assert.equal(fr.includes('$'), false);
 
   const en = buildPrefilledStarterMessage('en', {
     driverFirstName: 'Camille',
-    departure: 'Longueuil Metro',
-    destination: 'Roger-Gaudry Pavilion',
+    departure: 'Repentigny Exo Station',
+    destination: 'CFP des Riverains — Repentigny',
     departureTime: '2026-11-28T08:15:00',
   });
   assert.ok(en.includes('Hi Camille'));
-  assert.ok(en.includes('cost sharing'));
+  assert.equal(en.includes('cost sharing'), false);
+  assert.equal(en.includes('$'), false);
 });
 
 test('Favorites: toggles saved offer IDs cleanly and sorts open upcoming rides ahead of full/expired ones', () => {
@@ -447,14 +459,25 @@ test('Phase 2: booking state machine enforces permissions, atomic seats, early/l
   );
 });
 
-test('Phase 3: SAAQ fuel share estimator, spot matcher, polyline decoder, .ics export & i18n zero-pluralization', () => {
+test('Phase 3: CSSDA spot catalog (Riverains & Félix-Leclerc), polyline decoder, .ics export, 0 $ CSV & i18n zero-pluralization', () => {
   const est = estimateFuelShareCad(14.7, 3);
   assert.equal(est.distanceKm, 14.7);
   assert.ok(est.perPassengerCad >= 1 && est.perPassengerCad <= 5);
 
+  // CSSDA catalog contains all verified establishments including CFP des Riverains & Félix-Leclerc
+  assert.ok(
+    QUEBEC_CAMPUS_SPOTS.some(
+      (s) =>
+        s.shortLabel.includes('CFP des Riverains') ||
+        s.label.includes('des Riverains')
+    )
+  );
+  assert.ok(QUEBEC_CAMPUS_SPOTS.some((s) => s.label.includes('Félix-Leclerc')));
+
   // Short ambiguous strings must not false-match spots
   assert.equal(findMatchingSpotCoords('de'), null);
-  assert.ok(findMatchingSpotCoords('Métro Longueuil'));
+  assert.ok(findMatchingSpotCoords('CFP des Riverains'));
+  assert.ok(findMatchingSpotCoords('Félix-Leclerc'));
 
   // Encoded polyline decoding
   const decoded = decodeEncodedPolylineToLngLat('_p~iF~ps|U_ulLnnqC_mqNvxq`@');
@@ -465,33 +488,62 @@ test('Phase 3: SAAQ fuel share estimator, spot matcher, polyline decoder, .ics e
   assert.equal(DICTIONARY.fr.favorites.countLabel(0), '0 trajet sauvegardé');
   assert.ok(formatRideTime24('2026-12-01T13:30:00Z', 'fr').includes('h'));
 
+  // Driver ledger CSV has zero monetary columns
+  const csv = buildDriverLedgerCsv(
+    [
+      {
+        id: 'led-cssda',
+        driverId: 102,
+        offerId: 7,
+        corridor: 'Gare Exo Repentigny → CFP des Riverains',
+        departureIso: '2026-12-02T12:45:00Z',
+        completedAt: '2026-12-02T13:10:00Z',
+        distanceKm: 10,
+        seatsOffered: 3,
+        onboardPassengers: 2,
+        actualOccupants: 3,
+        powertrain: 'gas',
+        costShareMode: 'free',
+        estimatedOperatingCostCad: 0,
+        suggestedPerPassengerCad: 0,
+        saaqCeilingPerPassengerCad: 0,
+        co2SavedKg: 3.8,
+        settledOffApp: true,
+      },
+    ],
+    'fr'
+  );
+  assert.equal(csv.includes('$'), false);
+  assert.equal(csv.includes('CAD'), false);
+  assert.equal(csv.includes('SAAQ'), false);
+
   // .ics calendar export contains standard VEVENT fields
   const ics = buildRideIcsContent(
     {
       id: 7,
       authorId: 102,
-      departure: 'Métro Longueuil',
-      destination: 'UdeM',
-      departureLat: 45.5252,
-      departureLng: -73.5219,
-      destinationLat: 45.5017,
-      destinationLng: -73.6157,
+      departure: 'Gare Exo Repentigny',
+      destination: 'CFP des Riverains — Repentigny',
+      departureLat: 45.7641,
+      departureLng: -73.4576,
+      destinationLat: 45.7365,
+      destinationLng: -73.4494,
       departureTime: '2026-12-02T12:45:00Z',
       seats: 2,
-      description: 'Dépose-minute',
+      description: 'Dépose-minute principal',
       vehicleModel: 'Honda Civic 2022',
       vehicleColor: 'Gris',
       photoUrl: null,
       ridePreferences: [],
       status: 'open',
       createdAt: '2026-12-01T10:00:00Z',
-      author: { id: 102, firstName: 'Camille', schoolName: 'UdeM' },
+      author: { id: 102, firstName: 'Camille', schoolName: 'CFP des Riverains' },
     },
     'fr'
   );
   assert.ok(ics.includes('BEGIN:VCALENDAR'));
   assert.ok(ics.includes('BEGIN:VEVENT'));
-  assert.ok(ics.includes('UID:ridemate-offer-7@ridemate.campus'));
+  assert.ok(ics.includes('UID:ridemate-offer-7@ridemate.cssda'));
 });
 
 test('Adaptive onboarding inserts vehicle step for drivers/both and omits it for passengers', () => {

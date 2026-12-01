@@ -9,10 +9,10 @@ import {
   Bookmark,
   Calendar,
   Clock,
-  Fuel,
   List,
   Map as MapIcon,
   Repeat,
+  Route,
   ShieldCheck,
   SlidersHorizontal,
   Star,
@@ -30,33 +30,42 @@ import { useRideMateStore } from '@/components/providers/RideMateStoreProvider';
 import { useToast } from '@/components/providers/ToastProvider';
 import { useAnalytics } from '@/components/providers/AnalyticsProvider';
 import { CampusOffersMap } from '@/components/MapsWorkspace';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorBanner } from '@/components/ui/error-banner';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { RideCardSkeleton } from '@/components/ui/skeleton';
 import { Tooltip } from '@/components/Tooltip';
 import { getApiClient, type ApiError } from '@/lib/api/client';
 import {
-  estimateFuelShareCad,
   estimateOfferDistanceKm,
   getMontrealDateString,
   RIDE_PREFERENCE_KEYS,
   type RidePreferenceKey,
 } from '@/lib/ridemate-rules';
-import { formatCadAmount, formatRideDate, formatRideTime24 } from '@/lib/i18n';
+import { formatRideDate, formatRideTime24 } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 const QUICK_CAMPUSES = [
   { key: '', label: null },
-  { key: 'Université de Montréal', label: 'UdeM' },
-  { key: 'Polytechnique', label: 'Polytechnique' },
-  { key: 'HEC', label: 'HEC' },
-  { key: 'Concordia', label: 'Concordia' },
-  { key: 'McGill', label: 'McGill' },
-  { key: 'UQAM', label: 'UQAM' },
-  { key: 'ÉTS', label: 'ÉTS' },
-  { key: 'Université Laval', label: 'ULaval' },
+  { key: 'Riverains', label: 'CFP des Riverains' },
+  { key: 'Félix-Leclerc', label: 'É.S. Félix-Leclerc' },
+  { key: 'Moulins — Terrebonne', label: 'CFP des Moulins (TB)' },
+  { key: 'Industries', label: 'CFP des Moulins (Masc.)' },
+  { key: 'Jean-Baptiste-Meilleur', label: 'Jean-Baptiste-Meilleur' },
+  { key: 'Armand-Corbeil', label: 'Armand-Corbeil' },
+  { key: "L'Avenir", label: "Centre L'Avenir" },
+  { key: 'Le Prélude', label: 'Le Prélude' },
 ];
 
 export function OffersBoard() {
@@ -64,6 +73,7 @@ export function OffersBoard() {
   const searchParams = useSearchParams();
   const { t, locale, theme } = useThemeLocale();
   const {
+    schools,
     publicOffers,
     sessionReady,
     favoriteIds,
@@ -232,8 +242,8 @@ export function OffersBoard() {
     setAlertBusy(true);
     try {
       await api.createCorridorAlert({
-        origin: departure || 'Grand Montréal',
-        destination: destination || campus || 'Campus',
+        origin: departure || 'Terrebonne / Repentigny',
+        destination: destination || campus || 'CSSDA',
         campus: campus || undefined,
       });
       track('corridor_alert_created', { origin: departure, destination });
@@ -324,27 +334,22 @@ export function OffersBoard() {
         </div>
       </div>
 
-      {/* Filter Bar — Visible labels above inputs, progressive disclosure */}
+      {/* Filter Bar — Linear precision inline filters using official shadcn/ui */}
       <section
         aria-label={t.offers.advancedFilters}
-        className="mt-8 rounded-[var(--radius-container)] border border-border bg-surface p-4 sm:p-6"
+        className="mt-6 rounded-[var(--radius-container)] border border-border bg-surface p-4 sm:p-5"
       >
         <div className="grid grid-cols-1 gap-4 md:grid-cols-12 md:items-end">
           <div className="space-y-1.5 md:col-span-4">
-            <label
-              htmlFor="filter-departure"
-              className="block text-sm font-medium text-ink"
-            >
-              {t.offers.filterDeparture}
-            </label>
+            <Label htmlFor="filter-departure">{t.offers.filterDeparture}</Label>
             <div className="relative">
-              <input
+              <Input
                 id="filter-departure"
                 type="text"
                 value={departure}
                 onChange={(e) => setDeparture(e.target.value)}
                 placeholder={t.publish.departurePlaceholder}
-                className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-bg px-3 pr-9 text-sm text-ink placeholder:text-ink-soft/70 focus-visible:outline-2 focus-visible:outline-brand"
+                className="h-11 rounded-[var(--radius-control)] border-border bg-bg pr-9"
               />
               {departure && (
                 <button
@@ -373,20 +378,15 @@ export function OffersBoard() {
           </div>
 
           <div className="space-y-1.5 md:col-span-4">
-            <label
-              htmlFor="filter-destination"
-              className="block text-sm font-medium text-ink"
-            >
-              {t.offers.filterDestination}
-            </label>
+            <Label htmlFor="filter-destination">{t.offers.filterDestination}</Label>
             <div className="relative">
-              <input
+              <Input
                 id="filter-destination"
                 type="text"
                 value={destination}
                 onChange={(e) => setDestination(e.target.value)}
                 placeholder={t.publish.destinationPlaceholder}
-                className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-bg px-3 pr-9 text-sm text-ink placeholder:text-ink-soft/70 focus-visible:outline-2 focus-visible:outline-brand"
+                className="h-11 rounded-[var(--radius-control)] border-border bg-bg pr-9"
               />
               {destination && (
                 <button
@@ -402,19 +402,14 @@ export function OffersBoard() {
           </div>
 
           <div className="space-y-1.5 md:col-span-3">
-            <label
-              htmlFor="filter-date"
-              className="block text-sm font-medium text-ink"
-            >
-              {t.offers.filterDate}
-            </label>
-            <input
+            <Label htmlFor="filter-date">{t.offers.filterDate}</Label>
+            <Input
               id="filter-date"
               type="date"
               min={todayIso}
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-bg px-3 text-sm text-ink focus-visible:outline-2 focus-visible:outline-brand"
+              className="h-11 rounded-[var(--radius-control)] border-border bg-bg"
             />
           </div>
         </div>
@@ -489,74 +484,98 @@ export function OffersBoard() {
           </div>
         </div>
 
-        {/* Progressive disclosure: Advanced Filters */}
+        {/* Progressive disclosure: Advanced Filters (shadcn Select + full 20 CSSDA schools) */}
         {showAdvanced && (
-          <div className="mt-4 grid grid-cols-1 gap-4 border-t border-border pt-4 sm:grid-cols-3">
+          <div className="mt-4 grid grid-cols-1 gap-4 border-t border-border pt-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="space-y-1.5">
-              <label
-                htmlFor="filter-timeslot"
-                className="block text-sm font-medium text-ink"
+              <Label htmlFor="filter-school">{t.offers.campusLabel}</Label>
+              <Select
+                value={campus || '__all__'}
+                onValueChange={(v) => setCampus(!v || v === '__all__' ? '' : v)}
               >
-                {t.offers.timeSlotLabel}
-              </label>
-              <select
-                id="filter-timeslot"
+                <SelectTrigger
+                  id="filter-school"
+                  className="h-10 w-full border-border bg-bg text-sm"
+                >
+                  <SelectValue>{campus || t.offers.allCampuses}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">{t.offers.allCampuses}</SelectItem>
+                  {schools.map((s) => (
+                    <SelectItem key={s.id} value={s.name}>
+                      {s.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="filter-timeslot">{t.offers.timeSlotLabel}</Label>
+              <Select
                 value={timeSlot}
-                onChange={(e) => setTimeSlot(e.target.value as OfferTimeSlot)}
-                className="h-10 w-full rounded-[var(--radius-control)] border border-border bg-bg px-3 text-sm text-ink"
+                onValueChange={(v) => v && setTimeSlot(v as OfferTimeSlot)}
               >
-                <option value="all">{t.offers.timeSlots.all}</option>
-                <option value="morning">{t.offers.timeSlots.morning}</option>
-                <option value="midday">{t.offers.timeSlots.midday}</option>
-                <option value="evening">{t.offers.timeSlots.evening}</option>
-              </select>
+                <SelectTrigger
+                  id="filter-timeslot"
+                  className="h-10 w-full border-border bg-bg text-sm"
+                >
+                  <SelectValue>{t.offers.timeSlots[timeSlot]}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{t.offers.timeSlots.all}</SelectItem>
+                  <SelectItem value="morning">{t.offers.timeSlots.morning}</SelectItem>
+                  <SelectItem value="midday">{t.offers.timeSlots.midday}</SelectItem>
+                  <SelectItem value="evening">{t.offers.timeSlots.evening}</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
 
             <div className="space-y-1.5">
-              <label
-                htmlFor="filter-min-seats"
-                className="block text-sm font-medium text-ink"
+              <Label htmlFor="filter-min-seats">{t.offers.minSeatsLabel}</Label>
+              <Select
+                value={String(minSeats)}
+                onValueChange={(v) => v && setMinSeats(Number(v))}
               >
-                {t.offers.minSeatsLabel}
-              </label>
-              <select
-                id="filter-min-seats"
-                value={minSeats}
-                onChange={(e) => setMinSeats(Number(e.target.value))}
-                className="h-10 w-full rounded-[var(--radius-control)] border border-border bg-bg px-3 text-sm text-ink"
-              >
-                {[1, 2, 3, 4].map((n) => (
-                  <option key={n} value={n}>
-                    {n}+
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger
+                  id="filter-min-seats"
+                  className="h-10 w-full border-border bg-bg text-sm"
+                >
+                  <SelectValue>{`${minSeats}+`}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {[1, 2, 3, 4].map((n) => (
+                    <SelectItem key={n} value={String(n)}>
+                      {n}+
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             <div className="space-y-1.5">
-              <label
-                htmlFor="filter-sort"
-                className="block text-sm font-medium text-ink"
-              >
-                {t.offers.sortLabel}
-              </label>
-              <select
-                id="filter-sort"
+              <Label htmlFor="filter-sort">{t.offers.sortLabel}</Label>
+              <Select
                 value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as OfferSortBy)}
-                className="h-10 w-full rounded-[var(--radius-control)] border border-border bg-bg px-3 text-sm text-ink"
+                onValueChange={(v) => v && setSortBy(v as OfferSortBy)}
               >
-                <option value="soonest">{t.offers.sortOptions.soonest}</option>
-                <option value="relevance">
-                  {t.offers.sortOptions.relevance}
-                </option>
-                <option value="closest">{t.offers.sortOptions.closest}</option>
-                <option value="rating">{t.offers.sortOptions.rating}</option>
-                <option value="seats">{t.offers.sortOptions.seats}</option>
-              </select>
+                <SelectTrigger
+                  id="filter-sort"
+                  className="h-10 w-full border-border bg-bg text-sm"
+                >
+                  <SelectValue>{t.offers.sortOptions[sortBy]}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="soonest">{t.offers.sortOptions.soonest}</SelectItem>
+                  <SelectItem value="relevance">{t.offers.sortOptions.relevance}</SelectItem>
+                  <SelectItem value="closest">{t.offers.sortOptions.closest}</SelectItem>
+                  <SelectItem value="rating">{t.offers.sortOptions.rating}</SelectItem>
+                  <SelectItem value="seats">{t.offers.sortOptions.seats}</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
 
-            <div className="space-y-2 sm:col-span-3">
+            <div className="space-y-2 sm:col-span-2 lg:col-span-4">
               <p className="text-sm font-medium text-ink">
                 {t.onboarding.amenitiesLabel}
               </p>
@@ -679,14 +698,13 @@ export function OffersBoard() {
               {offers.map((offer) => {
                 const isSaved = favoriteIds.includes(offer.id);
                 const km = offer.estimatedKm ?? estimateOfferDistanceKm(offer);
-                const fuel = estimateFuelShareCad(km);
 
                 return (
                   <li
                     key={offer.id}
                     onMouseEnter={() => setHoveredOfferId(offer.id)}
                     onMouseLeave={() => setHoveredOfferId(null)}
-                    className="relative rounded-[var(--radius-container)] border border-border bg-surface p-6 transition-colors duration-150 hover:border-brand/50"
+                    className="relative rounded-[var(--radius-container)] border border-border bg-surface p-5 transition-colors duration-150 hover:border-brand/50"
                   >
                     {/* Top meta row: Date/Time + Seats + Save button */}
                     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -787,19 +805,24 @@ export function OffersBoard() {
                       </div>
                     </div>
 
-                    {/* Footer: Driver trust + Indicative SAAQ fuel share */}
-                    <div className="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-border pt-4">
+                    {/* Footer: Driver trust + Distance (100% free — 0 $) */}
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-4 border-t border-border pt-3.5">
                       <div className="relative z-10 flex items-center gap-3">
                         <Link
                           href={`/drivers/${offer.author.id}`}
                           className="inline-flex items-center gap-2.5 rounded-[var(--radius-control)] py-1 pr-2 text-sm hover:text-brand"
                         >
-                          <span
-                            className="flex h-9 w-9 items-center justify-center rounded-full bg-surface-muted font-display text-sm font-semibold text-ink"
-                            aria-hidden="true"
-                          >
-                            {offer.author.firstName.slice(0, 1).toUpperCase()}
-                          </span>
+                          <Avatar size="sm">
+                            {offer.author.avatarUrl && (
+                              <AvatarImage
+                                src={offer.author.avatarUrl}
+                                alt={offer.author.firstName}
+                              />
+                            )}
+                            <AvatarFallback className="bg-surface-muted font-mono text-xs font-semibold text-ink">
+                              {offer.author.firstName.slice(0, 2).toUpperCase()}
+                            </AvatarFallback>
+                          </Avatar>
                           <span className="min-w-0">
                             <span className="flex items-center gap-1.5 font-semibold text-ink">
                               {offer.author.firstName}
@@ -829,14 +852,12 @@ export function OffersBoard() {
                         </Link>
                       </div>
 
-                      <div className="flex items-center gap-4 font-mono text-xs tabular-nums text-ink-soft">
+                      <div className="flex items-center gap-3 font-mono text-xs tabular-nums text-ink-soft">
+                        <Badge variant="neutral" className="font-sans text-[11px]">
+                          {t.offers.fuelShareLabel('0')}
+                        </Badge>
                         <span className="inline-flex items-center gap-1">
-                          <Fuel className="h-3.5 w-3.5" aria-hidden="true" />
-                          {t.offers.fuelShareLabel(
-                            formatCadAmount(fuel.perPassengerCad, locale)
-                          )}
-                        </span>
-                        <span>
+                          <Route className="h-3.5 w-3.5" aria-hidden="true" />
                           {km} {t.common.kmUnit}
                         </span>
                       </div>

@@ -2,24 +2,24 @@
 
 import React, { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import {
-  CheckCircle2,
-  Mail,
-  Search,
-  ShieldCheck,
-} from 'lucide-react';
-import type { VerifiedSchoolCandidate } from '@/components/types';
+import { CheckCircle2, Search } from 'lucide-react';
+import type {
+  VehiclePowertrain,
+  VerifiedSchoolCandidate,
+} from '@/components/types';
 import { useThemeLocale } from '@/components/providers/ThemeLocaleProvider';
 import { useRideMateStore } from '@/components/providers/RideMateStoreProvider';
 import { useToast } from '@/components/providers/ToastProvider';
-import { AppleLogo, GoogleLogo } from '@/components/BrandLogos';
+import { LoginForm } from '@/components/login-form';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ErrorBanner } from '@/components/ui/error-banner';
 import { ProgressSteps } from '@/components/ui/progress-steps';
+import { Skeleton } from '@/components/ui/skeleton';
 import { getApiClient, type ApiError } from '@/lib/api/client';
 import {
   getAdaptiveOnboardingSteps,
+  isCssdaEmail,
   isValidEmailAddress,
   RIDE_PREFERENCE_KEYS,
   type RidePreferenceKey,
@@ -29,19 +29,21 @@ import { cn } from '@/lib/utils';
 const ONBOARDING_DRAFT_KEY = 'ridemate_onboarding_draft_v1';
 
 /* =========================================================================
- * 1. AuthFlowView (/auth?mode=signin|signup&next=...)
+ * 1. AuthFlowView (/auth?mode=signin|signup&next=...) — shadcn login-05
  * ========================================================================= */
 
 export function AuthFlowView() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { t, locale } = useThemeLocale();
-  const { schools, refreshAll, signInPilot } = useRideMateStore();
+  const { mockMode, refreshAll, signInPilot } = useRideMateStore();
   const api = getApiClient();
 
   const modeParam =
     searchParams.get('mode') === 'signup' ? 'signup' : 'signin';
-  const nextPath = searchParams.get('next') || '/offers';
+  const rawNext = searchParams.get('next') || '/';
+  const nextPath =
+    rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/';
 
   const [modeOverride, setModeOverride] = useState<{
     param: 'signin' | 'signup';
@@ -49,51 +51,22 @@ export function AuthFlowView() {
   } | null>(null);
   const mode =
     modeOverride?.param === modeParam ? modeOverride.value : modeParam;
-  const setMode = (value: 'signin' | 'signup') =>
+  const setMode = (value: 'signin' | 'signup') => {
     setModeOverride({ param: modeParam, value });
+    setCodeStep(false);
+    setErrorMsg(null);
+  };
 
   const [email, setEmail] = useState('');
-  const [firstName, setFirstName] = useState('');
-  const [schoolIdState, setSchoolId] = useState<number>(schools[0]?.id ?? 1);
-  const schoolId = schools.some((s) => s.id === schoolIdState)
-    ? schoolIdState
-    : (schools[0]?.id ?? schoolIdState);
   const [codeStep, setCodeStep] = useState(false);
   const [code, setCode] = useState('');
   const [previewCode, setPreviewCode] = useState<string | null>(null);
-  const [touchedEmail, setTouchedEmail] = useState(false);
-
-  const [oauthBusy, setOauthBusy] = useState<'google' | 'apple' | 'pilot' | null>(null);
+  const [pilotBusy, setPilotBusy] = useState(false);
   const [formBusy, setFormBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const finishAuth = async (isNewSignup: boolean) => {
-    await refreshAll();
-    if (isNewSignup) {
-      router.push(`/onboarding?next=${encodeURIComponent(nextPath)}`);
-    } else {
-      router.push(nextPath);
-    }
-  };
-
-  const handleOAuth = async (provider: 'google' | 'apple') => {
-    setOauthBusy(provider);
-    setErrorMsg(null);
-    try {
-      await api.signInOAuth(provider);
-      await finishAuth(mode === 'signup');
-    } catch (err) {
-      const apiErr = err as ApiError;
-      setErrorMsg(
-        apiErr.isOffline ? t.errors.offlineAction : t.errors.networkAction
-      );
-    } finally {
-      setOauthBusy(null);
-    }
-  };
-
   const handlePilot = async () => {
-    setOauthBusy('pilot');
+    setPilotBusy(true);
     setErrorMsg(null);
     try {
       await signInPilot();
@@ -104,24 +77,25 @@ export function AuthFlowView() {
         apiErr.isOffline ? t.errors.offlineAction : t.errors.networkAction
       );
     } finally {
-      setOauthBusy(null);
+      setPilotBusy(false);
     }
   };
 
   const handleRequestCode = async (e: React.FormEvent) => {
     e.preventDefault();
-    setTouchedEmail(true);
     setErrorMsg(null);
     if (!isValidEmailAddress(email)) {
       setErrorMsg(t.auth.invalidEmailError);
+      return;
+    }
+    if (!isCssdaEmail(email)) {
+      setErrorMsg(t.auth.cssdaDomainError);
       return;
     }
     setFormBusy(true);
     try {
       const res = await api.requestEmailVerification({
         email,
-        firstName: mode === 'signup' ? firstName : undefined,
-        schoolId,
         locale,
       });
       setPreviewCode(res.previewCode ?? null);
@@ -130,11 +104,13 @@ export function AuthFlowView() {
     } catch (err) {
       const apiErr = err as ApiError;
       setErrorMsg(
-        apiErr.code === 'invalid_email'
-          ? t.auth.invalidEmailError
-          : apiErr.isOffline
-            ? t.errors.offlineAction
-            : t.errors.networkAction
+        apiErr.code === 'cssda_domain_required'
+          ? t.auth.cssdaDomainError
+          : apiErr.code === 'invalid_email'
+            ? t.auth.invalidEmailError
+            : apiErr.isOffline
+              ? t.errors.offlineAction
+              : t.errors.networkAction
       );
     } finally {
       setFormBusy(false);
@@ -147,262 +123,48 @@ export function AuthFlowView() {
     setFormBusy(true);
     try {
       await api.verifyEmailCode({ email, code });
-      await finishAuth(mode === 'signup');
+      await refreshAll();
+      router.push(nextPath);
     } catch (err) {
       const apiErr = err as ApiError;
       setErrorMsg(
-        apiErr.code === 'invalid_code'
-          ? t.auth.invalidCodeError
-          : apiErr.isOffline
-            ? t.errors.offlineAction
-            : t.errors.networkAction
+        apiErr.code === 'cssda_domain_required'
+          ? t.auth.cssdaDomainError
+          : apiErr.code === 'invalid_code'
+            ? t.auth.invalidCodeError
+            : apiErr.isOffline
+              ? t.errors.offlineAction
+              : t.errors.networkAction
       );
     } finally {
       setFormBusy(false);
     }
   };
 
-  const emailError =
-    touchedEmail && email.trim() && !isValidEmailAddress(email)
-      ? t.auth.invalidEmailError
-      : undefined;
-
   return (
-    <div className="mx-auto max-w-[520px] px-4 py-10 sm:px-6 lg:py-16">
-      <header className="space-y-2">
-        <h1 className="font-display text-3xl font-bold text-ink">
-          {mode === 'signin' ? t.auth.titleSignIn : t.auth.titleSignUp}
-        </h1>
-        <p className="text-base text-ink-soft">{t.auth.subtitle}</p>
-      </header>
-
-      {/* Accessible Sign In / Sign Up Tabs */}
-      <div
-        role="tablist"
-        aria-label={t.auth.titleSignIn}
-        className="mt-6 grid grid-cols-2 gap-2 rounded-[var(--radius-control)] border border-border bg-surface p-1"
-      >
-        {(
-          [
-            { id: 'signin', label: t.auth.tabSignIn },
-            { id: 'signup', label: t.auth.tabSignUp },
-          ] as const
-        ).map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            role="tab"
-            aria-selected={mode === tab.id}
-            onClick={() => {
-              setMode(tab.id);
-              setCodeStep(false);
-              setErrorMsg(null);
-            }}
-            className={cn(
-              'min-h-[40px] rounded-[var(--radius-control)] text-sm font-medium transition-colors duration-150',
-              mode === tab.id
-                ? 'bg-brand text-brand-fg'
-                : 'text-ink-soft hover:bg-surface-muted hover:text-ink'
-            )}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
-      {errorMsg && (
-        <div className="mt-6">
-          <ErrorBanner
-            whatHappened={t.errors.whatHappenedDefault}
-            whatToDo={errorMsg}
-          />
-        </div>
-      )}
-
-      {/* OAuth & Instant Demo Pilot */}
-      <div className="mt-6 space-y-3">
-        <Button
-          variant="outline"
-          size="touch"
-          className="w-full"
-          loading={oauthBusy === 'google'}
-          loadingLabel={t.auth.signingInLabel}
-          disabled={oauthBusy !== null}
-          onClick={() => void handleOAuth('google')}
-        >
-          <GoogleLogo className="h-4 w-4" />
-          {t.auth.googleButton}
-        </Button>
-
-        <Button
-          variant="outline"
-          size="touch"
-          className="w-full"
-          loading={oauthBusy === 'apple'}
-          loadingLabel={t.auth.signingInLabel}
-          disabled={oauthBusy !== null}
-          onClick={() => void handleOAuth('apple')}
-        >
-          <AppleLogo className="h-4 w-4" />
-          {t.auth.appleButton}
-        </Button>
-      </div>
-
-      <div className="my-6 flex items-center gap-3 text-xs uppercase tracking-[0.05em] text-ink-soft">
-        <span className="h-px flex-1 bg-border" aria-hidden="true" />
-        <span>{t.auth.orSchoolEmail}</span>
-        <span className="h-px flex-1 bg-border" aria-hidden="true" />
-      </div>
-
-      {!codeStep ? (
-        <form onSubmit={handleRequestCode} className="space-y-4" noValidate>
-          <div className="space-y-2">
-            <label
-              htmlFor="auth-email"
-              className="block text-sm font-medium text-ink"
-            >
-              {t.auth.emailLabel}
-            </label>
-            <input
-              id="auth-email"
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              onBlur={() => setTouchedEmail(true)}
-              placeholder={t.auth.emailPlaceholder}
-              aria-invalid={Boolean(emailError) || undefined}
-              className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-surface px-4 text-sm text-ink"
-            />
-            {emailError && (
-              <p role="alert" className="text-xs font-medium text-danger">
-                {emailError}
-              </p>
-            )}
-          </div>
-
-          {mode === 'signup' && (
-            <>
-              <div className="space-y-2">
-                <label
-                  htmlFor="auth-firstname"
-                  className="block text-sm font-medium text-ink"
-                >
-                  {t.auth.firstNameLabel}
-                </label>
-                <input
-                  id="auth-firstname"
-                  type="text"
-                  maxLength={60}
-                  value={firstName}
-                  onChange={(e) => setFirstName(e.target.value)}
-                  placeholder={t.auth.firstNamePlaceholder}
-                  className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-surface px-4 text-sm text-ink"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <label
-                  htmlFor="auth-school"
-                  className="block text-sm font-medium text-ink"
-                >
-                  {t.auth.schoolLabel}
-                </label>
-                <select
-                  id="auth-school"
-                  value={schoolId}
-                  onChange={(e) => setSchoolId(Number(e.target.value))}
-                  className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-surface px-3 text-sm text-ink"
-                >
-                  {schools.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </>
-          )}
-
-          <Button
-            type="submit"
-            variant="primary"
-            size="touch"
-            loading={formBusy}
-            className="w-full"
-          >
-            <Mail className="h-4 w-4" aria-hidden="true" />
-            {t.auth.sendCodeButton}
-          </Button>
-        </form>
-      ) : (
-        <form onSubmit={handleConfirmCode} className="space-y-4" noValidate>
-          {previewCode && (
-            <div
-              role="status"
-              className="rounded-[var(--radius-control)] border border-border bg-surface-muted p-3 text-sm text-ink"
-            >
-              {t.auth.previewCodeNotice}{' '}
-              <span className="font-mono font-bold text-brand">
-                {previewCode}
-              </span>
-            </div>
-          )}
-
-          <div className="space-y-2">
-            <label
-              htmlFor="auth-code"
-              className="block text-sm font-medium text-ink"
-            >
-              {t.auth.codeLabel}
-            </label>
-            <input
-              id="auth-code"
-              type="text"
-              inputMode="numeric"
-              maxLength={6}
-              required
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              placeholder={t.auth.codePlaceholder}
-              className="h-12 w-full rounded-[var(--radius-control)] border border-border bg-surface px-4 font-mono text-lg tracking-widest text-ink"
-            />
-          </div>
-
-          <Button
-            type="submit"
-            variant="primary"
-            size="touch"
-            loading={formBusy}
-            className="w-full"
-          >
-            {t.auth.verifyButton}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={() => setCodeStep(false)}
-          >
-            {t.auth.backButton}
-          </Button>
-        </form>
-      )}
-
-      {/* Pilot Quick Demo Account */}
-      <div className="mt-8 border-t border-border pt-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.05em] text-ink-soft">
-          {t.auth.pilotQuickLabel}
-        </p>
-        <Button
-          variant="outline"
-          size="touch"
-          loading={oauthBusy === 'pilot'}
-          onClick={() => void handlePilot()}
-          className="mt-3 w-full"
-        >
-          <ShieldCheck className="h-4 w-4 text-brand" aria-hidden="true" />
-          {t.auth.pilotButton}
-        </Button>
+    <div className="flex min-h-[calc(100vh-8rem)] flex-col items-center justify-center px-4 py-10 sm:px-6">
+      <div className="w-full max-w-sm">
+        <LoginForm
+          mode={mode}
+          onModeChange={setMode}
+          email={email}
+          onEmailChange={setEmail}
+          codeStep={codeStep}
+          onBackFromCode={() => {
+            setCodeStep(false);
+            setErrorMsg(null);
+          }}
+          code={code}
+          onCodeChange={setCode}
+          previewCode={previewCode}
+          formBusy={formBusy}
+          pilotBusy={pilotBusy}
+          mockMode={mockMode}
+          errorMsg={errorMsg}
+          onRequestCode={handleRequestCode}
+          onConfirmCode={handleConfirmCode}
+          onPilotSignIn={() => void handlePilot()}
+        />
       </div>
     </div>
   );
@@ -414,13 +176,20 @@ export function AuthFlowView() {
 
 export function OnboardingFlowView() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { t, locale } = useThemeLocale();
-  const { currentUser, schools, refreshAll } = useRideMateStore();
+  const { currentUser, sessionReady, schools, refreshAll } = useRideMateStore();
   const { pushToast } = useToast();
   const api = getApiClient();
 
+  const rawNext = searchParams.get('next') || '';
+  const safeNext =
+    rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '';
+
   const [stepIdx, setStepIdx] = useState(0);
-  const [commuteRole, setCommuteRole] = useState<'passenger' | 'driver' | 'both'>('both');
+  const [commuteRole, setCommuteRole] = useState<'passenger' | 'driver' | 'both'>(
+    currentUser?.commuteRole ?? 'both'
+  );
   const [schoolId, setSchoolId] = useState<number>(
     currentUser?.schoolId ?? schools[0]?.id ?? 1
   );
@@ -435,6 +204,15 @@ export function OnboardingFlowView() {
   );
   const [vehicleColor, setVehicleColor] = useState(
     currentUser?.vehicleColor ?? ''
+  );
+  const [vehiclePowertrain, setVehiclePowertrain] = useState<VehiclePowertrain>(
+    currentUser?.vehiclePowertrain ?? 'gas'
+  );
+  const [winterTiresEquipped, setWinterTiresEquipped] = useState(
+    Boolean(currentUser?.winterTiresEquipped)
+  );
+  const [driverAttestationAccepted, setDriverAttestationAccepted] = useState(
+    Boolean(currentUser?.driverAttestationAcceptedAt)
   );
   const [defaultSeats, setDefaultSeats] = useState(
     currentUser?.defaultSeats ?? 3
@@ -461,9 +239,21 @@ export function OnboardingFlowView() {
         if (raw) {
           const parsed = JSON.parse(raw);
           if (parsed.commuteRole) setCommuteRole(parsed.commuteRole);
+          if (typeof parsed.stepIdx === 'number' && parsed.stepIdx >= 0) {
+            setStepIdx(parsed.stepIdx);
+          }
           if (parsed.schoolId) setSchoolId(parsed.schoolId);
           if (parsed.vehicleModel) setVehicleModel(parsed.vehicleModel);
           if (parsed.vehicleColor) setVehicleColor(parsed.vehicleColor);
+          if (parsed.vehiclePowertrain) setVehiclePowertrain(parsed.vehiclePowertrain);
+          if (typeof parsed.winterTiresEquipped === 'boolean') {
+            setWinterTiresEquipped(parsed.winterTiresEquipped);
+          }
+          if (typeof parsed.driverAttestationAccepted === 'boolean') {
+            setDriverAttestationAccepted(parsed.driverAttestationAccepted);
+          }
+          if (typeof parsed.defaultSeats === 'number') setDefaultSeats(parsed.defaultSeats);
+          if (Array.isArray(parsed.amenities)) setAmenities(parsed.amenities);
           if (parsed.bio) setBio(parsed.bio);
         }
       } catch {
@@ -481,43 +271,79 @@ export function OnboardingFlowView() {
       window.localStorage.setItem(
         ONBOARDING_DRAFT_KEY,
         JSON.stringify({
+          stepIdx,
           commuteRole,
           schoolId,
           vehicleModel,
           vehicleColor,
+          vehiclePowertrain,
+          winterTiresEquipped,
+          driverAttestationAccepted,
+          defaultSeats,
+          amenities,
           bio,
         })
       );
     } catch {
       // Ignore
     }
-  }, [commuteRole, schoolId, vehicleModel, vehicleColor, bio, completed]);
+  }, [
+    stepIdx,
+    commuteRole,
+    schoolId,
+    vehicleModel,
+    vehicleColor,
+    vehiclePowertrain,
+    winterTiresEquipped,
+    driverAttestationAccepted,
+    defaultSeats,
+    amenities,
+    bio,
+    completed,
+  ]);
 
   const handleSearchSchool = async () => {
     if (schoolQuery.trim().length < 2) return;
     setSearchingSchool(true);
+    setSaveError(null);
     try {
       const res = await api.searchSchools({ query: schoolQuery, locale });
       setSchoolCandidates(res.candidates);
+    } catch (err) {
+      const apiErr = err as ApiError;
+      setSaveError(
+        apiErr.isOffline ? t.errors.offlineAction : t.errors.networkAction
+      );
     } finally {
       setSearchingSchool(false);
     }
   };
 
-  const handleRegisterCustomSchool = async (name: string, candidate?: VerifiedSchoolCandidate) => {
-    const res = await api.registerSchool({
-      name,
-      formattedAddress: candidate?.formattedAddress,
-      placeId: candidate?.placeId,
-      lat: candidate?.lat,
-      lng: candidate?.lng,
-      institutionType: candidate?.institutionType,
-      verifiedByGoogle: candidate?.verifiedByGoogle,
-    });
-    await refreshAll();
-    setSchoolId(res.school.id);
-    setSchoolCandidates([]);
-    setSchoolQuery('');
+  const handleRegisterCustomSchool = async (
+    name: string,
+    candidate?: VerifiedSchoolCandidate
+  ) => {
+    setSaveError(null);
+    try {
+      const res = await api.registerSchool({
+        name,
+        formattedAddress: candidate?.formattedAddress,
+        placeId: candidate?.placeId,
+        lat: candidate?.lat,
+        lng: candidate?.lng,
+        institutionType: candidate?.institutionType,
+        verifiedByGoogle: candidate?.verifiedByGoogle,
+      });
+      await refreshAll();
+      setSchoolId(res.school.id);
+      setSchoolCandidates([]);
+      setSchoolQuery('');
+    } catch (err) {
+      const apiErr = err as ApiError;
+      setSaveError(
+        apiErr.isOffline ? t.errors.offlineAction : t.errors.networkAction
+      );
+    }
   };
 
   // Persist ALL fields immediately when user finishes onboarding (fixes silent data loss!)
@@ -531,6 +357,9 @@ export function OnboardingFlowView() {
         nurturingOptIn,
         vehicleModel,
         vehicleColor,
+        vehiclePowertrain,
+        winterTiresEquipped,
+        driverAttestationAccepted,
         defaultSeats,
         preferredAmenities: amenities,
         bio,
@@ -553,7 +382,26 @@ export function OnboardingFlowView() {
     }
   };
 
+  if (!sessionReady) {
+    return (
+      <div className="mx-auto max-w-[720px] space-y-6 px-4 py-12 sm:px-6">
+        <Skeleton className="h-9 w-56" />
+        <Skeleton className="h-12 w-full" />
+        <Skeleton className="h-64 w-full" />
+      </div>
+    );
+  }
+
   if (completed) {
+    const driverPrimary = commuteRole === 'driver';
+    const primaryHref = safeNext || (driverPrimary ? '/publish' : '/offers');
+    const primaryLabel =
+      safeNext && safeNext !== '/offers' && safeNext !== '/publish'
+        ? t.onboarding.nextButton
+        : driverPrimary
+          ? t.onboarding.goPublish
+          : t.onboarding.goOffers;
+
     return (
       <div className="mx-auto max-w-[720px] px-4 py-16 sm:px-6">
         <div className="rounded-[var(--radius-container)] border border-border bg-surface p-8">
@@ -571,17 +419,28 @@ export function OnboardingFlowView() {
             <Button
               variant="primary"
               size="touch"
-              onClick={() => router.push('/offers')}
+              onClick={() => router.push(primaryHref)}
             >
-              {t.onboarding.goOffers}
+              {primaryLabel}
             </Button>
-            <Button
-              variant="outline"
-              size="touch"
-              onClick={() => router.push('/publish')}
-            >
-              {t.onboarding.goPublish}
-            </Button>
+            {primaryHref !== '/offers' && (
+              <Button
+                variant="outline"
+                size="touch"
+                onClick={() => router.push('/offers')}
+              >
+                {t.onboarding.goOffers}
+              </Button>
+            )}
+            {primaryHref !== '/publish' && (
+              <Button
+                variant="outline"
+                size="touch"
+                onClick={() => router.push('/publish')}
+              >
+                {t.onboarding.goPublish}
+              </Button>
+            )}
             <Button
               variant="outline"
               size="touch"
@@ -821,6 +680,54 @@ export function OnboardingFlowView() {
                 ))}
               </select>
             </div>
+
+            <div className="space-y-2">
+              <span className="block text-sm font-medium text-ink">
+                {t.driver.vehicle.powertrainLabel}
+              </span>
+              <div className="grid grid-cols-3 gap-2">
+                {(['gas', 'hybrid', 'ev'] as const).map((pt) => (
+                  <button
+                    key={pt}
+                    type="button"
+                    aria-pressed={vehiclePowertrain === pt}
+                    onClick={() => setVehiclePowertrain(pt)}
+                    className={cn(
+                      'min-h-[44px] rounded-[var(--radius-control)] border px-3 text-sm font-medium transition-colors duration-150',
+                      vehiclePowertrain === pt
+                        ? 'border-brand bg-brand/10 text-brand'
+                        : 'border-border bg-surface text-ink-soft hover:text-ink'
+                    )}
+                  >
+                    {t.driver.vehicle.powertrains[pt]}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <label className="flex min-h-[44px] cursor-pointer items-start gap-3">
+              <input
+                type="checkbox"
+                checked={winterTiresEquipped}
+                onChange={(e) => setWinterTiresEquipped(e.target.checked)}
+                className="mt-1 h-4 w-4 accent-brand"
+              />
+              <span className="text-sm text-ink">
+                {t.driver.vehicle.winterTiresLabel}
+              </span>
+            </label>
+
+            <label className="flex min-h-[44px] cursor-pointer items-start gap-3 rounded-[var(--radius-control)] border border-border bg-surface-muted p-3">
+              <input
+                type="checkbox"
+                checked={driverAttestationAccepted}
+                onChange={(e) => setDriverAttestationAccepted(e.target.checked)}
+                className="mt-1 h-4 w-4 accent-brand"
+              />
+              <span className="text-sm text-ink">
+                {t.driver.vehicle.attestationLabel}
+              </span>
+            </label>
 
             <div className="space-y-2">
               <span className="block text-sm font-medium text-ink">

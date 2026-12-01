@@ -19,8 +19,16 @@ import {
   parsePositiveIntId,
 } from '../../../../src/lib/api-utils.ts';
 import { logger } from '../../../../src/lib/logger.ts';
-import { getMontrealDateString } from '../../../../lib/ridemate-rules.ts';
-import type { DriverTrackRecord } from '../../../../components/types';
+import {
+  computeRealDriverMetrics,
+  getMontrealDateString,
+  type CancellationKind,
+  type OfferStatus,
+} from '../../../../lib/ridemate-rules.ts';
+import type {
+  DriverTrackRecord,
+  VehiclePowertrain,
+} from '../../../../components/types';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,7 +45,10 @@ export async function GET(
     }
 
     const authUser = await resolveAuthFromRequest(req);
-    if (authUser && authUser.id !== driverId) {
+    if (!authUser) {
+      return apiError('unauthorized', 401, { requestId });
+    }
+    if (authUser.id !== driverId) {
       const blocked = await getBlockedUserIdsFor(authUser.id);
       if (blocked.has(driverId)) {
         return apiError('driver_not_found', 404, { requestId });
@@ -70,7 +81,12 @@ export async function GET(
           .where(eq(driverReviews.driverId, driverId))
           .orderBy(desc(driverReviews.createdAt)),
         db
-          .select({ status: bookings.status })
+          .select({
+            status: bookings.status,
+            cancellationKind: bookings.cancellationKind,
+            createdAt: bookings.createdAt,
+            updatedAt: bookings.updatedAt,
+          })
           .from(bookings)
           .where(eq(bookings.driverId, driverId)),
         loadDriverAggregates([driverId]),
@@ -83,36 +99,42 @@ export async function GET(
       .filter((o) => o.completedAt !== null || o.status === 'expired')
       .slice(0, 12);
 
-    const decidedBookings = driverBookingRows.filter(
-      (b) =>
-        b.status === 'accepted' ||
-        b.status === 'completed' ||
-        b.status === 'declined'
-    );
-    const acceptedOrCompleted = decidedBookings.filter(
-      (b) => b.status === 'accepted' || b.status === 'completed'
-    ).length;
-    const acceptanceRatePercent =
-      decidedBookings.length > 0
-        ? Math.round((acceptedOrCompleted / decidedBookings.length) * 100)
-        : null;
-
-    const cancelledBookings = driverBookingRows.filter(
-      (b) => b.status === 'cancelled'
-    ).length;
-    const punctualityPercent =
-      driverBookingRows.length > 0
-        ? Math.max(
-            75,
-            Math.round(
-              ((driverBookingRows.length - cancelledBookings) /
-                driverBookingRows.length) *
-                100
-            )
-          )
-        : null;
+    const realMetrics = computeRealDriverMetrics({
+      driverId,
+      bookings: driverBookingRows.map((b) => ({
+        driverId,
+        status: b.status as
+          | 'pending'
+          | 'accepted'
+          | 'declined'
+          | 'cancelled'
+          | 'completed'
+          | 'expired',
+        cancellationKind: (b.cancellationKind as CancellationKind | null) ?? null,
+        createdAt: b.createdAt.toISOString(),
+        updatedAt: b.updatedAt.toISOString(),
+      })),
+      offers: visibleOffers.map((o) => ({
+        id: o.id,
+        authorId: o.authorId,
+        status: o.status as OfferStatus,
+        completedAt: o.completedAt ? o.completedAt.toISOString() : null,
+      })),
+      reviews: reviewRows.map((r) => ({ driverId: r.driverId, rating: r.rating })),
+    });
 
     const completedRides = agg?.completedRides ?? 0;
+    const badges: DriverTrackRecord['badges'] = [];
+    if (driverRow.emailVerified) badges.push('verified_campus');
+    if (driverRow.winterTiresEquipped) badges.push('winter_ready');
+    if (completedRides >= 10) badges.push('experienced_10');
+    if (
+      realMetrics.avgResponseMinutes !== null &&
+      realMetrics.avgResponseMinutes <= 15
+    ) {
+      badges.push('fast_responder');
+    }
+
     const vehicleModel =
       driverRow.vehicleModel || visibleOffers[0]?.vehicleModel || '';
     const vehicleColor =
@@ -129,11 +151,15 @@ export async function GET(
       rating: agg?.rating ?? null,
       reviewCount: reviewRows.length,
       completedRides,
-      punctualityPercent,
-      avgResponseMinutes: decidedBookings.length > 0 ? 12 : null,
-      acceptanceRatePercent,
+      punctualityPercent: realMetrics.punctualityPercent,
+      avgResponseMinutes: realMetrics.avgResponseMinutes,
+      acceptanceRatePercent: realMetrics.acceptanceRatePercent,
       memberSince: driverRow.createdAt.toISOString(),
       vehicleSummary,
+      vehiclePowertrain:
+        (driverRow.vehiclePowertrain as VehiclePowertrain) || 'gas',
+      winterTiresEquipped: driverRow.winterTiresEquipped ?? false,
+      badges,
       bio: driverRow.bio || '',
       isNewDriver: completedRides === 0 && reviewRows.length === 0,
       pastRides: pastOffers.map((o) => ({
@@ -141,7 +167,7 @@ export async function GET(
         departure: o.departure,
         destination: o.destination,
         dateLabel: getMontrealDateString(o.departureTime),
-        seatsShared: Math.max(1, o.seats),
+        seatsShared: Math.max(1, o.initialSeats ?? o.seats),
         vehicleModel: o.vehicleModel || vehicleModel || 'Véhicule personnel',
       })),
       reviews: reviewRows.map((r) => ({
@@ -154,6 +180,10 @@ export async function GET(
         rating: r.rating,
         comment: r.comment,
         corridor: r.corridor,
+        driverReply: r.driverReply ?? null,
+        driverRepliedAt: r.driverRepliedAt
+          ? r.driverRepliedAt.toISOString()
+          : null,
         createdAt: r.createdAt.toISOString(),
       })),
     };

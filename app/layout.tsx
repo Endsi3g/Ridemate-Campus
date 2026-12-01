@@ -39,11 +39,11 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL(getPublicAppUrl()),
   title: {
-    default: 'RideMate Campus — Covoiturage étudiant gratuit et vérifié',
-    template: '%s · RideMate Campus',
+    default: 'RideMate CSSDA — Covoiturage gratuit du Centre de services scolaire des Affluents',
+    template: '%s · RideMate CSSDA',
   },
   description:
-    'Covoiturage gratuit, bilingue et sans commission entre étudiants d’universités et de cégeps du Québec — réservations confirmées, carte interactive et conformité Loi 25.',
+    'Covoiturage 100 % gratuit et réservé aux élèves et au personnel du CSSDA (CFP des Riverains, CFP des Moulins, centres d’adultes et écoles secondaires).',
   alternates: {
     canonical: '/',
     languages: {
@@ -54,7 +54,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
-    title: 'RideMate',
+    title: 'RideMate CSSDA',
   },
   icons: {
     icon: [
@@ -66,16 +66,16 @@ export const metadata: Metadata = {
     ],
   },
   openGraph: {
-    title: 'RideMate Campus — Covoiturage étudiant gratuit et vérifié',
+    title: 'RideMate CSSDA — Covoiturage 100 % gratuit du CSSDA',
     description:
-      'Trouvez ou partagez un trajet vers le campus entre étudiants vérifiés du Québec, sans frais ni commission.',
+      'Partagez vos trajets gratuitement entre les établissements du Centre de services scolaire des Affluents.',
     type: 'website',
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'RideMate Campus',
+    title: 'RideMate CSSDA',
     description:
-      'Covoiturage simple, sûr et gratuit entre étudiants du Québec.',
+      'Covoiturage 100 % gratuit et réservé au réseau CSSDA.',
   },
 };
 

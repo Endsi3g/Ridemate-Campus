@@ -4,12 +4,15 @@ import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
+  BarChart3,
   Calendar,
   Check,
   CheckCircle2,
   Clock,
+  LayoutList,
   MessageSquare,
   Minus,
+  Navigation,
   Pencil,
   Plus,
   PlusCircle,
@@ -22,6 +25,10 @@ import { useThemeLocale } from '@/components/providers/ThemeLocaleProvider';
 import { useRideMateStore } from '@/components/providers/RideMateStoreProvider';
 import { useToast } from '@/components/providers/ToastProvider';
 import { useAnalytics } from '@/components/providers/AnalyticsProvider';
+import { DriverBroadcastSheet } from '@/components/driver/DriverBroadcastSheet';
+import { DriverIncomingRequestSheet } from '@/components/driver/DriverIncomingRequestSheet';
+import { DriverPassengerManifest } from '@/components/driver/DriverPassengerManifest';
+import { DriverSeriesGroupCard } from '@/components/driver/DriverSeriesGroupCard';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -29,10 +36,12 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorBanner } from '@/components/ui/error-banner';
 import { Skeleton } from '@/components/ui/skeleton';
 import { getApiClient, type ApiError } from '@/lib/api/client';
+import { getMontrealDateString } from '@/lib/ridemate-rules';
 import { formatRideDate, formatRideTime24 } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
-type TabKey = 'upcoming' | 'pending' | 'past';
+type TabKey = 'upcoming' | 'pending' | 'series' | 'past';
+const TAB_ORDER: TabKey[] = ['upcoming', 'pending', 'series', 'past'];
 
 export function MyOffersView() {
   const router = useRouter();
@@ -44,26 +53,80 @@ export function MyOffersView() {
   const api = getApiClient();
 
   const [activeTab, setActiveTab] = useState<TabKey>('upcoming');
-  const [busyId, setBusyId] = useState<number | null>(null);
+  const [viewMode, setViewMode] = useState<'list' | 'week'>('list');
+  const [busyKey, setBusyKey] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<RideOffer | null>(null);
   const [completeTarget, setCompleteTarget] = useState<RideOffer | null>(null);
-  const [declineTarget, setDeclineTarget] = useState<SeatBooking | null>(null);
+  const [incomingBooking, setIncomingBooking] = useState<SeatBooking | null>(
+    null
+  );
+  const [broadcastOffer, setBroadcastOffer] = useState<RideOffer | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [mountNowMs] = useState(() => Date.now());
 
   const upcomingOffers = useMemo(
-    () => myOffers.filter((o) => o.status === 'open' || o.status === 'full'),
+    () =>
+      myOffers
+        .filter((o) => o.status === 'open' || o.status === 'full')
+        .sort(
+          (a, b) =>
+            new Date(a.departureTime).getTime() -
+            new Date(b.departureTime).getTime()
+        ),
     [myOffers]
   );
+
   const pastOffers = useMemo(
     () => myOffers.filter((o) => o.status === 'expired'),
     [myOffers]
   );
+
   const pendingBookings = useMemo(() => {
     if (!currentUser) return [];
     return bookings.filter(
       (b) => b.driverId === currentUser.id && b.status === 'pending'
     );
   }, [bookings, currentUser]);
+
+  const seriesGroups = useMemo(() => {
+    const groups = new Map<string, RideOffer[]>();
+    for (const offer of upcomingOffers) {
+      if (!offer.seriesId) continue;
+      const list = groups.get(offer.seriesId) ?? [];
+      list.push(offer);
+      groups.set(offer.seriesId, list);
+    }
+    return [...groups.entries()].filter(([, list]) => list.length > 0);
+  }, [upcomingOffers]);
+
+  // Uber-style imminent next departure banner (<= 3h ahead or already boarding/in_progress)
+  const imminentOffer = useMemo(() => {
+    return (
+      upcomingOffers.find((o) => {
+        if (
+          o.tripPhase === 'boarding' ||
+          o.tripPhase === 'in_progress' ||
+          o.tripPhase === 'arrived'
+        ) {
+          return true;
+        }
+        const diffMin =
+          (new Date(o.departureTime).getTime() - mountNowMs) / 60_000;
+        return diffMin >= -30 && diffMin <= 180;
+      }) ?? null
+    );
+  }, [upcomingOffers, mountNowMs]);
+
+  const weekGroupedOffers = useMemo(() => {
+    const map = new Map<string, RideOffer[]>();
+    for (const o of upcomingOffers) {
+      const dayKey = getMontrealDateString(o.departureTime);
+      const list = map.get(dayKey) ?? [];
+      list.push(o);
+      map.set(dayKey, list);
+    }
+    return [...map.entries()];
+  }, [upcomingOffers]);
 
   const driverStats = useMemo(() => {
     if (!currentUser) {
@@ -120,25 +183,45 @@ export function MyOffersView() {
     );
   }
 
-  const runAction = async (id: number, fn: () => Promise<void>) => {
-    setBusyId(id);
+  const runAction = async (key: string, fn: () => Promise<void>) => {
+    setBusyKey(key);
     setActionError(null);
     try {
       await fn();
       await refreshAll();
     } catch (err) {
       const apiErr = err as ApiError;
-      setActionError(
-        apiErr.isOffline ? t.errors.offlineAction : t.errors.networkAction
-      );
+      if (apiErr.code === 'seat_capacity_conflict') {
+        pushToast({
+          message: t.driver.commandCenter.seatConflictToast,
+          variant: 'warning',
+        });
+      } else {
+        setActionError(
+          apiErr.isOffline ? t.errors.offlineAction : t.errors.networkAction
+        );
+      }
     } finally {
-      setBusyId(null);
+      setBusyKey(null);
     }
   };
 
+  const handleTabKeyDown = (e: React.KeyboardEvent, idx: number) => {
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      setActiveTab(TAB_ORDER[(idx + 1) % TAB_ORDER.length]);
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      setActiveTab(TAB_ORDER[(idx - 1 + TAB_ORDER.length) % TAB_ORDER.length]);
+    }
+  };
+
+  const acceptedForOffer = (offerId: number) =>
+    bookings.filter((b) => b.offerId === offerId && b.status === 'accepted');
+
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:py-12">
-      {/* Header with ONE primary CTA */}
+      {/* Header with ONE primary CTA + Fuel Ledger shortcut */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="space-y-1">
           <h1 className="font-display text-3xl font-bold text-ink sm:text-4xl">
@@ -147,17 +230,72 @@ export function MyOffersView() {
           <p className="text-base text-ink-soft">{t.myOffers.subheading}</p>
         </div>
 
-        <Button
-          variant="primary"
-          size="touch"
-          onClick={() => router.push('/publish')}
-        >
-          <PlusCircle className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
-          {t.myOffers.publishCta}
-        </Button>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            variant="outline"
+            size="touch"
+            onClick={() => router.push('/my-offers/ledger')}
+          >
+            <BarChart3 className="h-4 w-4 text-brand" strokeWidth={1.75} aria-hidden="true" />
+            {t.driver.commandCenter.openLedgerCta}
+          </Button>
+          <Button
+            variant="primary"
+            size="touch"
+            onClick={() => router.push('/publish')}
+          >
+            <PlusCircle className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+            {t.myOffers.publishCta}
+          </Button>
+        </div>
       </div>
 
-      {/* Compact Driver Stats Strip (space & border, no nested cards) */}
+      {/* Imminent Next Departure Banner (Uber-Driver quick jump into Live Driving Screen) */}
+      {imminentOffer && (
+        <section
+          aria-label={t.driver.commandCenter.nextDepartureTitle}
+          className="mt-8 flex flex-col gap-4 rounded-[var(--radius-container)] border border-brand/40 bg-surface p-6 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="brand">
+                {t.driver.commandCenter.nextDepartureTitle}
+              </Badge>
+              <span className="font-mono text-xs font-semibold tabular-nums text-ink-soft">
+                {formatRideTime24(imminentOffer.departureTime, locale)} ·{' '}
+                {t.driver.live.phaseLabels[imminentOffer.tripPhase ?? 'scheduled']}
+              </span>
+            </div>
+            <p className="pt-1 font-display text-xl font-semibold text-ink">
+              {imminentOffer.departure} → {imminentOffer.destination}
+            </p>
+            <p className="text-xs text-ink-soft">
+              {t.driver.commandCenter.occupiedMeter(
+                acceptedForOffer(imminentOffer.id).reduce(
+                  (s, b) => s + b.seatsRequested,
+                  0
+                ),
+                Math.max(
+                  imminentOffer.initialSeats ?? imminentOffer.seats,
+                  imminentOffer.seats
+                )
+              )}
+            </p>
+          </div>
+
+          <Button
+            variant="outline"
+            size="touch"
+            className="border-brand text-brand hover:bg-brand/10"
+            onClick={() => router.push(`/my-offers/${imminentOffer.id}/live`)}
+          >
+            <Navigation className="h-4 w-4" aria-hidden="true" />
+            {t.driver.commandCenter.nextDepartureLiveCta}
+          </Button>
+        </section>
+      )}
+
+      {/* Compact Driver Stats Strip */}
       <dl className="mt-8 grid grid-cols-2 gap-6 border-y border-border py-6 sm:grid-cols-4">
         <div>
           <dt className="text-xs uppercase tracking-[0.05em] text-ink-soft">
@@ -202,49 +340,89 @@ export function MyOffersView() {
         </div>
       )}
 
-      {/* Tabs */}
-      <div
-        role="tablist"
-        aria-label={t.myOffers.heading}
-        className="mt-8 flex flex-wrap gap-2 border-b border-border pb-3"
-      >
-        {(
-          [
-            {
-              id: 'upcoming',
-              label: t.myOffers.tabUpcoming,
-              count: upcomingOffers.length,
-            },
-            {
-              id: 'pending',
-              label: t.myOffers.tabPending,
-              count: pendingBookings.length,
-            },
-            { id: 'past', label: t.myOffers.tabPast, count: pastOffers.length },
-          ] as const
-        ).map((tab) => {
-          const selected = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={selected}
-              onClick={() => setActiveTab(tab.id)}
-              className={cn(
-                'inline-flex min-h-[44px] items-center gap-2 rounded-[var(--radius-control)] border px-4 text-sm font-medium transition-colors duration-150',
-                selected
-                  ? 'border-brand bg-brand/10 text-brand'
-                  : 'border-border bg-surface text-ink-soft hover:text-ink'
-              )}
-            >
-              <span>{tab.label}</span>
-              <span className="rounded-full bg-surface-muted px-2 py-0.5 font-mono text-xs text-ink">
-                {tab.count}
-              </span>
-            </button>
-          );
-        })}
+      {/* Accessible Keyboard Tabs + List/Week View Switch */}
+      <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
+        <div
+          role="tablist"
+          aria-label={t.myOffers.heading}
+          className="flex flex-wrap gap-2"
+        >
+          {(
+            [
+              {
+                id: 'upcoming',
+                label: t.myOffers.tabUpcoming,
+                count: upcomingOffers.length,
+              },
+              {
+                id: 'pending',
+                label: t.myOffers.tabPending,
+                count: pendingBookings.length,
+              },
+              {
+                id: 'series',
+                label: t.driver.commandCenter.tabSeries,
+                count: seriesGroups.length,
+              },
+              {
+                id: 'past',
+                label: t.myOffers.tabPast,
+                count: pastOffers.length,
+              },
+            ] as const
+          ).map((tab, idx) => {
+            const selected = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                tabIndex={selected ? 0 : -1}
+                aria-selected={selected}
+                onClick={() => setActiveTab(tab.id)}
+                onKeyDown={(e) => handleTabKeyDown(e, idx)}
+                className={cn(
+                  'inline-flex min-h-[44px] items-center gap-2 rounded-[var(--radius-control)] border px-4 text-sm font-medium transition-colors duration-150',
+                  selected
+                    ? 'border-brand bg-brand/10 text-brand'
+                    : 'border-border bg-surface text-ink-soft hover:text-ink'
+                )}
+              >
+                <span>{tab.label}</span>
+                <span className="rounded-full bg-surface-muted px-2 py-0.5 font-mono text-xs text-ink">
+                  {tab.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {activeTab === 'upcoming' && upcomingOffers.length > 0 && (
+          <div className="inline-flex rounded-[var(--radius-control)] border border-border bg-surface p-1">
+            {(
+              [
+                { id: 'list', label: t.driver.commandCenter.viewList },
+                { id: 'week', label: t.driver.commandCenter.viewWeek },
+              ] as const
+            ).map((v) => (
+              <button
+                key={v.id}
+                type="button"
+                aria-pressed={viewMode === v.id}
+                onClick={() => setViewMode(v.id)}
+                className={cn(
+                  'inline-flex min-h-[36px] items-center gap-1.5 rounded-[var(--radius-control)] px-3 text-xs font-medium transition-colors duration-150',
+                  viewMode === v.id
+                    ? 'bg-surface-muted text-ink'
+                    : 'text-ink-soft hover:text-ink'
+                )}
+              >
+                <LayoutList className="h-3.5 w-3.5" aria-hidden="true" />
+                {v.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Tab Panel: Upcoming */}
@@ -258,13 +436,69 @@ export function MyOffersView() {
               actionLabel={t.myOffers.publishCta}
               onAction={() => router.push('/publish')}
             />
+          ) : viewMode === 'week' ? (
+            <div className="space-y-6">
+              {weekGroupedOffers.map(([dayKey, dayOffers]) => (
+                <div key={dayKey} className="space-y-3">
+                  <h2 className="font-mono text-xs font-semibold uppercase tracking-[0.05em] text-ink-soft">
+                    {formatRideDate(dayOffers[0].departureTime, locale)}
+                  </h2>
+                  <ul className="space-y-3">
+                    {dayOffers.map((offer) => (
+                      <li
+                        key={offer.id}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-container)] border border-border bg-surface px-5 py-4"
+                      >
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2 font-mono text-sm font-semibold tabular-nums text-ink">
+                            <Clock className="h-4 w-4 text-brand" aria-hidden="true" />
+                            <span>{formatRideTime24(offer.departureTime, locale)}</span>
+                            <Badge variant={offer.status === 'open' ? 'success' : 'warning'}>
+                              {t.offers.seatsLabel(offer.seats)}
+                            </Badge>
+                          </div>
+                          <Link
+                            href={`/offers/${offer.id}`}
+                            className="block text-sm font-semibold text-ink hover:text-brand hover:underline"
+                          >
+                            {offer.departure} → {offer.destination}
+                          </Link>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Button
+                            variant="outline"
+                            size="compact"
+                            onClick={() =>
+                              router.push(`/my-offers/${offer.id}/live`)
+                            }
+                          >
+                            <Navigation className="h-3.5 w-3.5" aria-hidden="true" />
+                            {t.driver.commandCenter.nextDepartureLiveCta}
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="compact"
+                            onClick={() =>
+                              router.push(`/publish?edit=${offer.id}`)
+                            }
+                          >
+                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                            {t.myOffers.editOffer}
+                          </Button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
           ) : (
             <ul className="space-y-4">
               {upcomingOffers.map((offer) => {
-                const isBusy = busyId === offer.id;
                 const pendingCount = bookings.filter(
                   (b) => b.offerId === offer.id && b.status === 'pending'
                 ).length;
+                const acceptedList = acceptedForOffer(offer.id);
 
                 return (
                   <li
@@ -281,6 +515,11 @@ export function MyOffersView() {
                           >
                             {t.offers.status[offer.status]}
                           </Badge>
+                          {offer.pausedAt && (
+                            <Badge variant="warning">
+                              {t.driver.commandCenter.pausedBadge}
+                            </Badge>
+                          )}
                           {pendingCount > 0 && (
                             <Badge variant="brand">
                               {t.myOffers.pendingBadge(pendingCount)}
@@ -307,15 +546,18 @@ export function MyOffersView() {
                         </p>
                       </div>
 
-                      {/* Inline Seat Stepper right beside the ride (Fitts's Law) */}
+                      {/* Inline Seat Stepper (isolated busyKey!) */}
                       <div className="flex items-center gap-2 rounded-[var(--radius-control)] border border-border bg-bg p-1">
                         <Button
                           variant="ghost"
                           size="icon"
-                          disabled={isBusy || offer.seats <= 0}
+                          loading={busyKey === `seat-minus-${offer.id}`}
+                          disabled={
+                            busyKey !== null || offer.seats <= 0
+                          }
                           aria-label={t.myOffers.seatsAdjustMinusAria}
                           onClick={() =>
-                            void runAction(offer.id, async () => {
+                            void runAction(`seat-minus-${offer.id}`, async () => {
                               await api.adjustOfferSeats(offer.id, -1);
                             })
                           }
@@ -328,10 +570,11 @@ export function MyOffersView() {
                         <Button
                           variant="ghost"
                           size="icon"
-                          disabled={isBusy || offer.seats >= 6}
+                          loading={busyKey === `seat-plus-${offer.id}`}
+                          disabled={busyKey !== null || offer.seats >= 6}
                           aria-label={t.myOffers.seatsAdjustPlusAria}
                           onClick={() =>
-                            void runAction(offer.id, async () => {
+                            void runAction(`seat-plus-${offer.id}`, async () => {
                               await api.adjustOfferSeats(offer.id, 1);
                             })
                           }
@@ -341,14 +584,34 @@ export function MyOffersView() {
                       </div>
                     </div>
 
+                    {/* Flat Passenger Manifest & Waitlist Band (zero nested cards) */}
+                    <DriverPassengerManifest
+                      offer={offer}
+                      acceptedBookings={acceptedList}
+                      onOpenBroadcast={() => setBroadcastOffer(offer)}
+                      onUpdated={refreshAll}
+                    />
+
                     <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
                       <div className="flex flex-wrap items-center gap-2">
                         <Button
                           variant="outline"
                           size="compact"
-                          loading={isBusy}
                           onClick={() =>
-                            void runAction(offer.id, async () => {
+                            router.push(`/my-offers/${offer.id}/live`)
+                          }
+                        >
+                          <Navigation className="h-4 w-4 text-brand" aria-hidden="true" />
+                          {t.driver.commandCenter.nextDepartureLiveCta}
+                        </Button>
+
+                        <Button
+                          variant="outline"
+                          size="compact"
+                          loading={busyKey === `status-${offer.id}`}
+                          disabled={busyKey !== null}
+                          onClick={() =>
+                            void runAction(`status-${offer.id}`, async () => {
                               await api.updateOffer({
                                 id: offer.id,
                                 status:
@@ -365,7 +628,7 @@ export function MyOffersView() {
                         <Button
                           variant="outline"
                           size="compact"
-                          loading={isBusy}
+                          disabled={busyKey !== null}
                           onClick={() => setCompleteTarget(offer)}
                         >
                           <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
@@ -396,7 +659,7 @@ export function MyOffersView() {
                       <Button
                         variant="destructive"
                         size="compact"
-                        disabled={isBusy}
+                        disabled={busyKey !== null}
                         onClick={() => setDeleteTarget(offer)}
                       >
                         <Trash2 className="h-4 w-4" aria-hidden="true" />
@@ -411,7 +674,7 @@ export function MyOffersView() {
         </div>
       )}
 
-      {/* Tab Panel: Pending Requests (Priority Action Queue) */}
+      {/* Tab Panel: Pending Requests (Uber-style Detour & Fast Accept/Decline) */}
       {activeTab === 'pending' && (
         <div role="tabpanel" className="mt-6">
           {pendingBookings.length === 0 ? (
@@ -424,19 +687,25 @@ export function MyOffersView() {
             <ul className="space-y-4">
               {pendingBookings.map((booking) => {
                 const offer = myOffers.find((o) => o.id === booking.offerId);
-                const isBusy = busyId === booking.id;
+                const detourMin = booking.estimatedDetourMinutes ?? 0;
+
                 return (
                   <li
                     key={booking.id}
                     className="rounded-[var(--radius-container)] border border-border bg-surface p-6"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-4">
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2">
+                      <div className="space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-2">
                           <Badge variant="brand">
                             {t.booking.seatsRequestedLabel(
                               booking.seatsRequested
                             )}
+                          </Badge>
+                          <Badge variant="neutral">
+                            {detourMin > 0
+                              ? t.driver.incomingSheet.detourLabel(detourMin)
+                              : t.driver.incomingSheet.detourZero}
                           </Badge>
                           <span className="text-sm font-semibold text-ink">
                             {booking.passenger.firstName} ·{' '}
@@ -465,16 +734,17 @@ export function MyOffersView() {
                         <Button
                           variant="outline"
                           size="compact"
-                          loading={isBusy}
+                          loading={busyKey === `accept-${booking.id}`}
+                          disabled={busyKey !== null}
                           onClick={() =>
-                            void runAction(booking.id, async () => {
+                            void runAction(`accept-${booking.id}`, async () => {
                               await api.transitionBooking(booking.id, 'accept');
                               track('booking_accepted', {
                                 bookingId: booking.id,
                               });
                               pushToast({
-                                message: t.booking.systemEvents.booking_accepted(
-                                  booking.seatsRequested
+                                message: t.driver.incomingSheet.acceptedToast(
+                                  booking.passenger.firstName
                                 ),
                                 variant: 'success',
                               });
@@ -487,8 +757,8 @@ export function MyOffersView() {
                         <Button
                           variant="destructiveOutline"
                           size="compact"
-                          disabled={isBusy}
-                          onClick={() => setDeclineTarget(booking)}
+                          disabled={busyKey !== null}
+                          onClick={() => setIncomingBooking(booking)}
                         >
                           <X className="h-4 w-4" aria-hidden="true" />
                           {t.booking.declineButton}
@@ -513,7 +783,33 @@ export function MyOffersView() {
         </div>
       )}
 
-      {/* Tab Panel: Past Rides (1-Click Republish) */}
+      {/* Tab Panel: Recurring Series */}
+      {activeTab === 'series' && (
+        <div role="tabpanel" className="mt-6">
+          {seriesGroups.length === 0 ? (
+            <EmptyState
+              variant="first-run"
+              title={t.myOffers.emptyUpcomingTitle}
+              body={t.publish.recurrenceHint}
+              actionLabel={t.myOffers.publishCta}
+              onAction={() => router.push('/publish')}
+            />
+          ) : (
+            <ul className="space-y-4">
+              {seriesGroups.map(([seriesId, groupOffers]) => (
+                <DriverSeriesGroupCard
+                  key={seriesId}
+                  seriesId={seriesId}
+                  offers={groupOffers}
+                  onMutated={refreshAll}
+                />
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {/* Tab Panel: Past Rides */}
       {activeTab === 'past' && (
         <div role="tabpanel" className="mt-6">
           {pastOffers.length === 0 ? (
@@ -524,63 +820,88 @@ export function MyOffersView() {
             />
           ) : (
             <ul className="space-y-4">
-              {pastOffers.map((offer) => {
-                const isBusy = busyId === offer.id;
-                return (
-                  <li
-                    key={offer.id}
-                    className="flex flex-wrap items-center justify-between gap-4 rounded-[var(--radius-container)] border border-border bg-surface p-6"
-                  >
-                    <div className="space-y-1">
-                      <Badge variant="neutral">
-                        {t.offers.status[offer.status]}
-                      </Badge>
-                      <h2 className="pt-1 font-sans text-base font-semibold text-ink">
-                        {offer.departure} → {offer.destination}
-                      </h2>
-                      <p className="font-mono text-xs tabular-nums text-ink-soft">
-                        {formatRideDate(offer.departureTime, locale)} ·{' '}
-                        {formatRideTime24(offer.departureTime, locale)}
-                      </p>
-                    </div>
+              {pastOffers.map((offer) => (
+                <li
+                  key={offer.id}
+                  className="flex flex-wrap items-center justify-between gap-4 rounded-[var(--radius-container)] border border-border bg-surface p-6"
+                >
+                  <div className="space-y-1">
+                    <Badge variant="neutral">
+                      {t.offers.status[offer.status]}
+                    </Badge>
+                    <h2 className="pt-1 font-sans text-base font-semibold text-ink">
+                      {offer.departure} → {offer.destination}
+                    </h2>
+                    <p className="font-mono text-xs tabular-nums text-ink-soft">
+                      {formatRideDate(offer.departureTime, locale)} ·{' '}
+                      {formatRideTime24(offer.departureTime, locale)}
+                    </p>
+                  </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Button
-                        variant="outline"
-                        size="compact"
-                        loading={isBusy}
-                        onClick={() =>
-                          void runAction(offer.id, async () => {
-                            await api.republishOffer(offer.id);
-                            pushToast({
-                              message: t.publish.doneTitle,
-                              variant: 'success',
-                            });
-                            setActiveTab('upcoming');
-                          })
-                        }
-                      >
-                        <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                        {t.myOffers.republishOffer}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="compact"
-                        onClick={() =>
-                          router.push(`/publish?duplicate=${offer.id}`)
-                        }
-                      >
-                        <Pencil className="h-4 w-4" aria-hidden="true" />
-                        {t.myOffers.editOffer}
-                      </Button>
-                    </div>
-                  </li>
-                );
-              })}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="compact"
+                      loading={busyKey === `repub-${offer.id}`}
+                      disabled={busyKey !== null}
+                      onClick={() =>
+                        void runAction(`repub-${offer.id}`, async () => {
+                          await api.republishOffer(offer.id);
+                          pushToast({
+                            message: t.publish.doneTitle,
+                            variant: 'success',
+                          });
+                          setActiveTab('upcoming');
+                        })
+                      }
+                    >
+                      <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                      {t.myOffers.republishOffer}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="compact"
+                      onClick={() =>
+                        router.push(`/publish?duplicate=${offer.id}`)
+                      }
+                    >
+                      <Pencil className="h-4 w-4" aria-hidden="true" />
+                      {t.myOffers.editOffer}
+                    </Button>
+                  </div>
+                </li>
+              ))}
             </ul>
           )}
         </div>
       )}
+
+      {/* Uber-Style Incoming Request Drawer */}
+      <DriverIncomingRequestSheet
+        open={Boolean(incomingBooking)}
+        onOpenChange={(open) => !open && setIncomingBooking(null)}
+        booking={incomingBooking}
+        offer={
+          incomingBooking
+            ? myOffers.find((o) => o.id === incomingBooking.offerId) ?? null
+            : null
+        }
+        onCompleted={refreshAll}
+        onOpenChat={(conversationId) =>
+          router.push(`/messages?c=${conversationId}`)
+        }
+      />
+
+      {/* Group Broadcast Sheet */}
+      <DriverBroadcastSheet
+        open={Boolean(broadcastOffer)}
+        onOpenChange={(open) => !open && setBroadcastOffer(null)}
+        offer={broadcastOffer}
+        acceptedBookings={
+          broadcastOffer ? acceptedForOffer(broadcastOffer.id) : []
+        }
+        onSent={refreshAll}
+      />
 
       {/* Complete Ride Confirmation Dialog */}
       <ConfirmDialog
@@ -595,15 +916,17 @@ export function MyOffersView() {
         confirmLabel={t.myOffers.markCompleted}
         cancelLabel={t.common.cancel}
         destructive={false}
-        loading={Boolean(completeTarget && busyId === completeTarget.id)}
+        loading={Boolean(
+          completeTarget && busyKey === `complete-${completeTarget.id}`
+        )}
         onConfirm={async () => {
           if (!completeTarget) return;
           const id = completeTarget.id;
-          await runAction(id, async () => {
-            await api.markOfferCompleted(id);
+          await runAction(`complete-${id}`, async () => {
+            await api.updateTripPhase({ offerId: id, nextPhase: 'completed' });
             track('ride_completed', { offerId: id });
             pushToast({
-              message: t.booking.systemEvents.ride_completed(),
+              message: t.driver.closure.doneToast,
               variant: 'success',
             });
           });
@@ -619,38 +942,16 @@ export function MyOffersView() {
         description={t.myOffers.deleteConfirmBody}
         confirmLabel={t.myOffers.confirmDelete}
         cancelLabel={t.common.cancel}
-        loading={Boolean(deleteTarget && busyId === deleteTarget.id)}
+        loading={Boolean(
+          deleteTarget && busyKey === `delete-${deleteTarget.id}`
+        )}
         onConfirm={async () => {
           if (!deleteTarget) return;
           const id = deleteTarget.id;
-          await runAction(id, async () => {
+          await runAction(`delete-${id}`, async () => {
             await api.deleteOffer(id);
           });
           setDeleteTarget(null);
-        }}
-      />
-
-      {/* Decline Booking Confirmation Dialog */}
-      <ConfirmDialog
-        open={Boolean(declineTarget)}
-        onOpenChange={(open) => !open && setDeclineTarget(null)}
-        title={t.booking.declineConfirmTitle}
-        description={
-          declineTarget
-            ? t.booking.declineConfirmBody(declineTarget.passenger.firstName)
-            : ''
-        }
-        confirmLabel={t.booking.declineConfirmAction}
-        cancelLabel={t.common.cancel}
-        loading={Boolean(declineTarget && busyId === declineTarget.id)}
-        onConfirm={async () => {
-          if (!declineTarget) return;
-          const id = declineTarget.id;
-          await runAction(id, async () => {
-            await api.transitionBooking(id, 'decline');
-            track('booking_declined', { bookingId: id });
-          });
-          setDeclineTarget(null);
         }}
       />
     </div>

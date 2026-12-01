@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { MotionConfig } from 'motion/react';
-import { Tooltip as BaseTooltip } from '@base-ui/react/tooltip';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { ThemeLocaleProvider } from './ThemeLocaleProvider';
 import { ToastProvider } from './ToastProvider';
 import { AnalyticsProvider } from './AnalyticsProvider';
@@ -15,7 +15,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         <ToastProvider>
           <AnalyticsProvider>
             <RideMateStoreProvider>
-              <BaseTooltip.Provider delay={260}>{children}</BaseTooltip.Provider>
+              <TooltipProvider delay={260}>{children}</TooltipProvider>
             </RideMateStoreProvider>
           </AnalyticsProvider>
         </ToastProvider>

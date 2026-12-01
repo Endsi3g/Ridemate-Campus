@@ -9,6 +9,7 @@ import {
   Calendar,
   ExternalLink,
   Flag,
+  Megaphone,
   Send,
   ShieldAlert,
   User,
@@ -18,6 +19,7 @@ import { useThemeLocale } from '@/components/providers/ThemeLocaleProvider';
 import { useRideMateStore } from '@/components/providers/RideMateStoreProvider';
 import { useToast } from '@/components/providers/ToastProvider';
 import { BookingStatusCard } from '@/components/booking/BookingStatusCard';
+import { DriverBroadcastSheet } from '@/components/driver/DriverBroadcastSheet';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -34,6 +36,13 @@ import { cn } from '@/lib/utils';
 
 const MAX_MESSAGE_LEN = 1000;
 
+type InboxFilterKey =
+  | 'all'
+  | 'driver'
+  | 'passenger'
+  | 'action_needed'
+  | 'unread';
+
 export function MessagesView() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -42,11 +51,30 @@ export function MessagesView() {
     currentUser,
     sessionReady,
     conversations,
+    myOffers,
+    bookings,
     refreshMessages,
     refreshAll,
   } = useRideMateStore();
   const { pushToast } = useToast();
   const api = getApiClient();
+
+  const [inboxFilter, setInboxFilter] = useState<InboxFilterKey>('all');
+  const [broadcastOpen, setBroadcastOpen] = useState(false);
+
+  const filteredConversations = useMemo(() => {
+    if (!currentUser) return conversations;
+    return conversations.filter((conv) => {
+      const isDriverThread = conv.offer.authorId === currentUser.id;
+      if (inboxFilter === 'driver') return isDriverThread;
+      if (inboxFilter === 'passenger') return !isDriverThread;
+      if (inboxFilter === 'action_needed') {
+        return isDriverThread && conv.booking?.status === 'pending';
+      }
+      if (inboxFilter === 'unread') return (conv.unreadCount ?? 0) > 0;
+      return true;
+    });
+  }, [conversations, currentUser, inboxFilter]);
 
   const initialConvParam = Number(searchParams.get('c') ?? '0') || null;
   const [selectionOverride, setSelectionOverride] = useState<{
@@ -57,7 +85,7 @@ export function MessagesView() {
   const selectedId =
     selectionOverride && selectionOverride.param === initialConvParam
       ? selectionOverride.id
-      : (initialConvParam ?? conversations[0]?.id ?? null);
+      : (initialConvParam ?? filteredConversations[0]?.id ?? conversations[0]?.id ?? null);
 
   const setSelectedId = (id: number | null) =>
     setSelectionOverride({ param: initialConvParam, id });
@@ -88,6 +116,45 @@ export function MessagesView() {
     () => conversations.find((c) => c.id === selectedId) ?? null,
     [conversations, selectedId]
   );
+
+  const activeIsDriverThread = Boolean(
+    currentUser &&
+      activeConversation &&
+      activeConversation.offer.authorId === currentUser.id
+  );
+
+  const activeOfferObj = useMemo(() => {
+    if (!activeConversation) return null;
+    return myOffers.find((o) => o.id === activeConversation.offer.id) ?? null;
+  }, [activeConversation, myOffers]);
+
+  const activeAcceptedPassengers = useMemo(() => {
+    if (!activeConversation || !activeIsDriverThread) return [];
+    return bookings.filter(
+      (b) =>
+        b.offerId === activeConversation.offer.id && b.status === 'accepted'
+    );
+  }, [activeConversation, activeIsDriverThread, bookings]);
+
+  const quickReplies = useMemo(() => {
+    if (!activeIsDriverThread) return t.messages.quickReplies;
+    const vehicleLabel = [
+      activeOfferObj?.vehicleModel || currentUser?.vehicleModel,
+      activeOfferObj?.vehicleColor || currentUser?.vehicleColor,
+    ]
+      .filter(Boolean)
+      .join(' ');
+    return t.driver.inboxFilters.driverQuickReplies(
+      vehicleLabel || t.offers.vehicleLabel
+    );
+  }, [
+    activeIsDriverThread,
+    activeOfferObj?.vehicleColor,
+    activeOfferObj?.vehicleModel,
+    currentUser?.vehicleColor,
+    currentUser?.vehicleModel,
+    t,
+  ]);
 
   const loadThread = useCallback(
     async (convId: number) => {
@@ -256,8 +323,39 @@ export function MessagesView() {
               selectedId !== null && 'hidden lg:flex'
             )}
           >
+            {/* Driver / Passenger / Action-Needed Filter Pills */}
+            <div className="flex flex-wrap gap-1.5 border-b border-border p-3">
+              {(
+                [
+                  { id: 'all', label: t.driver.inboxFilters.all },
+                  { id: 'driver', label: t.driver.inboxFilters.driver },
+                  { id: 'passenger', label: t.driver.inboxFilters.passenger },
+                  {
+                    id: 'action_needed',
+                    label: t.driver.inboxFilters.actionNeeded,
+                  },
+                  { id: 'unread', label: t.driver.inboxFilters.unread },
+                ] as const
+              ).map((pill) => (
+                <button
+                  key={pill.id}
+                  type="button"
+                  aria-pressed={inboxFilter === pill.id}
+                  onClick={() => setInboxFilter(pill.id)}
+                  className={cn(
+                    'min-h-[36px] rounded-[var(--radius-control)] border px-2.5 text-xs font-medium transition-colors duration-150',
+                    inboxFilter === pill.id
+                      ? 'border-brand bg-brand/10 text-brand'
+                      : 'border-border bg-surface text-ink-soft hover:text-ink'
+                  )}
+                >
+                  {pill.label}
+                </button>
+              ))}
+            </div>
+
             <ul className="flex-1 divide-y divide-border overflow-y-auto">
-              {conversations.map((conv) => {
+              {filteredConversations.map((conv) => {
                 const active = conv.id === selectedId;
                 const hasUnread = (conv.unreadCount ?? 0) > 0;
                 const timeIso = conv.lastMessage?.sentAt ?? conv.createdAt;
@@ -378,6 +476,20 @@ export function MessagesView() {
                   </div>
 
                   <div className="flex items-center gap-2">
+                    {activeIsDriverThread &&
+                      activeOfferObj &&
+                      activeAcceptedPassengers.length > 0 && (
+                        <Button
+                          variant="outline"
+                          size="compact"
+                          onClick={() => setBroadcastOpen(true)}
+                        >
+                          <Megaphone className="h-3.5 w-3.5 text-brand" aria-hidden="true" />
+                          <span className="hidden sm:inline">
+                            {t.driver.commandCenter.broadcastCta}
+                          </span>
+                        </Button>
+                      )}
                     <Link
                       href={`/report?type=message&targetId=${messages[messages.length - 1]?.id ?? activeConversation.id}&authorId=${activeConversation.peer.id}&authorName=${encodeURIComponent(activeConversation.peer.firstName)}&next=${encodeURIComponent(`/messages?c=${activeConversation.id}`)}`}
                       className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[var(--radius-control)] border border-border px-3 text-xs font-medium text-ink-soft hover:bg-surface-muted hover:text-ink"
@@ -478,6 +590,38 @@ export function MessagesView() {
                                       );
                                     case 'ride_completed':
                                       return t.booking.systemEvents.ride_completed();
+                                    case 'driver_arrived':
+                                      return t.booking.systemEvents.driver_arrived(
+                                        meta.maskedPlate
+                                      );
+                                    case 'trip_started':
+                                      return t.booking.systemEvents.trip_started();
+                                    case 'trip_delayed':
+                                      return t.booking.systemEvents.trip_delayed(
+                                        meta.delayMinutes ?? 5
+                                      );
+                                    case 'passenger_boarded':
+                                      return t.booking.systemEvents.passenger_boarded(
+                                        meta.actorName
+                                      );
+                                    case 'passenger_no_show':
+                                      return t.booking.systemEvents.passenger_no_show(
+                                        meta.actorName
+                                      );
+                                    case 'waitlist_promoted':
+                                      return t.booking.systemEvents.waitlist_promoted(
+                                        meta.seatsRequested
+                                      );
+                                    case 'offer_modified':
+                                      return t.booking.systemEvents.offer_modified(
+                                        meta.broadcastText
+                                      );
+                                    case 'series_paused':
+                                      return t.booking.systemEvents.series_paused();
+                                    case 'driver_broadcast':
+                                      return t.booking.systemEvents.driver_broadcast(
+                                        meta.broadcastText || msg.body
+                                      );
                                     default:
                                       return msg.body;
                                   }
@@ -539,9 +683,9 @@ export function MessagesView() {
                     </div>
                   ) : (
                     <div className="space-y-2">
-                      {/* Campus Quick Replies */}
+                      {/* Role-Aware Campus Quick Replies */}
                       <div className="flex flex-wrap gap-1.5">
-                        {t.messages.quickReplies.map((reply) => (
+                        {quickReplies.map((reply) => (
                           <button
                             key={reply}
                             type="button"
@@ -606,6 +750,17 @@ export function MessagesView() {
                   cancelLabel={t.common.cancel}
                   loading={blockBusy}
                   onConfirm={handleBlockPeer}
+                />
+
+                <DriverBroadcastSheet
+                  open={broadcastOpen}
+                  onOpenChange={setBroadcastOpen}
+                  offer={activeOfferObj}
+                  acceptedBookings={activeAcceptedPassengers}
+                  onSent={async () => {
+                    await refreshAll();
+                    await loadThread(activeConversation.id);
+                  }}
                 />
               </>
             )}

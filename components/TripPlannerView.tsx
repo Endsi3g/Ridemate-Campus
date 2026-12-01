@@ -5,12 +5,11 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowLeftRight,
-  Calendar,
   Clock,
-  Fuel,
   Maximize2,
   Minimize2,
   Navigation,
+  Route,
   Users,
 } from 'lucide-react';
 import type { PlannedRouteSummary } from '@/components/types';
@@ -26,47 +25,47 @@ import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
 import { fetchRealRoadRoute } from '@/lib/route-client';
 import {
-  estimateFuelShareCad,
   findMatchingSpotCoords,
   matchOffersToCorridor,
 } from '@/lib/ridemate-rules';
-import { formatCadAmount, formatRideDate, formatRideTime24 } from '@/lib/i18n';
+import { formatRideDate, formatRideTime24 } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 const QUICK_CORRIDORS = [
   {
-    id: 'longueuil-udem',
-    label: 'Longueuil → UdeM',
-    origin: 'Métro Longueuil–Université-de-Sherbrooke',
-    destination: 'Pavillon Roger-Gaudry — Université de Montréal',
+    id: 'repentigny-cfpr',
+    label: 'Repentigny → CFP des Riverains',
+    origin: 'Gare Exo Repentigny — Stationnement incitatif',
+    destination: 'Centre de formation professionnelle des Riverains (CFPR)',
   },
   {
-    id: 'laval-poly',
-    label: 'Laval → Polytechnique',
-    origin: 'Station Montmorency — Laval',
-    destination: 'Pavillon Principal — Polytechnique Montréal',
+    id: 'mascouche-moulins',
+    label: 'Mascouche → CFP des Moulins',
+    origin: 'Gare Exo Mascouche — Stationnement incitatif',
+    destination: 'Centre de formation professionnelle des Moulins — Terrebonne',
   },
   {
-    id: 'brossard-ets',
-    label: 'REM Brossard → ÉTS',
-    origin: 'Station REM Brossard — Quartier DIX30',
-    destination: 'Pavillon A — ÉTS Montréal',
+    id: 'corbeil-felix',
+    label: 'Armand-Corbeil → Félix-Leclerc',
+    origin: 'École secondaire Armand-Corbeil',
+    destination: 'École secondaire Félix-Leclerc',
   },
   {
-    id: 'levis-ulaval',
-    label: 'Lévis → ULaval',
-    origin: 'Terminus Desjardins / Lévis — Rive-Sud Québec',
-    destination: 'Pavillon Alphonse-Desjardins — Université Laval',
+    id: 'terrebonne-industries',
+    label: 'Terrebonne → Mascouche (Industries)',
+    origin: 'Terminus Terrebonne — Exo',
+    destination: 'Centre de formation professionnelle des Moulins — Édifice des Industries',
   },
 ];
 
 export function TripPlannerView() {
   const searchParams = useSearchParams();
   const initialOrigin =
-    searchParams.get('origin') || 'Métro Longueuil–Université-de-Sherbrooke';
+    searchParams.get('origin') ||
+    'Gare Exo Repentigny — Stationnement incitatif';
   const initialDest =
     searchParams.get('destination') ||
-    'Pavillon Roger-Gaudry — Université de Montréal';
+    'Centre de formation professionnelle des Riverains (CFPR)';
 
   return (
     <TripPlannerInner
@@ -180,11 +179,6 @@ function TripPlannerInner({
       durationMinutes: route.durationMinutes,
     };
   }, [route, selectedRouteIndex]);
-
-  const fuelEstimate = useMemo(
-    () => estimateFuelShareCad(activeOption?.distanceKm ?? 14),
-    [activeOption]
-  );
 
   // Real Haversine corridor matching (no 4-char word false positives!)
   const matchingOffers = useMemo(() => {
@@ -368,12 +362,10 @@ function TripPlannerInner({
                 </div>
                 <div>
                   <dt className="text-xs uppercase tracking-[0.05em] text-ink-soft">
-                    SAAQ
+                    {t.hero.statsFeeLabel}
                   </dt>
-                  <dd className="mt-1 font-mono text-lg font-semibold tabular-nums text-ink">
-                    {t.offers.fuelShareLabel(
-                      formatCadAmount(fuelEstimate.perPassengerCad, locale)
-                    )}
+                  <dd className="mt-1 font-mono text-base font-semibold text-success">
+                    {t.hero.statsFeeValue}
                   </dd>
                 </div>
               </dl>
@@ -459,46 +451,41 @@ function TripPlannerInner({
           />
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {matchingOffers.map((offer) => {
-              const fuel = estimateFuelShareCad(offer.estimatedKm ?? 15);
-              return (
-                <Link
-                  key={offer.id}
-                  href={`/offers/${offer.id}`}
-                  className="flex flex-col justify-between rounded-[var(--radius-container)] border border-border bg-surface p-5 transition-colors duration-150 hover:border-brand/50"
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-2 font-mono text-sm font-semibold tabular-nums text-ink">
-                        <Clock className="h-4 w-4 text-brand" aria-hidden="true" />
-                        {formatRideTime24(offer.departureTime, locale)}
-                        <span className="font-normal text-ink-soft">
-                          · {formatRideDate(offer.departureTime, locale)}
-                        </span>
+            {matchingOffers.map((offer) => (
+              <Link
+                key={offer.id}
+                href={`/offers/${offer.id}`}
+                className="flex flex-col justify-between rounded-[var(--radius-container)] border border-border bg-surface p-5 transition-colors duration-150 hover:border-brand/50"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-2 font-mono text-sm font-semibold tabular-nums text-ink">
+                      <Clock className="h-4 w-4 text-brand" aria-hidden="true" />
+                      {formatRideTime24(offer.departureTime, locale)}
+                      <span className="font-normal text-ink-soft">
+                        · {formatRideDate(offer.departureTime, locale)}
                       </span>
-                      <Badge variant="success">
-                        <Users className="h-3 w-3" aria-hidden="true" />
-                        {t.offers.seatsLabel(offer.seats)}
-                      </Badge>
-                    </div>
-                    <p className="mt-3 text-base font-semibold text-ink">
-                      {offer.departure} → {offer.destination}
-                    </p>
-                  </div>
-                  <div className="mt-4 flex items-center justify-between border-t border-border pt-3 text-xs text-ink-soft">
-                    <span>
-                      {offer.author.firstName} · {offer.author.schoolName}
                     </span>
-                    <span className="inline-flex items-center gap-1 font-mono tabular-nums">
-                      <Fuel className="h-3.5 w-3.5" aria-hidden="true" />
-                      {t.offers.fuelShareLabel(
-                        formatCadAmount(fuel.perPassengerCad, locale)
-                      )}
-                    </span>
+                    <Badge variant="success">
+                      <Users className="h-3 w-3" aria-hidden="true" />
+                      {t.offers.seatsLabel(offer.seats)}
+                    </Badge>
                   </div>
-                </Link>
-              );
-            })}
+                  <p className="mt-3 text-base font-semibold text-ink">
+                    {offer.departure} → {offer.destination}
+                  </p>
+                </div>
+                <div className="mt-4 flex items-center justify-between border-t border-border pt-3 text-xs text-ink-soft">
+                  <span>
+                    {offer.author.firstName} · {offer.author.schoolName}
+                  </span>
+                  <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                    <Route className="h-3.5 w-3.5" aria-hidden="true" />
+                    {offer.estimatedKm ?? 10} {t.common.kmUnit}
+                  </span>
+                </div>
+              </Link>
+            ))}
           </div>
         )}
       </section>

@@ -29,6 +29,10 @@ export const dynamic = 'force-dynamic';
 
 const TransitionBookingSchema = z.object({
   action: z.enum(['accept', 'decline', 'cancel', 'complete']),
+  declineReason: z
+    .enum(['full', 'schedule_mismatch', 'detour_too_far', 'other'])
+    .optional(),
+  counterProposedSpot: z.string().trim().max(140).optional(),
 });
 
 export async function PATCH(
@@ -50,7 +54,7 @@ export async function PATCH(
 
     const parsed = await parseJsonBody(req, TransitionBookingSchema);
     if (!parsed.ok) return parsed.response;
-    const { action } = parsed.data;
+    const { action, declineReason, counterProposedSpot } = parsed.data;
 
     const txResult = await db.transaction(async (tx) => {
       const bookingRows = await tx
@@ -115,6 +119,12 @@ export async function PATCH(
         .set({
           status: transition.nextBookingStatus,
           cancellationKind: cancellationKind ?? null,
+          ...(action === 'decline'
+            ? {
+                declineReason: declineReason ?? null,
+                counterProposedSpot: counterProposedSpot ?? null,
+              }
+            : {}),
           updatedAt: now,
         })
         .where(eq(bookings.id, bookingId))

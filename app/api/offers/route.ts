@@ -51,13 +51,13 @@ export async function GET(req: NextRequest) {
   const requestId = getRequestId(req);
   try {
     const authUser = await resolveAuthFromRequest(req);
+    if (!authUser) {
+      return apiError('unauthorized', 401, { requestId });
+    }
     const { searchParams } = new URL(req.url);
     const mine = searchParams.get('mine') === '1';
 
     if (mine) {
-      if (!authUser) {
-        return apiError('unauthorized', 401, { requestId });
-      }
       const myOffers = await listUserOwnOffers(authUser.id);
       return NextResponse.json({ offers: myOffers });
     }

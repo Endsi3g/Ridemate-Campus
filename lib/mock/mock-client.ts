@@ -5,52 +5,82 @@ import type {
   ConversationSummary,
   CorridorAlertItem,
   DemoPersonaId,
+  DriverDemandSignal,
+  DriverFuelLedgerEntry,
+  DriverLedgerSummary,
   DriverPastRide,
+  DriverReadinessReport,
   DriverReview,
   DriverTrackRecord,
   GroundingCampusInfoResult,
   GroundingMeetingSpotsResult,
   NurturingStep,
   OfferSearchFilters,
+  PassengerReview,
   PlannedRouteSummary,
   PublicAuthor,
+  RegularRider,
   RideOffer,
+  RideTemplate,
   SchoolItem,
   SeatBooking,
   UserProfile,
   VerifiedSchoolCandidate,
+  WaitlistEntry,
 } from '@/components/types';
 import {
   ApiError,
+  type BoardingMutationPayload,
+  type BroadcastToOfferPayload,
   type CreateBookingPayload,
   type CreateOfferPayload,
   type PlanRoutePayload,
   type RideMateApiClient,
+  type SaveRideTemplatePayload,
+  type SeriesMutationPayload,
   type SessionPayload,
+  type TransitionBookingOptions,
+  type TripPhaseMutationPayload,
   type UpdateOfferPayload,
   type UpdateProfilePayload,
 } from '@/lib/api/types';
 import {
   ADMIN_EMAILS,
   applyBookingTransition,
+  buildMontrealIso,
+  canDriverReviewPassenger,
   canLeaveVerifiedReview,
   canStartConversation,
+  canTransitionTripPhase,
   classifyCancellationTiming,
+  computeCo2SavedKg,
+  computeDriverReadiness,
+  computeDynamicSaaqShare,
   computeEffectiveOfferStatus,
+  computeRealDriverMetrics,
+  computeSeatOccupancyGuard,
+  computeWaypointDetourMinutes,
   DEFAULT_ALLOWED_DOMAINS,
   estimateOfferDistanceKm,
+  evaluateNonProfitGuardrails,
+  expandRecurringSeriesDates,
   filterAndSortOffersAdvanced,
   findMatchingSpotCoords,
   formatSafetyCaseReference,
   generateVerificationCode,
+  getMontrealDateString,
+  getMontrealTimeString,
   isAuthorizedSchoolEmail,
+  isCssdaEmail,
   isValidEmailAddress,
   MAX_SEATS,
   normalizeEmail,
+  resolveVisibleLicensePlate,
   sanitizePublicUser,
   sanitizeRidePreferences,
   sortFavoriteOffers,
   stripDiacritics,
+  summarizeDriverLedger,
   validateBookingRequest,
   validateOfferInput,
   validatePhotoDataUrl,
@@ -62,12 +92,12 @@ import {
 } from '@/lib/ridemate-rules';
 import {
   appendMockEvent,
-  consumeFailNextRequest,
-  getResilienceSettings,
+  consumeFailNextFlag,
+  getResilienceConfig,
   loadMockStore,
   resetMockStore,
   saveMockStore,
-  updateResilienceSettings,
+  updateResilienceConfig,
   type MockStoreSnapshot,
 } from './store';
 import {
@@ -99,7 +129,7 @@ function sleep(ms: number): Promise<void> {
 }
 
 async function applyResilienceGate(options?: { allowOffline?: boolean }): Promise<void> {
-  const cfg = getResilienceSettings();
+  const cfg = getResilienceConfig();
   if (cfg.latencyMs > 0) {
     await sleep(cfg.latencyMs);
   }
@@ -110,7 +140,7 @@ async function applyResilienceGate(options?: { allowOffline?: boolean }): Promis
       isOffline: true,
     });
   }
-  if (consumeFailNextRequest()) {
+  if (consumeFailNextFlag()) {
     throw new ApiError('Simulated transient network error', {
       code: 'simulated_network_error',
       status: 503,
@@ -199,6 +229,31 @@ function hydrateOffer(store: MockStoreSnapshot, raw: StoredMockOffer): RideOffer
   const pendingRequestsCount = store.bookings.filter(
     (b) => b.offerId === raw.id && b.status === 'pending'
   ).length;
+  const acceptedSeatsCount = store.bookings
+    .filter((b) => b.offerId === raw.id && b.status === 'accepted')
+    .reduce((sum, b) => sum + b.seatsRequested, 0);
+  const viewerId = store.activeUserId;
+  const isAcceptedViewer = Boolean(
+    viewerId &&
+      (viewerId === raw.authorId ||
+        store.bookings.some(
+          (b) =>
+            b.offerId === raw.id &&
+            b.passengerId === viewerId &&
+            b.status === 'accepted'
+        ))
+  );
+  const revealedPlate =
+    authorRow && isAcceptedViewer
+      ? resolveVisibleLicensePlate({
+          plate: authorRow.licensePlate,
+          revealFullPlateAtPickup:
+            viewerId === raw.authorId || Boolean(authorRow.revealFullPlateAtPickup),
+          isAcceptedPassenger: true,
+          departureTime: raw.departureTime,
+          tripPhase: raw.tripPhase ?? 'scheduled',
+        })
+      : null;
 
   return {
     id: raw.id,
@@ -211,6 +266,7 @@ function hydrateOffer(store: MockStoreSnapshot, raw: StoredMockOffer): RideOffer
     destinationLng: raw.destinationLng,
     departureTime: raw.departureTime,
     seats: raw.seats,
+    initialSeats: raw.initialSeats ?? Math.max(1, raw.seats + acceptedSeatsCount),
     description: raw.description,
     vehicleModel: raw.vehicleModel || 'Véhicule personnel',
     vehicleColor: raw.vehicleColor || '',
@@ -225,6 +281,21 @@ function hydrateOffer(store: MockStoreSnapshot, raw: StoredMockOffer): RideOffer
     completedAt: raw.completedAt ?? null,
     estimatedKm: raw.estimatedKm ?? estimateOfferDistanceKm(raw),
     pendingRequestsCount,
+    approvalMode: raw.approvalMode ?? 'manual',
+    costShareMode: 'free',
+    waitWindowMinutes: raw.waitWindowMinutes ?? 5,
+    maxDetourMinutes: raw.maxDetourMinutes ?? 5,
+    campusOnly: Boolean(raw.campusOnly),
+    maxBackSeatTwo: Boolean(raw.maxBackSeatTwo),
+    approvedMeetingSpots: raw.approvedMeetingSpots
+      ? structuredClone(raw.approvedMeetingSpots)
+      : undefined,
+    tripPhase: raw.tripPhase ?? (raw.completedAt ? 'completed' : 'scheduled'),
+    delayMinutes: raw.delayMinutes ?? 0,
+    driverArrivedAt: raw.driverArrivedAt ?? null,
+    startedAt: raw.startedAt ?? null,
+    pausedAt: raw.pausedAt ?? null,
+    revealedPlate,
   };
 }
 
@@ -284,6 +355,15 @@ function buildSessionPayload(store: MockStoreSnapshot): SessionPayload {
         emailVerified: user.emailVerified,
         vehicleModel: user.vehicleModel ?? '',
         vehicleColor: user.vehicleColor ?? '',
+        vehicleBodyType: user.vehicleBodyType ?? 'sedan',
+        vehiclePowertrain: user.vehiclePowertrain ?? 'gas',
+        fuelLPer100Km: user.fuelLPer100Km,
+        winterTiresEquipped: Boolean(user.winterTiresEquipped),
+        trunkCapacity: user.trunkCapacity ?? 'medium',
+        licensePlate: user.licensePlate ?? '',
+        revealFullPlateAtPickup: Boolean(user.revealFullPlateAtPickup),
+        driverAttestationAcceptedAt: user.driverAttestationAcceptedAt ?? null,
+        favoriteCorridors: structuredClone(user.favoriteCorridors ?? []),
         defaultSeats: user.defaultSeats ?? 3,
         preferredAmenities: user.preferredAmenities ?? [],
         bio: user.bio ?? '',
@@ -307,29 +387,29 @@ function buildNurturingSequence(
       {
         step: 1,
         dayOffset: 0,
-        title: 'Welcome to RideMate Campus',
-        summary: 'Quick overview of verified corridors, non-profit SAAQ rules, and safe pickup spots.',
+        title: 'Welcome to RideMate CSSDA',
+        summary: 'Quick overview of verified CSSDA corridors, 100% free carpooling, and safe pickup spots.',
         status: enrolled ? 'sent' : 'scheduled',
       },
       {
         step: 2,
         dayOffset: 2,
-        title: 'Most active commutes at your campus',
-        summary: 'Curated morning and late-afternoon rides leaving from STM and REM stations.',
+        title: 'Most active commutes across the CSSDA',
+        summary: 'Morning and afternoon rides serving CFP des Riverains, CFP des Moulins, and CSSDA high schools.',
         status: 'scheduled',
       },
       {
         step: 3,
         dayOffset: 5,
         title: 'Tips for smooth seat confirmations',
-        summary: 'How to share a recurring schedule or save favorite drivers for the semester.',
+        summary: 'How to share a recurring schedule or save regular riders for the term.',
         status: 'scheduled',
       },
       {
         step: 4,
         dayOffset: 10,
-        title: 'Weekly campus digest',
-        summary: 'One concise weekly recap of open seats along your preferred corridor.',
+        title: 'Weekly CSSDA digest',
+        summary: 'One concise weekly recap of open free seats along your preferred corridor.',
         status: 'scheduled',
       },
     ];
@@ -338,29 +418,29 @@ function buildNurturingSequence(
     {
       step: 1,
       dayOffset: 0,
-      title: 'Bienvenue sur RideMate Campus',
-      summary: 'Aperçu rapide des corridors vérifiés, du cadre non lucratif SAAQ et des points de rencontre.',
+      title: 'Bienvenue sur RideMate CSSDA',
+      summary: 'Aperçu rapide des corridors CSSDA, du covoiturage 100 % gratuit et des points de rencontre.',
       status: enrolled ? 'sent' : 'scheduled',
     },
     {
       step: 2,
       dayOffset: 2,
-      title: 'Corridors les plus actifs de votre campus',
-      summary: 'Sélection des départs matinaux et retours en fin de journée depuis les stations STM et REM.',
+      title: 'Corridors les plus actifs du CSSDA',
+      summary: 'Départs du matin et retours vers le CFP des Riverains, le CFP des Moulins et les écoles secondaires.',
       status: 'scheduled',
     },
     {
       step: 3,
       dayOffset: 5,
       title: 'Astuces pour des réservations rapides',
-      summary: 'Publier un trajet récurrent hebdomadaire ou suivre vos conducteurs favoris.',
+      summary: 'Publier une série hebdomadaire ou accepter en 1 clic vos passagers réguliers.',
       status: 'scheduled',
     },
     {
       step: 4,
       dayOffset: 10,
-      title: 'Résumé hebdomadaire de votre campus',
-      summary: 'Un seul courriel concis par semaine avec les places libres sur votre axe.',
+      title: 'Résumé hebdomadaire CSSDA',
+      summary: 'Un seul courriel concis par semaine avec les places gratuites libres sur votre axe.',
       status: 'scheduled',
     },
   ];
@@ -389,47 +469,7 @@ export class MockApiClient implements RideMateApiClient {
     await applyResilienceGate();
     const store = loadMockStore();
     store.activeUserId = 101;
-    appendMockEvent(store, 'auth', 'pilot_signin', 'Signed in as Alex Roy (UdeM)');
-    saveMockStore(store);
-    const session = buildSessionPayload(store);
-    return { token: session.token!, user: session.user! };
-  }
-
-  async signInOAuth(
-    provider: 'google' | 'apple'
-  ): Promise<{ token: string; user: UserProfile }> {
-    await applyResilienceGate();
-    const store = loadMockStore();
-    const uid = `mock_${provider}_student`;
-    let existing = store.users.find((u) => u.uid === uid && !u.deletedAt);
-    if (!existing) {
-      const id = ++store.nextIds.users;
-      existing = {
-        id,
-        uid,
-        schoolEmail:
-          provider === 'google'
-            ? 'sarah.tremblay@concordia.ca'
-            : 'olivier.roy@umontreal.ca',
-        firstName: provider === 'google' ? 'Sarah' : 'Olivier',
-        schoolId: provider === 'google' ? 4 : 1,
-        schoolName:
-          provider === 'google'
-            ? 'Université Concordia'
-            : 'Université de Montréal',
-        role: 'student',
-        authProvider: provider,
-        commuteRole: 'both',
-        nurturingOptIn: true,
-        emailVerified: true,
-        defaultSeats: 3,
-        preferredAmenities: ['non_fumeur'],
-        memberSince: 'Nov 2026',
-      };
-      store.users.push(existing);
-    }
-    store.activeUserId = existing.id;
-    appendMockEvent(store, 'auth', `oauth_${provider}`, `Signed in as ${existing.firstName}`);
+    appendMockEvent(store, 'auth', 'pilot_signin', 'Signed in as Alex Roy (CFP des Riverains — CSSDA)');
     saveMockStore(store);
     const session = buildSessionPayload(store);
     return { token: session.token!, user: session.user! };
@@ -456,6 +496,15 @@ export class MockApiClient implements RideMateApiClient {
         status: 400,
       });
     }
+    if (!isCssdaEmail(email)) {
+      throw new ApiError(
+        'Accès réservé au CSSDA (@ele.cssda.gouv.qc.ca ou @cssda.gouv.qc.ca).',
+        {
+          code: 'cssda_domain_required',
+          status: 403,
+        }
+      );
+    }
     const store = loadMockStore();
     const allDomains = [
       ...DEFAULT_ALLOWED_DOMAINS,
@@ -473,7 +522,9 @@ export class MockApiClient implements RideMateApiClient {
     const chosenSchool =
       store.schools.find((s) => s.id === params.schoolId) ?? store.schools[0];
 
-    let user = store.users.find((u) => u.uid === uid && !u.deletedAt);
+    let user = store.users.find(
+      (u) => (u.uid === uid || normalizeEmail(u.schoolEmail) === email) && !u.deletedAt
+    );
     if (!user) {
       const id = ++store.nextIds.users;
       const inferredFirst =
@@ -485,7 +536,9 @@ export class MockApiClient implements RideMateApiClient {
         schoolEmail: email,
         firstName: inferredFirst,
         schoolId: chosenSchool?.id ?? 1,
-        schoolName: chosenSchool?.name ?? 'Université de Montréal',
+        schoolName:
+          chosenSchool?.name ??
+          'Centre de formation professionnelle des Riverains (CFPR)',
         role: ADMIN_EMAILS.includes(email) ? 'admin' : 'student',
         authProvider: 'email',
         commuteRole: params.commuteRole ?? 'both',
@@ -540,8 +593,16 @@ export class MockApiClient implements RideMateApiClient {
     await applyResilienceGate();
     const store = loadMockStore();
     const email = normalizeEmail(params.email);
+    if (!isCssdaEmail(email)) {
+      throw new ApiError(
+        'Accès réservé au CSSDA (@ele.cssda.gouv.qc.ca ou @cssda.gouv.qc.ca).',
+        { code: 'cssda_domain_required', status: 403 }
+      );
+    }
     const uid = `school_${email}`;
-    const user = store.users.find((u) => u.uid === uid && !u.deletedAt);
+    const user = store.users.find(
+      (u) => (u.uid === uid || normalizeEmail(u.schoolEmail) === email) && !u.deletedAt
+    );
     if (
       !user ||
       !user.verificationCode ||
@@ -607,6 +668,32 @@ export class MockApiClient implements RideMateApiClient {
       user.vehicleModel = payload.vehicleModel.trim().slice(0, 80);
     if (payload.vehicleColor !== undefined)
       user.vehicleColor = payload.vehicleColor.trim().slice(0, 40);
+    if (payload.vehicleBodyType !== undefined)
+      user.vehicleBodyType = payload.vehicleBodyType;
+    if (payload.vehiclePowertrain !== undefined)
+      user.vehiclePowertrain = payload.vehiclePowertrain;
+    if (payload.fuelLPer100Km !== undefined) {
+      user.fuelLPer100Km = Math.max(
+        0,
+        Math.min(25, Math.round(payload.fuelLPer100Km * 10) / 10)
+      );
+    }
+    if (payload.winterTiresEquipped !== undefined)
+      user.winterTiresEquipped = payload.winterTiresEquipped;
+    if (payload.trunkCapacity !== undefined)
+      user.trunkCapacity = payload.trunkCapacity;
+    if (payload.licensePlate !== undefined)
+      user.licensePlate = payload.licensePlate.trim().toUpperCase().slice(0, 12);
+    if (payload.revealFullPlateAtPickup !== undefined)
+      user.revealFullPlateAtPickup = payload.revealFullPlateAtPickup;
+    if (payload.driverAttestationAccepted !== undefined) {
+      user.driverAttestationAcceptedAt = payload.driverAttestationAccepted
+        ? user.driverAttestationAcceptedAt ?? new Date().toISOString()
+        : null;
+    }
+    if (payload.favoriteCorridors !== undefined) {
+      user.favoriteCorridors = payload.favoriteCorridors.slice(0, 8);
+    }
     if (payload.defaultSeats !== undefined) {
       user.defaultSeats = Math.max(1, Math.min(MAX_SEATS, Math.round(payload.defaultSeats)));
     }
@@ -663,6 +750,14 @@ export class MockApiClient implements RideMateApiClient {
       conversations: myConversations,
       messages: myMessages,
       corridorAlerts: store.corridorAlerts,
+      rideTemplates: store.rideTemplates.filter((t) => t.ownerId === user.id),
+      driverLedger: store.driverLedger.filter((l) => l.driverId === user.id),
+      passengerReviews: store.passengerReviews.filter(
+        (r) => r.driverId === user.id || r.passengerId === user.id
+      ),
+      regularRiders: store.regularRiders.filter(
+        (r) => r.driverId === user.id || r.passengerId === user.id
+      ),
     };
   }
 
@@ -695,11 +790,20 @@ export class MockApiClient implements RideMateApiClient {
       }
     }
 
+    store.rideTemplates = store.rideTemplates.filter((t) => t.ownerId !== user.id);
+    store.driverLedger = store.driverLedger.filter((l) => l.driverId !== user.id);
+    store.regularRiders = store.regularRiders.filter(
+      (r) => r.driverId !== user.id && r.passengerId !== user.id
+    );
+    store.waitlist = store.waitlist.filter((w) => w.passengerId !== user.id);
+
     user.firstName = 'Compte supprimé';
     user.schoolEmail = `deleted-${user.id}@deleted.invalid`;
     user.emailVerified = false;
     user.bio = '';
     user.avatarUrl = null;
+    user.licensePlate = '';
+    user.favoriteCorridors = [];
     user.deletedAt = nowIso;
     store.activeUserId = null;
 
@@ -870,14 +974,29 @@ export class MockApiClient implements RideMateApiClient {
         ? { lat: payload.destinationLat, lng: payload.destinationLng }
         : findMatchingSpotCoords(payload.destination);
 
+    const guardrail = evaluateNonProfitGuardrails({
+      description: payload.description ?? '',
+    });
+    if (!guardrail.allowed) {
+      throw new ApiError(
+        guardrail.reason === 'commercial_language'
+          ? 'Commercial pricing terms are not allowed under Quebec SAAQ non-profit carpooling rules.'
+          : 'Daily or weekly non-profit ride limit reached.',
+        {
+          code: guardrail.reason ?? 'non_profit_guardrail',
+          status: guardrail.reason === 'non_profit_frequency_cap' ? 429 : 400,
+        }
+      );
+    }
+
     const prefs = sanitizeRidePreferences(payload.ridePreferences)
       .split(',')
       .filter(Boolean);
     const createdRows: StoredMockOffer[] = [];
-    const seriesId =
-      payload.recurrenceDays && payload.recurrenceDays.length > 0
-        ? `series-${Date.now()}`
-        : null;
+    const hasSeries =
+      (payload.recurrenceDays && payload.recurrenceDays.length > 0) ||
+      Boolean(payload.createReturnTrip);
+    const seriesId = hasSeries ? `series-${Date.now()}` : null;
     const nowIso = new Date().toISOString();
 
     const pushOffer = (
@@ -902,6 +1021,7 @@ export class MockApiClient implements RideMateApiClient {
         destinationLng: aLng,
         departureTime: depIso,
         seats: payload.seats,
+        initialSeats: payload.seats,
         description: (payload.description ?? '').trim(),
         vehicleModel:
           payload.vehicleModel?.trim() || user.vehicleModel || 'Véhicule personnel',
@@ -912,6 +1032,17 @@ export class MockApiClient implements RideMateApiClient {
         createdAt: nowIso,
         recurrenceDays: recurrence,
         seriesId,
+        approvalMode: payload.approvalMode ?? 'manual',
+        costShareMode: 'free',
+        waitWindowMinutes: payload.waitWindowMinutes ?? 5,
+        maxDetourMinutes: payload.maxDetourMinutes ?? 5,
+        campusOnly: Boolean(payload.campusOnly),
+        maxBackSeatTwo: Boolean(payload.maxBackSeatTwo),
+        approvedMeetingSpots: payload.approvedMeetingSpots
+          ? structuredClone(payload.approvedMeetingSpots)
+          : undefined,
+        tripPhase: 'scheduled',
+        delayMinutes: 0,
         estimatedKm: estimateOfferDistanceKm({
           departure: dep,
           destination: dest,
@@ -926,63 +1057,47 @@ export class MockApiClient implements RideMateApiClient {
       return row;
     };
 
-    const primaryOffer = pushOffer(
-      payload.departure,
-      payload.destination,
-      depCoords?.lat ?? null,
-      depCoords?.lng ?? null,
-      destCoords?.lat ?? null,
-      destCoords?.lng ?? null,
-      new Date(payload.departureTime).toISOString(),
-      payload.recurrenceDays
-    );
+    const baseDateStr = getMontrealDateString(payload.departureTime);
+    const baseTimeStr = getMontrealTimeString(payload.departureTime);
+    const occurrences = expandRecurringSeriesDates({
+      baseDateStr,
+      timeStr: baseTimeStr,
+      weekdays: payload.recurrenceDays,
+      weeksCount: payload.weeksCount ?? 1,
+      createReturnTrip: Boolean(payload.createReturnTrip),
+      returnTime: payload.returnTime,
+    });
 
-    // Optional linked Return Trip (B -> A on same date)
-    if (payload.createReturnTrip && payload.returnTime) {
-      const baseDt = new Date(payload.departureTime);
-      const [retH, retM] = payload.returnTime.split(':').map((n) => Number(n));
-      const retDt = new Date(
-        baseDt.getFullYear(),
-        baseDt.getMonth(),
-        baseDt.getDate(),
-        Number.isFinite(retH) ? retH : 17,
-        Number.isFinite(retM) ? retM : 0
-      );
-      if (retDt.getTime() <= baseDt.getTime()) {
-        retDt.setHours(baseDt.getHours() + 4);
-      }
-      const returnOffer = pushOffer(
-        payload.destination,
+    for (let i = 0; i < occurrences.length; i++) {
+      const occ = occurrences[i];
+      const outbound = pushOffer(
         payload.departure,
-        destCoords?.lat ?? null,
-        destCoords?.lng ?? null,
+        payload.destination,
         depCoords?.lat ?? null,
         depCoords?.lng ?? null,
-        retDt.toISOString()
+        destCoords?.lat ?? null,
+        destCoords?.lng ?? null,
+        i === 0 ? new Date(payload.departureTime).toISOString() : occ.outboundIso,
+        payload.recurrenceDays
       );
-      primaryOffer.returnOfferId = returnOffer.id;
-      returnOffer.returnOfferId = primaryOffer.id;
-    }
 
-    // Optional weekly recurring siblings
-    if (payload.recurrenceDays && payload.recurrenceDays.length > 0) {
-      const baseDt = new Date(payload.departureTime);
-      const baseDay = baseDt.getDay();
-      for (const dayCode of payload.recurrenceDays) {
-        if (WEEKDAY_INDEX[dayCode] === baseDay) continue;
-        const nextDt = computeNextDateForWeekday(baseDt, dayCode);
-        pushOffer(
-          payload.departure,
+      if (occ.returnIso) {
+        const retOffer = pushOffer(
           payload.destination,
-          depCoords?.lat ?? null,
-          depCoords?.lng ?? null,
+          payload.departure,
           destCoords?.lat ?? null,
           destCoords?.lng ?? null,
-          nextDt.toISOString(),
+          depCoords?.lat ?? null,
+          depCoords?.lng ?? null,
+          occ.returnIso,
           payload.recurrenceDays
         );
+        outbound.returnOfferId = retOffer.id;
+        retOffer.returnOfferId = outbound.id;
       }
     }
+
+    const primaryOffer = createdRows[0];
 
     appendMockEvent(
       store,
@@ -1011,25 +1126,47 @@ export class MockApiClient implements RideMateApiClient {
       throw new ApiError('Forbidden', { code: 'forbidden', status: 403 });
     }
 
+    if (payload.pausedAt !== undefined) {
+      offer.pausedAt = payload.pausedAt;
+    }
+
     if (payload.status !== undefined && payload.departure === undefined) {
       offer.status = payload.status;
       if (payload.status === 'full') {
         offer.seats = 0;
       } else if (payload.status === 'open' && offer.seats === 0) {
-        offer.seats = 1;
+        const acceptedSeats = store.bookings
+          .filter((b) => b.offerId === offer.id && b.status === 'accepted')
+          .reduce((sum, b) => sum + b.seatsRequested, 0);
+        const restored = Math.max(1, (offer.initialSeats ?? 1) - acceptedSeats);
+        offer.seats = Math.min(MAX_SEATS, restored);
       }
-    } else {
+    } else if (
+      payload.departure !== undefined ||
+      payload.destination !== undefined ||
+      payload.departureTime !== undefined ||
+      payload.seats !== undefined ||
+      payload.description !== undefined
+    ) {
       const nextDep = payload.departure ?? offer.departure;
       const nextDest = payload.destination ?? offer.destination;
       const nextTime = payload.departureTime ?? offer.departureTime;
       const nextSeats = payload.seats ?? offer.seats;
       const nextDesc = payload.description ?? offer.description;
 
+      const guardrail = evaluateNonProfitGuardrails({ description: nextDesc });
+      if (!guardrail.allowed) {
+        throw new ApiError('Commercial pricing terms are not allowed.', {
+          code: guardrail.reason ?? 'commercial_language',
+          status: 400,
+        });
+      }
+
       const validation = validateOfferInput({
         departure: nextDep,
         destination: nextDest,
         departureTime: nextTime,
-        seats: nextSeats,
+        seats: Math.max(1, nextSeats),
         description: nextDesc,
       });
       if (!validation.valid) {
@@ -1039,6 +1176,11 @@ export class MockApiClient implements RideMateApiClient {
           details: validation.errors,
         });
       }
+
+      const timeOrRouteChanged =
+        nextDep.trim() !== offer.departure ||
+        nextDest.trim() !== offer.destination ||
+        new Date(nextTime).getTime() !== new Date(offer.departureTime).getTime();
 
       if (payload.photoUrl !== undefined) {
         const photoCheck = validatePhotoDataUrl(payload.photoUrl);
@@ -1060,6 +1202,19 @@ export class MockApiClient implements RideMateApiClient {
         offer.vehicleModel = payload.vehicleModel.trim() || offer.vehicleModel;
       if (payload.vehicleColor !== undefined)
         offer.vehicleColor = payload.vehicleColor.trim();
+      if (payload.approvalMode !== undefined)
+        offer.approvalMode = payload.approvalMode;
+      if (payload.costShareMode !== undefined)
+        offer.costShareMode = payload.costShareMode;
+      if (payload.waitWindowMinutes !== undefined)
+        offer.waitWindowMinutes = payload.waitWindowMinutes;
+      if (payload.maxDetourMinutes !== undefined)
+        offer.maxDetourMinutes = payload.maxDetourMinutes;
+      if (payload.campusOnly !== undefined) offer.campusOnly = payload.campusOnly;
+      if (payload.maxBackSeatTwo !== undefined)
+        offer.maxBackSeatTwo = payload.maxBackSeatTwo;
+      if (payload.approvedMeetingSpots !== undefined)
+        offer.approvedMeetingSpots = structuredClone(payload.approvedMeetingSpots);
       if (payload.ridePreferences !== undefined) {
         offer.ridePreferences = sanitizeRidePreferences(payload.ridePreferences)
           .split(',')
@@ -1083,6 +1238,36 @@ export class MockApiClient implements RideMateApiClient {
       }
       offer.estimatedKm = estimateOfferDistanceKm(offer);
       if (offer.seats > 0 && offer.status === 'full') offer.status = 'open';
+
+      // Notify all confirmed passengers automatically if departure time/route changed
+      if (timeOrRouteChanged) {
+        const nowIso = new Date().toISOString();
+        const confirmed = store.bookings.filter(
+          (b) => b.offerId === offer.id && b.status === 'accepted'
+        );
+        for (const b of confirmed) {
+          store.messages.push({
+            id: ++store.nextIds.messages,
+            conversationId: b.conversationId,
+            senderId: user.id,
+            senderFirstName: user.firstName,
+            body: `${user.firstName} a modifié l’horaire ou le trajet. Vous pouvez annuler sans pénalité si cela ne convient plus.`,
+            emailNotified: true,
+            sentAt: nowIso,
+            messageType: 'system_booking',
+            systemMeta: {
+              event: 'offer_modified',
+              bookingId: b.id,
+              seatsRequested: b.seatsRequested,
+              actorName: user.firstName,
+            },
+          });
+          const conv = store.conversations.find((c) => c.id === b.conversationId);
+          if (conv && !conv.unreadByUserIds.includes(b.passengerId)) {
+            conv.unreadByUserIds.push(b.passengerId);
+          }
+        }
+      }
     }
 
     appendMockEvent(store, 'offer', 'offer_updated', `Updated offer #${offer.id}`);
@@ -1103,14 +1288,33 @@ export class MockApiClient implements RideMateApiClient {
     if (offer.authorId !== user.id && user.role !== 'admin') {
       throw new ApiError('Forbidden', { code: 'forbidden', status: 403 });
     }
-    const nextSeats = Math.max(0, Math.min(MAX_SEATS, offer.seats + delta));
-    offer.seats = nextSeats;
-    offer.status = nextSeats === 0 ? 'full' : 'open';
+    const acceptedSeatsCount = store.bookings
+      .filter((b) => b.offerId === offer.id && b.status === 'accepted')
+      .reduce((sum, b) => sum + b.seatsRequested, 0);
+
+    const guard = computeSeatOccupancyGuard({
+      currentFreeSeats: offer.seats,
+      initialSeats: offer.initialSeats,
+      acceptedSeatsCount,
+      delta,
+    });
+    if (!guard.allowed) {
+      throw new ApiError(
+        guard.reason === 'seat_capacity_conflict'
+          ? 'Cannot reduce seats below confirmed bookings.'
+          : 'Maximum seat capacity reached.',
+        { code: guard.reason ?? 'seat_capacity_conflict', status: 409 }
+      );
+    }
+
+    offer.seats = guard.nextFreeSeats;
+    offer.initialSeats = guard.nextTotalCapacity;
+    offer.status = guard.nextFreeSeats === 0 ? 'full' : 'open';
     appendMockEvent(
       store,
       'offer',
       'offer_seats_adjusted',
-      `Offer #${offer.id} seats → ${nextSeats}`
+      `Offer #${offer.id} seats → ${guard.nextFreeSeats}`
     );
     saveMockStore(store);
     return { offer: hydrateOffer(store, offer) };
@@ -1344,6 +1548,34 @@ export class MockApiClient implements RideMateApiClient {
       conv.unreadByUserIds.push(offer.authorId);
     }
 
+    const spotCoords =
+      payload.meetingSpotLat != null && payload.meetingSpotLng != null
+        ? { lat: payload.meetingSpotLat, lng: payload.meetingSpotLng }
+        : findMatchingSpotCoords(payload.meetingSpotLabel);
+    const estimatedDetourMinutes =
+      spotCoords &&
+      offer.departureLat != null &&
+      offer.departureLng != null &&
+      offer.destinationLat != null &&
+      offer.destinationLng != null
+        ? computeWaypointDetourMinutes(
+            { lat: offer.departureLat, lng: offer.departureLng },
+            { lat: offer.destinationLat, lng: offer.destinationLng },
+            spotCoords
+          )
+        : 0;
+
+    // Check instant approval rules (verified student or regular rider with autoAccept)
+    const isRegularAuto = store.regularRiders.some(
+      (r) =>
+        r.driverId === offer.authorId &&
+        r.passengerId === user.id &&
+        r.autoAccept
+    );
+    const shouldInstantAccept =
+      (offer.approvalMode === 'instant_verified' && user.emailVerified) ||
+      (offer.approvalMode === 'instant_regulars' && isRegularAuto);
+
     const booking: SeatBooking = {
       id: ++store.nextIds.bookings,
       offerId: offer.id,
@@ -1355,13 +1587,21 @@ export class MockApiClient implements RideMateApiClient {
       meetingSpotId: payload.meetingSpotId,
       meetingSpotLabel: payload.meetingSpotLabel.trim(),
       note: payload.note.trim().slice(0, 1000),
-      status: 'pending',
+      status: shouldInstantAccept ? 'accepted' : 'pending',
+      boardingStatus: shouldInstantAccept ? 'waiting' : undefined,
+      estimatedDetourMinutes,
       cancellationKind: null,
       reviewedByPassenger: false,
+      reviewedByDriver: false,
       createdAt: nowIso,
       updatedAt: nowIso,
     };
     store.bookings.unshift(booking);
+
+    if (shouldInstantAccept) {
+      offer.seats = Math.max(0, offer.seats - booking.seatsRequested);
+      if (offer.seats === 0) offer.status = 'full';
+    }
 
     // System message + passenger message
     store.messages.push({
@@ -1369,12 +1609,14 @@ export class MockApiClient implements RideMateApiClient {
       conversationId: conv.id,
       senderId: user.id,
       senderFirstName: user.firstName,
-      body: `Demande de réservation envoyée (${booking.seatsRequested} place${booking.seatsRequested > 1 ? 's' : ''} · ${booking.meetingSpotLabel}).`,
+      body: shouldInstantAccept
+        ? `Réservation confirmée instantanément (${booking.seatsRequested} place${booking.seatsRequested > 1 ? 's' : ''} · ${booking.meetingSpotLabel}).`
+        : `Demande de réservation envoyée (${booking.seatsRequested} place${booking.seatsRequested > 1 ? 's' : ''} · ${booking.meetingSpotLabel}).`,
       emailNotified: true,
       sentAt: nowIso,
       messageType: 'system_booking',
       systemMeta: {
-        event: 'booking_requested',
+        event: shouldInstantAccept ? 'booking_accepted' : 'booking_requested',
         bookingId: booking.id,
         seatsRequested: booking.seatsRequested,
         meetingSpotLabel: booking.meetingSpotLabel,
@@ -1407,7 +1649,8 @@ export class MockApiClient implements RideMateApiClient {
 
   async transitionBooking(
     bookingId: number,
-    action: BookingTransitionAction
+    action: BookingTransitionAction,
+    options?: TransitionBookingOptions
   ): Promise<{ booking: SeatBooking; offer: RideOffer }> {
     await applyResilienceGate();
     const store = loadMockStore();
@@ -1446,11 +1689,19 @@ export class MockApiClient implements RideMateApiClient {
     if (res.cancellationKind !== undefined) {
       booking.cancellationKind = res.cancellationKind;
     }
+    if (action === 'accept') {
+      booking.boardingStatus = 'waiting';
+    }
+    if (action === 'decline') {
+      booking.declineReason = options?.declineReason ?? null;
+      booking.counterProposedSpot = options?.counterProposedSpot ?? null;
+    }
 
     offer.seats = res.nextOfferSeats;
     offer.status = res.nextOfferStatus;
     if (action === 'complete') {
       offer.completedAt = nowIso;
+      offer.tripPhase = 'completed';
     }
 
     const eventMap: Record<
@@ -1851,38 +2102,48 @@ export class MockApiClient implements RideMateApiClient {
       vehicleModel: o.vehicleModel || user.vehicleModel || 'Véhicule personnel',
     }));
 
-    const isNewDriver = reviews.length === 0 && (authorStats.completedRides ?? 0) === 0;
-    const driverBookings = store.bookings.filter((b) => b.driverId === user.id);
-    const decided = driverBookings.filter(
-      (b) => b.status === 'accepted' || b.status === 'completed' || b.status === 'declined'
+    const realMetrics = computeRealDriverMetrics({
+      driverId: user.id,
+      offers: store.offers,
+      bookings: store.bookings,
+      reviews: store.reviews,
+    });
+    const completedRides = Math.max(
+      realMetrics.completedRides,
+      authorStats.completedRides ?? 0
     );
-    const accepted = decided.filter(
-      (b) => b.status === 'accepted' || b.status === 'completed'
-    );
-    const acceptanceRatePercent =
-      decided.length > 0
-        ? Math.round((accepted.length / decided.length) * 100)
-        : isNewDriver
-          ? null
-          : 95;
+    const isNewDriver = reviews.length === 0 && completedRides === 0;
+    const badges: DriverTrackRecord['badges'] = [];
+    if (user.emailVerified) badges.push('verified_campus');
+    if (user.winterTiresEquipped) badges.push('winter_ready');
+    if (completedRides >= 10) badges.push('experienced_10');
+    if (
+      realMetrics.avgResponseMinutes !== null &&
+      realMetrics.avgResponseMinutes <= 15
+    ) {
+      badges.push('fast_responder');
+    }
 
     return {
       driverId: user.id,
       firstName: user.firstName,
       schoolName: user.schoolName ?? 'Campus',
       emailVerified: user.emailVerified,
-      rating: authorStats.rating ?? null,
+      rating: realMetrics.rating ?? authorStats.rating ?? null,
       reviewCount: reviews.length,
-      completedRides: authorStats.completedRides ?? 0,
-      punctualityPercent: isNewDriver ? null : 98,
-      avgResponseMinutes: isNewDriver ? null : 7,
-      acceptanceRatePercent,
+      completedRides,
+      punctualityPercent: realMetrics.punctualityPercent,
+      avgResponseMinutes: realMetrics.avgResponseMinutes,
+      acceptanceRatePercent: realMetrics.acceptanceRatePercent,
       memberSince: user.memberSince ?? '2026',
       vehicleSummary: [user.vehicleModel, user.vehicleColor]
         .filter(Boolean)
         .join(' · '),
       bio: user.bio ?? '',
       isNewDriver,
+      winterTiresEquipped: Boolean(user.winterTiresEquipped),
+      vehiclePowertrain: user.vehiclePowertrain ?? 'gas',
+      badges,
       pastRides,
       reviews: structuredClone(reviews),
     };
@@ -2066,21 +2327,22 @@ export class MockApiClient implements RideMateApiClient {
       payload.originLat != null && payload.originLng != null
         ? { lat: payload.originLat, lng: payload.originLng }
         : findMatchingSpotCoords(payload.originLabel ?? '') ?? {
-            lat: 45.5252,
-            lng: -73.5219,
+            lat: 45.7623,
+            lng: -73.4757,
           };
     const destResolved =
       payload.destinationLat != null && payload.destinationLng != null
         ? { lat: payload.destinationLat, lng: payload.destinationLng }
         : findMatchingSpotCoords(payload.destinationLabel ?? '') ?? {
-            lat: 45.5017,
-            lng: -73.6157,
+            lat: 45.7517,
+            lng: -73.4437,
           };
 
     return buildOfflinePlannedRoute({
-      originLabel: payload.originLabel?.trim() || 'Métro Longueuil',
+      originLabel: payload.originLabel?.trim() || 'Gare Exo Repentigny',
       destinationLabel:
-        payload.destinationLabel?.trim() || 'Université de Montréal',
+        payload.destinationLabel?.trim() ||
+        'Centre de formation professionnelle des Riverains (CFPR)',
       origin: originResolved,
       destination: destResolved,
     });
@@ -2185,15 +2447,15 @@ export class MockApiClient implements RideMateApiClient {
         text: [
           `### Recommended public meeting points near **${loc}**`,
           '',
-          `- **Main transit drop-off zone** (${loc}) — well-lit curb, cameras, and easy turnaround for drivers.`,
-          `- **Closest STM / REM station main entrance** — sheltered waiting area with steady student foot traffic.`,
-          `- **Campus main pavilion forecourt**${params.destination ? ` (${params.destination})` : ''} — clear landmark for return pickups.`,
+          `- **Main drop-off zone** (${loc}) — well-lit curb, cameras, and easy turnaround for drivers.`,
+          `- **Closest Exo station or bus shelter** — sheltered waiting area with steady foot traffic.`,
+          `- **CSSDA school / centre main entrance**${params.destination ? ` (${params.destination})` : ''} — clear landmark for return pickups.`,
         ].join('\n'),
         places: [
           { title: `${loc} — Main drop-off`, uri: enc(`${loc} Québec`) },
           {
-            title: `${params.destination || 'Campus'} — Main entrance`,
-            uri: enc(`${params.destination || loc} campus Québec`),
+            title: `${params.destination || 'CSSDA'} — Main entrance`,
+            uri: enc(`${params.destination || loc} CSSDA Québec`),
           },
         ],
       };
@@ -2203,15 +2465,15 @@ export class MockApiClient implements RideMateApiClient {
       text: [
         `### Points de rencontre publics recommandés près de **${loc}**`,
         '',
-        `- **Dépose-minute principal** (${loc}) — zone éclairée, achalandée et facile d’arrêt pour la voiture.`,
-        `- **Entrée principale de la station STM / REM** — abri visible en hiver et flux étudiant constant.`,
-        `- **Parvis du pavillon principal**${params.destination ? ` (${params.destination})` : ''} — repère simple et sécuritaire pour le retour.`,
+        `- **Dépose-minute principal** (${loc}) — zone éclairée, achalandée et facile d'arrêt pour la voiture.`,
+        `- **Abri Exo ou arrêt d'autobus principal** — abri visible en hiver et repère clair.`,
+        `- **Entrée principale de l'établissement CSSDA**${params.destination ? ` (${params.destination})` : ''} — repère simple et sécuritaire pour le retour.`,
       ].join('\n'),
       places: [
         { title: `${loc} — Dépose-minute`, uri: enc(`${loc} Québec`) },
         {
-          title: `${params.destination || 'Campus'} — Entrée principale`,
-          uri: enc(`${params.destination || loc} campus Québec`),
+          title: `${params.destination || 'CSSDA'} — Entrée principale`,
+          uri: enc(`${params.destination || loc} CSSDA Québec`),
         },
       ],
     };
@@ -2224,22 +2486,22 @@ export class MockApiClient implements RideMateApiClient {
     locale?: Locale;
   }): Promise<GroundingCampusInfoResult> {
     await applyResilienceGate();
-    const corridor = `${params.departure || 'Rive-Sud'} → ${params.destination || 'Campus'}`;
+    const corridor = `${params.departure || 'Repentigny'} → ${params.destination || 'CFP des Riverains'}`;
 
     if (params.mode === 'rules') {
       if (params.locale === 'en') {
         return {
           text: [
-            '### Quebec Non-Profit Carpooling Rules (SAAQ)',
+            '### 100% Free Carpooling Rules (CSSDA)',
             '',
-            '- **Cost sharing only:** Drivers may share actual fuel and operating expenses, never charge commercial fares or generate profit.',
-            '- **Personal auto insurance:** Standard Quebec passenger-vehicle insurance covers non-profit carpooling when no commercial profit is made.',
-            '- **Zero in-app billing:** RideMate Campus does not process payments or take commissions.',
+            '- **Completely free ($0):** RideMate CSSDA is strictly for free mutual aid between CSSDA students and staff. No fares, no fuel charges, no commercial trips.',
+            '- **Personal auto insurance:** Standard Quebec passenger-vehicle insurance covers free carpooling.',
+            '- **Verified CSSDA community:** Access is restricted to @ele.cssda.gouv.qc.ca and @cssda.gouv.qc.ca accounts.',
           ].join('\n'),
           sources: [
             {
-              title: 'SAAQ — Carpooling guidelines (Quebec)',
-              uri: 'https://saaq.gouv.qc.ca/',
+              title: 'CSSDA — Centre de services scolaire des Affluents',
+              uri: 'https://cssda.gouv.qc.ca/',
             },
             {
               title: 'Commission d’accès à l’information — Law 25',
@@ -2250,14 +2512,14 @@ export class MockApiClient implements RideMateApiClient {
       }
       return {
         text: [
-          '### Cadre légal du covoiturage non lucratif au Québec (SAAQ)',
+          '### Cadre du covoiturage 100 % gratuit (CSSDA)',
           '',
-          '- **Partage de frais uniquement :** Le conducteur peut partager les dépenses réelles (carburant, usure) sans réaliser de profit commercial.',
-          '- **Assurance auto personnelle :** Le covoiturage non lucratif occasionnel ou régulier vers le campus est couvert sans permis de transport rémunéré.',
-          '- **Zéro commission :** RideMate Campus ne traite aucun paiement dans l’application.',
+          '- **Entièrement gratuit (0 $) :** RideMate CSSDA est réservé à l’entraide gratuite entre élèves et membres du personnel du CSSDA. Aucun prix ni paiement.',
+          '- **Assurance auto personnelle :** Le covoiturage gratuit entre collègues ou élèves est couvert par votre assurance personnelle.',
+          '- **Réseau fermé CSSDA :** Accès strictement réservé aux comptes @ele.cssda.gouv.qc.ca et @cssda.gouv.qc.ca.',
         ].join('\n'),
         sources: [
-          { title: 'SAAQ — Sécurité routière et covoiturage', uri: 'https://saaq.gouv.qc.ca/' },
+          { title: 'CSSDA — Centre de services scolaire des Affluents', uri: 'https://cssda.gouv.qc.ca/' },
           { title: 'CAI — Loi 25 sur la protection des renseignements', uri: 'https://www.cai.gouv.qc.ca/' },
         ],
       };
@@ -2268,13 +2530,13 @@ export class MockApiClient implements RideMateApiClient {
         text: [
           `### Commute advisory for **${corridor}**`,
           '',
-          '- **Peak window (07:30–08:45):** Allow 8–12 extra minutes across bridges (Jacques-Cartier, Samuel-De Champlain, A-15) and reserve HOV/carpool lanes where signed.',
+          '- **Peak window (07:20–08:30):** Allow 5–10 extra minutes along A-640, A-40, and boul. des Seigneurs / Notre-Dame.',
           '- **Winter readiness:** Confirm pickup spot visibility 10 minutes ahead in snow or freezing rain.',
-          '- **Transit backup:** Most listed hubs connect directly to STM metro, REM, or Exo commuter lines.',
+          '- **Transit backup:** Main meeting spots connect directly to Exo Mascouche train stations and Exo Terrebonne/Repentigny buses.',
         ].join('\n'),
         sources: [
           { title: 'Québec 511 — Live road conditions', uri: 'https://www.quebec511.info/' },
-          { title: 'STM — Metro & bus status', uri: 'https://www.stm.info/' },
+          { title: 'Exo — Lanaudière transit status', uri: 'https://exo.quebec/' },
         ],
       };
     }
@@ -2283,15 +2545,1020 @@ export class MockApiClient implements RideMateApiClient {
       text: [
         `### Info circulation pour **${corridor}**`,
         '',
-        '- **Pointe matinale (7 h 30 – 8 h 45) :** Prévoyez 8 à 12 minutes de marge sur les ponts (Jacques-Cartier, Samuel-De Champlain, A-15) et utilisez les voies réservées covoiturage (2+ occupants).',
-        '- **Météo & hiver :** Confirmez le repère exact 10 minutes avant l’arrivée par messagerie.',
-        '- **Correspondances :** Les pôles proposés sont reliés au métro STM, au REM ou aux trains Exo.',
+        '- **Pointe matinale (7 h 20 – 8 h 30) :** Prévoyez 5 à 10 minutes de marge sur les autoroutes 640 et 40 ainsi que sur les axes Notre-Dame et des Seigneurs.',
+        '- **Météo & hiver :** Confirmez le repère exact 10 minutes avant le départ par messagerie.',
+        '- **Correspondances :** Les points de rencontre sont reliés aux gares Exo Mascouche / Terrebonne / Repentigny et aux autobus Exo.',
       ].join('\n'),
       sources: [
         { title: 'Québec 511 — État du réseau routier', uri: 'https://www.quebec511.info/' },
-        { title: 'STM — État du service métro et bus', uri: 'https://www.stm.info/' },
+        { title: 'Exo — État du service train et autobus', uri: 'https://exo.quebec/' },
       ],
     };
+  }
+
+  // =========================================================================
+  // Driver Suite v4 Operations (Readiness, Templates, Series, Broadcast, Live, Waitlist, Ledger, Regulars, Mutual Reviews)
+  // =========================================================================
+
+  async updateDriverReadiness(
+    payload: UpdateProfilePayload
+  ): Promise<{ user: UserProfile; readiness: DriverReadinessReport }> {
+    const { user } = await this.updateProfile(payload);
+    const readiness = computeDriverReadiness(user);
+    return { user, readiness };
+  }
+
+  async listRideTemplates(): Promise<RideTemplate[]> {
+    await applyResilienceGate({ allowOffline: true });
+    const store = loadMockStore();
+    if (!store.activeUserId) return [];
+    return structuredClone(
+      store.rideTemplates.filter((t) => t.ownerId === store.activeUserId)
+    );
+  }
+
+  async saveRideTemplate(
+    payload: SaveRideTemplatePayload
+  ): Promise<{ template: RideTemplate }> {
+    await applyResilienceGate();
+    const store = loadMockStore();
+    const user = requireActiveUser(store);
+    const mine = store.rideTemplates.filter((t) => t.ownerId === user.id);
+    if (mine.length >= 15) {
+      throw new ApiError('Maximum 15 ride templates reached', {
+        code: 'max_templates_reached',
+        status: 409,
+      });
+    }
+    const template: RideTemplate = {
+      id: `tpl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      ownerId: user.id,
+      name: payload.name.trim().slice(0, 80) || `${payload.departure} → ${payload.destination}`,
+      departure: payload.departure.trim(),
+      destination: payload.destination.trim(),
+      departureLat: payload.departureLat ?? null,
+      departureLng: payload.departureLng ?? null,
+      destinationLat: payload.destinationLat ?? null,
+      destinationLng: payload.destinationLng ?? null,
+      defaultTime: payload.defaultTime || '08:00',
+      seats: Math.max(1, Math.min(MAX_SEATS, payload.seats)),
+      createReturnTrip: payload.createReturnTrip,
+      returnTime: payload.returnTime,
+      approvalMode: payload.approvalMode,
+      costShareMode: payload.costShareMode,
+      waitWindowMinutes: payload.waitWindowMinutes,
+      maxDetourMinutes: payload.maxDetourMinutes,
+      campusOnly: payload.campusOnly,
+      maxBackSeatTwo: payload.maxBackSeatTwo,
+      approvedMeetingSpots: structuredClone(payload.approvedMeetingSpots),
+      ridePreferences: [...payload.ridePreferences],
+      description: payload.description.trim().slice(0, 500),
+      createdAt: new Date().toISOString(),
+    };
+    store.rideTemplates.unshift(template);
+    appendMockEvent(store, 'driver', 'ride_template_saved', template.name);
+    saveMockStore(store);
+    return { template: structuredClone(template) };
+  }
+
+  async deleteRideTemplate(templateId: string): Promise<{ deleted: true }> {
+    await applyResilienceGate();
+    const store = loadMockStore();
+    const user = requireActiveUser(store);
+    store.rideTemplates = store.rideTemplates.filter(
+      (t) => !(t.id === templateId && t.ownerId === user.id)
+    );
+    saveMockStore(store);
+    return { deleted: true };
+  }
+
+  async getCorridorDemand(params: {
+    origin: string;
+    destination: string;
+  }): Promise<DriverDemandSignal> {
+    await applyResilienceGate({ allowOffline: true });
+    const store = loadMockStore();
+    const qOrigin = stripDiacritics(params.origin).toLowerCase().trim();
+    const qDest = stripDiacritics(params.destination).toLowerCase().trim();
+    if (!qOrigin && !qDest) {
+      return { matchingAlertsCount: 0, suggestedSlots: ['07:45', '08:15'] };
+    }
+    const matching = store.corridorAlerts.filter((a) => {
+      const aO = stripDiacritics(a.origin).toLowerCase();
+      const aD = stripDiacritics(a.destination).toLowerCase();
+      const oHit =
+        !qOrigin || aO.includes(qOrigin.slice(0, 6)) || qOrigin.includes(aO.slice(0, 6));
+      const dHit =
+        !qDest || aD.includes(qDest.slice(0, 6)) || qDest.includes(aD.slice(0, 6));
+      return oHit && dHit;
+    });
+    return {
+      matchingAlertsCount: matching.length,
+      suggestedSlots: ['07:45', '08:15', '16:45'],
+    };
+  }
+
+  async mutateOfferSeries(payload: SeriesMutationPayload): Promise<{
+    affectedOffers: RideOffer[];
+    notifiedPassengersCount: number;
+  }> {
+    await applyResilienceGate();
+    const store = loadMockStore();
+    const user = requireActiveUser(store);
+
+    const seriesOffers = store.offers
+      .filter(
+        (o) =>
+          o.seriesId === payload.seriesId &&
+          o.authorId === user.id &&
+          o.status !== 'deleted' &&
+          o.status !== 'expired'
+      )
+      .sort(
+        (a, b) =>
+          new Date(a.departureTime).getTime() - new Date(b.departureTime).getTime()
+      );
+
+    if (seriesOffers.length === 0) {
+      throw new ApiError('Series not found', { code: 'not_found', status: 404 });
+    }
+
+    const pivot = payload.pivotOfferId
+      ? seriesOffers.find((o) => o.id === payload.pivotOfferId)
+      : seriesOffers[0];
+    const pivotMs = pivot ? new Date(pivot.departureTime).getTime() : 0;
+
+    let targets = seriesOffers.filter((o) => {
+      if (payload.scope === 'single') return o.id === pivot?.id;
+      if (payload.scope === 'following')
+        return new Date(o.departureTime).getTime() >= pivotMs;
+      return true;
+    });
+
+    if (payload.preserveOccupied) {
+      targets = targets.filter(
+        (o) =>
+          !store.bookings.some(
+            (b) => b.offerId === o.id && b.status === 'accepted'
+          )
+      );
+    }
+
+    const now = new Date();
+    const nowIso = now.toISOString();
+    let notifiedPassengersCount = 0;
+
+    for (const offer of targets) {
+      if (payload.action === 'pause') {
+        offer.pausedAt = nowIso;
+        offer.status = 'full';
+      } else if (payload.action === 'resume') {
+        offer.pausedAt = null;
+        if (offer.seats > 0) offer.status = 'open';
+      } else if (payload.action === 'cancel') {
+        offer.status = 'deleted';
+      } else if (
+        payload.action === 'update_time' &&
+        payload.newTime &&
+        /^\d{2}:\d{2}$/.test(payload.newTime)
+      ) {
+        const dStr = getMontrealDateString(offer.departureTime);
+        offer.departureTime = buildMontrealIso(dStr, payload.newTime);
+      }
+
+      const confirmed = store.bookings.filter(
+        (b) =>
+          b.offerId === offer.id &&
+          (b.status === 'accepted' || b.status === 'pending')
+      );
+      for (const b of confirmed) {
+        if (payload.action === 'cancel') {
+          b.status = 'cancelled';
+          b.cancellationKind = classifyCancellationTiming(offer.departureTime, now);
+          b.updatedAt = nowIso;
+        }
+        if (payload.action !== 'resume') {
+          notifiedPassengersCount += 1;
+          store.messages.push({
+            id: ++store.nextIds.messages,
+            conversationId: b.conversationId,
+            senderId: user.id,
+            senderFirstName: user.firstName,
+            body:
+              payload.action === 'cancel'
+                ? `Départ de série annulé par ${user.firstName}.`
+                : payload.action === 'pause'
+                  ? `Départ mis en pause par ${user.firstName}.`
+                  : `Horaire mis à jour par ${user.firstName}.`,
+            emailNotified: true,
+            sentAt: nowIso,
+            messageType: 'system_booking',
+            systemMeta: {
+              event:
+                payload.action === 'cancel'
+                  ? 'booking_cancelled'
+                  : payload.action === 'pause'
+                    ? 'series_paused'
+                    : 'offer_modified',
+              bookingId: b.id,
+              seatsRequested: b.seatsRequested,
+              actorName: user.firstName,
+            },
+          });
+          const conv = store.conversations.find((c) => c.id === b.conversationId);
+          if (conv && !conv.unreadByUserIds.includes(b.passengerId)) {
+            conv.unreadByUserIds.push(b.passengerId);
+          }
+        }
+      }
+    }
+
+    appendMockEvent(
+      store,
+      'driver',
+      'series_updated',
+      `Series ${payload.seriesId}: ${payload.action} (${targets.length} rides)`
+    );
+    saveMockStore(store);
+
+    return {
+      affectedOffers: targets.map((o) => hydrateOffer(store, o)),
+      notifiedPassengersCount,
+    };
+  }
+
+  async broadcastToOfferPassengers(
+    payload: BroadcastToOfferPayload
+  ): Promise<{ sentCount: number; conversationIds: number[] }> {
+    await applyResilienceGate();
+    const store = loadMockStore();
+    const user = requireActiveUser(store);
+    const offer = store.offers.find(
+      (o) => o.id === payload.offerId && o.status !== 'deleted'
+    );
+    if (!offer) {
+      throw new ApiError('Offer not found', { code: 'not_found', status: 404 });
+    }
+    if (offer.authorId !== user.id) {
+      throw new ApiError('Forbidden', { code: 'forbidden', status: 403 });
+    }
+
+    // Rate limit: max 3 broadcasts per 15 min per offer
+    const fifteenMinAgo = Date.now() - 15 * 60_000;
+    const recentBroadcasts = store.broadcastHistory.filter(
+      (b) =>
+        b.offerId === offer.id && new Date(b.sentAt).getTime() >= fifteenMinAgo
+    );
+    if (recentBroadcasts.length >= 3) {
+      throw new ApiError('Broadcast rate limit reached (max 3 per 15 minutes).', {
+        code: 'broadcast_rate_limited',
+        status: 429,
+      });
+    }
+
+    const confirmed = store.bookings.filter(
+      (b) => b.offerId === offer.id && b.status === 'accepted'
+    );
+    if (confirmed.length === 0) {
+      throw new ApiError('No confirmed passengers to notify.', {
+        code: 'no_confirmed_passengers',
+        status: 400,
+      });
+    }
+
+    const nowIso = new Date().toISOString();
+    const text = payload.body.trim().slice(0, 500);
+    if (payload.kind === 'delay' && payload.delayMinutes) {
+      offer.delayMinutes = (offer.delayMinutes ?? 0) + payload.delayMinutes;
+    }
+
+    const conversationIds: number[] = [];
+    for (const b of confirmed) {
+      conversationIds.push(b.conversationId);
+      store.messages.push({
+        id: ++store.nextIds.messages,
+        conversationId: b.conversationId,
+        senderId: user.id,
+        senderFirstName: user.firstName,
+        body: text,
+        emailNotified: true,
+        sentAt: nowIso,
+        messageType: 'system_booking',
+        systemMeta: {
+          event:
+            payload.kind === 'delay'
+              ? 'trip_delayed'
+              : payload.kind === 'arrived'
+                ? 'driver_arrived'
+                : 'driver_broadcast',
+          bookingId: b.id,
+          seatsRequested: b.seatsRequested,
+          delayMinutes: payload.delayMinutes,
+          actorName: user.firstName,
+          broadcastText: text,
+        },
+      });
+      const conv = store.conversations.find((c) => c.id === b.conversationId);
+      if (conv && !conv.unreadByUserIds.includes(b.passengerId)) {
+        conv.unreadByUserIds.push(b.passengerId);
+      }
+    }
+
+    store.broadcastHistory.push({ offerId: offer.id, sentAt: nowIso });
+    appendMockEvent(
+      store,
+      'driver',
+      payload.kind === 'delay' ? 'delay_announced' : 'broadcast_sent',
+      `Sent to ${confirmed.length} passenger(s) on offer #${offer.id}`
+    );
+    saveMockStore(store);
+
+    return { sentCount: confirmed.length, conversationIds };
+  }
+
+  async updateTripPhase(payload: TripPhaseMutationPayload): Promise<{
+    offer: RideOffer;
+    bookings: SeatBooking[];
+    ledgerEntry?: DriverFuelLedgerEntry | null;
+  }> {
+    await applyResilienceGate();
+    const store = loadMockStore();
+    const user = requireActiveUser(store);
+    const offer = store.offers.find(
+      (o) => o.id === payload.offerId && o.status !== 'deleted'
+    );
+    if (!offer) {
+      throw new ApiError('Offer not found', { code: 'not_found', status: 404 });
+    }
+    if (offer.authorId !== user.id) {
+      throw new ApiError('Forbidden', { code: 'forbidden', status: 403 });
+    }
+
+    // Idempotent offline replay check
+    if (
+      payload.clientMutationId &&
+      store.appliedMutationIds.includes(payload.clientMutationId)
+    ) {
+      return {
+        offer: hydrateOffer(store, offer),
+        bookings: structuredClone(
+          store.bookings.filter((b) => b.offerId === offer.id)
+        ),
+        ledgerEntry:
+          store.driverLedger.find((l) => l.offerId === offer.id) ?? null,
+      };
+    }
+
+    const currentPhase = offer.tripPhase ?? 'scheduled';
+    if (
+      currentPhase !== payload.nextPhase &&
+      !canTransitionTripPhase(currentPhase, payload.nextPhase)
+    ) {
+      throw new ApiError(`Invalid phase transition ${currentPhase} → ${payload.nextPhase}`, {
+        code: 'invalid_phase_transition',
+        status: 409,
+      });
+    }
+
+    const now = new Date();
+    const nowIso = now.toISOString();
+    offer.tripPhase = payload.nextPhase;
+    let ledgerEntry: DriverFuelLedgerEntry | null = null;
+
+    const offerBookings = store.bookings.filter((b) => b.offerId === offer.id);
+    const confirmedBookings = offerBookings.filter((b) => b.status === 'accepted');
+
+    if (payload.nextPhase === 'boarding') {
+      offer.driverArrivedAt = nowIso;
+      const plate = resolveVisibleLicensePlate({
+        plate: user.licensePlate,
+        revealFullPlateAtPickup: user.revealFullPlateAtPickup,
+        isAcceptedPassenger: true,
+        departureTime: offer.departureTime,
+        tripPhase: 'boarding',
+        now,
+      });
+      for (const b of confirmedBookings) {
+        store.messages.push({
+          id: ++store.nextIds.messages,
+          conversationId: b.conversationId,
+          senderId: user.id,
+          senderFirstName: user.firstName,
+          body: `${user.firstName} est arrivé au point de rencontre (${offer.vehicleModel}${plate ? ` · ${plate}` : ''}).`,
+          emailNotified: true,
+          sentAt: nowIso,
+          messageType: 'system_booking',
+          systemMeta: {
+            event: 'driver_arrived',
+            bookingId: b.id,
+            seatsRequested: b.seatsRequested,
+            actorName: user.firstName,
+            maskedPlate: plate,
+          },
+        });
+        const conv = store.conversations.find((c) => c.id === b.conversationId);
+        if (conv && !conv.unreadByUserIds.includes(b.passengerId)) {
+          conv.unreadByUserIds.push(b.passengerId);
+        }
+      }
+    } else if (payload.nextPhase === 'in_progress') {
+      offer.startedAt = nowIso;
+      for (const b of confirmedBookings) {
+        store.messages.push({
+          id: ++store.nextIds.messages,
+          conversationId: b.conversationId,
+          senderId: user.id,
+          senderFirstName: user.firstName,
+          body: `Trajet démarré vers ${offer.destination}.`,
+          emailNotified: true,
+          sentAt: nowIso,
+          messageType: 'system_booking',
+          systemMeta: {
+            event: 'trip_started',
+            bookingId: b.id,
+            seatsRequested: b.seatsRequested,
+            actorName: user.firstName,
+          },
+        });
+      }
+    } else if (payload.nextPhase === 'completed') {
+      offer.completedAt = nowIso;
+      offer.status = 'expired';
+
+      const explicitBoardedSet = payload.onboardBookingIds
+        ? new Set(payload.onboardBookingIds)
+        : null;
+
+      let onboardPassengers = 0;
+      for (const b of offerBookings) {
+        if (b.status === 'accepted') {
+          if (explicitBoardedSet) {
+            b.boardingStatus = explicitBoardedSet.has(b.id) ? 'onboard' : 'no_show';
+          } else if (!b.boardingStatus || b.boardingStatus === 'waiting') {
+            b.boardingStatus = 'onboard';
+          }
+          if (b.boardingStatus === 'onboard') {
+            onboardPassengers += b.seatsRequested;
+          }
+          b.status = 'completed';
+          b.updatedAt = nowIso;
+          store.messages.push({
+            id: ++store.nextIds.messages,
+            conversationId: b.conversationId,
+            senderId: user.id,
+            senderFirstName: user.firstName,
+            body: 'Trajet terminé. Vous pouvez maintenant publier un avis vérifié.',
+            emailNotified: true,
+            sentAt: nowIso,
+            messageType: 'system_booking',
+            systemMeta: {
+              event: 'ride_completed',
+              bookingId: b.id,
+              seatsRequested: b.seatsRequested,
+              actorName: user.firstName,
+            },
+          });
+        } else if (b.status === 'pending') {
+          b.status = 'expired';
+          b.updatedAt = nowIso;
+        }
+      }
+
+      // Expire remaining waitlist entries on this offer
+      for (const wl of store.waitlist) {
+        if (wl.offerId === offer.id && wl.status === 'waiting') {
+          wl.status = 'expired';
+        }
+      }
+
+      const distanceKm = offer.estimatedKm ?? estimateOfferDistanceKm(offer);
+      const actualOccupants = Math.max(2, 1 + onboardPassengers);
+      const saaq = computeDynamicSaaqShare({
+        distanceKm,
+        actualOccupants,
+        powertrain: user.vehiclePowertrain ?? 'gas',
+        costShareMode: 'free',
+      });
+
+      const existingLedgerIdx = store.driverLedger.findIndex(
+        (l) => l.offerId === offer.id
+      );
+      ledgerEntry = {
+        id:
+          existingLedgerIdx >= 0
+            ? store.driverLedger[existingLedgerIdx].id
+            : `ldg-${Date.now()}`,
+        driverId: user.id,
+        offerId: offer.id,
+        corridor: `${offer.departure} → ${offer.destination}`,
+        departureIso: offer.departureTime,
+        completedAt: nowIso,
+        distanceKm: saaq.distanceKm,
+        seatsOffered: offer.initialSeats ?? Math.max(1, offer.seats + onboardPassengers),
+        onboardPassengers,
+        actualOccupants,
+        powertrain: saaq.powertrain,
+        costShareMode: 'free',
+        estimatedOperatingCostCad: 0,
+        suggestedPerPassengerCad: 0,
+        saaqCeilingPerPassengerCad: 0,
+        co2SavedKg: computeCo2SavedKg(distanceKm, onboardPassengers),
+        settledOffApp: true,
+      };
+      if (existingLedgerIdx >= 0) {
+        store.driverLedger[existingLedgerIdx] = ledgerEntry;
+      } else {
+        store.driverLedger.unshift(ledgerEntry);
+      }
+    }
+
+    if (payload.clientMutationId) {
+      store.appliedMutationIds.push(payload.clientMutationId);
+    }
+
+    appendMockEvent(
+      store,
+      'driver',
+      `trip_phase_${payload.nextPhase}`,
+      `Offer #${offer.id} → ${payload.nextPhase}`
+    );
+    saveMockStore(store);
+
+    return {
+      offer: hydrateOffer(store, offer),
+      bookings: structuredClone(
+        store.bookings.filter((b) => b.offerId === offer.id)
+      ),
+      ledgerEntry,
+    };
+  }
+
+  async updatePassengerBoarding(
+    payload: BoardingMutationPayload
+  ): Promise<{ booking: SeatBooking }> {
+    await applyResilienceGate();
+    const store = loadMockStore();
+    const user = requireActiveUser(store);
+    const offer = store.offers.find((o) => o.id === payload.offerId);
+    const booking = store.bookings.find(
+      (b) => b.id === payload.bookingId && b.offerId === payload.offerId
+    );
+    if (!offer || !booking) {
+      throw new ApiError('Booking not found', { code: 'not_found', status: 404 });
+    }
+    if (offer.authorId !== user.id) {
+      throw new ApiError('Forbidden', { code: 'forbidden', status: 403 });
+    }
+    if (booking.status === 'cancelled') {
+      throw new ApiError('Passenger already cancelled this seat.', {
+        code: 'booking_already_cancelled',
+        status: 409,
+      });
+    }
+    if (
+      payload.boardingStatus === 'no_show' &&
+      !payload.overrideWaitWindow
+    ) {
+      const waitMs = (offer.waitWindowMinutes ?? 5) * 60_000;
+      const depMs = new Date(offer.departureTime).getTime();
+      if (Date.now() < depMs + waitMs) {
+        throw new ApiError('Wait window has not elapsed yet.', {
+          code: 'wait_window_active',
+          status: 400,
+        });
+      }
+    }
+
+    const nowIso = new Date().toISOString();
+    booking.boardingStatus = payload.boardingStatus;
+    booking.updatedAt = nowIso;
+
+    if (
+      payload.boardingStatus === 'onboard' ||
+      payload.boardingStatus === 'no_show'
+    ) {
+      store.messages.push({
+        id: ++store.nextIds.messages,
+        conversationId: booking.conversationId,
+        senderId: user.id,
+        senderFirstName: user.firstName,
+        body:
+          payload.boardingStatus === 'onboard'
+            ? `${booking.passenger.firstName} confirmé à bord.`
+            : `${booking.passenger.firstName} marqué absent au point de rencontre.`,
+        emailNotified: true,
+        sentAt: nowIso,
+        messageType: 'system_booking',
+        systemMeta: {
+          event:
+            payload.boardingStatus === 'onboard'
+              ? 'passenger_boarded'
+              : 'passenger_no_show',
+          bookingId: booking.id,
+          seatsRequested: booking.seatsRequested,
+          actorName: booking.passenger.firstName,
+        },
+      });
+    }
+
+    if (payload.clientMutationId) {
+      store.appliedMutationIds.push(payload.clientMutationId);
+    }
+
+    appendMockEvent(
+      store,
+      'driver',
+      `boarding_${payload.boardingStatus}`,
+      `Booking #${booking.id} → ${payload.boardingStatus}`
+    );
+    saveMockStore(store);
+    return { booking: structuredClone(booking) };
+  }
+
+  async listOfferWaitlist(offerId: number): Promise<WaitlistEntry[]> {
+    await applyResilienceGate({ allowOffline: true });
+    const store = loadMockStore();
+    return structuredClone(
+      store.waitlist.filter((w) => w.offerId === offerId && w.status === 'waiting')
+    );
+  }
+
+  async joinOfferWaitlist(params: {
+    offerId: number;
+    seatsRequested: number;
+    meetingSpotLabel: string;
+  }): Promise<{ entry: WaitlistEntry }> {
+    await applyResilienceGate();
+    const store = loadMockStore();
+    const user = requireActiveUser(store);
+    const offer = store.offers.find(
+      (o) => o.id === params.offerId && o.status !== 'deleted'
+    );
+    if (!offer) {
+      throw new ApiError('Offer not found', { code: 'not_found', status: 404 });
+    }
+    if (offer.authorId === user.id) {
+      throw new ApiError('Cannot join waitlist on own offer', {
+        code: 'cannot_book_own_offer',
+        status: 400,
+      });
+    }
+    const existing = store.waitlist.filter(
+      (w) => w.offerId === offer.id && w.status === 'waiting'
+    );
+    if (existing.some((w) => w.passengerId === user.id)) {
+      throw new ApiError('Already on waitlist', {
+        code: 'already_on_waitlist',
+        status: 409,
+      });
+    }
+    if (existing.length >= 5) {
+      throw new ApiError('Waitlist full (max 5)', {
+        code: 'waitlist_full',
+        status: 409,
+      });
+    }
+
+    const entry: WaitlistEntry = {
+      id: `wl-${Date.now()}`,
+      offerId: offer.id,
+      passengerId: user.id,
+      passenger: computeAuthorStats(store, user),
+      seatsRequested: Math.max(1, Math.min(2, params.seatsRequested)),
+      meetingSpotLabel: params.meetingSpotLabel.trim() || offer.departure,
+      status: 'waiting',
+      createdAt: new Date().toISOString(),
+    };
+    store.waitlist.push(entry);
+    saveMockStore(store);
+    return { entry: structuredClone(entry) };
+  }
+
+  async promoteWaitlistEntry(
+    offerId: number,
+    entryId: string
+  ): Promise<{ booking: SeatBooking; offer: RideOffer }> {
+    await applyResilienceGate();
+    const store = loadMockStore();
+    const driver = requireActiveUser(store);
+    const offer = store.offers.find(
+      (o) => o.id === offerId && o.status !== 'deleted'
+    );
+    const entry = store.waitlist.find(
+      (w) => w.id === entryId && w.offerId === offerId && w.status === 'waiting'
+    );
+    if (!offer || !entry) {
+      throw new ApiError('Waitlist entry not found', {
+        code: 'not_found',
+        status: 404,
+      });
+    }
+    if (offer.authorId !== driver.id) {
+      throw new ApiError('Forbidden', { code: 'forbidden', status: 403 });
+    }
+    if (offer.seats < entry.seatsRequested) {
+      throw new ApiError('Not enough free seats to promote from waitlist', {
+        code: 'insufficient_seats',
+        status: 409,
+      });
+    }
+
+    const nowIso = new Date().toISOString();
+    let conv = store.conversations.find(
+      (c) => c.offerId === offer.id && c.initiatorId === entry.passengerId
+    );
+    if (!conv) {
+      conv = {
+        id: ++store.nextIds.conversations,
+        offerId: offer.id,
+        initiatorId: entry.passengerId,
+        createdAt: nowIso,
+        unreadByUserIds: [entry.passengerId],
+      };
+      store.conversations.unshift(conv);
+    }
+
+    const booking: SeatBooking = {
+      id: ++store.nextIds.bookings,
+      offerId: offer.id,
+      conversationId: conv.id,
+      passengerId: entry.passengerId,
+      passenger: structuredClone(entry.passenger),
+      driverId: driver.id,
+      seatsRequested: entry.seatsRequested,
+      meetingSpotId: 'waitlist-promoted',
+      meetingSpotLabel: entry.meetingSpotLabel,
+      note: '',
+      status: 'accepted',
+      boardingStatus: 'waiting',
+      cancellationKind: null,
+      reviewedByPassenger: false,
+      reviewedByDriver: false,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    store.bookings.unshift(booking);
+    offer.seats = Math.max(0, offer.seats - entry.seatsRequested);
+    if (offer.seats === 0) offer.status = 'full';
+    entry.status = 'promoted';
+
+    store.messages.push({
+      id: ++store.nextIds.messages,
+      conversationId: conv.id,
+      senderId: driver.id,
+      senderFirstName: driver.firstName,
+      body: `Place libérée ! ${driver.firstName} vous a confirmé depuis la liste d’attente.`,
+      emailNotified: true,
+      sentAt: nowIso,
+      messageType: 'system_booking',
+      systemMeta: {
+        event: 'waitlist_promoted',
+        bookingId: booking.id,
+        seatsRequested: booking.seatsRequested,
+        actorName: driver.firstName,
+      },
+    });
+
+    appendMockEvent(
+      store,
+      'driver',
+      'waitlist_promoted',
+      `Promoted ${entry.passenger.firstName} on offer #${offer.id}`
+    );
+    saveMockStore(store);
+
+    return {
+      booking: structuredClone(booking),
+      offer: hydrateOffer(store, offer),
+    };
+  }
+
+  async listDriverLedger(
+    period: 'month' | 'term' | 'all' = 'all'
+  ): Promise<{
+    entries: DriverFuelLedgerEntry[];
+    summary: DriverLedgerSummary;
+  }> {
+    await applyResilienceGate({ allowOffline: true });
+    const store = loadMockStore();
+    if (!store.activeUserId) {
+      return { entries: [], summary: summarizeDriverLedger([]) };
+    }
+    const nowMs = Date.now();
+    const cutoffMs =
+      period === 'month'
+        ? nowMs - 30 * 86_400_000
+        : period === 'term'
+          ? nowMs - 120 * 86_400_000
+          : 0;
+
+    const entries = store.driverLedger
+      .filter(
+        (e) =>
+          e.driverId === store.activeUserId &&
+          new Date(e.completedAt).getTime() >= cutoffMs
+      )
+      .sort(
+        (a, b) =>
+          new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime()
+      );
+
+    return {
+      entries: structuredClone(entries),
+      summary: summarizeDriverLedger(entries),
+    };
+  }
+
+  async setLedgerSettled(
+    entryId: string,
+    settledOffApp: boolean
+  ): Promise<{ entry: DriverFuelLedgerEntry }> {
+    await applyResilienceGate();
+    const store = loadMockStore();
+    const user = requireActiveUser(store);
+    const entry = store.driverLedger.find(
+      (e) => e.id === entryId && e.driverId === user.id
+    );
+    if (!entry) {
+      throw new ApiError('Ledger entry not found', {
+        code: 'not_found',
+        status: 404,
+      });
+    }
+    entry.settledOffApp = settledOffApp;
+    saveMockStore(store);
+    return { entry: structuredClone(entry) };
+  }
+
+  async listRegularRiders(): Promise<RegularRider[]> {
+    await applyResilienceGate({ allowOffline: true });
+    const store = loadMockStore();
+    if (!store.activeUserId) return [];
+    return structuredClone(
+      store.regularRiders.filter((r) => r.driverId === store.activeUserId)
+    );
+  }
+
+  async upsertRegularRider(params: {
+    passengerId: number;
+    autoAccept?: boolean;
+  }): Promise<{ regular: RegularRider }> {
+    await applyResilienceGate();
+    const store = loadMockStore();
+    const driver = requireActiveUser(store);
+    const passenger = store.users.find(
+      (u) => u.id === params.passengerId && !u.deletedAt
+    );
+    if (!passenger || passenger.id === driver.id) {
+      throw new ApiError('Passenger not found', {
+        code: 'not_found',
+        status: 404,
+      });
+    }
+
+    const existing = store.regularRiders.find(
+      (r) => r.driverId === driver.id && r.passengerId === passenger.id
+    );
+    const nowIso = new Date().toISOString();
+    if (existing) {
+      if (params.autoAccept !== undefined) existing.autoAccept = params.autoAccept;
+      existing.lastRideAt = nowIso;
+      saveMockStore(store);
+      return { regular: structuredClone(existing) };
+    }
+
+    const ridesTogether = Math.max(
+      1,
+      store.bookings.filter(
+        (b) =>
+          b.driverId === driver.id &&
+          b.passengerId === passenger.id &&
+          b.status === 'completed'
+      ).length
+    );
+
+    const regular: RegularRider = {
+      id: `reg-${driver.id}-${passenger.id}`,
+      driverId: driver.id,
+      passengerId: passenger.id,
+      passengerName: passenger.firstName,
+      passengerSchool: passenger.schoolName ?? 'Campus',
+      ridesTogether,
+      autoAccept: Boolean(params.autoAccept),
+      lastRideAt: nowIso,
+      createdAt: nowIso,
+    };
+    store.regularRiders.unshift(regular);
+    appendMockEvent(
+      store,
+      'driver',
+      'regular_rider_added',
+      `${passenger.firstName} added to regular riders`
+    );
+    saveMockStore(store);
+    return { regular: structuredClone(regular) };
+  }
+
+  async removeRegularRider(passengerId: number): Promise<{ removed: true }> {
+    await applyResilienceGate();
+    const store = loadMockStore();
+    const driver = requireActiveUser(store);
+    store.regularRiders = store.regularRiders.filter(
+      (r) => !(r.driverId === driver.id && r.passengerId === passengerId)
+    );
+    saveMockStore(store);
+    return { removed: true };
+  }
+
+  async submitPassengerReview(params: {
+    bookingId: number;
+    rating: number;
+    tags: Array<'punctual' | 'respectful' | 'clear_comms'>;
+    comment: string;
+  }): Promise<{ review: PassengerReview }> {
+    await applyResilienceGate();
+    const store = loadMockStore();
+    const driver = requireActiveUser(store);
+    const booking = store.bookings.find((b) => b.id === params.bookingId);
+    if (!booking) {
+      throw new ApiError('Booking not found', { code: 'not_found', status: 404 });
+    }
+    const check = canDriverReviewPassenger({
+      driverId: driver.id,
+      bookingDriverId: booking.driverId,
+      bookingStatus: booking.status,
+      boardingStatus: booking.boardingStatus,
+      alreadyReviewedByDriver: Boolean(booking.reviewedByDriver),
+    });
+    if (!check.allowed) {
+      throw new ApiError(check.reason ?? 'Review not allowed', {
+        code: check.reason ?? 'review_not_allowed',
+        status: 403,
+      });
+    }
+
+    const offer = store.offers.find((o) => o.id === booking.offerId);
+    const review: PassengerReview = {
+      id: `prev-${Date.now()}`,
+      bookingId: booking.id,
+      driverId: driver.id,
+      passengerId: booking.passengerId,
+      passengerName: booking.passenger.firstName,
+      rating: Math.max(1, Math.min(5, Math.round(params.rating))),
+      tags: [...params.tags],
+      comment: params.comment.trim().slice(0, 300),
+      corridor: offer ? `${offer.departure} → ${offer.destination}` : '',
+      createdAt: new Date().toISOString(),
+    };
+    store.passengerReviews.unshift(review);
+    booking.reviewedByDriver = true;
+    appendMockEvent(
+      store,
+      'driver',
+      'passenger_reviewed',
+      `Reviewed ${booking.passenger.firstName} (${review.rating}/5)`
+    );
+    saveMockStore(store);
+    return { review: structuredClone(review) };
+  }
+
+  async replyToDriverReview(params: {
+    reviewId: string;
+    reply: string;
+  }): Promise<{ review: DriverReview }> {
+    await applyResilienceGate();
+    const store = loadMockStore();
+    const driver = requireActiveUser(store);
+    const review = store.reviews.find((r) => r.id === params.reviewId);
+    if (!review) {
+      throw new ApiError('Review not found', { code: 'not_found', status: 404 });
+    }
+    if (review.driverId !== driver.id) {
+      throw new ApiError('Forbidden', { code: 'forbidden', status: 403 });
+    }
+    if (review.driverReply) {
+      throw new ApiError('Already replied to this review', {
+        code: 'already_replied',
+        status: 409,
+      });
+    }
+    const clean = params.reply.trim().slice(0, 300);
+    if (clean.length < 2) {
+      throw new ApiError('Reply is too short', {
+        code: 'invalid_reply',
+        status: 400,
+      });
+    }
+    review.driverReply = clean;
+    review.driverRepliedAt = new Date().toISOString();
+    appendMockEvent(
+      store,
+      'driver',
+      'driver_review_replied',
+      `Replied to review ${review.id}`
+    );
+    saveMockStore(store);
+    return { review: structuredClone(review) };
   }
 
   async switchDemoPersona(persona: DemoPersonaId): Promise<SessionPayload> {
@@ -2303,11 +3570,11 @@ export class MockApiClient implements RideMateApiClient {
   }
 
   getResilienceConfig() {
-    return getResilienceSettings();
+    return getResilienceConfig();
   }
 
   setResilienceConfig(patch: Partial<import('@/components/types').ResilienceConfig>) {
-    return updateResilienceSettings(patch);
+    return updateResilienceConfig(patch);
   }
 
   getEventLog() {

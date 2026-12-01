@@ -3,6 +3,7 @@
 import React from 'react';
 import { AlertCircle, RefreshCw, WifiOff } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { Alert, AlertDescription, AlertTitle } from './alert';
 import { Button } from './button';
 
 export interface ErrorBannerProps {
@@ -15,11 +16,6 @@ export interface ErrorBannerProps {
   className?: string;
 }
 
-/**
- * 4-Part Error Formula banner (UX Rule 19):
- * 1) What happened · 2) Why · 3) What the user should do now · 4) Recovery action.
- * Never blames the user and preserves their form input.
- */
 export function ErrorBanner({
   whatHappened,
   why,
@@ -32,10 +28,10 @@ export function ErrorBanner({
   const Icon = isOffline ? WifiOff : AlertCircle;
 
   return (
-    <div
-      role="alert"
+    <Alert
+      variant="destructive"
       className={cn(
-        'flex flex-col gap-3 rounded-[var(--radius-container)] border border-danger/35 bg-danger/8 p-4 text-left sm:flex-row sm:items-start sm:justify-between',
+        'flex flex-col gap-3 rounded-[var(--radius-container)] border-danger/35 bg-danger/8 p-4 text-left text-ink sm:flex-row sm:items-start sm:justify-between',
         className
       )}
     >
@@ -46,9 +42,13 @@ export function ErrorBanner({
           aria-hidden="true"
         />
         <div className="space-y-1 text-sm">
-          <p className="font-semibold text-ink">{whatHappened}</p>
-          {why && <p className="text-ink-soft">{why}</p>}
-          <p className="text-ink">{whatToDo}</p>
+          <AlertTitle className="font-semibold text-ink">
+            {whatHappened}
+          </AlertTitle>
+          <AlertDescription className="space-y-1 text-ink-soft">
+            {why && <p className="mb-0!">{why}</p>}
+            <p className="mb-0! text-ink">{whatToDo}</p>
+          </AlertDescription>
         </div>
       </div>
 
@@ -63,6 +63,6 @@ export function ErrorBanner({
           {retryLabel}
         </Button>
       )}
-    </div>
+    </Alert>
   );
 }

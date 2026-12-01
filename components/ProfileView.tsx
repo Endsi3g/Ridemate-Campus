@@ -4,26 +4,46 @@ import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
+  Camera,
   CheckCircle2,
   Download,
   ExternalLink,
+  Lock,
+  Plus,
   ShieldAlert,
   ShieldCheck,
+  Snowflake,
   Trash2,
+  X,
 } from 'lucide-react';
-import type { UserProfile } from '@/components/types';
+import type {
+  FavoriteCorridor,
+  TrunkCapacity,
+  UserProfile,
+  VehicleBodyType,
+  VehiclePowertrain,
+} from '@/components/types';
 import { useThemeLocale } from '@/components/providers/ThemeLocaleProvider';
 import { useRideMateStore } from '@/components/providers/RideMateStoreProvider';
 import { useToast } from '@/components/providers/ToastProvider';
 import { useAnalytics } from '@/components/providers/AnalyticsProvider';
+import { DriverReadinessCard } from '@/components/driver/DriverReadinessCard';
+import { DriverRegularsPanel } from '@/components/driver/DriverRegularsPanel';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorBanner } from '@/components/ui/error-banner';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Switch } from '@/components/ui/switch';
+import { Textarea } from '@/components/ui/textarea';
 import { getApiClient, type ApiError } from '@/lib/api/client';
 import {
+  findMatchingSpotCoords,
   RIDE_PREFERENCE_KEYS,
   type ReportReason,
   type RidePreferenceKey,
@@ -88,6 +108,35 @@ function ProfileViewContent({ currentUser }: { currentUser: UserProfile }) {
   const [vehicleColor, setVehicleColor] = useState(
     currentUser.vehicleColor ?? ''
   );
+  const [vehicleBodyType, setVehicleBodyType] = useState<VehicleBodyType>(
+    currentUser.vehicleBodyType ?? 'sedan'
+  );
+  const [vehiclePowertrain, setVehiclePowertrain] = useState<VehiclePowertrain>(
+    currentUser.vehiclePowertrain ?? 'gas'
+  );
+  const [trunkCapacity, setTrunkCapacity] = useState<TrunkCapacity>(
+    currentUser.trunkCapacity ?? 'medium'
+  );
+  const [winterTiresEquipped, setWinterTiresEquipped] = useState(
+    Boolean(currentUser.winterTiresEquipped)
+  );
+  const [licensePlate, setLicensePlate] = useState(
+    currentUser.licensePlate ?? ''
+  );
+  const [revealFullPlateAtPickup, setRevealFullPlateAtPickup] = useState(
+    Boolean(currentUser.revealFullPlateAtPickup)
+  );
+  const [driverAttestationAccepted, setDriverAttestationAccepted] = useState(
+    Boolean(currentUser.driverAttestationAcceptedAt)
+  );
+  const [favoriteCorridors, setFavoriteCorridors] = useState<FavoriteCorridor[]>(
+    currentUser.favoriteCorridors ?? []
+  );
+  const [corridorOrigin, setCorridorOrigin] = useState('');
+  const [corridorDest, setCorridorDest] = useState('');
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(
+    currentUser.avatarUrl ?? null
+  );
   const [defaultSeats, setDefaultSeats] = useState(
     currentUser.defaultSeats ?? 3
   );
@@ -118,6 +167,54 @@ function ProfileViewContent({ currentUser }: { currentUser: UserProfile }) {
     );
   };
 
+  const handleAvatarFile = (file: File | undefined) => {
+    if (!file || !file.type.startsWith('image/')) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new window.Image();
+      img.onload = () => {
+        const maxDim = 320;
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.fillStyle = 'white';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        setAvatarUrl(canvas.toDataURL('image/jpeg', 0.85));
+      };
+      if (typeof reader.result === 'string') {
+        img.src = reader.result;
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleAddCorridor = () => {
+    const orig = corridorOrigin.trim();
+    const dest = corridorDest.trim();
+    if (orig.length < 2 || dest.length < 2) return;
+    const oCoords = findMatchingSpotCoords(orig);
+    const dCoords = findMatchingSpotCoords(dest);
+    const next: FavoriteCorridor = {
+      id: `cor-${Date.now()}`,
+      label: `${orig} → ${dest}`,
+      origin: orig,
+      destination: dest,
+      originLat: oCoords?.lat ?? null,
+      originLng: oCoords?.lng ?? null,
+      destinationLat: dCoords?.lat ?? null,
+      destinationLng: dCoords?.lng ?? null,
+    };
+    setFavoriteCorridors((prev) => [...prev.slice(0, 5), next]);
+    setCorridorOrigin('');
+    setCorridorDest('');
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
@@ -128,13 +225,27 @@ function ProfileViewContent({ currentUser }: { currentUser: UserProfile }) {
         schoolId,
         commuteRole,
         nurturingOptIn,
+        avatarUrl,
         vehicleModel,
         vehicleColor,
+        vehicleBodyType,
+        vehiclePowertrain,
+        trunkCapacity,
+        winterTiresEquipped,
+        licensePlate: licensePlate.trim().toUpperCase(),
+        revealFullPlateAtPickup,
+        driverAttestationAccepted,
+        favoriteCorridors,
         defaultSeats,
         preferredAmenities,
         bio,
       });
       await refreshAll();
+      track('driver_readiness_updated', {
+        commuteRole,
+        winterTiresEquipped,
+        powertrain: vehiclePowertrain,
+      });
       pushToast({ message: t.profile.savedMessage, variant: 'success' });
     } catch (err) {
       const apiErr = err as ApiError;
@@ -196,22 +307,79 @@ function ProfileViewContent({ currentUser }: { currentUser: UserProfile }) {
     }
   };
 
+  const livePreviewUser: UserProfile = {
+    ...currentUser,
+    commuteRole,
+    avatarUrl,
+    bio,
+    vehicleModel,
+    vehicleColor,
+    vehicleBodyType,
+    vehiclePowertrain,
+    trunkCapacity,
+    winterTiresEquipped,
+    licensePlate,
+    revealFullPlateAtPickup,
+    driverAttestationAcceptedAt: driverAttestationAccepted
+      ? (currentUser.driverAttestationAcceptedAt ?? 'accepted')
+      : null,
+    favoriteCorridors,
+  };
+
+  const focusSection = (
+    key: 'email' | 'vehicle' | 'attestation' | 'profile_or_corridor' | 'winter_tires'
+  ) => {
+    const idMap: Record<typeof key, string> = {
+      email: 'profile-email',
+      vehicle: 'profile-vehicle',
+      attestation: 'profile-attestation',
+      profile_or_corridor: 'profile-bio',
+      winter_tires: 'profile-winter-tires',
+    };
+    const el = document.getElementById(idMap[key]);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el.focus();
+    }
+  };
+
   return (
     <div className="mx-auto max-w-[720px] px-4 py-8 sm:px-6 lg:py-12">
-      <header className="space-y-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="font-display text-3xl font-bold text-ink sm:text-4xl">
-            {t.profile.heading}
-          </h1>
-          <Badge variant={currentUser.emailVerified ? 'success' : 'warning'}>
-            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-            {currentUser.emailVerified
-              ? t.auth.verifiedBadge
-              : t.auth.unverifiedBadge}
-          </Badge>
+      <header className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="font-display text-3xl font-bold text-ink sm:text-4xl">
+              {t.profile.heading}
+            </h1>
+            <Badge variant={currentUser.emailVerified ? 'success' : 'warning'}>
+              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+              {currentUser.emailVerified
+                ? t.auth.verifiedBadge
+                : t.auth.unverifiedBadge}
+            </Badge>
+          </div>
+          {commuteRole !== 'passenger' && (
+            <Link
+              href={`/drivers/${currentUser.id}`}
+              className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-medium text-brand hover:underline"
+            >
+              <span>{t.driver.vehicle.viewPublicDriverProfile}</span>
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          )}
         </div>
         <p className="text-base text-ink-soft">{t.profile.subheading}</p>
       </header>
+
+      {commuteRole !== 'passenger' && (
+        <div className="mt-8">
+          <DriverReadinessCard
+            user={livePreviewUser}
+            onSelectItem={focusSection}
+            showPublishLink
+          />
+        </div>
+      )}
 
       {/* Single-Column Form — Identity & Vehicle Defaults */}
       <form onSubmit={handleSave} className="mt-10 space-y-10" noValidate>
@@ -227,37 +395,62 @@ function ProfileViewContent({ currentUser }: { currentUser: UserProfile }) {
             {t.profile.identitySectionTitle}
           </h2>
 
+          {/* Avatar Upload / Remove */}
+          <div className="flex flex-wrap items-center gap-4">
+            <Avatar className="h-16 w-16 shrink-0 border border-border">
+              {avatarUrl && <AvatarImage src={avatarUrl} alt={firstName} />}
+              <AvatarFallback className="bg-surface-muted font-display text-xl font-semibold text-ink">
+                {(firstName || 'E').slice(0, 1).toUpperCase()}
+              </AvatarFallback>
+            </Avatar>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[var(--radius-control)] border border-border bg-surface px-4 text-sm font-medium text-ink transition-colors duration-150 hover:bg-surface-muted focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand">
+                <Camera className="h-4 w-4 text-ink-soft" aria-hidden="true" />
+                <span>{t.driver.vehicle.avatarUploadLabel}</span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="sr-only"
+                  onChange={(e) => handleAvatarFile(e.target.files?.[0])}
+                />
+              </label>
+              {avatarUrl && (
+                <Button
+                  variant="ghost"
+                  size="compact"
+                  onClick={() => setAvatarUrl(null)}
+                >
+                  {t.driver.vehicle.avatarRemoveLabel}
+                </Button>
+              )}
+            </div>
+          </div>
+
           <div className="space-y-2">
-            <label
-              htmlFor="profile-email"
-              className="block text-sm font-medium text-ink"
-            >
+            <Label htmlFor="profile-email" className="text-sm font-medium text-ink">
               {t.profile.emailLabel}
-            </label>
-            <input
+            </Label>
+            <Input
               id="profile-email"
               type="email"
               readOnly
               value={currentUser.schoolEmail}
-              className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-surface-muted px-4 text-sm text-ink-soft"
+              className="h-11 border-border bg-surface-muted px-4 text-sm text-ink-soft"
             />
           </div>
 
           <div className="space-y-2">
-            <label
-              htmlFor="profile-firstname"
-              className="block text-sm font-medium text-ink"
-            >
+            <Label htmlFor="profile-firstname" className="text-sm font-medium text-ink">
               {t.profile.firstNameLabel}
-            </label>
-            <input
+            </Label>
+            <Input
               id="profile-firstname"
               type="text"
               required
               maxLength={60}
               value={firstName}
               onChange={(e) => setFirstName(e.target.value)}
-              className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-surface px-4 text-sm text-ink"
+              className="h-11 border-border bg-surface px-4 text-sm text-ink"
             />
           </div>
 
@@ -358,91 +551,305 @@ function ProfileViewContent({ currentUser }: { currentUser: UserProfile }) {
 
           <div className="space-y-2">
             <div className="flex items-baseline justify-between">
-              <label
-                htmlFor="profile-bio"
-                className="block text-sm font-medium text-ink"
-              >
+              <Label htmlFor="profile-bio" className="text-sm font-medium text-ink">
                 {t.profile.bioLabel}
-              </label>
+              </Label>
               <span className="text-xs text-ink-soft">
                 {t.common.optionalTag}
               </span>
             </div>
-            <textarea
+            <Textarea
               id="profile-bio"
               rows={3}
               maxLength={300}
               value={bio}
               onChange={(e) => setBio(e.target.value)}
               placeholder={t.profile.bioPlaceholder}
-              className="w-full rounded-[var(--radius-control)] border border-border bg-surface p-3 text-sm text-ink"
+              className="border-border bg-surface p-3 text-sm text-ink"
             />
           </div>
         </section>
 
+        <Separator />
+
         {/* Vehicle & Driving Defaults */}
-        <section className="space-y-6 border-t border-border pt-8">
+        <section className="space-y-6">
           <h2 className="font-display text-2xl font-semibold text-ink">
             {t.profile.vehicleSectionTitle}
           </h2>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-2">
-              <label
-                htmlFor="profile-vehicle"
-                className="block text-sm font-medium text-ink"
-              >
+              <Label htmlFor="profile-vehicle" className="text-sm font-medium text-ink">
                 {t.publish.vehicleModelLabel}
-              </label>
-              <input
+              </Label>
+              <Input
                 id="profile-vehicle"
                 type="text"
                 maxLength={80}
                 value={vehicleModel}
                 onChange={(e) => setVehicleModel(e.target.value)}
                 placeholder={t.publish.vehicleModelPlaceholder}
-                className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-surface px-4 text-sm text-ink"
+                className="h-11 border-border bg-surface px-4 text-sm text-ink"
               />
             </div>
 
             <div className="space-y-2">
-              <label
-                htmlFor="profile-color"
-                className="block text-sm font-medium text-ink"
-              >
+              <Label htmlFor="profile-color" className="text-sm font-medium text-ink">
                 {t.publish.vehicleColorLabel}
-              </label>
-              <input
+              </Label>
+              <Input
                 id="profile-color"
                 type="text"
                 maxLength={40}
                 value={vehicleColor}
                 onChange={(e) => setVehicleColor(e.target.value)}
                 placeholder={t.publish.vehicleColorPlaceholder}
-                className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-surface px-4 text-sm text-ink"
+                className="h-11 border-border bg-surface px-4 text-sm text-ink"
               />
             </div>
           </div>
 
-          <div className="space-y-2">
-            <label
-              htmlFor="profile-seats"
-              className="block text-sm font-medium text-ink"
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <label
+                htmlFor="profile-bodytype"
+                className="block text-sm font-medium text-ink"
+              >
+                {t.driver.vehicle.bodyTypeLabel}
+              </label>
+              <select
+                id="profile-bodytype"
+                value={vehicleBodyType}
+                onChange={(e) =>
+                  setVehicleBodyType(e.target.value as VehicleBodyType)
+                }
+                className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-surface px-3 text-sm text-ink"
+              >
+                {(
+                  ['compact', 'sedan', 'hatchback', 'suv', 'minivan'] as const
+                ).map((bt) => (
+                  <option key={bt} value={bt}>
+                    {t.driver.vehicle.bodyTypes[bt]}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-2">
+              <label
+                htmlFor="profile-trunk"
+                className="block text-sm font-medium text-ink"
+              >
+                {t.driver.vehicle.trunkLabel}
+              </label>
+              <select
+                id="profile-trunk"
+                value={trunkCapacity}
+                onChange={(e) =>
+                  setTrunkCapacity(e.target.value as TrunkCapacity)
+                }
+                className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-surface px-3 text-sm text-ink"
+              >
+                {(['backpacks', 'medium', 'large'] as const).map((cap) => (
+                  <option key={cap} value={cap}>
+                    {t.driver.vehicle.trunks[cap]}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <span className="block text-sm font-medium text-ink">
+                {t.driver.vehicle.powertrainLabel}
+              </span>
+              <div className="grid grid-cols-3 gap-2">
+                {(['gas', 'hybrid', 'ev'] as const).map((pt) => (
+                  <button
+                    key={pt}
+                    type="button"
+                    aria-pressed={vehiclePowertrain === pt}
+                    onClick={() => setVehiclePowertrain(pt)}
+                    className={cn(
+                      'min-h-[44px] rounded-[var(--radius-control)] border px-2 text-xs font-medium transition-colors duration-150',
+                      vehiclePowertrain === pt
+                        ? 'border-brand bg-brand/10 text-brand'
+                        : 'border-border bg-surface text-ink-soft hover:text-ink'
+                    )}
+                  >
+                    {t.driver.vehicle.powertrains[pt]}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="profile-seats" className="text-sm font-medium text-ink">
+                {t.onboarding.defaultSeatsLabel}
+              </Label>
+              <select
+                id="profile-seats"
+                value={defaultSeats}
+                onChange={(e) => setDefaultSeats(Number(e.target.value))}
+                className="h-11 w-32 rounded-[var(--radius-control)] border border-border bg-surface px-3 text-sm text-ink"
+              >
+                {[1, 2, 3, 4, 5, 6].map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="flex min-h-[44px] items-center justify-between gap-4 rounded-[var(--radius-control)] border border-border bg-surface p-3.5">
+            <Label
+              htmlFor="profile-winter-tires"
+              className="flex cursor-pointer flex-col items-start gap-0.5"
             >
-              {t.onboarding.defaultSeatsLabel}
-            </label>
-            <select
-              id="profile-seats"
-              value={defaultSeats}
-              onChange={(e) => setDefaultSeats(Number(e.target.value))}
-              className="h-11 w-32 rounded-[var(--radius-control)] border border-border bg-surface px-3 text-sm text-ink"
-            >
-              {[1, 2, 3, 4, 5, 6].map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
+              <span className="flex items-center gap-1.5 text-sm font-medium text-ink">
+                <Snowflake className="h-4 w-4 text-brand" aria-hidden="true" />
+                {t.driver.vehicle.winterTiresLabel}
+              </span>
+              <span className="text-xs font-normal text-ink-soft">
+                {t.driver.vehicle.winterTiresHint}
+              </span>
+            </Label>
+            <Switch
+              id="profile-winter-tires"
+              checked={winterTiresEquipped}
+              onCheckedChange={setWinterTiresEquipped}
+            />
+          </div>
+
+          {/* Confidential License Plate (Law 25) */}
+          <div className="space-y-3 rounded-[var(--radius-control)] border border-border bg-surface-muted p-4">
+            <div className="space-y-2">
+              <div className="flex items-baseline justify-between gap-2">
+                <label
+                  htmlFor="profile-plate"
+                  className="flex items-center gap-1.5 text-sm font-medium text-ink"
+                >
+                  <Lock className="h-3.5 w-3.5 text-ink-soft" aria-hidden="true" />
+                  {t.driver.vehicle.plateLabel}
+                </label>
+                <span className="text-xs text-ink-soft">
+                  {t.common.optionalTag}
+                </span>
+              </div>
+              <input
+                id="profile-plate"
+                type="text"
+                maxLength={12}
+                value={licensePlate}
+                onChange={(e) => setLicensePlate(e.target.value.toUpperCase())}
+                placeholder={t.driver.vehicle.platePlaceholder}
+                className="h-11 w-full max-w-[240px] rounded-[var(--radius-control)] border border-border bg-surface px-4 font-mono text-sm uppercase tracking-wider text-ink"
+              />
+              <p className="text-xs leading-relaxed text-ink-soft">
+                {t.driver.vehicle.platePrivacyNote}
+              </p>
+            </div>
+
+            {licensePlate.trim().length > 0 && (
+              <label className="flex min-h-[44px] cursor-pointer items-center gap-3">
+                <input
+                  type="checkbox"
+                  checked={revealFullPlateAtPickup}
+                  onChange={(e) => setRevealFullPlateAtPickup(e.target.checked)}
+                  className="h-4 w-4 accent-brand"
+                />
+                <span className="text-sm text-ink">
+                  {t.driver.vehicle.revealFullPlateLabel}
+                </span>
+              </label>
+            )}
+          </div>
+
+          {/* Driver Non-Profit CSSDA Attestation */}
+          <div className="space-y-2 rounded-[var(--radius-control)] border border-border bg-surface p-4">
+            <p className="text-sm font-semibold text-ink">
+              {t.driver.vehicle.attestationTitle}
+            </p>
+            <div className="flex min-h-[44px] items-center justify-between gap-4">
+              <Label
+                htmlFor="profile-attestation"
+                className="cursor-pointer text-sm font-normal text-ink"
+              >
+                {t.driver.vehicle.attestationLabel}
+              </Label>
+              <Switch
+                id="profile-attestation"
+                checked={driverAttestationAccepted}
+                onCheckedChange={setDriverAttestationAccepted}
+              />
+            </div>
+          </div>
+
+          {/* Regular Corridors */}
+          <div className="space-y-3">
+            <span className="block text-sm font-medium text-ink">
+              {t.driver.vehicle.corridorsTitle}
+            </span>
+            {favoriteCorridors.length === 0 ? (
+              <p className="text-xs text-ink-soft">
+                {t.driver.vehicle.corridorsEmpty}
+              </p>
+            ) : (
+              <ul className="space-y-2">
+                {favoriteCorridors.map((cor) => (
+                  <li
+                    key={cor.id}
+                    className="flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-border bg-surface px-3.5 py-2.5 text-sm text-ink"
+                  >
+                    <span className="truncate font-medium">{cor.label}</span>
+                    <button
+                      type="button"
+                      aria-label={t.driver.vehicle.removeCorridorAria}
+                      onClick={() =>
+                        setFavoriteCorridors((prev) =>
+                          prev.filter((c) => c.id !== cor.id)
+                        )
+                      }
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-ink-soft transition-colors duration-150 hover:bg-surface-muted hover:text-ink"
+                    >
+                      <X className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_auto]">
+              <input
+                type="text"
+                value={corridorOrigin}
+                onChange={(e) => setCorridorOrigin(e.target.value)}
+                placeholder={t.driver.vehicle.corridorOriginPlaceholder}
+                aria-label={t.driver.vehicle.corridorOriginPlaceholder}
+                className="h-11 rounded-[var(--radius-control)] border border-border bg-surface px-3 text-sm text-ink"
+              />
+              <input
+                type="text"
+                value={corridorDest}
+                onChange={(e) => setCorridorDest(e.target.value)}
+                placeholder={t.driver.vehicle.corridorDestPlaceholder}
+                aria-label={t.driver.vehicle.corridorDestPlaceholder}
+                className="h-11 rounded-[var(--radius-control)] border border-border bg-surface px-3 text-sm text-ink"
+              />
+              <Button
+                variant="outline"
+                disabled={
+                  corridorOrigin.trim().length < 2 ||
+                  corridorDest.trim().length < 2
+                }
+                onClick={handleAddCorridor}
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                {t.driver.vehicle.addCorridorCta}
+              </Button>
+            </div>
           </div>
 
           <div className="space-y-2">
@@ -493,6 +900,13 @@ function ProfileViewContent({ currentUser }: { currentUser: UserProfile }) {
           </Button>
         </div>
       </form>
+
+      {/* Driver Regular Riders */}
+      {commuteRole !== 'passenger' && (
+        <div className="mt-12 border-t border-border pt-10">
+          <DriverRegularsPanel />
+        </div>
+      )}
 
       {/* Blocked Users */}
       <section className="mt-12 space-y-4 border-t border-border pt-10">

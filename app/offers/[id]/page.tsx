@@ -10,7 +10,7 @@ export async function generateMetadata({
   return {
     title: `Trajet #${id}`,
     description:
-      'Consultez l’itinéraire, les places disponibles, le partage d’essence indicatif SAAQ et demandez une place en toute sécurité.',
+      'Consultez l’itinéraire, les places disponibles et demandez une place gratuitement au sein du réseau CSSDA.',
   };
 }
 

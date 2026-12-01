@@ -2,18 +2,22 @@
 
 import React, { useMemo } from 'react';
 import QRCode from 'qrcode';
-import GoogleIcon from '@thesvg/react/google';
-import AppleIcon from '@thesvg/react/apple';
+import MicrosoftTeamsIcon from '@thesvg/react/microsoft-teams';
+import WazeIcon from '@thesvg/react/waze';
 import GoogleMapsIcon from '@thesvg/react/google-maps';
 import OpenStreetMapIcon from '@thesvg/react/openstreetmap';
 import SafariIcon from '@thesvg/react/safari';
 import ChromeIcon from '@thesvg/react/chrome';
 import AndroidIcon from '@thesvg/react/android';
 
-/** Official Google brand mark powered by @thesvg/react */
-export function GoogleLogo({ className = 'w-4 h-4' }: { className?: string }) {
+/** Official Microsoft Teams brand mark powered by @thesvg/react (CSSDA signup flow) */
+export function MicrosoftTeamsLogo({
+  className = 'w-4 h-4',
+}: {
+  className?: string;
+}) {
   return (
-    <GoogleIcon
+    <MicrosoftTeamsIcon
       variant="default"
       className={className}
       aria-hidden="true"
@@ -22,11 +26,11 @@ export function GoogleLogo({ className = 'w-4 h-4' }: { className?: string }) {
   );
 }
 
-/** Official Apple silhouette brand mark (mono variant for light/dark contrast) */
-export function AppleLogo({ className = 'w-4 h-4' }: { className?: string }) {
+/** Official Waze brand mark powered by @thesvg/react (external driver navigation) */
+export function WazeLogo({ className = 'w-4 h-4' }: { className?: string }) {
   return (
-    <AppleIcon
-      variant="mono"
+    <WazeIcon
+      variant="default"
       className={className}
       aria-hidden="true"
       focusable="false"

@@ -1,13 +1,19 @@
 import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
-import { getAdminAuth } from './firebase-admin.ts';
 import { db } from '../db/index.ts';
 import { schools, users } from '../db/schema.ts';
 import {
   isAuthorizedSchoolEmail,
+  isCssdaEmail,
   normalizeEmail,
 } from '../../lib/ridemate-rules.ts';
+import type {
+  FavoriteCorridor,
+  TrunkCapacity,
+  VehicleBodyType,
+  VehiclePowertrain,
+} from '../../components/types';
 import { getAdminEmails } from './env.ts';
 import { logger } from './logger.ts';
 
@@ -56,6 +62,15 @@ export interface AuthenticatedUser {
   emailVerified: boolean;
   vehicleModel: string;
   vehicleColor: string;
+  vehicleBodyType: VehicleBodyType;
+  vehiclePowertrain: VehiclePowertrain;
+  fuelLPer100Km: number;
+  winterTiresEquipped: boolean;
+  trunkCapacity: TrunkCapacity;
+  licensePlate: string;
+  revealFullPlateAtPickup: boolean;
+  driverAttestationAcceptedAt: string | null;
+  favoriteCorridors: FavoriteCorridor[];
   defaultSeats: number;
   preferredAmenities: string[];
   bio: string;
@@ -189,6 +204,21 @@ function mapUserRowToAuthenticated(
     emailVerified: userRow.emailVerified,
     vehicleModel: userRow.vehicleModel || '',
     vehicleColor: userRow.vehicleColor || '',
+    vehicleBodyType:
+      (userRow.vehicleBodyType as VehicleBodyType) || 'sedan',
+    vehiclePowertrain:
+      (userRow.vehiclePowertrain as VehiclePowertrain) || 'gas',
+    fuelLPer100Km: userRow.fuelLPer100Km ?? 8.2,
+    winterTiresEquipped: userRow.winterTiresEquipped ?? false,
+    trunkCapacity: (userRow.trunkCapacity as TrunkCapacity) || 'medium',
+    licensePlate: userRow.licensePlate || '',
+    revealFullPlateAtPickup: userRow.revealFullPlateAtPickup ?? false,
+    driverAttestationAcceptedAt: userRow.driverAttestationAcceptedAt
+      ? userRow.driverAttestationAcceptedAt.toISOString()
+      : null,
+    favoriteCorridors: Array.isArray(userRow.favoriteCorridors)
+      ? userRow.favoriteCorridors
+      : [],
     defaultSeats: userRow.defaultSeats ?? 3,
     preferredAmenities: userRow.preferredAmenities
       ? userRow.preferredAmenities.split(',').filter(Boolean)
@@ -361,59 +391,24 @@ export async function resolveAuthFromRequest(
   const token = extractRequestToken(req);
   if (!token) return null;
 
-  // 1. Check HMAC-signed email/pilot session token (never resurrects deleted accounts)
-  if (token.startsWith('rm_')) {
-    const verified = verifyAppToken(token);
-    if (!verified) return null;
-    try {
-      return await getActiveDbUserByUid(verified.uid, verified.ver);
-    } catch (err) {
-      logger.error('Failed to resolve app session user', { error: err });
-      return null;
-    }
+  // Strictly enforce HMAC-signed CSSDA session tokens (no third-party Google/Apple OAuth)
+  if (!token.startsWith('rm_')) {
+    return null;
   }
 
-  // 2. Verify Firebase Auth ID Token (Google or Apple Sign-In) via Firebase Admin SDK
-  try {
-    const decoded = await getAdminAuth().verifyIdToken(token);
-    const hasRealEmail =
-      typeof decoded.email === 'string' && decoded.email.includes('@');
-    const email = hasRealEmail
-      ? decoded.email!
-      : `${decoded.uid}@unverified.invalid`;
-    const firstName = decoded.name ? decoded.name.split(' ')[0] : undefined;
-    const domainCheck = hasRealEmail
-      ? isAuthorizedSchoolEmail(email)
-      : { valid: false, domain: null };
-    const signInProvider = decoded.firebase?.sign_in_provider ?? '';
-    const authProvider: AuthenticatedUser['authProvider'] =
-      signInProvider.includes('apple')
-        ? 'apple'
-        : signInProvider.includes('google')
-          ? 'google'
-          : 'email';
+  const verified = verifyAppToken(token);
+  if (!verified || !isCssdaEmail(verified.email)) {
+    return null;
+  }
 
-    // Refuse to resurrect an explicitly deleted account
-    const existing = await db
-      .select({ deletedAt: users.deletedAt })
-      .from(users)
-      .where(eq(users.uid, decoded.uid))
-      .limit(1);
-    if (existing.length > 0 && existing[0].deletedAt) {
+  try {
+    const user = await getActiveDbUserByUid(verified.uid, verified.ver);
+    if (!user || !isCssdaEmail(user.schoolEmail)) {
       return null;
     }
-
-    return await getOrCreateDbUser({
-      uid: decoded.uid,
-      email,
-      firstName,
-      authProvider,
-      avatarUrl: typeof decoded.picture === 'string' ? decoded.picture : null,
-      emailVerified:
-        hasRealEmail && (domainCheck.valid || Boolean(decoded.email_verified)),
-    });
+    return user;
   } catch (err) {
-    logger.warn('Firebase token verification failed', { error: err });
+    logger.error('Failed to resolve app session user', { error: err });
     return null;
   }
 }

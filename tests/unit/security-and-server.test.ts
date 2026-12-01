@@ -20,15 +20,15 @@ import { redactForTest } from '@/src/lib/logger';
 
 test('security: HMAC app tokens sign, verify, carry tokenVersion, and reject tampering', () => {
   const token = signAppToken({
-    uid: 'school_alex@umontreal.ca',
-    email: 'alex@umontreal.ca',
+    uid: 'school_alex.roy@ele.cssda.gouv.qc.ca',
+    email: 'alex.roy@ele.cssda.gouv.qc.ca',
     ver: 3,
   });
 
   assert.equal(token.startsWith('rm_'), true);
   assert.deepEqual(verifyAppToken(token), {
-    uid: 'school_alex@umontreal.ca',
-    email: 'alex@umontreal.ca',
+    uid: 'school_alex.roy@ele.cssda.gouv.qc.ca',
+    email: 'alex.roy@ele.cssda.gouv.qc.ca',
     ver: 3,
   });
 

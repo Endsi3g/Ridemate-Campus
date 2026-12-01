@@ -15,6 +15,17 @@ export type AnalyticsEventName =
   | 'corridor_alert_created'
   | 'law25_export'
   | 'demo_persona_switched'
+  | 'driver_readiness_updated'
+  | 'driver_template_saved'
+  | 'driver_series_mutated'
+  | 'driver_broadcast_sent'
+  | 'driver_trip_phase_changed'
+  | 'driver_boarding_updated'
+  | 'driver_waitlist_promoted'
+  | 'driver_ledger_exported'
+  | 'driver_review_replied'
+  | 'driver_passenger_reviewed'
+  | 'driver_offline_synced'
   | 'api_error';
 
 export interface AnalyticsEvent {

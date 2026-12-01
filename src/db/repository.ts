@@ -26,12 +26,25 @@ import {
   computeHaversineKm,
   getMontrealDateString,
   OfferStatus,
+  resolveVisibleLicensePlate,
   sanitizePublicUser,
   sortFavoriteOffers,
   type WeekdayCode,
 } from '../../lib/ridemate-rules.ts';
-import type { RideOffer, SeatBooking } from '../../components/types';
+import type {
+  BookingApprovalMode,
+  CostShareMode,
+  DeclineReasonCode,
+  PassengerBoardingStatus,
+  RideOffer,
+  SeatBooking,
+  TripPhase,
+  TrunkCapacity,
+  VehicleBodyType,
+  VehiclePowertrain,
+} from '../../components/types';
 import { logger } from '../lib/logger.ts';
+import { SEED_SCHOOLS } from '../../lib/mock/seed-data.ts';
 
 let seedPromise: Promise<void> | null = null;
 
@@ -151,15 +164,35 @@ export function serializeOfferRow(params: {
   schoolName: string | null;
   aggregate?: DriverAggregate;
   pendingRequestsCount?: number;
+  viewerId?: number | null;
+  viewerHasAcceptedBooking?: boolean;
   now?: Date;
 }): RideOffer {
-  const { offer, author, schoolName, aggregate, pendingRequestsCount, now } =
-    params;
+  const {
+    offer,
+    author,
+    schoolName,
+    aggregate,
+    pendingRequestsCount,
+    viewerId,
+    viewerHasAcceptedBooking,
+    now,
+  } = params;
+  const effectiveNow = now ?? new Date();
   const effectiveStatus = computeEffectiveOfferStatus(
     offer.status as OfferStatus,
     offer.departureTime,
-    now ?? new Date()
+    effectiveNow
   );
+
+  const revealedPlate = resolveVisibleLicensePlate({
+    plate: author.licensePlate,
+    revealFullPlateAtPickup: author.revealFullPlateAtPickup,
+    departureTime: offer.departureTime,
+    tripPhase: (offer.tripPhase as TripPhase) || 'scheduled',
+    isAcceptedPassenger: Boolean(viewerHasAcceptedBooking),
+    now: effectiveNow,
+  });
 
   const computedKm =
     typeof offer.estimatedKm === 'number' && offer.estimatedKm > 0
@@ -190,6 +223,7 @@ export function serializeOfferRow(params: {
     destinationLng: offer.destinationLng,
     departureTime: offer.departureTime.toISOString(),
     seats: offer.seats,
+    initialSeats: offer.initialSeats ?? Math.max(1, offer.seats),
     description: offer.description,
     vehicleModel: offer.vehicleModel || 'Véhicule personnel',
     vehicleColor: offer.vehicleColor || '',
@@ -205,6 +239,30 @@ export function serializeOfferRow(params: {
     completedAt: offer.completedAt ? offer.completedAt.toISOString() : null,
     estimatedKm: computedKm,
     pendingRequestsCount: pendingRequestsCount ?? 0,
+    approvalMode: (offer.approvalMode as BookingApprovalMode) || 'manual',
+    costShareMode: (offer.costShareMode as CostShareMode) || 'saaq_split',
+    waitWindowMinutes: (offer.waitWindowMinutes === 10 ||
+    offer.waitWindowMinutes === 15
+      ? offer.waitWindowMinutes
+      : 5) as 5 | 10 | 15,
+    maxDetourMinutes: (offer.maxDetourMinutes === 0 ||
+    offer.maxDetourMinutes === 10 ||
+    offer.maxDetourMinutes === 15
+      ? offer.maxDetourMinutes
+      : 5) as 0 | 5 | 10 | 15,
+    campusOnly: offer.campusOnly ?? false,
+    maxBackSeatTwo: offer.maxBackSeatTwo ?? false,
+    approvedMeetingSpots: Array.isArray(offer.approvedMeetingSpots)
+      ? offer.approvedMeetingSpots
+      : [],
+    tripPhase: (offer.tripPhase as TripPhase) || 'scheduled',
+    delayMinutes: offer.delayMinutes ?? 0,
+    driverArrivedAt: offer.driverArrivedAt
+      ? offer.driverArrivedAt.toISOString()
+      : null,
+    startedAt: offer.startedAt ? offer.startedAt.toISOString() : null,
+    pausedAt: offer.pausedAt ? offer.pausedAt.toISOString() : null,
+    revealedPlate,
     author: {
       ...sanitizePublicUser({
         id: author.id,
@@ -295,7 +353,14 @@ export async function serializeBookingRow(
     status: bookingRow.status as SeatBooking['status'],
     cancellationKind:
       (bookingRow.cancellationKind as SeatBooking['cancellationKind']) ?? null,
+    boardingStatus:
+      (bookingRow.boardingStatus as PassengerBoardingStatus) || 'waiting',
+    declineReason:
+      (bookingRow.declineReason as DeclineReasonCode | null) ?? null,
+    counterProposedSpot: bookingRow.counterProposedSpot ?? null,
+    estimatedDetourMinutes: bookingRow.estimatedDetourMinutes ?? undefined,
     reviewedByPassenger: bookingRow.reviewedByPassenger,
+    reviewedByDriver: bookingRow.reviewedByDriver ?? false,
     createdAt: bookingRow.createdAt.toISOString(),
     updatedAt: bookingRow.updatedAt.toISOString(),
   };
@@ -314,70 +379,34 @@ export async function ensureSeedData(): Promise<void> {
   seedPromise = (async () => {
     try {
       const existingSchools = await db.select().from(schools).limit(1);
-      let udemId: number;
-      let polyId: number;
-      let hecId: number;
+      let riverainsId: number;
+      let moulinsTbId: number;
+      let moulinsMaId: number;
 
       if (existingSchools.length === 0) {
         const insertedSchools = await db
           .insert(schools)
-          .values([
-            {
-              name: 'Université de Montréal',
-              emailDomains: 'umontreal.ca,ridemate.campus',
-              campusLocation:
-                'Pavillon Roger-Gaudry — 2900 boul. Édouard-Montpetit',
-              lat: 45.5017,
-              lng: -73.6157,
-            },
-            {
-              name: 'Polytechnique Montréal',
-              emailDomains: 'polymtl.ca',
-              campusLocation:
-                'Pavillon Principal — 2500 chemin de Polytechnique',
-              lat: 45.5048,
-              lng: -73.6132,
-            },
-            {
-              name: 'HEC Montréal',
-              emailDomains: 'hec.ca',
-              campusLocation: '3000 chemin de la Côte-Sainte-Catherine',
-              lat: 45.5032,
-              lng: -73.6203,
-            },
-            {
-              name: 'Université Concordia',
-              emailDomains: 'concordia.ca',
-              campusLocation: 'Hall Building — 1455 boul. de Maisonneuve O.',
-              lat: 45.4972,
-              lng: -73.5789,
-            },
-            {
-              name: 'Université McGill',
-              emailDomains: 'mcgill.ca,mail.mcgill.ca',
-              campusLocation: '845 rue Sherbrooke Ouest',
-              lat: 45.5048,
-              lng: -73.5772,
-            },
-            {
-              name: 'UQAM',
-              emailDomains: 'uqam.ca,courrier.uqam.ca',
-              campusLocation:
-                'Pavillon Judith-Jasmin — 405 rue Sainte-Catherine E.',
-              lat: 45.5137,
-              lng: -73.5612,
-            },
-          ])
+          .values(
+            SEED_SCHOOLS.map((s) => ({
+              name: s.name,
+              emailDomains: s.emailDomains,
+              campusLocation: s.campusLocation,
+              lat: s.lat,
+              lng: s.lng,
+              verifiedByGoogle: true,
+              institutionType: s.institutionType ?? 'school',
+            }))
+          )
           .returning();
 
-        udemId = insertedSchools[0].id;
-        polyId = insertedSchools[1].id;
-        hecId = insertedSchools[2].id;
+        riverainsId = insertedSchools[0].id;
+        moulinsTbId = insertedSchools[1]?.id ?? riverainsId;
+        moulinsMaId = insertedSchools[2]?.id ?? riverainsId;
       } else {
         const allSchools = await db.select().from(schools);
-        udemId = allSchools[0].id;
-        polyId = allSchools[1]?.id ?? udemId;
-        hecId = allSchools[2]?.id ?? udemId;
+        riverainsId = allSchools[0].id;
+        moulinsTbId = allSchools[1]?.id ?? riverainsId;
+        moulinsMaId = allSchools[2]?.id ?? riverainsId;
       }
 
       const existingOffers = await db.select().from(offers).limit(1);
@@ -408,10 +437,10 @@ export async function ensureSeedData(): Promise<void> {
 
             const scheduleOffsets: [number, number, number][] = [
               [1, 7, 45],
-              [1, 8, 15],
-              [2, 8, 0],
-              [2, 16, 45],
-              [3, 9, 10],
+              [1, 8, 0],
+              [2, 7, 50],
+              [2, 16, 15],
+              [3, 8, 10],
             ];
 
             for (let i = 0; i < pilotOfferRows.length; i++) {
@@ -433,33 +462,33 @@ export async function ensureSeedData(): Promise<void> {
       const seedDrivers = [
         {
           uid: 'pilot-driver-camille',
-          schoolEmail: 'camille.tremblay@umontreal.ca',
+          schoolEmail: 'camille.tremblay@cssda.gouv.qc.ca',
           firstName: 'Camille',
-          schoolId: udemId,
+          schoolId: moulinsTbId,
           role: 'student',
           emailVerified: true,
         },
         {
           uid: 'pilot-driver-malik',
-          schoolEmail: 'malik.benali@polymtl.ca',
+          schoolEmail: 'malik.benali@ele.cssda.gouv.qc.ca',
           firstName: 'Malik',
-          schoolId: polyId,
+          schoolId: moulinsMaId,
           role: 'student',
           emailVerified: true,
         },
         {
           uid: 'pilot-driver-sophie',
-          schoolEmail: 'sophie.gagne@hec.ca',
+          schoolEmail: 'sophie.gagne@cssda.gouv.qc.ca',
           firstName: 'Sophie',
-          schoolId: hecId,
+          schoolId: riverainsId,
           role: 'student',
           emailVerified: true,
         },
         {
           uid: 'pilot-driver-thomas',
-          schoolEmail: 'thomas.lavoie@umontreal.ca',
+          schoolEmail: 'thomas.lavoie@cssda.gouv.qc.ca',
           firstName: 'Thomas',
-          schoolId: udemId,
+          schoolId: moulinsTbId,
           role: 'student',
           emailVerified: true,
         },
@@ -488,70 +517,74 @@ export async function ensureSeedData(): Promise<void> {
       await db.insert(offers).values([
         {
           authorId: driverIds['pilot-driver-camille'],
-          departure: 'Métro Longueuil–Université-de-Sherbrooke',
-          destination: 'Pavillon Roger-Gaudry — Université de Montréal',
-          departureLat: 45.5252,
-          departureLng: -73.5219,
-          destinationLat: 45.5017,
-          destinationLng: -73.6157,
+          departure: 'Gare Exo Mascouche — Stationnement incitatif',
+          destination: 'Centre de formation professionnelle des Moulins — Terrebonne',
+          departureLat: 45.7478,
+          departureLng: -73.6052,
+          destinationLat: 45.7196,
+          destinationLng: -73.6584,
           departureTime: futureAt(1, 7, 45),
           seats: 3,
           description:
-            'Rendez-vous devant le dépose-minute de la sortie principale du métro Longueuil. Espace pour sacs à dos dans le coffre.',
+            'Rendez-vous devant le dépose-minute principal de la gare Mascouche. Trajet 100 % gratuit.',
           vehicleModel: 'Honda Civic 2022',
           vehicleColor: 'Gris métallisé',
           ridePreferences: 'non_fumeur,bagages,musique_calme',
+          costShareMode: 'free',
           status: 'open',
         },
         {
           authorId: driverIds['pilot-driver-malik'],
-          departure: 'Station Montmorency — Laval',
-          destination: 'Pavillon Principal — Polytechnique Montréal',
-          departureLat: 45.5586,
-          departureLng: -73.7219,
-          destinationLat: 45.5048,
-          destinationLng: -73.6132,
-          departureTime: futureAt(1, 8, 15),
+          departure: 'Terminus Terrebonne — Exo',
+          destination: 'Centre de formation professionnelle des Moulins — Édifice des Industries',
+          departureLat: 45.7061,
+          departureLng: -73.6435,
+          destinationLat: 45.7503,
+          destinationLng: -73.5993,
+          departureTime: futureAt(1, 7, 50),
           seats: 2,
           description:
-            'Trajet direct par l’autoroute 15 et le boulevard Édouard-Montpetit. Arrivée vers 8 h 50 avant les cours de 9 h.',
+            "Trajet direct par la montée Masson jusqu'à Mascouche avant les cours de 8 h 15.",
           vehicleModel: 'Mazda 3 2021',
           vehicleColor: 'Noir',
           ridePreferences: 'non_fumeur,ponctuel',
+          costShareMode: 'free',
           status: 'open',
         },
         {
           authorId: driverIds['pilot-driver-sophie'],
-          departure: 'Station REM Brossard — Quartier DIX30',
-          destination: 'Édifice Côte-Sainte-Catherine — HEC Montréal',
-          departureLat: 45.4422,
-          departureLng: -73.4437,
-          destinationLat: 45.5032,
-          destinationLng: -73.6203,
+          departure: 'Gare Exo Repentigny — Stationnement incitatif',
+          destination: 'Centre de formation professionnelle des Riverains (CFPR)',
+          departureLat: 45.7623,
+          departureLng: -73.4757,
+          destinationLat: 45.7517,
+          destinationLng: -73.4437,
           departureTime: futureAt(2, 8, 0),
           seats: 4,
           description:
-            'Départ du stationnement incitatif près du terminus Brossard. Retour aussi possible en fin d’après-midi (17 h 15).',
+            "Départ devant l'abri Exo Repentigny vers le 120, rue Valmont (CFP des Riverains).",
           vehicleModel: 'Toyota Corolla Hybride 2023',
           vehicleColor: 'Blanc perle',
           ridePreferences: 'non_fumeur,bagages,detour_flexible',
+          costShareMode: 'free',
           status: 'open',
         },
         {
           authorId: driverIds['pilot-driver-thomas'],
-          departure: 'Pavillon Roger-Gaudry — Université de Montréal',
-          destination: 'Gare Sainte-Thérèse — Rive-Nord',
-          departureLat: 45.5017,
-          departureLng: -73.6157,
-          destinationLat: 45.6401,
-          destinationLng: -73.8355,
-          departureTime: futureAt(2, 16, 45),
+          departure: 'École secondaire Armand-Corbeil',
+          destination: 'École secondaire Félix-Leclerc',
+          departureLat: 45.7024,
+          departureLng: -73.6492,
+          destinationLat: 45.7568,
+          destinationLng: -73.4472,
+          departureTime: futureAt(2, 16, 15),
           seats: 2,
           description:
-            'Départ du dépose-minute devant le pavillon Roger-Gaudry après le laboratoire. Musique calme, conduite prudente.',
+            "Retour Terrebonne → Repentigny par l'A-640 Est. Arrêt rapide possible à Lachenaie.",
           vehicleModel: 'Subaru Crosstrek 2022',
           vehicleColor: 'Bleu nuit',
           ridePreferences: 'non_fumeur,musique_calme',
+          costShareMode: 'free',
           status: 'open',
         },
       ]);

@@ -1,84 +1,151 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   ArrowLeftRight,
   ArrowRight,
-  Bell,
-  CheckCircle2,
+  Building2,
+  Car,
   Compass,
   Map as MapIcon,
-  ShieldCheck,
-  Smartphone,
+  Navigation,
+  PlusCircle,
 } from 'lucide-react';
 import { useThemeLocale } from '@/components/providers/ThemeLocaleProvider';
 import { useRideMateStore } from '@/components/providers/RideMateStoreProvider';
 import { useAnalytics } from '@/components/providers/AnalyticsProvider';
-import { LocationAutocompleteField } from '@/components/MapsWorkspace';
+import {
+  CampusOffersMap,
+  LocationAutocompleteField,
+} from '@/components/MapsWorkspace';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { ErrorBanner } from '@/components/ui/error-banner';
-import { getApiClient, type ApiError } from '@/lib/api/client';
-import { isValidEmailAddress } from '@/lib/ridemate-rules';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Separator } from '@/components/ui/separator';
+import { formatRideTime24 } from '@/lib/i18n';
 
-const POPULAR_CORRIDORS = [
+const QUICK_CSSDA_DESTINATIONS = [
   {
-    id: 'longueuil-udem',
-    origin: 'Métro Longueuil–Université-de-Sherbrooke',
-    destination: 'Pavillon Roger-Gaudry — Université de Montréal',
-    short: 'Longueuil → UdeM',
-    meta: '14.7 km · 36 min',
+    id: 'cfp-riverains',
+    short: 'CFP des Riverains',
+    query: 'Centre de formation professionnelle des Riverains (CFPR)',
+    city: 'Repentigny',
   },
   {
-    id: 'laval-poly',
-    origin: 'Station Montmorency — Laval',
-    destination: 'Pavillon Principal — Polytechnique Montréal',
-    short: 'Laval (Montmorency) → Polytechnique',
-    meta: '16.4 km · 34 min',
+    id: 'es-felix-leclerc',
+    short: 'É.S. Félix-Leclerc',
+    query: 'École secondaire Félix-Leclerc',
+    city: 'Repentigny',
   },
   {
-    id: 'brossard-ets',
-    origin: 'Station REM Brossard — Quartier DIX30',
-    destination: 'Pavillon A — ÉTS Montréal',
-    short: 'REM Brossard → ÉTS',
-    meta: '15.1 km · 29 min',
+    id: 'cfp-moulins-tb',
+    short: 'CFP des Moulins (Terrebonne)',
+    query: 'Centre de formation professionnelle des Moulins — Terrebonne',
+    city: 'Terrebonne',
   },
   {
-    id: 'levis-ulaval',
-    origin: 'Terminus Desjardins / Lévis — Rive-Sud Québec',
-    destination: 'Pavillon Alphonse-Desjardins — Université Laval',
-    short: 'Lévis → Université Laval',
-    meta: '14.9 km · 27 min',
+    id: 'cfp-moulins-ma',
+    short: 'CFP des Moulins (Mascouche)',
+    query: 'Centre de formation professionnelle des Moulins — Édifice des Industries',
+    city: 'Mascouche',
+  },
+  {
+    id: 'es-jbm',
+    short: 'É.S. Jean-Baptiste-Meilleur',
+    query: 'École secondaire Jean-Baptiste-Meilleur',
+    city: 'Repentigny',
+  },
+  {
+    id: 'es-armand-corbeil',
+    short: 'É.S. Armand-Corbeil',
+    query: 'École secondaire Armand-Corbeil',
+    city: 'Terrebonne',
+  },
+  {
+    id: 'centre-avenir',
+    short: "Centre L'Avenir",
+    query: "Centre L'Avenir — Éducation des adultes",
+    city: 'Terrebonne',
   },
 ];
 
+const POPULAR_CSSDA_CORRIDORS = [
+  {
+    id: 'repentigny-cfpr',
+    origin: 'Gare Exo Repentigny — Stationnement incitatif',
+    destination: 'Centre de formation professionnelle des Riverains (CFPR)',
+    short: 'Gare Repentigny → CFP des Riverains',
+    meta: '5.4 km · 11 min',
+  },
+  {
+    id: 'mascouche-moulins',
+    origin: 'Gare Exo Mascouche — Stationnement incitatif',
+    destination: 'Centre de formation professionnelle des Moulins — Terrebonne',
+    short: 'Gare Mascouche → CFP des Moulins',
+    meta: '8.6 km · 14 min',
+  },
+  {
+    id: 'corbeil-felix',
+    origin: 'École secondaire Armand-Corbeil',
+    destination: 'École secondaire Félix-Leclerc',
+    short: 'Armand-Corbeil → Félix-Leclerc',
+    meta: '21.4 km · 25 min',
+  },
+  {
+    id: 'terrebonne-industries',
+    origin: 'Terminus Terrebonne — Exo',
+    destination: 'Centre de formation professionnelle des Moulins — Édifice des Industries',
+    short: 'Terminus Terrebonne → Mascouche',
+    meta: '9.2 km · 15 min',
+  },
+];
+
+/**
+ * Home hub blending Uber ("Where to?" + live territory map + imminent trip banner)
+ * with Linear / Vercel clarity (1px bordered surfaces, monospace metrics, zero prices).
+ */
 export function AuthPanel() {
   const router = useRouter();
-  const { t, locale } = useThemeLocale();
-  const { schools, publicOffers, currentUser, signInPilot } = useRideMateStore();
+  const { t, locale, theme } = useThemeLocale();
+  const { schools, publicOffers, myOffers, currentUser } = useRideMateStore();
   const { track } = useAnalytics();
-  const api = getApiClient();
 
   const [origin, setOrigin] = useState('');
   const [destination, setDestination] = useState('');
-  const [pilotBusy, setPilotBusy] = useState(false);
+  const [mountNowMs] = useState(() => Date.now());
 
-  // Nurturing / Campus Alerts form
-  const [leadEmail, setLeadEmail] = useState('');
-  const [leadName, setLeadName] = useState('');
-  const [leadSchool, setLeadSchool] = useState('');
-  const [leadEmailTouched, setLeadEmailTouched] = useState(false);
-  const [leadBusy, setLeadBusy] = useState(false);
-  const [leadDone, setLeadDone] = useState(false);
-  const [leadError, setLeadError] = useState<string | null>(null);
+  // Find imminent driver departure (within 4 hours) for instant Waze-cockpit launch
+  const imminentDriverOffer = useMemo(() => {
+    if (!currentUser) return null;
+    return (
+      myOffers
+        .filter(
+          (o) =>
+            o.status !== 'deleted' &&
+            o.status !== 'expired' &&
+            o.tripPhase !== 'completed' &&
+            new Date(o.departureTime).getTime() - mountNowMs <= 4 * 60 * 60_000
+        )
+        .sort(
+          (a, b) =>
+            new Date(a.departureTime).getTime() -
+            new Date(b.departureTime).getTime()
+        )[0] ?? null
+    );
+  }, [myOffers, currentUser, mountNowMs]);
 
   const handleQuickSearch = (e: React.FormEvent) => {
     e.preventDefault();
     const qs = new URLSearchParams();
     if (origin.trim()) qs.set('from', origin.trim());
     if (destination.trim()) qs.set('to', destination.trim());
-    track('search_performed', { source: 'home', from: origin, to: destination });
+    track('search_performed', {
+      source: 'home',
+      from: origin,
+      to: destination,
+    });
     router.push(`/offers${qs.toString() ? `?${qs.toString()}` : ''}`);
   };
 
@@ -94,367 +161,233 @@ export function AuthPanel() {
     setDestination(origin);
   };
 
-  const handlePilot = async () => {
-    setPilotBusy(true);
-    try {
-      await signInPilot();
-      router.push('/offers');
-    } finally {
-      setPilotBusy(false);
-    }
-  };
-
-  const emailInlineError =
-    leadEmailTouched && leadEmail.trim() && !isValidEmailAddress(leadEmail)
-      ? t.auth.invalidEmailError
-      : undefined;
-
-  const handleLeadSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLeadEmailTouched(true);
-    setLeadError(null);
-    if (!isValidEmailAddress(leadEmail)) {
-      setLeadError(t.auth.invalidEmailError);
-      return;
-    }
-    setLeadBusy(true);
-    try {
-      await api.subscribeNurturing({
-        email: leadEmail,
-        firstName: leadName,
-        schoolName: leadSchool || schools[0]?.name,
-        commuteRole: 'both',
-        locale,
-      });
-      setLeadDone(true);
-    } catch (err) {
-      const apiErr = err as ApiError;
-      setLeadError(
-        apiErr.isOffline ? t.errors.offlineAction : t.errors.networkAction
-      );
-    } finally {
-      setLeadBusy(false);
-    }
-  };
-
   return (
-    <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:py-16">
-      {/* Hero Section — 1 dominant goal, 1 primary button, generous whitespace */}
-      <section className="grid grid-cols-1 items-start gap-12 lg:grid-cols-12">
-        <div className="space-y-6 lg:col-span-7">
-          <p className="text-xs font-semibold uppercase tracking-[0.06em] text-ink-soft">
-            {t.hero.kicker}
-          </p>
+    <div className="mx-auto max-w-7xl space-y-8 px-4 py-6 sm:px-6 lg:py-8">
+      {/* Imminent Driver Departure Bar (Uber Driver style 1-tap launch) */}
+      {imminentDriverOffer && (
+        <div className="flex flex-col gap-3 rounded-[var(--radius-container)] border border-brand/40 bg-brand/8 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-[var(--radius-control)] bg-brand text-brand-fg">
+              <Navigation className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold uppercase tracking-[0.05em] text-brand">
+                  {t.hero.nextRideLabel}
+                </span>
+                <span className="font-mono text-xs font-semibold tabular-nums text-ink">
+                  {formatRideTime24(imminentDriverOffer.departureTime, locale)}
+                </span>
+              </div>
+              <p className="truncate text-sm font-semibold text-ink">
+                {imminentDriverOffer.departure} → {imminentDriverOffer.destination}
+              </p>
+            </div>
+          </div>
 
-          <h1 className="font-display text-4xl font-bold tracking-tight text-ink sm:text-5xl">
-            {t.hero.title}
-          </h1>
+          <Link
+            href={`/my-offers/${imminentDriverOffer.id}/live`}
+            className="inline-flex h-11 min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-[var(--radius-control)] border border-brand bg-surface px-4 text-sm font-semibold text-brand transition-colors duration-150 hover:bg-brand hover:text-brand-fg"
+          >
+            <Car className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+            {t.hero.openDriverModeCta}
+          </Link>
+        </div>
+      )}
 
-          <p className="max-w-[65ch] text-base leading-relaxed text-ink-soft">
-            {t.hero.subtitle}
-          </p>
+      {/* Main Split Grid: Uber "Where to?" panel + Live CSSDA Map */}
+      <section className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+        {/* Left: Where to? Card (holds the ONE primary CTA on /) */}
+        <div className="space-y-4 lg:col-span-5">
+          <div className="space-y-1.5">
+            <p className="text-xs font-semibold uppercase tracking-[0.05em] text-ink-soft">
+              {t.hero.kicker}
+            </p>
+            <h1 className="font-display text-3xl font-bold tracking-tight text-ink">
+              {t.hero.whereToHeading}
+            </h1>
+          </div>
 
-          {/* Compact stats separated by space (no nested cards) */}
-          <dl className="grid max-w-xl grid-cols-3 gap-6 border-t border-border pt-6">
+          <Card className="rounded-[var(--radius-container)] border border-border bg-surface shadow-none">
+            <CardContent className="p-5">
+              <form onSubmit={handleQuickSearch} className="space-y-3.5">
+                <LocationAutocompleteField
+                  id="home-origin"
+                  label={t.hero.originLabel}
+                  value={origin}
+                  placeholder={t.publish.departurePlaceholder}
+                  schools={schools}
+                  required={false}
+                  onChange={(val) => setOrigin(val)}
+                />
+
+                <div className="flex justify-end">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={handleSwap}
+                    aria-label={t.offers.swapAria}
+                    className="text-xs"
+                  >
+                    <ArrowLeftRight className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                    <span>{t.offers.swapAria}</span>
+                  </Button>
+                </div>
+
+                <LocationAutocompleteField
+                  id="home-destination"
+                  label={t.hero.destinationLabel}
+                  value={destination}
+                  placeholder={t.hero.whereToPlaceholder}
+                  schools={schools}
+                  required={false}
+                  onChange={(val) => setDestination(val)}
+                />
+
+                <div className="flex flex-col gap-2.5 pt-2 sm:flex-row">
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    size="touch"
+                    className="flex-1"
+                  >
+                    <Compass className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                    {t.hero.searchRidesCta}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="touch"
+                    onClick={handleOpenPlanner}
+                  >
+                    <MapIcon className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                    {t.hero.openPlannerCta}
+                  </Button>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
+
+          {/* 1-Tap Quick CSSDA Destinations */}
+          <div className="space-y-2.5">
+            <p className="text-xs font-semibold uppercase tracking-[0.05em] text-ink-soft">
+              {t.hero.quickDestinationsHeading}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {QUICK_CSSDA_DESTINATIONS.map((spot) => (
+                <Link
+                  key={spot.id}
+                  href={`/offers?campus=${encodeURIComponent(spot.query)}`}
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-ink transition-colors duration-150 hover:border-brand/60 hover:text-brand"
+                >
+                  <Building2
+                    className="h-3.5 w-3.5 text-ink-soft"
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
+                  <span>{spot.short}</span>
+                </Link>
+              ))}
+            </div>
+          </div>
+
+          {/* Crisp Vercel-style KPI strip (zero prices) */}
+          <dl className="grid grid-cols-3 gap-4 border-t border-border pt-4">
             <div>
-              <dt className="text-xs uppercase tracking-[0.05em] text-ink-soft">
+              <dt className="text-[11px] font-medium uppercase tracking-[0.05em] text-ink-soft">
                 {t.hero.statsRidesLabel}
               </dt>
-              <dd className="mt-1 font-mono text-2xl font-semibold tabular-nums text-ink">
+              <dd className="mt-0.5 font-mono text-xl font-semibold tabular-nums text-ink">
                 {publicOffers.length}
               </dd>
             </div>
             <div>
-              <dt className="text-xs uppercase tracking-[0.05em] text-ink-soft">
+              <dt className="text-[11px] font-medium uppercase tracking-[0.05em] text-ink-soft">
                 {t.hero.statsCampusesLabel}
               </dt>
-              <dd className="mt-1 font-mono text-2xl font-semibold tabular-nums text-ink">
-                {schools.length || 24}
+              <dd className="mt-0.5 font-mono text-xl font-semibold tabular-nums text-ink">
+                {schools.length || 20}
               </dd>
             </div>
             <div>
-              <dt className="text-xs uppercase tracking-[0.05em] text-ink-soft">
+              <dt className="text-[11px] font-medium uppercase tracking-[0.05em] text-ink-soft">
                 {t.hero.statsFeeLabel}
               </dt>
-              <dd className="mt-1 font-mono text-base font-semibold text-ink sm:text-lg">
+              <dd className="mt-0.5 font-mono text-sm font-semibold text-success sm:text-base">
                 {t.hero.statsFeeValue}
               </dd>
             </div>
           </dl>
-
-          <div className="flex flex-wrap items-center gap-3 pt-2">
-            {!currentUser && (
-              <Button
-                variant="outline"
-                loading={pilotBusy}
-                onClick={() => void handlePilot()}
-              >
-                <ShieldCheck className="h-4 w-4 text-brand" strokeWidth={1.75} aria-hidden="true" />
-                {t.hero.pilotCta}
-              </Button>
-            )}
-            <Link
-              href="/planner"
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-[var(--radius-control)] border border-border bg-surface px-4 text-sm font-medium text-ink transition-colors duration-150 hover:bg-surface-muted"
-            >
-              <MapIcon className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-              {t.hero.secondaryCta}
-            </Link>
-          </div>
         </div>
 
-        {/* Single-surface Quick Corridor Search (contains the ONE primary CTA on /) */}
-        <div className="rounded-[var(--radius-container)] border border-border bg-surface p-6 lg:col-span-5">
-          <h2 className="font-display text-2xl font-semibold text-ink">
-            {t.hero.quickSearchHeading}
-          </h2>
-
-          <form onSubmit={handleQuickSearch} className="mt-6 space-y-4">
-            <LocationAutocompleteField
-              id="home-origin"
-              label={t.hero.originLabel}
-              value={origin}
-              placeholder={t.publish.departurePlaceholder}
-              schools={schools}
-              required={false}
-              onChange={(val) => setOrigin(val)}
-            />
-
-            <div className="flex justify-end">
-              <Button
-                variant="ghost"
-                size="compact"
-                onClick={handleSwap}
-                aria-label={t.offers.swapAria}
-              >
-                <ArrowLeftRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                <span>{t.offers.swapAria}</span>
-              </Button>
-            </div>
-
-            <LocationAutocompleteField
-              id="home-destination"
-              label={t.hero.destinationLabel}
-              value={destination}
-              placeholder={t.publish.destinationPlaceholder}
-              schools={schools}
-              required={false}
-              onChange={(val) => setDestination(val)}
-            />
-
-            <div className="flex flex-col gap-3 pt-2 sm:flex-row">
-              <Button type="submit" variant="primary" size="touch" className="flex-1">
-                <Compass className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
-                {t.hero.searchRidesCta}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="touch"
-                onClick={handleOpenPlanner}
-              >
-                {t.hero.openPlannerCta}
-              </Button>
-            </div>
-          </form>
+        {/* Right: Live Interactive CSSDA Territory Map */}
+        <div className="space-y-3 lg:col-span-7">
+          <div className="flex items-center justify-between gap-2">
+            <Badge variant="neutral" className="font-mono text-xs">
+              Lanaudière-Sud · CSSDA
+            </Badge>
+            <Link
+              href="/publish"
+              className="inline-flex min-h-[36px] items-center gap-1.5 text-xs font-medium text-ink-soft hover:text-brand"
+            >
+              <PlusCircle className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+              {t.nav.postOffer}
+            </Link>
+          </div>
+          <CampusOffersMap
+            offers={publicOffers}
+            theme={theme}
+            locale={locale}
+            t={t}
+            heightClass="h-[340px] sm:h-[420px] lg:h-[470px]"
+            onSelectOffer={(offer) => router.push(`/offers/${offer.id}`)}
+          />
         </div>
       </section>
 
-      {/* Popular Quebec Corridors */}
-      <section className="mt-16 space-y-6 border-t border-border pt-12">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <h2 className="font-display text-2xl font-semibold text-ink">
+      <Separator />
+
+      {/* Popular CSSDA Corridors — Clean Linear-style grid */}
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-display text-xl font-semibold text-ink">
             {t.hero.corridorsHeading}
           </h2>
           <Link
             href="/offers"
-            className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-medium text-brand hover:underline"
+            className="inline-flex min-h-[36px] items-center gap-1.5 text-sm font-medium text-brand hover:underline"
           >
             {t.hero.primaryCta}
             <ArrowRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {POPULAR_CORRIDORS.map((corridor) => (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {POPULAR_CSSDA_CORRIDORS.map((corridor) => (
             <Link
               key={corridor.id}
               href={`/planner?origin=${encodeURIComponent(corridor.origin)}&destination=${encodeURIComponent(corridor.destination)}`}
-              className="group flex flex-col justify-between rounded-[var(--radius-container)] border border-border bg-surface p-6 transition-colors duration-150 hover:border-brand/50 hover:bg-surface-muted/40"
+              className="group block"
             >
-              <div>
-                <p className="font-display text-lg font-semibold text-ink group-hover:text-brand">
-                  {corridor.short}
-                </p>
-                <p className="mt-2 font-mono text-xs tabular-nums text-ink-soft">
-                  {corridor.meta}
-                </p>
-              </div>
-              <span className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-ink-soft group-hover:text-brand">
-                {t.hero.openPlannerCta}
-                <ArrowRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-              </span>
-            </Link>
-          ))}
-        </div>
-      </section>
-
-      {/* How it works — grouped purely with spacing, zero nested cards */}
-      <section className="mt-16 space-y-8 border-t border-border pt-12">
-        <h2 className="font-display text-2xl font-semibold text-ink">
-          {t.hero.howHeading}
-        </h2>
-        <div className="grid grid-cols-1 gap-8 md:grid-cols-3">
-          {t.hero.howSteps.map((step) => (
-            <div key={step.title} className="space-y-2">
-              <h3 className="font-display text-xl font-semibold text-ink">
-                {step.title}
-              </h3>
-              <p className="text-base leading-relaxed text-ink-soft">
-                {step.body}
-              </p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Campus Alerts + PWA Install */}
-      <section className="mt-16 grid grid-cols-1 gap-12 border-t border-border pt-12 lg:grid-cols-12">
-        <div className="space-y-4 lg:col-span-7">
-          <div className="flex items-center gap-2 text-ink">
-            <Bell className="h-5 w-5 text-brand" strokeWidth={1.75} aria-hidden="true" />
-            <h2 className="font-display text-2xl font-semibold">
-              {t.hero.nurturingHeading}
-            </h2>
-          </div>
-          <p className="max-w-[65ch] text-base text-ink-soft">
-            {t.hero.nurturingBody}
-          </p>
-
-          {leadDone ? (
-            <div
-              role="status"
-              className="flex items-start gap-3 rounded-[var(--radius-container)] border border-success/40 bg-success/10 p-4 text-sm text-ink"
-            >
-              <CheckCircle2
-                className="mt-0.5 h-5 w-5 shrink-0 text-success"
-                strokeWidth={1.75}
-                aria-hidden="true"
-              />
-              <p>{t.hero.nurturingSuccess}</p>
-            </div>
-          ) : (
-            <form
-              onSubmit={handleLeadSubmit}
-              className="max-w-[720px] space-y-4 pt-2"
-              noValidate
-            >
-              {leadError && (
-                <ErrorBanner
-                  whatHappened={t.errors.whatHappenedDefault}
-                  whatToDo={leadError}
-                />
-              )}
-              <div className="space-y-2">
-                <label
-                  htmlFor="lead-email"
-                  className="block text-sm font-medium text-ink"
-                >
-                  {t.hero.nurturingEmailLabel}
-                </label>
-                <input
-                  id="lead-email"
-                  type="email"
-                  required
-                  value={leadEmail}
-                  onChange={(e) => setLeadEmail(e.target.value)}
-                  onBlur={() => setLeadEmailTouched(true)}
-                  placeholder={t.auth.emailPlaceholder}
-                  aria-invalid={Boolean(emailInlineError) || undefined}
-                  className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-surface px-4 text-sm text-ink focus-visible:outline-2 focus-visible:outline-brand"
-                />
-                {emailInlineError && (
-                  <p role="alert" className="text-xs font-medium text-danger">
-                    {emailInlineError}
-                  </p>
-                )}
-              </div>
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <div className="flex items-baseline justify-between">
-                    <label
-                      htmlFor="lead-name"
-                      className="block text-sm font-medium text-ink"
-                    >
-                      {t.hero.nurturingNameLabel}
-                    </label>
-                    <span className="text-xs text-ink-soft">
-                      {t.common.optionalTag}
-                    </span>
-                  </div>
-                  <input
-                    id="lead-name"
-                    type="text"
-                    value={leadName}
-                    onChange={(e) => setLeadName(e.target.value)}
-                    placeholder={t.auth.firstNamePlaceholder}
-                    className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-surface px-4 text-sm text-ink focus-visible:outline-2 focus-visible:outline-brand"
+              <Card className="h-full rounded-[var(--radius-container)] border border-border bg-surface shadow-none transition-colors duration-150 hover:border-brand/50">
+                <CardHeader className="pb-2">
+                  <CardTitle className="font-sans text-sm font-semibold text-ink group-hover:text-brand">
+                    {corridor.short}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="flex items-center justify-between pt-0">
+                  <span className="font-mono text-xs tabular-nums text-ink-soft">
+                    {corridor.meta}
+                  </span>
+                  <ArrowRight
+                    className="h-4 w-4 text-ink-soft transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-brand"
+                    strokeWidth={1.75}
+                    aria-hidden="true"
                   />
-                </div>
-
-                <div className="space-y-2">
-                  <label
-                    htmlFor="lead-school"
-                    className="block text-sm font-medium text-ink"
-                  >
-                    {t.hero.nurturingSchoolLabel}
-                  </label>
-                  <select
-                    id="lead-school"
-                    value={leadSchool || schools[0]?.name || ''}
-                    onChange={(e) => setLeadSchool(e.target.value)}
-                    className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-surface px-3 text-sm text-ink focus-visible:outline-2 focus-visible:outline-brand"
-                  >
-                    {schools.map((s) => (
-                      <option key={s.id} value={s.name}>
-                        {s.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <Button type="submit" variant="outline" loading={leadBusy}>
-                {t.hero.nurturingSubmit}
-              </Button>
-            </form>
-          )}
-        </div>
-
-        <div className="flex flex-col justify-between rounded-[var(--radius-container)] border border-border bg-surface p-6 lg:col-span-5">
-          <div className="space-y-3">
-            <Smartphone
-              className="h-6 w-6 text-brand"
-              strokeWidth={1.75}
-              aria-hidden="true"
-            />
-            <h2 className="font-display text-2xl font-semibold text-ink">
-              {t.hero.mobileHeading}
-            </h2>
-            <p className="text-base leading-relaxed text-ink-soft">
-              {t.hero.mobileBody}
-            </p>
-          </div>
-          <div className="mt-6">
-            <Link
-              href="/install"
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-[var(--radius-control)] border border-border bg-surface px-4 text-sm font-medium text-ink transition-colors duration-150 hover:bg-surface-muted"
-            >
-              {t.hero.mobileCta}
-              <ArrowRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                </CardContent>
+              </Card>
             </Link>
-          </div>
+          ))}
         </div>
       </section>
     </div>

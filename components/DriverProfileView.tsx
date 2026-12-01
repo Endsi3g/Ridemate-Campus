@@ -5,13 +5,16 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowLeft,
+  Award,
   Ban,
   Calendar,
   Car,
   Clock,
   Flag,
   Lock,
+  MessageSquare,
   ShieldCheck,
+  Snowflake,
   Star,
 } from 'lucide-react';
 import type { DriverTrackRecord } from '@/components/types';
@@ -55,6 +58,9 @@ export function DriverProfileView({ driverId }: { driverId: number }) {
   const [comment, setComment] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [reviewError, setReviewError] = useState<string | null>(null);
+  const [replyOpenId, setReplyOpenId] = useState<string | null>(null);
+  const [replyText, setReplyText] = useState('');
+  const [replyBusy, setReplyBusy] = useState(false);
   const [blockOpen, setBlockOpen] = useState(false);
   const [blockBusy, setBlockBusy] = useState(false);
 
@@ -149,6 +155,34 @@ export function DriverProfileView({ driverId }: { driverId: number }) {
     }
   };
 
+  const handlePublishReply = async (reviewId: string) => {
+    const clean = replyText.trim();
+    if (clean.length < 2) return;
+    setReplyBusy(true);
+    try {
+      await api.replyToDriverReview({ reviewId, reply: clean });
+      track('driver_review_replied', { driverId, reviewId });
+      const refreshed = await api.getDriverProfile(driverId, locale);
+      setLoadedProfile({ key: profileKey, data: refreshed, error: null });
+      setReplyOpenId(null);
+      setReplyText('');
+      pushToast({
+        message: t.driver.reputation.replySavedToast,
+        variant: 'success',
+      });
+    } catch (err) {
+      const apiErr = err as ApiError;
+      pushToast({
+        message: apiErr.isOffline
+          ? t.errors.offlineAction
+          : t.errors.networkAction,
+        variant: 'error',
+      });
+    } finally {
+      setReplyBusy(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="mx-auto max-w-4xl space-y-6 px-4 py-12 sm:px-6">
@@ -233,6 +267,30 @@ export function DriverProfileView({ driverId }: { driverId: number }) {
                 {profile.vehicleSummary}
               </p>
             )}
+            {profile.badges && profile.badges.length > 0 && (
+              <div className="flex flex-wrap gap-2 pt-2">
+                {profile.badges.map((badgeKey) => (
+                  <Badge
+                    key={badgeKey}
+                    variant={badgeKey === 'winter_ready' ? 'brand' : 'neutral'}
+                  >
+                    {badgeKey === 'verified_campus' && (
+                      <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    {badgeKey === 'winter_ready' && (
+                      <Snowflake className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    {badgeKey === 'experienced_10' && (
+                      <Award className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    {badgeKey === 'fast_responder' && (
+                      <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    {t.driver.reputation.badges[badgeKey]}
+                  </Badge>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
@@ -264,7 +322,7 @@ export function DriverProfileView({ driverId }: { driverId: number }) {
       )}
 
       {/* Honest Metrics Row */}
-      <dl className="mt-8 grid grid-cols-2 gap-6 border-y border-border py-6 sm:grid-cols-4">
+      <dl className="mt-8 grid grid-cols-2 gap-6 border-y border-border py-6 sm:grid-cols-5">
         <div>
           <dt className="text-xs uppercase tracking-[0.05em] text-ink-soft">
             {t.driverProfile.statRating}
@@ -290,6 +348,16 @@ export function DriverProfileView({ driverId }: { driverId: number }) {
           </dt>
           <dd className="mt-1 font-mono text-2xl font-semibold tabular-nums text-ink">
             {profile.completedRides}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-xs uppercase tracking-[0.05em] text-ink-soft">
+            {t.driver.reputation.acceptanceStat}
+          </dt>
+          <dd className="mt-1 font-mono text-2xl font-semibold tabular-nums text-ink">
+            {profile.acceptanceRatePercent != null
+              ? `${profile.acceptanceRatePercent} %`
+              : '—'}
           </dd>
         </div>
         <div>
@@ -356,6 +424,35 @@ export function DriverProfileView({ driverId }: { driverId: number }) {
         )}
       </section>
 
+      {/* Past Completed Rides */}
+      {profile.pastRides.length > 0 && (
+        <section className="mt-10 space-y-4 border-t border-border pt-10">
+          <h2 className="font-display text-2xl font-semibold text-ink">
+            {t.driverProfile.pastRidesTitle}
+          </h2>
+          <ul className="divide-y divide-border rounded-[var(--radius-container)] border border-border bg-surface">
+            {profile.pastRides.map((ride) => (
+              <li
+                key={ride.id}
+                className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-ink">
+                    {ride.departure} → {ride.destination}
+                  </p>
+                  <p className="font-mono text-xs text-ink-soft">
+                    {ride.dateLabel} · {ride.vehicleModel}
+                  </p>
+                </div>
+                <Badge variant="neutral">
+                  {t.offers.seatsLabel(ride.seatsShared)}
+                </Badge>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {/* Verified Reviews Section */}
       <section className="mt-12 space-y-6 border-t border-border pt-10">
         <h2 className="font-display text-2xl font-semibold text-ink">
@@ -395,6 +492,7 @@ export function DriverProfileView({ driverId }: { driverId: number }) {
                       key={starVal}
                       type="button"
                       role="radio"
+                      tabIndex={rating === starVal ? 0 : -1}
                       aria-checked={rating === starVal}
                       aria-label={`${starVal} / 5`}
                       onClick={() => setRating(starVal)}
@@ -488,6 +586,72 @@ export function DriverProfileView({ driverId }: { driverId: number }) {
                 <p className="mt-3 max-w-[65ch] text-sm leading-relaxed text-ink">
                   {rev.comment}
                 </p>
+
+                {rev.driverReply ? (
+                  <div className="mt-3 border-l-2 border-brand pl-3 text-sm">
+                    <p className="text-xs font-semibold text-ink-soft">
+                      {t.driver.reputation.replyHeading}
+                    </p>
+                    <p className="mt-0.5 text-ink">{rev.driverReply}</p>
+                  </div>
+                ) : (
+                  isSelf && (
+                    <div className="mt-3 border-t border-border pt-3">
+                      {replyOpenId === rev.id ? (
+                        <div className="space-y-2">
+                          <label
+                            htmlFor={`reply-${rev.id}`}
+                            className="block text-xs font-medium text-ink-soft"
+                          >
+                            {t.driver.reputation.replyLabel}
+                          </label>
+                          <textarea
+                            id={`reply-${rev.id}`}
+                            rows={2}
+                            maxLength={400}
+                            value={replyText}
+                            onChange={(e) => setReplyText(e.target.value)}
+                            placeholder={t.driver.reputation.replyPlaceholder}
+                            className="w-full rounded-[var(--radius-control)] border border-border bg-bg p-2.5 text-sm text-ink"
+                          />
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Button
+                              variant="outline"
+                              size="compact"
+                              loading={replyBusy}
+                              disabled={replyText.trim().length < 2}
+                              onClick={() => void handlePublishReply(rev.id)}
+                            >
+                              {t.driver.reputation.replySubmit}
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="compact"
+                              onClick={() => {
+                                setReplyOpenId(null);
+                                setReplyText('');
+                              }}
+                            >
+                              {t.common.cancel}
+                            </Button>
+                          </div>
+                        </div>
+                      ) : (
+                        <Button
+                          variant="ghost"
+                          size="compact"
+                          onClick={() => {
+                            setReplyOpenId(rev.id);
+                            setReplyText('');
+                          }}
+                        >
+                          <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                          {t.driver.reputation.replyButton}
+                        </Button>
+                      )}
+                    </div>
+                  )
+                )}
               </li>
             ))}
           </ul>

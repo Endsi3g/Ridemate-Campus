@@ -1,24 +1,43 @@
 import type {
   AdminReportItem,
+  ApprovedMeetingSpot,
   BlockedUserItem,
+  BookingApprovalMode,
   ChatMessage,
   ConversationSummary,
   CorridorAlertItem,
+  CostShareMode,
+  DeclineReasonCode,
   DemoPersonaId,
+  DriverDemandSignal,
+  DriverFuelLedgerEntry,
+  DriverLedgerSummary,
+  DriverReadinessReport,
   DriverReview,
   DriverTrackRecord,
+  FavoriteCorridor,
   GroundingCampusInfoResult,
   GroundingMeetingSpotsResult,
   MockEventLogEntry,
   NurturingStep,
   OfferSearchFilters,
+  PassengerBoardingStatus,
+  PassengerReview,
   PlannedRouteSummary,
+  RegularRider,
   ResilienceConfig,
   RideOffer,
+  RideTemplate,
   SchoolItem,
   SeatBooking,
+  SeriesMutationScope,
+  TripPhase,
+  TrunkCapacity,
   UserProfile,
+  VehicleBodyType,
+  VehiclePowertrain,
   VerifiedSchoolCandidate,
+  WaitlistEntry,
 } from '@/components/types';
 import type {
   BookingTransitionAction,
@@ -74,13 +93,23 @@ export interface CreateOfferPayload {
   photoUrl?: string | null;
   ridePreferences?: string[];
   recurrenceDays?: WeekdayCode[];
+  weeksCount?: number;
   createReturnTrip?: boolean;
   returnTime?: string;
+  approvalMode?: BookingApprovalMode;
+  costShareMode?: CostShareMode;
+  waitWindowMinutes?: 5 | 10 | 15;
+  maxDetourMinutes?: 0 | 5 | 10 | 15;
+  campusOnly?: boolean;
+  maxBackSeatTwo?: boolean;
+  approvedMeetingSpots?: ApprovedMeetingSpot[];
 }
 
 export interface UpdateOfferPayload extends Partial<CreateOfferPayload> {
   id: number;
   status?: 'open' | 'full';
+  pausedAt?: string | null;
+  notifyConfirmedPassengers?: boolean;
 }
 
 export interface UpdateProfilePayload {
@@ -90,6 +119,15 @@ export interface UpdateProfilePayload {
   nurturingOptIn?: boolean;
   vehicleModel?: string;
   vehicleColor?: string;
+  vehicleBodyType?: VehicleBodyType;
+  vehiclePowertrain?: VehiclePowertrain;
+  fuelLPer100Km?: number;
+  winterTiresEquipped?: boolean;
+  trunkCapacity?: TrunkCapacity;
+  licensePlate?: string;
+  revealFullPlateAtPickup?: boolean;
+  driverAttestationAccepted?: boolean;
+  favoriteCorridors?: FavoriteCorridor[];
   defaultSeats?: number;
   preferredAmenities?: string[];
   bio?: string;
@@ -102,6 +140,68 @@ export interface CreateBookingPayload {
   meetingSpotId: string;
   meetingSpotLabel: string;
   note: string;
+  meetingSpotLat?: number | null;
+  meetingSpotLng?: number | null;
+}
+
+export interface TransitionBookingOptions {
+  declineReason?: DeclineReasonCode | null;
+  counterProposedSpot?: string | null;
+}
+
+export interface SaveRideTemplatePayload {
+  name: string;
+  departure: string;
+  destination: string;
+  departureLat?: number | null;
+  departureLng?: number | null;
+  destinationLat?: number | null;
+  destinationLng?: number | null;
+  defaultTime: string;
+  seats: number;
+  createReturnTrip: boolean;
+  returnTime?: string;
+  approvalMode: BookingApprovalMode;
+  costShareMode: CostShareMode;
+  waitWindowMinutes: 5 | 10 | 15;
+  maxDetourMinutes: 0 | 5 | 10 | 15;
+  campusOnly: boolean;
+  maxBackSeatTwo: boolean;
+  approvedMeetingSpots: ApprovedMeetingSpot[];
+  ridePreferences: string[];
+  description: string;
+}
+
+export interface SeriesMutationPayload {
+  seriesId: string;
+  scope: SeriesMutationScope;
+  pivotOfferId?: number;
+  action: 'pause' | 'resume' | 'cancel' | 'update_time';
+  newTime?: string;
+  preserveOccupied?: boolean;
+}
+
+export interface BroadcastToOfferPayload {
+  offerId: number;
+  body: string;
+  kind?: 'custom' | 'arrived' | 'delay';
+  delayMinutes?: 5 | 10 | 15;
+}
+
+export interface TripPhaseMutationPayload {
+  offerId: number;
+  nextPhase: TripPhase;
+  clientMutationId?: string;
+  onboardBookingIds?: number[];
+  settledOffApp?: boolean;
+}
+
+export interface BoardingMutationPayload {
+  offerId: number;
+  bookingId: number;
+  boardingStatus: PassengerBoardingStatus;
+  overrideWaitWindow?: boolean;
+  clientMutationId?: string;
 }
 
 export interface PlanRoutePayload {
@@ -119,7 +219,6 @@ export interface RideMateApiClient {
   // Session & Auth
   getSession(): Promise<SessionPayload>;
   signInPilot(): Promise<{ token: string; user: UserProfile }>;
-  signInOAuth(provider: 'google' | 'apple'): Promise<{ token: string; user: UserProfile }>;
   requestEmailVerification(params: {
     email: string;
     firstName?: string;
@@ -171,15 +270,79 @@ export interface RideMateApiClient {
   deleteOffer(offerId: number): Promise<{ deleted: true }>;
   republishOffer(offerId: number): Promise<{ offer: RideOffer }>;
 
-  // Bookings (Phase 2)
+  // Bookings
   listBookings(): Promise<SeatBooking[]>;
   createBookingRequest(
     payload: CreateBookingPayload
   ): Promise<{ booking: SeatBooking; conversationId: number }>;
   transitionBooking(
     bookingId: number,
-    action: BookingTransitionAction
+    action: BookingTransitionAction,
+    options?: TransitionBookingOptions
   ): Promise<{ booking: SeatBooking; offer: RideOffer }>;
+
+  // Driver Operations (v4 — Complete Driver Suite)
+  updateDriverReadiness(
+    payload: UpdateProfilePayload
+  ): Promise<{ user: UserProfile; readiness: DriverReadinessReport }>;
+  listRideTemplates(): Promise<RideTemplate[]>;
+  saveRideTemplate(
+    payload: SaveRideTemplatePayload
+  ): Promise<{ template: RideTemplate }>;
+  deleteRideTemplate(templateId: string): Promise<{ deleted: true }>;
+  getCorridorDemand(params: {
+    origin: string;
+    destination: string;
+  }): Promise<DriverDemandSignal>;
+  mutateOfferSeries(payload: SeriesMutationPayload): Promise<{
+    affectedOffers: RideOffer[];
+    notifiedPassengersCount: number;
+  }>;
+  broadcastToOfferPassengers(
+    payload: BroadcastToOfferPayload
+  ): Promise<{ sentCount: number; conversationIds: number[] }>;
+  updateTripPhase(payload: TripPhaseMutationPayload): Promise<{
+    offer: RideOffer;
+    bookings: SeatBooking[];
+    ledgerEntry?: DriverFuelLedgerEntry | null;
+  }>;
+  updatePassengerBoarding(
+    payload: BoardingMutationPayload
+  ): Promise<{ booking: SeatBooking }>;
+  listOfferWaitlist(offerId: number): Promise<WaitlistEntry[]>;
+  joinOfferWaitlist(params: {
+    offerId: number;
+    seatsRequested: number;
+    meetingSpotLabel: string;
+  }): Promise<{ entry: WaitlistEntry }>;
+  promoteWaitlistEntry(
+    offerId: number,
+    entryId: string
+  ): Promise<{ booking: SeatBooking; offer: RideOffer }>;
+  listDriverLedger(period?: 'month' | 'term' | 'all'): Promise<{
+    entries: DriverFuelLedgerEntry[];
+    summary: DriverLedgerSummary;
+  }>;
+  setLedgerSettled(
+    entryId: string,
+    settledOffApp: boolean
+  ): Promise<{ entry: DriverFuelLedgerEntry }>;
+  listRegularRiders(): Promise<RegularRider[]>;
+  upsertRegularRider(params: {
+    passengerId: number;
+    autoAccept?: boolean;
+  }): Promise<{ regular: RegularRider }>;
+  removeRegularRider(passengerId: number): Promise<{ removed: true }>;
+  submitPassengerReview(params: {
+    bookingId: number;
+    rating: number;
+    tags: Array<'punctual' | 'respectful' | 'clear_comms'>;
+    comment: string;
+  }): Promise<{ review: PassengerReview }>;
+  replyToDriverReview(params: {
+    reviewId: string;
+    reply: string;
+  }): Promise<{ review: DriverReview }>;
 
   // Favorites
   listFavorites(): Promise<{ favoriteIds: number[]; offers: RideOffer[] }>;

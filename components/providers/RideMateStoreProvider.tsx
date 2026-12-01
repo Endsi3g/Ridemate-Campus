@@ -13,14 +13,20 @@ import type {
   BlockedUserItem,
   ConversationSummary,
   DemoPersonaId,
+  DriverFuelLedgerEntry,
+  DriverLedgerSummary,
   MockEventLogEntry,
+  RegularRider,
   ResilienceConfig,
   RideOffer,
+  RideTemplate,
   SchoolItem,
   SeatBooking,
   UserProfile,
 } from '@/components/types';
 import { getApiClient, isMockMode, type ApiError } from '@/lib/api/client';
+import { invalidateMemoryStoreCache, MOCK_STORE_KEY } from '@/lib/mock/store';
+import { summarizeDriverLedger } from '@/lib/ridemate-rules';
 import { useToast } from './ToastProvider';
 import { useThemeLocale } from './ThemeLocaleProvider';
 import { useAnalytics } from './AnalyticsProvider';
@@ -39,6 +45,10 @@ interface RideMateStoreContextValue {
   bookings: SeatBooking[];
   conversations: ConversationSummary[];
   adminReports: AdminReportItem[];
+  rideTemplates: RideTemplate[];
+  driverLedger: DriverFuelLedgerEntry[];
+  ledgerSummary: DriverLedgerSummary;
+  regularRiders: RegularRider[];
   unreadMessagesCount: number;
   pendingDriverRequestsCount: number;
   isOffline: boolean;
@@ -50,6 +60,7 @@ interface RideMateStoreContextValue {
   refreshOffers: () => Promise<void>;
   refreshMessages: () => Promise<void>;
   refreshBookings: () => Promise<void>;
+  refreshDriverSuite: () => Promise<void>;
   switchDemoPersona: (persona: DemoPersonaId) => Promise<void>;
   resetDemoData: () => Promise<void>;
   updateResilience: (patch: Partial<ResilienceConfig>) => void;
@@ -93,6 +104,12 @@ export function RideMateStoreProvider({
   const [bookings, setBookings] = useState<SeatBooking[]>([]);
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [adminReports, setAdminReports] = useState<AdminReportItem[]>([]);
+  const [rideTemplates, setRideTemplates] = useState<RideTemplate[]>([]);
+  const [driverLedger, setDriverLedger] = useState<DriverFuelLedgerEntry[]>([]);
+  const [ledgerSummary, setLedgerSummary] = useState<DriverLedgerSummary>(() =>
+    summarizeDriverLedger([])
+  );
+  const [regularRiders, setRegularRiders] = useState<RegularRider[]>([]);
   const [browserOffline, setBrowserOffline] = useState(false);
   const [resilience, setResilience] = useState<ResilienceConfig>(() =>
     api.getResilienceConfig
@@ -137,6 +154,28 @@ export function RideMateStoreProvider({
     syncMockMeta();
   }, [api, currentUser, syncMockMeta]);
 
+  const refreshDriverSuite = useCallback(async () => {
+    if (!currentUser) {
+      setRideTemplates([]);
+      setDriverLedger([]);
+      setLedgerSummary(summarizeDriverLedger([]));
+      setRegularRiders([]);
+      return;
+    }
+    const [tplRes, ledgerRes, regRes] = await Promise.allSettled([
+      api.listRideTemplates(),
+      api.listDriverLedger('all'),
+      api.listRegularRiders(),
+    ]);
+    if (tplRes.status === 'fulfilled') setRideTemplates(tplRes.value);
+    if (ledgerRes.status === 'fulfilled') {
+      setDriverLedger(ledgerRes.value.entries);
+      setLedgerSummary(ledgerRes.value.summary);
+    }
+    if (regRes.status === 'fulfilled') setRegularRiders(regRes.value);
+    syncMockMeta();
+  }, [api, currentUser, syncMockMeta]);
+
   const refreshAll = useCallback(async () => {
     try {
       const session = await api.getSession();
@@ -148,16 +187,27 @@ export function RideMateStoreProvider({
       if (pubRes) setPublicOffers(pubRes);
 
       if (session.user) {
-        const [mineRes, favsRes, bksRes, convsRes, reportsRes] =
-          await Promise.allSettled([
-            api.listMyOffers(),
-            api.listFavorites(),
-            api.listBookings(),
-            api.listConversations(),
-            session.user.role === 'admin'
-              ? api.listAdminReports()
-              : Promise.resolve([]),
-          ]);
+        const [
+          mineRes,
+          favsRes,
+          bksRes,
+          convsRes,
+          reportsRes,
+          tplRes,
+          ledgerRes,
+          regRes,
+        ] = await Promise.allSettled([
+          api.listMyOffers(),
+          api.listFavorites(),
+          api.listBookings(),
+          api.listConversations(),
+          session.user.role === 'admin'
+            ? api.listAdminReports()
+            : Promise.resolve([]),
+          api.listRideTemplates(),
+          api.listDriverLedger('all'),
+          api.listRegularRiders(),
+        ]);
         if (mineRes.status === 'fulfilled') setMyOffers(mineRes.value);
         if (favsRes.status === 'fulfilled') {
           setFavorites(favsRes.value.offers);
@@ -166,6 +216,12 @@ export function RideMateStoreProvider({
         if (bksRes.status === 'fulfilled') setBookings(bksRes.value);
         if (convsRes.status === 'fulfilled') setConversations(convsRes.value);
         if (reportsRes.status === 'fulfilled') setAdminReports(reportsRes.value);
+        if (tplRes.status === 'fulfilled') setRideTemplates(tplRes.value);
+        if (ledgerRes.status === 'fulfilled') {
+          setDriverLedger(ledgerRes.value.entries);
+          setLedgerSummary(ledgerRes.value.summary);
+        }
+        if (regRes.status === 'fulfilled') setRegularRiders(regRes.value);
       } else {
         setMyOffers([]);
         setFavorites([]);
@@ -173,6 +229,10 @@ export function RideMateStoreProvider({
         setBookings([]);
         setConversations([]);
         setAdminReports([]);
+        setRideTemplates([]);
+        setDriverLedger([]);
+        setLedgerSummary(summarizeDriverLedger([]));
+        setRegularRiders([]);
       }
       syncMockMeta();
     } catch {
@@ -188,6 +248,18 @@ export function RideMateStoreProvider({
     }, 0);
     return () => window.clearTimeout(timer);
   }, [refreshAll]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !mockMode) return;
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === MOCK_STORE_KEY) {
+        invalidateMemoryStoreCache();
+        void refreshAll();
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, [mockMode, refreshAll]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -346,6 +418,10 @@ export function RideMateStoreProvider({
       bookings,
       conversations,
       adminReports,
+      rideTemplates,
+      driverLedger,
+      ledgerSummary,
+      regularRiders,
       unreadMessagesCount,
       pendingDriverRequestsCount,
       isOffline,
@@ -357,6 +433,7 @@ export function RideMateStoreProvider({
       refreshOffers,
       refreshMessages,
       refreshBookings,
+      refreshDriverSuite,
       switchDemoPersona,
       resetDemoData,
       updateResilience,
@@ -379,6 +456,10 @@ export function RideMateStoreProvider({
       bookings,
       conversations,
       adminReports,
+      rideTemplates,
+      driverLedger,
+      ledgerSummary,
+      regularRiders,
       unreadMessagesCount,
       pendingDriverRequestsCount,
       isOffline,
@@ -389,6 +470,7 @@ export function RideMateStoreProvider({
       refreshOffers,
       refreshMessages,
       refreshBookings,
+      refreshDriverSuite,
       switchDemoPersona,
       resetDemoData,
       updateResilience,

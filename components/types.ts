@@ -51,6 +51,15 @@ export interface UserProfile {
   emailVerified: boolean;
   vehicleModel?: string;
   vehicleColor?: string;
+  vehicleBodyType?: VehicleBodyType;
+  vehiclePowertrain?: VehiclePowertrain;
+  fuelLPer100Km?: number;
+  winterTiresEquipped?: boolean;
+  trunkCapacity?: TrunkCapacity;
+  licensePlate?: string;
+  revealFullPlateAtPickup?: boolean;
+  driverAttestationAcceptedAt?: string | null;
+  favoriteCorridors?: FavoriteCorridor[];
   defaultSeats?: number;
   preferredAmenities?: string[];
   bio?: string;
@@ -79,6 +88,8 @@ export interface DriverReview {
   comment: string;
   corridor: string;
   createdAt: string;
+  driverReply?: string | null;
+  driverRepliedAt?: string | null;
 }
 
 export interface DriverPastRide {
@@ -105,6 +116,9 @@ export interface DriverTrackRecord {
   vehicleSummary: string;
   bio: string;
   isNewDriver?: boolean;
+  winterTiresEquipped?: boolean;
+  vehiclePowertrain?: VehiclePowertrain;
+  badges?: Array<'verified_campus' | 'winter_ready' | 'experienced_10' | 'fast_responder'>;
   pastRides: DriverPastRide[];
   reviews: DriverReview[];
 }
@@ -120,6 +134,7 @@ export interface RideOffer {
   destinationLng: number | null;
   departureTime: string;
   seats: number;
+  initialSeats?: number;
   description: string;
   vehicleModel: string;
   vehicleColor: string;
@@ -134,6 +149,19 @@ export interface RideOffer {
   completedAt?: string | null;
   estimatedKm?: number | null;
   pendingRequestsCount?: number;
+  approvalMode?: BookingApprovalMode;
+  costShareMode?: CostShareMode;
+  waitWindowMinutes?: 5 | 10 | 15;
+  maxDetourMinutes?: 0 | 5 | 10 | 15;
+  campusOnly?: boolean;
+  maxBackSeatTwo?: boolean;
+  approvedMeetingSpots?: ApprovedMeetingSpot[];
+  tripPhase?: TripPhase;
+  delayMinutes?: number;
+  driverArrivedAt?: string | null;
+  startedAt?: string | null;
+  pausedAt?: string | null;
+  revealedPlate?: string | null;
 }
 
 export type BookingStatus =
@@ -158,6 +186,11 @@ export interface SeatBooking {
   status: BookingStatus;
   cancellationKind?: CancellationKind | null;
   reviewedByPassenger?: boolean;
+  reviewedByDriver?: boolean;
+  boardingStatus?: PassengerBoardingStatus;
+  declineReason?: DeclineReasonCode | null;
+  counterProposedSpot?: string | null;
+  estimatedDetourMinutes?: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -245,12 +278,25 @@ export interface BookingSystemMeta {
     | 'booking_accepted'
     | 'booking_declined'
     | 'booking_cancelled'
-    | 'ride_completed';
+    | 'ride_completed'
+    | 'driver_arrived'
+    | 'trip_started'
+    | 'trip_delayed'
+    | 'passenger_boarded'
+    | 'passenger_no_show'
+    | 'waitlist_promoted'
+    | 'offer_modified'
+    | 'series_paused'
+    | 'driver_broadcast';
   bookingId: number;
   seatsRequested: number;
   meetingSpotLabel?: string;
   cancellationKind?: CancellationKind | null;
   actorName?: string;
+  delayMinutes?: number;
+  maskedPlate?: string | null;
+  declineReason?: DeclineReasonCode | null;
+  broadcastText?: string;
 }
 
 export interface ChatMessage {
@@ -309,10 +355,196 @@ export interface GroundingCampusInfoResult {
   sources: Array<{ title: string; uri: string }>;
 }
 
+export type VehicleBodyType =
+  | 'compact'
+  | 'sedan'
+  | 'hatchback'
+  | 'suv'
+  | 'minivan';
+
+export type VehiclePowertrain = 'gas' | 'hybrid' | 'ev';
+
+export type TrunkCapacity = 'backpacks' | 'medium' | 'large';
+
+export type BookingApprovalMode =
+  | 'manual'
+  | 'instant_verified'
+  | 'instant_regulars';
+
+export type CostShareMode = 'saaq_split' | 'free';
+
+export type TripPhase =
+  | 'scheduled'
+  | 'boarding'
+  | 'in_progress'
+  | 'arrived'
+  | 'completed';
+
+export type PassengerBoardingStatus =
+  | 'waiting'
+  | 'arrived'
+  | 'onboard'
+  | 'no_show';
+
+export type SeriesMutationScope = 'single' | 'following' | 'all';
+
+export type DeclineReasonCode =
+  | 'full'
+  | 'schedule_mismatch'
+  | 'detour_too_far'
+  | 'other';
+
+export interface ApprovedMeetingSpot {
+  id: string;
+  label: string;
+  landmarkNote?: string;
+  lat?: number | null;
+  lng?: number | null;
+}
+
+export interface FavoriteCorridor {
+  id: string;
+  label: string;
+  origin: string;
+  destination: string;
+  originLat?: number | null;
+  originLng?: number | null;
+  destinationLat?: number | null;
+  destinationLng?: number | null;
+}
+
+export interface RideTemplate {
+  id: string;
+  ownerId: number;
+  name: string;
+  departure: string;
+  destination: string;
+  departureLat: number | null;
+  departureLng: number | null;
+  destinationLat: number | null;
+  destinationLng: number | null;
+  defaultTime: string;
+  seats: number;
+  createReturnTrip: boolean;
+  returnTime?: string;
+  approvalMode: BookingApprovalMode;
+  costShareMode: CostShareMode;
+  waitWindowMinutes: 5 | 10 | 15;
+  maxDetourMinutes: 0 | 5 | 10 | 15;
+  campusOnly: boolean;
+  maxBackSeatTwo: boolean;
+  approvedMeetingSpots: ApprovedMeetingSpot[];
+  ridePreferences: string[];
+  description: string;
+  createdAt: string;
+}
+
+export interface WaitlistEntry {
+  id: string;
+  offerId: number;
+  passengerId: number;
+  passenger: PublicAuthor;
+  seatsRequested: number;
+  meetingSpotLabel: string;
+  status: 'waiting' | 'promoted' | 'expired';
+  createdAt: string;
+}
+
+export interface DriverFuelLedgerEntry {
+  id: string;
+  driverId: number;
+  offerId: number;
+  corridor: string;
+  departureIso: string;
+  completedAt: string;
+  distanceKm: number;
+  seatsOffered: number;
+  onboardPassengers: number;
+  actualOccupants: number;
+  powertrain: VehiclePowertrain;
+  costShareMode: CostShareMode;
+  estimatedOperatingCostCad: number;
+  suggestedPerPassengerCad: number;
+  saaqCeilingPerPassengerCad: number;
+  co2SavedKg: number;
+  settledOffApp: boolean;
+}
+
+export interface DriverLedgerSummary {
+  totalRides: number;
+  totalKm: number;
+  totalCo2Kg: number;
+  avgOccupancyPct: number;
+  totalEstimatedCad: number;
+  totalSaaqCeilingCad: number;
+  settledCount: number;
+}
+
+export interface PassengerReview {
+  id: string;
+  bookingId: number;
+  driverId: number;
+  passengerId: number;
+  passengerName: string;
+  rating: number;
+  tags: Array<'punctual' | 'respectful' | 'clear_comms'>;
+  comment: string;
+  corridor: string;
+  createdAt: string;
+}
+
+export interface RegularRider {
+  id: string;
+  driverId: number;
+  passengerId: number;
+  passengerName: string;
+  passengerSchool: string;
+  ridesTogether: number;
+  autoAccept: boolean;
+  lastRideAt: string;
+  createdAt: string;
+}
+
+export interface DriverReadinessItem {
+  key: 'email' | 'vehicle' | 'attestation' | 'profile_or_corridor' | 'winter_tires';
+  done: boolean;
+  weight: number;
+}
+
+export interface DriverReadinessReport {
+  score: number;
+  isWinterSeason: boolean;
+  items: DriverReadinessItem[];
+  readyToPublish: boolean;
+}
+
+export interface DriverDemandSignal {
+  matchingAlertsCount: number;
+  suggestedSlots: string[];
+}
+
+export interface OfflineDriverMutation {
+  clientMutationId: string;
+  offerId: number;
+  kind: 'trip_phase' | 'boarding' | 'broadcast_delay';
+  payload: Record<string, unknown>;
+  createdAt: string;
+  retryCount: number;
+  state: 'queued' | 'syncing' | 'conflict' | 'failed';
+  conflictMessage?: string;
+}
+
 export interface MockEventLogEntry {
   id: string;
   timestamp: string;
-  category: 'booking' | 'offer' | 'auth' | 'message' | 'system' | 'analytics';
+  category:
+    | 'booking'
+    | 'offer'
+    | 'auth'
+    | 'message'
+    | 'system'
+    | 'analytics'
+    | 'driver';
   action: string;
   detail: string;
 }
@@ -326,6 +558,8 @@ export type AppView =
   | 'driver-profile'
   | 'publish'
   | 'my-offers'
+  | 'driver-live'
+  | 'driver-ledger'
   | 'messages'
   | 'profile'
   | 'auth'

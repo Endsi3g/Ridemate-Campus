@@ -1,8 +1,17 @@
 import type {
+  ApprovedMeetingSpot,
   BookingStatus,
+  CostShareMode,
+  DriverFuelLedgerEntry,
+  DriverLedgerSummary,
+  DriverReadinessReport,
   FuelShareEstimate,
   OfferSearchFilters,
+  PassengerBoardingStatus,
   RideOffer,
+  TripPhase,
+  UserProfile,
+  VehiclePowertrain,
 } from '@/components/types';
 
 export type Locale = 'fr' | 'en';
@@ -45,7 +54,16 @@ export interface CampusSpot {
   transitNote?: string;
 }
 
-export const ADMIN_EMAILS = ['admin@ridemate.campus'];
+export const ADMIN_EMAILS = ['admin@cssda.gouv.qc.ca'];
+
+export const CSSDA_ALLOWED_DOMAINS = [
+  'cssda.gouv.qc.ca',
+  'ele.cssda.gouv.qc.ca',
+];
+
+export const DEFAULT_CSSDA_TEAMS_SIGNUP_URL =
+  process.env.NEXT_PUBLIC_CSSDA_TEAMS_SIGNUP_URL?.trim() ||
+  'https://teams.microsoft.com';
 
 export const MAX_NEW_CONVERSATIONS_PER_HOUR = 5;
 export const MAX_DESCRIPTION_LENGTH = 500;
@@ -54,263 +72,285 @@ export const MAX_SEATS = 6;
 export const LATE_CANCELLATION_THRESHOLD_MINUTES = 120;
 
 export const QUEBEC_CAMPUS_SPOTS: CampusSpot[] = [
+  // Centres de formation professionnelle (CFP) & Services aux entreprises
   {
-    id: 'udem-rg',
-    label: 'Pavillon Roger-Gaudry — Université de Montréal',
-    shortLabel: 'UdeM — Roger-Gaudry',
-    city: 'Montréal',
-    lat: 45.5017,
-    lng: -73.6157,
-    isCampus: true,
-    transitNote: 'Métro Université-de-Montréal · Dépose-minute éclairé',
-  },
-  {
-    id: 'polymtl',
-    label: 'Pavillon Principal — Polytechnique Montréal',
-    shortLabel: 'Polytechnique Montréal',
-    city: 'Montréal',
-    lat: 45.5048,
-    lng: -73.6132,
-    isCampus: true,
-    transitNote: 'Entrée principale chemin de Polytechnique',
-  },
-  {
-    id: 'hec',
-    label: 'Édifice Côte-Sainte-Catherine — HEC Montréal',
-    shortLabel: 'HEC Montréal',
-    city: 'Montréal',
-    lat: 45.5032,
-    lng: -73.6203,
-    isCampus: true,
-    transitNote: 'Parvis Côte-Sainte-Catherine · Métro Côte-des-Neiges',
-  },
-  {
-    id: 'udem-mil',
-    label: 'Campus MIL — Université de Montréal',
-    shortLabel: 'Campus MIL (Outremont)',
-    city: 'Montréal',
-    lat: 45.5227,
-    lng: -73.6194,
-    isCampus: true,
-    transitNote: 'Passerelle Acadie · Métro Acadie',
-  },
-  {
-    id: 'concordia-sgw',
-    label: 'Hall Building — Université Concordia',
-    shortLabel: 'Concordia (SGW)',
-    city: 'Montréal',
-    lat: 45.4972,
-    lng: -73.5789,
-    isCampus: true,
-    transitNote: 'Boul. de Maisonneuve O. · Métro Guy-Concordia',
-  },
-  {
-    id: 'mcgill',
-    label: 'Portail Roddick — Université McGill',
-    shortLabel: 'Université McGill',
-    city: 'Montréal',
-    lat: 45.5048,
-    lng: -73.5772,
-    isCampus: true,
-    transitNote: 'Rue Sherbrooke O. · Métro McGill',
-  },
-  {
-    id: 'uqam',
-    label: 'Pavillon Judith-Jasmin — UQAM',
-    shortLabel: 'UQAM (Berri)',
-    city: 'Montréal',
-    lat: 45.5137,
-    lng: -73.5612,
-    isCampus: true,
-    transitNote: 'Rue Sainte-Catherine E. · Métro Berri-UQAM',
-  },
-  {
-    id: 'ets',
-    label: 'Pavillon A — ÉTS Montréal',
-    shortLabel: 'ÉTS Montréal',
-    city: 'Montréal',
-    lat: 45.4946,
-    lng: -73.5625,
-    isCampus: true,
-    transitNote: 'Rue Notre-Dame O. · Griffintown',
-  },
-  {
-    id: 'cegep-sl',
-    label: 'Cégep de Saint-Laurent — Entrée principale',
-    shortLabel: 'Cégep Saint-Laurent',
-    city: 'Montréal',
-    lat: 45.5142,
-    lng: -73.6754,
-    isCampus: true,
-    transitNote: 'Métro Du Collège',
-  },
-  {
-    id: 'dawson',
-    label: 'Collège Dawson — Atwater',
-    shortLabel: 'Collège Dawson',
-    city: 'Montréal',
-    lat: 45.4896,
-    lng: -73.5872,
-    isCampus: true,
-    transitNote: 'Métro Atwater',
-  },
-  {
-    id: 'ulaval',
-    label: 'Pavillon Alphonse-Desjardins — Université Laval',
-    shortLabel: 'Université Laval (Québec)',
-    city: 'Québec',
-    lat: 46.7793,
-    lng: -71.2704,
-    isCampus: true,
-    transitNote: 'Station RTC Université-Laval',
-  },
-  {
-    id: 'usherbrooke',
-    label: 'Campus principal — Université de Sherbrooke',
-    shortLabel: 'UdeS (Sherbrooke)',
-    city: 'Sherbrooke',
-    lat: 45.3792,
-    lng: -71.9293,
-    isCampus: true,
-    transitNote: 'Boul. de l’Université · Carrefour de l’information',
-  },
-  {
-    id: 'metro-longueuil',
-    label: 'Métro Longueuil–Université-de-Sherbrooke',
-    shortLabel: 'Métro Longueuil',
-    city: 'Longueuil',
-    lat: 45.5252,
-    lng: -73.5219,
-    transitNote: 'Dépose-minute sortie principale · Terminus RTL',
-  },
-  {
-    id: 'metro-montmorency',
-    label: 'Station Montmorency — Laval',
-    shortLabel: 'Métro Montmorency (Laval)',
-    city: 'Laval',
-    lat: 45.5586,
-    lng: -73.7219,
-    transitNote: 'Stationnement incitatif STL · Sortie principale',
-  },
-  {
-    id: 'gare-st-bruno',
-    label: 'Gare de banlieue Saint-Bruno / Promenades',
-    shortLabel: 'Saint-Bruno / Rive-Sud',
-    city: 'Saint-Bruno',
-    lat: 45.5313,
-    lng: -73.3526,
-    transitNote: 'Stationnement incitatif Exo · Route 116',
-  },
-  {
-    id: 'rem-brossard',
-    label: 'Station REM Brossard — Quartier DIX30',
-    shortLabel: 'REM Brossard (DIX30)',
-    city: 'Brossard',
-    lat: 45.4422,
+    id: 'cfp-riverains',
+    label: 'Centre de formation professionnelle des Riverains (CFPR)',
+    shortLabel: 'CFP des Riverains',
+    city: 'Repentigny',
+    lat: 45.7517,
     lng: -73.4437,
-    transitNote: 'Dépose-minute REM Brossard · Accès A-10',
+    isCampus: true,
+    transitNote: '120, rue Valmont · Entrée principale éclairée',
   },
   {
-    id: 'metro-henri-bourassa',
-    label: 'Métro Henri-Bourassa — Montréal-Nord',
-    shortLabel: 'Métro Henri-Bourassa',
-    city: 'Montréal',
-    lat: 45.5554,
-    lng: -73.6681,
-    transitNote: 'Terminus nord STM',
+    id: 'cfp-moulins-tb',
+    label: 'Centre de formation professionnelle des Moulins — Terrebonne',
+    shortLabel: 'CFP des Moulins (Terrebonne)',
+    city: 'Terrebonne',
+    lat: 45.7196,
+    lng: -73.6584,
+    isCampus: true,
+    transitNote: '2525, boul. des Entreprises · Stationnement principal',
   },
   {
-    id: 'metro-angrignon',
-    label: 'Métro Angrignon — LaSalle / Sud-Ouest',
-    shortLabel: 'Métro Angrignon',
-    city: 'Montréal',
-    lat: 45.4461,
-    lng: -73.6035,
-    transitNote: 'Terminus Angrignon · A-20',
+    id: 'cfp-moulins-ma',
+    label: 'Centre de formation professionnelle des Moulins — Édifice des Industries',
+    shortLabel: 'CFP des Moulins (Mascouche)',
+    city: 'Mascouche',
+    lat: 45.7503,
+    lng: -73.5993,
+    isCampus: true,
+    transitNote: '3275, av. de la Gare · Près de la gare Exo Mascouche',
   },
   {
-    id: 'gare-ste-therese',
-    label: 'Gare Sainte-Thérèse — Rive-Nord',
-    shortLabel: 'Gare Sainte-Thérèse',
-    city: 'Sainte-Thérèse',
-    lat: 45.6401,
-    lng: -73.8355,
-    transitNote: 'Stationnement Exo Saint-Jérôme · A-15',
+    id: 'sae-affluents',
+    label: 'Service aux entreprises des Affluents (SAE)',
+    shortLabel: 'SAE des Affluents',
+    city: 'Mascouche',
+    lat: 45.75,
+    lng: -73.6001,
+    isCampus: true,
+    transitNote: '3235, av. de la Gare · Secteur gare Mascouche',
+  },
+  // Centres d'éducation des adultes (FGA)
+  {
+    id: 'centre-avenir',
+    label: "Centre L'Avenir — Éducation des adultes",
+    shortLabel: "Centre L'Avenir",
+    city: 'Terrebonne',
+    lat: 45.6967,
+    lng: -73.6352,
+    isCampus: true,
+    transitNote: 'Secteur Vieux-Terrebonne · Dépose-minute principal',
   },
   {
-    id: 'metro-berri',
-    label: 'Métro Berri-UQAM — Centre-ville',
-    shortLabel: 'Métro Berri-UQAM',
-    city: 'Montréal',
-    lat: 45.5152,
-    lng: -73.561,
-    transitNote: 'Sortie Sainte-Catherine / Saint-Denis',
+    id: 'centre-croisee',
+    label: 'Centre La Croisée — Éducation des adultes',
+    shortLabel: 'Centre La Croisée',
+    city: 'Repentigny',
+    lat: 45.7412,
+    lng: -73.4573,
+    isCampus: true,
+    transitNote: 'Repentigny · Stationnement communautaire',
+  },
+  // Écoles secondaires du CSSDA (14 établissements)
+  {
+    id: 'es-felix-leclerc',
+    label: 'École secondaire Félix-Leclerc',
+    shortLabel: 'É.S. Félix-Leclerc',
+    city: 'Repentigny',
+    lat: 45.7568,
+    lng: -73.4472,
+    isCampus: true,
+    transitNote: '250, boul. Louis-Philippe-Picard · Dépose-minute avant',
   },
   {
-    id: 'pointe-claire',
-    label: 'Terminus Fairview Pointe-Claire — Ouest-de-l’Île',
-    shortLabel: 'Fairview Pointe-Claire',
-    city: 'Pointe-Claire',
-    lat: 45.4658,
-    lng: -73.8313,
-    transitNote: 'Stationnement REM / STM · A-40',
+    id: 'es-jbm',
+    label: 'École secondaire Jean-Baptiste-Meilleur',
+    shortLabel: 'É.S. Jean-Baptiste-Meilleur',
+    city: 'Repentigny',
+    lat: 45.7364,
+    lng: -73.4622,
+    isCampus: true,
+    transitNote: '777, boul. Iberville · Siège administratif CSSDA',
   },
   {
-    id: 'repentigny',
-    label: 'Gare Repentigny — Lanaudière',
-    shortLabel: 'Gare Repentigny',
+    id: 'es-jcc',
+    label: 'École secondaire Jean-Claude-Crevier',
+    shortLabel: 'É.S. Jean-Claude-Crevier',
+    city: 'Repentigny',
+    lat: 45.7361,
+    lng: -73.4754,
+    isCampus: true,
+    transitNote: '391, rue du Village (Le Gardeur)',
+  },
+  {
+    id: 'es-horizon',
+    label: "École secondaire de l'Horizon",
+    shortLabel: "É.S. de l'Horizon",
+    city: 'Repentigny',
+    lat: 45.7312,
+    lng: -73.4852,
+    isCampus: true,
+    transitNote: 'Secteur Le Gardeur · Arrêt autobus Exo',
+  },
+  {
+    id: 'es-armand-corbeil',
+    label: 'École secondaire Armand-Corbeil',
+    shortLabel: 'É.S. Armand-Corbeil',
+    city: 'Terrebonne',
+    lat: 45.7024,
+    lng: -73.6492,
+    isCampus: true,
+    transitNote: '795, rue John-F.-Kennedy · Près du Terminus Terrebonne',
+  },
+  {
+    id: 'es-rives',
+    label: 'École secondaire des Rives',
+    shortLabel: 'É.S. des Rives',
+    city: 'Terrebonne',
+    lat: 45.7145,
+    lng: -73.5161,
+    isCampus: true,
+    transitNote: 'Secteur Lachenaie · Accès A-40 / A-640',
+  },
+  {
+    id: 'es-trois-saisons',
+    label: 'École secondaire des Trois-Saisons',
+    shortLabel: 'É.S. des Trois-Saisons',
+    city: 'Terrebonne',
+    lat: 45.7091,
+    lng: -73.6512,
+    isCampus: true,
+    transitNote: '1658, boul. des Seigneurs',
+  },
+  {
+    id: 'es-havre',
+    label: 'École secondaire du Havre',
+    shortLabel: 'É.S. du Havre',
+    city: 'Terrebonne',
+    lat: 45.6914,
+    lng: -73.6817,
+    isCampus: true,
+    transitNote: '1101, av. Gabrielle-Roy (Urbanova)',
+  },
+  {
+    id: 'es-odyssee',
+    label: "École secondaire de l'Odyssée",
+    shortLabel: "É.S. de l'Odyssée",
+    city: 'Terrebonne',
+    lat: 45.7644,
+    lng: -73.7336,
+    isCampus: true,
+    transitNote: '2201, rue de la Jonquille (La Plaine)',
+  },
+  {
+    id: 'es-impact',
+    label: "École secondaire l'Impact",
+    shortLabel: "É.S. l'Impact",
+    city: 'Terrebonne',
+    lat: 45.6995,
+    lng: -73.6388,
+    isCampus: true,
+    transitNote: 'Terrebonne · Dépose-minute principal',
+  },
+  {
+    id: 'es-prelude',
+    label: 'École secondaire Le Prélude',
+    shortLabel: 'É.S. Le Prélude',
+    city: 'Mascouche',
+    lat: 45.7524,
+    lng: -73.6085,
+    isCampus: true,
+    transitNote: '2995, av. des Ancêtres · Près de la gare Mascouche',
+  },
+  {
+    id: 'es-coteau',
+    label: 'École secondaire du Coteau',
+    shortLabel: 'É.S. du Coteau',
+    city: 'Mascouche',
+    lat: 45.7621,
+    lng: -73.6288,
+    isCampus: true,
+    transitNote: "2121, rue de l'Alizé · Secteur nord Mascouche",
+  },
+  {
+    id: 'es-amitie',
+    label: "École secondaire de l'Amitié",
+    shortLabel: "É.S. de l'Amitié",
+    city: "L'Assomption",
+    lat: 45.8295,
+    lng: -73.4316,
+    isCampus: true,
+    transitNote: "1600, boul. de l'Ange-Gardien Nord",
+  },
+  {
+    id: 'es-paul-arseneau',
+    label: 'École secondaire Paul-Arseneau',
+    shortLabel: 'É.S. Paul-Arseneau',
+    city: "L'Assomption",
+    lat: 45.8235,
+    lng: -73.4274,
+    isCampus: true,
+    transitNote: '170, boul. Hector-Papin',
+  },
+  // Points de rencontre publics — Gares Exo & Terminus Lanaudière-Sud
+  {
+    id: 'gare-repentigny',
+    label: 'Gare Exo Repentigny — Stationnement incitatif',
+    shortLabel: 'Gare Exo Repentigny',
     city: 'Repentigny',
     lat: 45.7623,
     lng: -73.4757,
-    transitNote: 'Stationnement Exo Mascouche · A-40',
+    transitNote: 'Ligne Exo Mascouche · Dépose-minute A-40',
   },
   {
-    id: 'sainte-foy',
-    label: 'Gare d’autocars de Sainte-Foy — Québec',
-    shortLabel: 'Sainte-Foy (Québec)',
-    city: 'Québec',
-    lat: 46.7623,
-    lng: -71.2953,
-    transitNote: 'Boul. Laurier · Pont Pierre-Laporte',
+    id: 'gare-terrebonne',
+    label: 'Gare Exo Terrebonne — Stationnement incitatif',
+    shortLabel: 'Gare Exo Terrebonne',
+    city: 'Terrebonne',
+    lat: 45.7228,
+    lng: -73.5535,
+    transitNote: 'Ligne Exo Mascouche · Accès A-640',
   },
   {
-    id: 'levis-traversier',
-    label: 'Terminus Desjardins / Lévis — Rive-Sud Québec',
-    shortLabel: 'Lévis (Rive-Sud QC)',
-    city: 'Lévis',
-    lat: 46.8032,
-    lng: -71.1779,
-    transitNote: 'Covoiturage ponts de Québec',
+    id: 'gare-mascouche',
+    label: 'Gare Exo Mascouche — Stationnement incitatif',
+    shortLabel: 'Gare Exo Mascouche',
+    city: 'Mascouche',
+    lat: 45.7478,
+    lng: -73.6052,
+    transitNote: 'Ligne Exo Mascouche · Accès A-25 / A-640',
+  },
+  {
+    id: 'terminus-terrebonne',
+    label: 'Terminus Terrebonne — Exo',
+    shortLabel: 'Terminus Terrebonne',
+    city: 'Terrebonne',
+    lat: 45.7061,
+    lng: -73.6435,
+    transitNote: 'Boul. des Seigneurs · Quai principal Exo',
+  },
+  {
+    id: 'galeries-rive-nord',
+    label: 'Galeries Rive Nord — Repentigny',
+    shortLabel: 'Galeries Rive Nord',
+    city: 'Repentigny',
+    lat: 45.7448,
+    lng: -73.4494,
+    transitNote: '100, boul. Brien · Arrêt autobus principal',
+  },
+  {
+    id: 'vieux-terrebonne',
+    label: 'Vieux-Terrebonne — Stationnement public',
+    shortLabel: 'Vieux-Terrebonne',
+    city: 'Terrebonne',
+    lat: 45.6929,
+    lng: -73.6334,
+    transitNote: 'Rue Saint-Pierre · Point de rencontre central',
+  },
+  {
+    id: 'charlemagne-exo',
+    label: 'Parc-o-bus Charlemagne — Rue Notre-Dame',
+    shortLabel: 'Charlemagne (Parc-o-bus)',
+    city: 'Charlemagne',
+    lat: 45.7138,
+    lng: -73.4856,
+    transitNote: 'Accès Pont Le Gardeur · A-40 / A-640',
+  },
+  {
+    id: 'epiphanie-centre',
+    label: "Point de rencontre L'Épiphanie — Centre-ville",
+    shortLabel: "L'Épiphanie (Centre)",
+    city: "L'Épiphanie",
+    lat: 45.8505,
+    lng: -73.4824,
+    transitNote: 'Route 339 · Stationnement municipal',
   },
 ];
 
-export const DEFAULT_ALLOWED_DOMAINS = [
-  'umontreal.ca',
-  'polymtl.ca',
-  'hec.ca',
-  'concordia.ca',
-  'mcgill.ca',
-  'mail.mcgill.ca',
-  'uqam.ca',
-  'courrier.uqam.ca',
-  'ulaval.ca',
-  'usherbrooke.ca',
-  'etsmtl.net',
-  'uqtr.ca',
-  'cegepsl.qc.ca',
-  'dawsoncollege.qc.ca',
-  'collegeahuntsic.qc.ca',
-  'cmaisonneuve.qc.ca',
-  'cvm.qc.ca',
-  'cmontmorency.qc.ca',
-  'vaniercollege.qc.ca',
-  'johnabbott.qc.ca',
-  'cegepmontpetit.ca',
-  'clg.qc.ca',
-  'cegepgarneau.ca',
-  'csfoy.ca',
-  'ridemate.campus',
-];
+export const DEFAULT_ALLOWED_DOMAINS = CSSDA_ALLOWED_DOMAINS;
 
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
@@ -325,14 +365,28 @@ export function extractEmailDomain(email: string): string | null {
   return parts[1];
 }
 
+/**
+ * Strictly validates that an email belongs to the Centre de services scolaire des Affluents (CSSDA):
+ * - Staff: @cssda.gouv.qc.ca
+ * - Students: @ele.cssda.gouv.qc.ca (or any direct subdomain *.cssda.gouv.qc.ca)
+ */
+export function isCssdaEmail(email: string): boolean {
+  const domain = extractEmailDomain(email);
+  if (!domain) return false;
+  return domain === 'cssda.gouv.qc.ca' || domain.endsWith('.cssda.gouv.qc.ca');
+}
+
 export function isAuthorizedSchoolEmail(
   email: string,
-  allowedDomains: string[] = DEFAULT_ALLOWED_DOMAINS
+  allowedDomains: string[] = CSSDA_ALLOWED_DOMAINS
 ): { valid: boolean; domain: string | null; isAdminOverride: boolean } {
   const normalized = normalizeEmail(email);
   const domain = extractEmailDomain(normalized);
   if (!domain) {
     return { valid: false, domain: null, isAdminOverride: false };
+  }
+  if (!isCssdaEmail(normalized)) {
+    return { valid: false, domain, isAdminOverride: false };
   }
   if (ADMIN_EMAILS.includes(normalized)) {
     return { valid: true, domain, isAdminOverride: true };
@@ -952,10 +1006,10 @@ export function buildRideIcsContent(offer: RideOffer, locale: Locale): string {
   return [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//RideMate Campus//Quebec Carpool//FR',
+    'PRODID:-//RideMate CSSDA//Quebec Carpool//FR',
     'CALSCALE:GREGORIAN',
     'BEGIN:VEVENT',
-    `UID:ridemate-offer-${offer.id}@ridemate.campus`,
+    `UID:ridemate-offer-${offer.id}@ridemate.cssda`,
     `DTSTAMP:${fmt(new Date())}`,
     `DTSTART:${fmt(start)}`,
     `DTEND:${fmt(end)}`,
@@ -1018,9 +1072,9 @@ export function buildPrefilledStarterMessage(
     : `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
 
   if (locale === 'en') {
-    return `Hi ${params.driverFirstName}, I saw your ride from ${params.departure} to ${params.destination}${timeEn ? ` at ${timeEn}` : ''}. Do you still have a seat available? We can agree on the meeting point and cost sharing.`;
+    return `Hi ${params.driverFirstName}, I saw your ride from ${params.departure} to ${params.destination}${timeEn ? ` at ${timeEn}` : ''}. Do you still have a seat available? We can confirm the meeting point together.`;
   }
-  return `Bonjour ${params.driverFirstName}, j'ai vu ton trajet de ${params.departure} vers ${params.destination}${timeStr ? ` à ${timeStr}` : ''}. As-tu encore une place disponible ? On peut s'entendre sur le lieu de rencontre et le partage des frais.`;
+  return `Bonjour ${params.driverFirstName}, j'ai vu ton trajet de ${params.departure} vers ${params.destination}${timeStr ? ` à ${timeStr}` : ''}. As-tu encore une place disponible ? On peut confirmer le point de rencontre ensemble.`;
 }
 
 export function sanitizePublicUser(user: {
@@ -1231,4 +1285,781 @@ export function formatSafetyCaseReference(
     '0'
   );
   return `${prefix}-${targetId}-${suffix}`;
+}
+
+/* =========================================================================
+ * Driver Suite v4 — Pure Quebec Rules (SAAQ, Winter, DST, Capacity, Privacy)
+ * ========================================================================= */
+
+export const MAX_DAILY_DRIVER_OFFERS = 6;
+export const MAX_WEEKLY_DRIVER_OFFERS = 24;
+export const PLATE_REVEAL_WINDOW_MINUTES = 30;
+
+const POWERTRAIN_DEFAULT_L_PER_100KM: Record<VehiclePowertrain, number> = {
+  gas: 8.2,
+  hybrid: 5.1,
+  ev: 0,
+};
+
+const COMMERCIAL_KEYWORD_PATTERNS: RegExp[] = [
+  /\btarif\s+fixe\b/i,
+  /\bprix\s+fixe\b/i,
+  /\bprix\s+par\s+personne\b/i,
+  /\bvirement\s+(interac\s+)?obligatoire\b/i,
+  /\bcash\s+only\b/i,
+  /\btaxi\b/i,
+  /\bchauffeur\s+priv[eé]\b/i,
+  /\buber\b/i,
+  /\bfor\s+profit\b/i,
+  /\bcommercial\s+rate\b/i,
+];
+
+/**
+ * Quebec statutory winter tire period: December 1 through March 15 (America/Toronto).
+ */
+export function isQuebecWinterTireSeason(now: Date = new Date()): boolean {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Toronto',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(now);
+  const month = Number(parts.find((p) => p.type === 'month')?.value ?? '1');
+  const day = Number(parts.find((p) => p.type === 'day')?.value ?? '1');
+  if (month === 12 || month === 1 || month === 2) return true;
+  if (month === 3 && day <= 15) return true;
+  return false;
+}
+
+export function computeDriverReadiness(
+  user: Partial<UserProfile> | null | undefined,
+  now: Date = new Date()
+): DriverReadinessReport {
+  const isWinterSeason = isQuebecWinterTireSeason(now);
+  const hasEmail = Boolean(user?.emailVerified);
+  const hasVehicle = Boolean(user?.vehicleModel?.trim());
+  const hasAttestation = Boolean(user?.driverAttestationAcceptedAt);
+  const hasProfileOrCorridor = Boolean(
+    user?.avatarUrl ||
+      (user?.favoriteCorridors && user.favoriteCorridors.length > 0) ||
+      (user?.bio && user.bio.trim().length >= 10)
+  );
+  const hasWinter = Boolean(user?.winterTiresEquipped) || !isWinterSeason;
+
+  const items: DriverReadinessReport['items'] = [
+    { key: 'email', done: hasEmail, weight: 25 },
+    { key: 'vehicle', done: hasVehicle, weight: 25 },
+    { key: 'attestation', done: hasAttestation, weight: 25 },
+    { key: 'profile_or_corridor', done: hasProfileOrCorridor, weight: 15 },
+    { key: 'winter_tires', done: hasWinter, weight: 10 },
+  ];
+
+  const score = items.reduce((sum, item) => sum + (item.done ? item.weight : 0), 0);
+  return {
+    score,
+    isWinterSeason,
+    items,
+    readyToPublish: hasEmail && hasVehicle,
+  };
+}
+
+export interface DynamicSaaqShareResult {
+  distanceKm: number;
+  actualOccupants: number;
+  powertrain: VehiclePowertrain;
+  costShareMode: CostShareMode;
+  estimatedOperatingCostCad: number;
+  suggestedPerPassengerCad: number;
+  saaqCeilingTotalCad: number;
+  saaqCeilingPerPassengerCad: number;
+  saaqCompliant: boolean;
+}
+
+export function computeDynamicSaaqShare(params: {
+  distanceKm: number;
+  actualOccupants: number;
+  powertrain?: VehiclePowertrain;
+  fuelLPer100Km?: number;
+  costShareMode?: CostShareMode;
+}): DynamicSaaqShareResult {
+  const safeKm = Math.max(
+    1,
+    Math.round((Number.isFinite(params.distanceKm) ? params.distanceKm : 12) * 10) / 10
+  );
+  const safeOccupants = Math.max(2, Math.min(7, Math.round(params.actualOccupants)));
+  const powertrain: VehiclePowertrain = params.powertrain ?? 'gas';
+  const costShareMode: CostShareMode = params.costShareMode ?? 'saaq_split';
+
+  if (costShareMode === 'free') {
+    return {
+      distanceKm: safeKm,
+      actualOccupants: safeOccupants,
+      powertrain,
+      costShareMode,
+      estimatedOperatingCostCad: 0,
+      suggestedPerPassengerCad: 0,
+      saaqCeilingTotalCad: 0,
+      saaqCeilingPerPassengerCad: 0,
+      saaqCompliant: true,
+    };
+  }
+
+  const ceilingPerKm = powertrain === 'ev' ? 0.14 : 0.24;
+  const saaqCeilingTotalCad = Math.round(safeKm * ceilingPerKm * 100) / 100;
+  const saaqCeilingPerPassengerCad =
+    Math.round((saaqCeilingTotalCad / safeOccupants) * 100) / 100;
+
+  let operatingTotal: number;
+  if (powertrain === 'ev') {
+    operatingTotal = safeKm * 0.025 + safeKm * 0.03;
+  } else {
+    const lPer100 =
+      typeof params.fuelLPer100Km === 'number' &&
+      Number.isFinite(params.fuelLPer100Km) &&
+      params.fuelLPer100Km > 0
+        ? Math.min(25, Math.max(2, params.fuelLPer100Km))
+        : POWERTRAIN_DEFAULT_L_PER_100KM[powertrain];
+    const fuelCost = (safeKm / 100) * lPer100 * QUEBEC_AVG_FUEL_CAD_PER_L;
+    operatingTotal = fuelCost + safeKm * 0.04;
+  }
+
+  const estimatedOperatingCostCad = Math.round(operatingTotal * 100) / 100;
+  const rawPerPassenger = Math.min(
+    estimatedOperatingCostCad / safeOccupants,
+    saaqCeilingPerPassengerCad
+  );
+  // Round to nearest $0.50 without ever exceeding the SAAQ ceiling
+  let suggested = Math.round(rawPerPassenger * 2) / 2;
+  if (suggested > saaqCeilingPerPassengerCad) {
+    suggested = Math.floor(saaqCeilingPerPassengerCad * 2) / 2;
+  }
+  const suggestedPerPassengerCad = Math.max(
+    0.5,
+    Math.min(suggested, saaqCeilingPerPassengerCad || 0.5)
+  );
+
+  return {
+    distanceKm: safeKm,
+    actualOccupants: safeOccupants,
+    powertrain,
+    costShareMode,
+    estimatedOperatingCostCad,
+    suggestedPerPassengerCad:
+      Math.round(suggestedPerPassengerCad * 100) / 100,
+    saaqCeilingTotalCad,
+    saaqCeilingPerPassengerCad,
+    saaqCompliant: suggestedPerPassengerCad <= saaqCeilingPerPassengerCad + 0.01,
+  };
+}
+
+export function computeCo2SavedKg(
+  distanceKm: number,
+  onboardPassengers: number
+): number {
+  const safeKm = Math.max(0, Number.isFinite(distanceKm) ? distanceKm : 0);
+  const safePax = Math.max(0, Math.floor(onboardPassengers));
+  return Math.round(safeKm * safePax * 0.192 * 10) / 10;
+}
+
+export function evaluateNonProfitGuardrails(params: {
+  description: string;
+  dailyPublishedCount?: number;
+  weeklyPublishedCount?: number;
+}): { allowed: boolean; reason?: 'commercial_language' | 'non_profit_frequency_cap'; matchedTerm?: string } {
+  const desc = (params.description ?? '').trim();
+  for (const pattern of COMMERCIAL_KEYWORD_PATTERNS) {
+    const match = desc.match(pattern);
+    if (match) {
+      return {
+        allowed: false,
+        reason: 'commercial_language',
+        matchedTerm: match[0],
+      };
+    }
+  }
+  if (
+    (params.dailyPublishedCount ?? 0) >= MAX_DAILY_DRIVER_OFFERS ||
+    (params.weeklyPublishedCount ?? 0) >= MAX_WEEKLY_DRIVER_OFFERS
+  ) {
+    return {
+      allowed: false,
+      reason: 'non_profit_frequency_cap',
+    };
+  }
+  return { allowed: true };
+}
+
+export function computeSeatOccupancyGuard(params: {
+  currentFreeSeats: number;
+  initialSeats?: number;
+  acceptedSeatsCount: number;
+  delta?: -1 | 1;
+  targetFreeSeats?: number;
+}): {
+  allowed: boolean;
+  reason?: 'seat_capacity_conflict' | 'max_seats_reached';
+  nextFreeSeats: number;
+  nextTotalCapacity: number;
+  acceptedSeatsCount: number;
+  occupancyPercent: number;
+} {
+  const accepted = Math.max(0, Math.floor(params.acceptedSeatsCount));
+  const currentFree = Math.max(0, Math.floor(params.currentFreeSeats));
+  const currentTotal = Math.max(
+    accepted + currentFree,
+    params.initialSeats ?? accepted + currentFree
+  );
+
+  let nextFree = currentFree;
+  if (params.targetFreeSeats !== undefined) {
+    nextFree = Math.floor(params.targetFreeSeats);
+  } else if (params.delta !== undefined) {
+    nextFree = currentFree + params.delta;
+  }
+
+  if (nextFree < 0) {
+    return {
+      allowed: false,
+      reason: 'seat_capacity_conflict',
+      nextFreeSeats: currentFree,
+      nextTotalCapacity: currentTotal,
+      acceptedSeatsCount: accepted,
+      occupancyPercent:
+        currentTotal > 0 ? Math.round((accepted / currentTotal) * 100) : 0,
+    };
+  }
+
+  if (accepted + nextFree > MAX_SEATS) {
+    return {
+      allowed: false,
+      reason: 'max_seats_reached',
+      nextFreeSeats: currentFree,
+      nextTotalCapacity: currentTotal,
+      acceptedSeatsCount: accepted,
+      occupancyPercent:
+        currentTotal > 0 ? Math.round((accepted / currentTotal) * 100) : 0,
+    };
+  }
+
+  const nextTotal = Math.max(1, accepted + nextFree);
+  return {
+    allowed: true,
+    nextFreeSeats: nextFree,
+    nextTotalCapacity: nextTotal,
+    acceptedSeatsCount: accepted,
+    occupancyPercent: Math.round((accepted / nextTotal) * 100),
+  };
+}
+
+export function detectScheduleConflict(
+  candidateIso: string | Date,
+  existingOffers: Array<{
+    id: number;
+    departure: string;
+    destination: string;
+    departureTime: string;
+    status: OfferStatus;
+  }>,
+  thresholdMinutes = 90,
+  ignoreOfferId?: number | null
+): {
+  hasConflict: boolean;
+  conflictingOffer?: {
+    id: number;
+    departure: string;
+    destination: string;
+    departureTime: string;
+    diffMinutes: number;
+  };
+} {
+  const candidateMs =
+    candidateIso instanceof Date
+      ? candidateIso.getTime()
+      : new Date(candidateIso).getTime();
+  if (Number.isNaN(candidateMs)) return { hasConflict: false };
+
+  for (const offer of existingOffers) {
+    if (ignoreOfferId && offer.id === ignoreOfferId) continue;
+    if (offer.status === 'deleted' || offer.status === 'expired') continue;
+    const offerMs = new Date(offer.departureTime).getTime();
+    if (Number.isNaN(offerMs)) continue;
+    const diffMinutes = Math.round(Math.abs(candidateMs - offerMs) / 60_000);
+    if (diffMinutes <= thresholdMinutes) {
+      return {
+        hasConflict: true,
+        conflictingOffer: {
+          id: offer.id,
+          departure: offer.departure,
+          destination: offer.destination,
+          departureTime: offer.departureTime,
+          diffMinutes,
+        },
+      };
+    }
+  }
+  return { hasConflict: false };
+}
+
+/**
+ * Converts a local Montreal calendar date (YYYY-MM-DD) + wall-clock time (HH:mm)
+ * into an exact UTC ISO string, preserving wall-clock time across DST transitions.
+ */
+export function buildMontrealIso(dateStr: string, timeStr: string): string {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const [hh, mm] = timeStr.split(':').map(Number);
+  if (!y || !m || !d || Number.isNaN(hh) || Number.isNaN(mm)) {
+    return new Date().toISOString();
+  }
+  // Start with UTC guess and adjust iteratively using America/Toronto offset
+  let guess = Date.UTC(y, m - 1, d, hh, mm, 0, 0);
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Toronto',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+
+  for (let i = 0; i < 3; i++) {
+    const parts = formatter.formatToParts(new Date(guess));
+    const py = Number(parts.find((p) => p.type === 'year')?.value ?? y);
+    const pm = Number(parts.find((p) => p.type === 'month')?.value ?? m);
+    const pd = Number(parts.find((p) => p.type === 'day')?.value ?? d);
+    const rawH = Number(parts.find((p) => p.type === 'hour')?.value ?? hh);
+    const ph = rawH === 24 ? 0 : rawH;
+    const pmin = Number(parts.find((p) => p.type === 'minute')?.value ?? mm);
+    const renderedAsUtc = Date.UTC(py, pm - 1, pd, ph, pmin, 0, 0);
+    const targetAsUtc = Date.UTC(y, m - 1, d, hh, mm, 0, 0);
+    const delta = targetAsUtc - renderedAsUtc;
+    if (delta === 0) break;
+    guess += delta;
+  }
+
+  return new Date(guess).toISOString();
+}
+
+export function getMontrealTimeString(date: Date | string): string {
+  const dt = date instanceof Date ? date : new Date(date);
+  if (Number.isNaN(dt.getTime())) return '08:00';
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Toronto',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(dt);
+  const hh = (parts.find((p) => p.type === 'hour')?.value ?? '08').replace('24', '00');
+  const mm = parts.find((p) => p.type === 'minute')?.value ?? '00';
+  return `${hh}:${mm}`;
+}
+
+export interface ExpandedSeriesOccurrence {
+  dateStr: string;
+  outboundIso: string;
+  returnIso: string | null;
+}
+
+const WEEKDAY_TO_JS_DAY: Record<WeekdayCode, number> = {
+  mon: 1,
+  tue: 2,
+  wed: 3,
+  thu: 4,
+  fri: 5,
+};
+
+function addCalendarDays(dateStr: string, days: number): string {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + days, 12, 0, 0));
+  const yy = dt.getUTCFullYear();
+  const mm = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(dt.getUTCDate()).padStart(2, '0');
+  return `${yy}-${mm}-${dd}`;
+}
+
+function getCalendarJsDay(dateStr: string): number {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d, 12, 0, 0)).getUTCDay();
+}
+
+/**
+ * Generates DST-safe America/Toronto occurrences across 1..4 weeks,
+ * including linked return trips for every recurring day when enabled.
+ */
+export function expandRecurringSeriesDates(params: {
+  baseDateStr: string;
+  timeStr: string;
+  weekdays?: WeekdayCode[];
+  weeksCount?: number;
+  createReturnTrip?: boolean;
+  returnTime?: string;
+}): ExpandedSeriesOccurrence[] {
+  const weeks = Math.max(1, Math.min(4, Math.floor(params.weeksCount ?? 1)));
+  const selectedDays = new Set<number>(
+    (params.weekdays ?? []).map((w) => WEEKDAY_TO_JS_DAY[w]).filter(Boolean)
+  );
+  const baseDay = getCalendarJsDay(params.baseDateStr);
+  const totalDays = selectedDays.size > 0 ? weeks * 7 : 1;
+
+  const occurrences: ExpandedSeriesOccurrence[] = [];
+  const seenDates = new Set<string>();
+
+  for (let offset = 0; offset < totalDays; offset++) {
+    const dateStr = addCalendarDays(params.baseDateStr, offset);
+    const jsDay = getCalendarJsDay(dateStr);
+    const include =
+      offset === 0 ||
+      (selectedDays.size > 0 && selectedDays.has(jsDay)) ||
+      (selectedDays.size === 0 && offset === 0 && jsDay === baseDay);
+    if (!include || seenDates.has(dateStr)) continue;
+    seenDates.add(dateStr);
+
+    const outboundIso = buildMontrealIso(dateStr, params.timeStr);
+    let returnIso: string | null = null;
+    if (params.createReturnTrip) {
+      const retTime =
+        params.returnTime && /^\d{2}:\d{2}$/.test(params.returnTime)
+          ? params.returnTime
+          : '17:00';
+      const candidateRet = buildMontrealIso(dateStr, retTime);
+      if (new Date(candidateRet).getTime() > new Date(outboundIso).getTime()) {
+        returnIso = candidateRet;
+      } else {
+        returnIso = new Date(
+          new Date(outboundIso).getTime() + 4 * 60 * 60 * 1000
+        ).toISOString();
+      }
+    }
+    occurrences.push({ dateStr, outboundIso, returnIso });
+  }
+
+  return occurrences.slice(0, 20);
+}
+
+export function computeWaypointDetourMinutes(
+  origin: { lat: number; lng: number },
+  destination: { lat: number; lng: number },
+  spot: { lat: number; lng: number }
+): number {
+  const directKm = computeHaversineKm(origin, destination);
+  const viaSpotKm =
+    computeHaversineKm(origin, spot) + computeHaversineKm(spot, destination);
+  const extraRoadKm = Math.max(0, (viaSpotKm - directKm) * 1.24);
+  if (extraRoadKm < 0.35) return 0;
+  // Average urban/suburban Greater Montreal speed ~32 km/h => ~1.875 min/km
+  return Math.max(1, Math.round(extraRoadKm * 1.85));
+}
+
+export function sortPickupSequence<
+  T extends { lat?: number | null; lng?: number | null },
+>(
+  origin: { lat: number; lng: number },
+  destination: { lat: number; lng: number },
+  stops: T[]
+): T[] {
+  const vx = destination.lng - origin.lng;
+  const vy = destination.lat - origin.lat;
+  const denom = vx * vx + vy * vy || 1;
+
+  return [...stops].sort((a, b) => {
+    const pa =
+      typeof a.lat === 'number' && typeof a.lng === 'number'
+        ? ((a.lng - origin.lng) * vx + (a.lat - origin.lat) * vy) / denom
+        : 0;
+    const pb =
+      typeof b.lat === 'number' && typeof b.lng === 'number'
+        ? ((b.lng - origin.lng) * vx + (b.lat - origin.lat) * vy) / denom
+        : 0;
+    return pa - pb;
+  });
+}
+
+const VALID_TRIP_PHASE_TRANSITIONS: Record<TripPhase, TripPhase[]> = {
+  scheduled: ['boarding', 'completed'],
+  boarding: ['in_progress', 'completed'],
+  in_progress: ['arrived', 'completed'],
+  arrived: ['completed'],
+  completed: [],
+};
+
+export function canTransitionTripPhase(
+  current: TripPhase,
+  next: TripPhase
+): boolean {
+  return VALID_TRIP_PHASE_TRANSITIONS[current]?.includes(next) ?? false;
+}
+
+export function maskLicensePlate(
+  plate: string | null | undefined,
+  revealFull = false
+): string | null {
+  const clean = (plate ?? '').trim().toUpperCase();
+  if (!clean) return null;
+  if (revealFull) return clean;
+  if (clean.length <= 3) return `${clean[0]}••`;
+  const first = clean[0];
+  const lastTwo = clean.slice(-2);
+  return `${first}•••${lastTwo}`;
+}
+
+export function resolveVisibleLicensePlate(params: {
+  plate: string | null | undefined;
+  revealFullPlateAtPickup?: boolean;
+  isAcceptedPassenger: boolean;
+  departureTime: string | Date;
+  tripPhase?: TripPhase;
+  now?: Date;
+}): string | null {
+  if (!params.isAcceptedPassenger) return null;
+  const phase = params.tripPhase ?? 'scheduled';
+  if (phase === 'completed') return null;
+
+  const now = params.now ?? new Date();
+  const depMs =
+    params.departureTime instanceof Date
+      ? params.departureTime.getTime()
+      : new Date(params.departureTime).getTime();
+  const minutesUntilDeparture = (depMs - now.getTime()) / 60_000;
+
+  const inRevealWindow =
+    phase === 'boarding' ||
+    phase === 'in_progress' ||
+    minutesUntilDeparture <= PLATE_REVEAL_WINDOW_MINUTES;
+
+  if (!inRevealWindow) return null;
+  return maskLicensePlate(params.plate, Boolean(params.revealFullPlateAtPickup));
+}
+
+export function canDriverReviewPassenger(params: {
+  driverId: number;
+  bookingDriverId: number;
+  bookingStatus: BookingStatus;
+  boardingStatus?: PassengerBoardingStatus;
+  alreadyReviewedByDriver?: boolean;
+}): { allowed: boolean; reason?: string } {
+  if (params.driverId !== params.bookingDriverId) {
+    return { allowed: false, reason: 'forbidden_driver_only' };
+  }
+  if (params.bookingStatus !== 'completed') {
+    return { allowed: false, reason: 'completed_ride_required' };
+  }
+  if (params.boardingStatus === 'no_show') {
+    return { allowed: false, reason: 'completed_boarding_required' };
+  }
+  if (params.alreadyReviewedByDriver) {
+    return { allowed: false, reason: 'already_reviewed' };
+  }
+  return { allowed: true };
+}
+
+export function computeRealDriverMetrics(params: {
+  driverId: number;
+  offers: Array<{
+    id: number;
+    authorId: number;
+    status: OfferStatus;
+    completedAt?: string | null;
+  }>;
+  bookings: Array<{
+    driverId: number;
+    status: BookingStatus;
+    cancellationKind?: CancellationKind | null;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+  reviews: Array<{ driverId: number; rating: number }>;
+}): {
+  rating: number | null;
+  reviewCount: number;
+  completedRides: number;
+  acceptanceRatePercent: number | null;
+  punctualityPercent: number | null;
+  avgResponseMinutes: number | null;
+} {
+  const myOffers = params.offers.filter(
+    (o) => o.authorId === params.driverId && o.status !== 'deleted'
+  );
+  const myBookings = params.bookings.filter((b) => b.driverId === params.driverId);
+  const myReviews = params.reviews.filter((r) => r.driverId === params.driverId);
+
+  const completedRides = myOffers.filter((o) => Boolean(o.completedAt)).length;
+  const reviewCount = myReviews.length;
+  const rating =
+    reviewCount > 0
+      ? Math.round(
+          (myReviews.reduce((sum, r) => sum + r.rating, 0) / reviewCount) * 10
+        ) / 10
+      : null;
+
+  const decided = myBookings.filter(
+    (b) =>
+      b.status === 'accepted' ||
+      b.status === 'completed' ||
+      b.status === 'declined'
+  );
+  const acceptedOrDone = decided.filter(
+    (b) => b.status === 'accepted' || b.status === 'completed'
+  );
+  const acceptanceRatePercent =
+    decided.length > 0
+      ? Math.round((acceptedOrDone.length / decided.length) * 100)
+      : null;
+
+  const lateCancels = myBookings.filter(
+    (b) => b.status === 'cancelled' && b.cancellationKind === 'late'
+  ).length;
+  const punctualityBase = acceptedOrDone.length + lateCancels;
+  const punctualityPercent =
+    punctualityBase > 0
+      ? Math.max(
+          50,
+          Math.round(((punctualityBase - lateCancels) / punctualityBase) * 100)
+        )
+      : null;
+
+  const responseDeltas = decided
+    .map((b) => {
+      const diff =
+        (new Date(b.updatedAt).getTime() - new Date(b.createdAt).getTime()) /
+        60_000;
+      return Number.isFinite(diff) && diff >= 1 && diff <= 1440 ? diff : null;
+    })
+    .filter((v): v is number => v !== null);
+
+  const avgResponseMinutes =
+    responseDeltas.length > 0
+      ? Math.max(
+          1,
+          Math.round(
+            responseDeltas.reduce((s, v) => s + v, 0) / responseDeltas.length
+          )
+        )
+      : null;
+
+  return {
+    rating,
+    reviewCount,
+    completedRides,
+    acceptanceRatePercent,
+    punctualityPercent,
+    avgResponseMinutes,
+  };
+}
+
+export function summarizeDriverLedger(
+  entries: DriverFuelLedgerEntry[]
+): DriverLedgerSummary {
+  const totalRides = entries.length;
+  const totalKm =
+    Math.round(entries.reduce((s, e) => s + e.distanceKm, 0) * 10) / 10;
+  const totalCo2Kg =
+    Math.round(entries.reduce((s, e) => s + e.co2SavedKg, 0) * 10) / 10;
+  const totalSeatsOffered = entries.reduce(
+    (s, e) => s + Math.max(1, e.seatsOffered),
+    0
+  );
+  const totalBoarded = entries.reduce((s, e) => s + e.onboardPassengers, 0);
+  const avgOccupancyPct =
+    totalSeatsOffered > 0
+      ? Math.min(100, Math.round((totalBoarded / totalSeatsOffered) * 100))
+      : 0;
+  const totalEstimatedCad =
+    Math.round(
+      entries.reduce(
+        (s, e) => s + e.suggestedPerPassengerCad * e.onboardPassengers,
+        0
+      ) * 100
+    ) / 100;
+  const totalSaaqCeilingCad =
+    Math.round(
+      entries.reduce(
+        (s, e) => s + e.saaqCeilingPerPassengerCad * e.onboardPassengers,
+        0
+      ) * 100
+    ) / 100;
+  const settledCount = entries.filter((e) => e.settledOffApp).length;
+
+  return {
+    totalRides,
+    totalKm,
+    totalCo2Kg,
+    avgOccupancyPct,
+    totalEstimatedCad,
+    totalSaaqCeilingCad,
+    settledCount,
+  };
+}
+
+export function buildDriverLedgerCsv(
+  entries: DriverFuelLedgerEntry[],
+  locale: Locale
+): string {
+  const headers =
+    locale === 'en'
+      ? [
+          'Date',
+          'Corridor',
+          'Distance (km)',
+          'Onboard Passengers',
+          'Seats Offered',
+          'Powertrain',
+          'CO2 Saved (kg)',
+        ]
+      : [
+          'Date',
+          'Trajet',
+          'Distance (km)',
+          'Passagers à bord',
+          'Places offertes',
+          'Motorisation',
+          'CO2 évité (kg)',
+        ];
+
+  const esc = (v: string | number | boolean) =>
+    `"${String(v).replace(/"/g, '""')}"`;
+
+  const rows = entries.map((e) =>
+    [
+      getMontrealDateString(e.departureIso),
+      e.corridor,
+      e.distanceKm,
+      e.onboardPassengers,
+      e.seatsOffered,
+      e.powertrain,
+      e.co2SavedKg.toFixed(1),
+    ]
+      .map(esc)
+      .join(',')
+  );
+
+  // UTF-8 BOM for clean accent rendering in Excel Quebec
+  return `\uFEFF${[headers.map(esc).join(','), ...rows].join('\r\n')}`;
+}
+
+export function buildDefaultApprovedSpots(
+  departure: string,
+  locale: Locale,
+  coords?: { lat?: number | null; lng?: number | null }
+): ApprovedMeetingSpot[] {
+  const cleanDep = departure.trim();
+  if (!cleanDep) return [];
+  return [
+    {
+      id: 'main-dropoff',
+      label:
+        locale === 'en'
+          ? `Main public drop-off — ${cleanDep}`
+          : `Dépose-minute principal — ${cleanDep}`,
+      lat: coords?.lat ?? null,
+      lng: coords?.lng ?? null,
+    },
+    {
+      id: 'transit-exit',
+      label:
+        locale === 'en'
+          ? `Main Exo / bus entrance — ${cleanDep}`
+          : `Entrée principale Exo / autobus — ${cleanDep}`,
+      lat: coords?.lat ?? null,
+      lng: coords?.lng ?? null,
+    },
+  ];
 }

@@ -13,7 +13,9 @@ import {
 } from '../../../../src/lib/auth-server.ts';
 import { ensureSeedData } from '../../../../src/db/repository.ts';
 import {
+  CSSDA_ALLOWED_DOMAINS,
   isAuthorizedSchoolEmail,
+  isCssdaEmail,
   isValidEmailAddress,
   normalizeEmail,
 } from '../../../../lib/ridemate-rules.ts';
@@ -64,17 +66,17 @@ export async function POST(req: NextRequest) {
           requestId,
         });
       }
-      const pilotEmail = 'alex.roy@umontreal.ca';
+      const pilotEmail = 'alex.roy@ele.cssda.gouv.qc.ca';
       const pilotUid = 'pilot-student-alex';
       const allSchools = await db.select().from(schools);
-      const udem = allSchools.find((s) =>
-        s.name.toLowerCase().includes('montréal')
+      const riverains = allSchools.find((s) =>
+        s.name.toLowerCase().includes('riverains')
       );
       const user = await getOrCreateDbUser({
         uid: pilotUid,
         email: pilotEmail,
         firstName: 'Alex',
-        schoolId: udem?.id ?? allSchools[0]?.id ?? null,
+        schoolId: riverains?.id ?? allSchools[0]?.id ?? null,
         authProvider: 'pilot',
         commuteRole: 'both',
         nurturingOptIn: true,
@@ -100,31 +102,16 @@ export async function POST(req: NextRequest) {
       return apiError('invalid_email', 400, { requestId });
     }
 
-    // Only trust seeded/verified school domains — never user-unverified domains
+    if (!isCssdaEmail(email)) {
+      return apiError('cssda_domain_required', 403, {
+        message:
+          'Accès réservé aux membres du CSSDA (@ele.cssda.gouv.qc.ca ou @cssda.gouv.qc.ca).',
+        requestId,
+      });
+    }
+
     const allSchools = await db.select().from(schools);
-    const verifiedDomains = allSchools
-      .filter((s) => s.verifiedByGoogle || s.id <= 24)
-      .flatMap((s) =>
-        s.emailDomains
-          .split(',')
-          .map((d) => d.trim().toLowerCase())
-          .filter(Boolean)
-      );
-    const domainCheck = isAuthorizedSchoolEmail(email, [
-      ...new Set([
-        ...verifiedDomains,
-        'umontreal.ca',
-        'polymtl.ca',
-        'hec.ca',
-        'concordia.ca',
-        'mcgill.ca',
-        'uqam.ca',
-        'ulaval.ca',
-        'etsmtl.net',
-        'usherbrooke.ca',
-        'cegepsl.qc.ca',
-      ]),
-    ]);
+    const domainCheck = isAuthorizedSchoolEmail(email, CSSDA_ALLOWED_DOMAINS);
 
     const uid = `school_${email}`;
 

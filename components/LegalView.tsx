@@ -5,12 +5,14 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { ArrowLeft, Printer } from 'lucide-react';
 import { useThemeLocale } from '@/components/providers/ThemeLocaleProvider';
+import { useRideMateStore } from '@/components/providers/RideMateStoreProvider';
 import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 export function LegalView() {
   const searchParams = useSearchParams();
   const { t, locale } = useThemeLocale();
+  const { currentUser } = useRideMateStore();
   const tabParam =
     searchParams.get('tab') === 'privacy' ? 'privacy' : 'terms';
   const [override, setOverride] = useState<{
@@ -25,7 +27,7 @@ export function LegalView() {
     <div className="mx-auto max-w-[720px] px-4 py-10 sm:px-6 lg:py-14">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
-          href="/offers"
+          href={currentUser ? '/' : '/auth'}
           className="inline-flex min-h-[44px] items-center gap-2 text-sm font-medium text-ink-soft hover:text-ink"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
@@ -42,40 +44,22 @@ export function LegalView() {
         </Button>
       </div>
 
-      {/* Terms <-> Privacy Tab Switcher */}
-      <div
-        role="tablist"
-        className="mt-6 grid grid-cols-2 gap-2 rounded-[var(--radius-control)] border border-border bg-surface p-1"
+      <Tabs
+        value={tab}
+        onValueChange={(v) => {
+          if (v === 'terms' || v === 'privacy') setTab(v);
+        }}
+        className="mt-6"
       >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'terms'}
-          onClick={() => setTab('terms')}
-          className={cn(
-            'min-h-[44px] rounded-[var(--radius-control)] px-3 text-sm font-medium transition-colors duration-150',
-            tab === 'terms'
-              ? 'bg-brand text-brand-fg'
-              : 'text-ink-soft hover:bg-surface-muted hover:text-ink'
-          )}
-        >
-          {t.legal.termsTab}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'privacy'}
-          onClick={() => setTab('privacy')}
-          className={cn(
-            'min-h-[44px] rounded-[var(--radius-control)] px-3 text-sm font-medium transition-colors duration-150',
-            tab === 'privacy'
-              ? 'bg-brand text-brand-fg'
-              : 'text-ink-soft hover:bg-surface-muted hover:text-ink'
-          )}
-        >
-          {t.legal.privacyTab}
-        </button>
-      </div>
+        <TabsList className="grid h-11 w-full grid-cols-2 rounded-[var(--radius-control)] bg-surface-muted p-1">
+          <TabsTrigger value="terms" className="h-9 text-sm font-medium">
+            {t.legal.termsTab}
+          </TabsTrigger>
+          <TabsTrigger value="privacy" className="h-9 text-sm font-medium">
+            {t.legal.privacyTab}
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
 
       <article role="tabpanel" className="mt-8 space-y-6">
         <header className="space-y-2 border-b border-border pb-6">
@@ -90,119 +74,112 @@ export function LegalView() {
         {tab === 'terms' ? (
           locale === 'fr' ? (
             <div className="prose max-w-none text-ink dark:prose-invert">
-              <h2>1. Cadre non lucratif du covoiturage au Québec (SAAQ)</h2>
+              <h2>1. Réseau fermé CSSDA &amp; covoiturage 100 % gratuit</h2>
               <p>
-                RideMate Campus est une plateforme gratuite et sans commission destinée exclusivement aux étudiants d’établissements postsecondaires et de centres de formation du Québec. Aucun paiement n’est collecté dans l’application. Tout partage de frais d’essence convenu entre occupants doit demeurer strictement non lucratif conformément aux règles de la SAAQ.
+                RideMate CSSDA est réservé exclusivement aux élèves (
+                <code>@ele.cssda.gouv.qc.ca</code>) et au personnel (
+                <code>@cssda.gouv.qc.ca</code>) du Centre de services scolaire
+                des Affluents. Tous les trajets sont 100 % gratuits : aucun
+                prix, aucune contribution obligatoire et aucun paiement ne sont
+                permis dans ou hors de l&apos;application.
               </p>
-              <h2>2. Sécurité, points de rencontre et conduite</h2>
+              <h2>2. Inscription via Microsoft Teams</h2>
               <p>
-                Chaque conducteur demeure pleinement responsable de son permis de conduire valide, de l’état mécanique de son véhicule et de son assurance automobile. Nous recommandons de choisir des points de rencontre publics et éclairés (métro, REM, pavillons universitaires).
+                Les demandes d&apos;inscription passent par l&apos;équipe
+                Microsoft Teams officielle du CSSDA afin de confirmer
+                l&apos;appartenance à un établissement (CFP des Riverains, CFP
+                des Moulins, centres d&apos;adultes ou écoles secondaires).
               </p>
-              <h2>3. Réservations, annulations et modération</h2>
+              <h2>3. Sécurité, points de rencontre et conduite</h2>
               <p>
-                Toute annulation à moins de 2 heures du départ est signalée comme tardive. Les comportements dangereux, sollicitations commerciales ou propos irrespectueux peuvent être signalés via l’outil de sécurité et entraîner une suspension.
+                Chaque conducteur demeure responsable de son permis valide, de
+                l&apos;état mécanique de son véhicule et de son assurance
+                automobile. Privilégiez les points de rencontre publics et
+                éclairés (gares Exo, terminus, entrées d&apos;établissement).
               </p>
-              <h2>4. Services cartographiques et tiers</h2>
+              <h2>4. Réservations, annulations et modération</h2>
               <p>
-                La cartographie utilise OpenStreetMap / OSRM et MapLibre GL. En mode serveur connecté, certains services optionnels peuvent utiliser Google Maps Places, Firebase Auth ou Gemini AI selon leurs conditions respectives (
-                <a
-                  href="https://maps.google.com/help/terms_maps/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Conditions Google Maps
-                </a>
-                ).
+                Toute annulation à moins de 2 heures du départ est signalée
+                comme tardive. Les comportements dangereux ou toute demande
+                d&apos;argent peuvent être signalés et entraîner une suspension.
               </p>
             </div>
           ) : (
             <div className="prose max-w-none text-ink dark:prose-invert">
-              <h2>1. Non-Profit Carpooling Framework in Quebec (SAAQ)</h2>
+              <h2>1. Closed CSSDA Network &amp; 100% Free Carpooling</h2>
               <p>
-                RideMate Campus is a free, commission-free platform built exclusively for university, CÉGEP, and vocational students in Quebec. No payments are processed in the app. Any fuel-cost sharing agreed upon between riders must remain strictly non-profit in compliance with SAAQ guidelines.
+                RideMate CSSDA is exclusively reserved for students (
+                <code>@ele.cssda.gouv.qc.ca</code>) and staff (
+                <code>@cssda.gouv.qc.ca</code>) of the Centre de services
+                scolaire des Affluents. All rides are 100% free: no fares,
+                payments, or commercial trips are permitted.
               </p>
-              <h2>2. Safety, Meeting Points, and Driver Responsibility</h2>
+              <h2>2. Registration via Microsoft Teams</h2>
               <p>
-                Drivers remain fully responsible for holding a valid license, safe vehicle condition, and personal auto insurance. Riders and drivers should always choose well-lit public meeting locations such as STM metro stations, REM stations, or campus pavilions.
+                New member registrations go through the official CSSDA Microsoft
+                Teams channel to verify affiliation with a CSSDA centre or
+                secondary school.
               </p>
-              <h2>3. Seat Bookings, Cancellations, and Moderation</h2>
+              <h2>3. Safety, Meeting Points, and Driver Responsibility</h2>
               <p>
-                Cancelling less than 2 hours before departure is marked as a late cancellation. Unsafe conduct, commercial solicitation, or harassment can be reported through the safety workflow and may result in account suspension.
+                Drivers remain responsible for holding a valid license, safe
+                vehicle condition, and active personal auto insurance. Always
+                use well-lit public meeting points (Exo stations, bus terminals,
+                school entrances).
               </p>
-              <h2>4. Mapping and Third-Party Services</h2>
+              <h2>4. Bookings, Cancellations, and Moderation</h2>
               <p>
-                Mapping relies on OpenStreetMap / OSRM and MapLibre GL. When connected to live backend services, optional integrations may use Google Maps Places, Firebase Auth, or Gemini AI subject to their terms (
-                <a
-                  href="https://maps.google.com/help/terms_maps/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Google Maps Terms
-                </a>
-                ).
+                Cancelling less than 2 hours before departure is marked late.
+                Unsafe behavior or requesting money can be reported and may
+                result in suspension.
               </p>
             </div>
           )
         ) : locale === 'fr' ? (
           <div className="prose max-w-none text-ink dark:prose-invert">
-            <h2>1. Minimisation et confidentialité des renseignements</h2>
+            <h2>1. Minimisation des données (Loi 25 du Québec)</h2>
             <p>
-              Conformément à la <strong>Loi 25 du Québec</strong>, RideMate Campus ne collecte que les informations strictement nécessaires à la mise en relation étudiante (prénom, établissement, courriel vérifié, préférences de trajet). Votre courriel et vos identifiants techniques ne sont jamais affichés publiquement.
+              Conformément à la <strong>Loi 25 du Québec</strong>, RideMate
+              CSSDA collecte uniquement les renseignements nécessaires à la mise
+              en relation (prénom, établissement CSSDA, courriel vérifié,
+              préférences de trajet). Votre courriel et votre plaque ne sont
+              jamais affichés publiquement.
             </p>
-            <h2>2. Sous-traitants et stockage</h2>
+            <h2>2. Stockage et services tiers</h2>
             <p>
-              En mode démonstration frontend, vos données résident exclusivement dans le stockage local de votre navigateur (<code>localStorage</code>). En mode serveur connecté, les services suivants peuvent intervenir : PostgreSQL (hébergement données), Firebase Auth (authentification), OpenStreetMap / OSRM &amp; MapLibre (cartographie), Google Maps Places (vérification optionnelle d’établissement,{' '}
-              <a
-                href="https://policies.google.com/privacy"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Politique de confidentialité Google
-              </a>
-              ) et Gemini AI (suggestions contextuelles optionnelles).
+              En mode démonstration local, les données restent dans votre
+              navigateur (<code>localStorage</code>). En mode serveur connecté,
+              la cartographie s&apos;appuie sur OpenStreetMap / OSRM et MapLibre
+              GL, sans aucun fournisseur OAuth tiers (ni Apple ni Google).
             </p>
-            <h2>3. Vos droits : portabilité et effacement</h2>
+            <h2>3. Portabilité et effacement</h2>
             <p>
-              Depuis votre page <Link href="/profile">Profil</Link>, vous pouvez télécharger à tout moment une archive JSON complète de vos données personnelles et supprimer définitivement votre compte ainsi que vos annonces actives.
-            </p>
-            <h2>4. Responsable de la protection des renseignements personnels</h2>
-            <p>
-              Pour toute question, demande d’accès ou rectification relative à la Loi 25, contactez notre Responsable de la protection des renseignements personnels à l’adresse{' '}
-              <a href="mailto:confidentialite@ridemate.campus">
-                confidentialite@ridemate.campus
-              </a>
-              .
+              Depuis votre page <Link href="/profile">Profil</Link>, vous pouvez
+              exporter une archive JSON complète de vos données ou supprimer
+              définitivement votre compte à tout moment.
             </p>
           </div>
         ) : (
           <div className="prose max-w-none text-ink dark:prose-invert">
-            <h2>1. Data Minimization &amp; Privacy by Default</h2>
+            <h2>1. Data Minimization (Quebec Law 25)</h2>
             <p>
-              In accordance with <strong>Quebec Law 25</strong>, RideMate Campus collects only the minimum information needed for student carpooling (first name, institution, verified email, and commute preferences). Your email address and internal identifiers are never exposed publicly.
+              Under <strong>Quebec Law 25</strong>, RideMate CSSDA collects only
+              the minimum data needed for carpooling (first name, CSSDA
+              establishment, verified email, and ride preferences). Your email
+              and plate are never displayed publicly.
             </p>
-            <h2>2. Subprocessors and Data Storage</h2>
+            <h2>2. Storage and Services</h2>
             <p>
-              In frontend demo mode, your data stays exclusively inside your browser’s local storage (<code>localStorage</code>). When connected to live backend services, the following providers may process requests: PostgreSQL (database), Firebase Auth (authentication), OpenStreetMap / OSRM &amp; MapLibre (routing and maps), Google Maps Places (optional school verification,{' '}
-              <a
-                href="https://policies.google.com/privacy"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Google Privacy Policy
-              </a>
-              ), and Gemini AI (optional commute tips).
+              In local demo mode, data stays inside your browser (
+              <code>localStorage</code>). In live server mode, mapping uses
+              OpenStreetMap / OSRM and MapLibre GL, with zero third-party
+              Google or Apple OAuth tracking.
             </p>
-            <h2>3. Your Rights: Portability and Erasure</h2>
+            <h2>3. Portability and Erasure</h2>
             <p>
-              From your <Link href="/profile">Profile</Link> page, you may export a complete JSON copy of your personal data at any time and permanently delete your account, active ride offers, and personal profile.
-            </p>
-            <h2>4. Privacy Officer Contact (Quebec Law 25)</h2>
-            <p>
-              For any privacy inquiry, access request, or correction under Quebec Law 25, contact our designated Privacy Officer at{' '}
-              <a href="mailto:confidentialite@ridemate.campus">
-                confidentialite@ridemate.campus
-              </a>
-              .
+              From your <Link href="/profile">Profile</Link> page, you can
+              download a full JSON archive of your data or permanently erase
+              your account at any time.
             </p>
           </div>
         )}

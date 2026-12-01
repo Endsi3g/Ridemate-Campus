@@ -3,19 +3,32 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
+  AlertTriangle,
   ArrowLeftRight,
+  Bookmark,
   Calendar,
   Car,
   CheckCircle2,
   Clock,
-  Fuel,
+  Copy,
   ImagePlus,
+  MapPin,
   Minus,
   Plus,
   Repeat,
+  Route,
+  Sparkles,
   Trash2,
   Users,
+  X,
 } from 'lucide-react';
+import type {
+  ApprovedMeetingSpot,
+  BookingApprovalMode,
+  DriverDemandSignal,
+  RideOffer,
+  RideTemplate,
+} from '@/components/types';
 import { useThemeLocale } from '@/components/providers/ThemeLocaleProvider';
 import { useRideMateStore } from '@/components/providers/RideMateStoreProvider';
 import { useToast } from '@/components/providers/ToastProvider';
@@ -25,13 +38,22 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorBanner } from '@/components/ui/error-banner';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { ProgressSteps } from '@/components/ui/progress-steps';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Switch } from '@/components/ui/switch';
+import { Textarea } from '@/components/ui/textarea';
 import { getApiClient, type ApiError } from '@/lib/api/client';
 import {
-  estimateFuelShareCad,
+  buildDefaultApprovedSpots,
+  buildMontrealIso,
+  detectScheduleConflict,
   estimateOfferDistanceKm,
+  evaluateNonProfitGuardrails,
+  findMatchingSpotCoords,
   getMontrealDateString,
+  getMontrealTimeString,
   MAX_DESCRIPTION_LENGTH,
   MAX_SEATS,
   MIN_SEATS,
@@ -41,11 +63,14 @@ import {
   type RidePreferenceKey,
   type WeekdayCode,
 } from '@/lib/ridemate-rules';
-import { formatCadAmount, formatRideDate, formatRideTime24 } from '@/lib/i18n';
+import { formatRideDate, formatRideTime24 } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
-const DRAFT_STORAGE_KEY = 'ridemate_publish_draft_v1';
 const WEEKDAYS: WeekdayCode[] = ['mon', 'tue', 'wed', 'thu', 'fri'];
+
+function getDraftKey(userId: number): string {
+  return `ridemate_publish_draft_v2_${userId}`;
+}
 
 function tomorrowDateInput(): string {
   return getMontrealDateString(new Date(Date.now() + 86_400_000));
@@ -72,8 +97,7 @@ async function compressImageToSafeDataUrl(file: File): Promise<string> {
         reject(new Error('photo_invalid'));
         return;
       }
-      // Fill white background before JPEG encoding so transparent PNGs never turn black
-      ctx.fillStyle = '#FFFFFF';
+      ctx.fillStyle = 'white';
       ctx.fillRect(0, 0, w, h);
       ctx.drawImage(img, 0, 0, w, h);
 
@@ -175,15 +199,22 @@ function PublishOfferWizard({
   prefillDest,
   editId,
 }: {
-  editingOffer: import('@/components/types').RideOffer | null;
-  duplicatingOffer: import('@/components/types').RideOffer | null;
+  editingOffer: RideOffer | null;
+  duplicatingOffer: RideOffer | null;
   prefillOrigin: string;
   prefillDest: string;
   editId: number | null;
 }) {
   const router = useRouter();
   const { t, locale } = useThemeLocale();
-  const { currentUser, schools, refreshAll } = useRideMateStore();
+  const {
+    currentUser,
+    schools,
+    myOffers,
+    rideTemplates,
+    refreshAll,
+    refreshDriverSuite,
+  } = useRideMateStore();
   const { pushToast } = useToast();
   const { track } = useAnalytics();
   const api = getApiClient();
@@ -196,8 +227,10 @@ function PublishOfferWizard({
       : tomorrowDateInput();
   const initialTime =
     sourceDt && !Number.isNaN(sourceDt.getTime())
-      ? `${String(sourceDt.getHours()).padStart(2, '0')}:${String(sourceDt.getMinutes()).padStart(2, '0')}`
+      ? getMontrealTimeString(sourceDt)
       : '08:00';
+
+  const draftKey = currentUser ? getDraftKey(currentUser.id) : null;
 
   const [step, setStep] = useState(0);
   const [departure, setDeparture] = useState(
@@ -220,6 +253,15 @@ function PublishOfferWizard({
     lat: source?.destinationLat ?? null,
     lng: source?.destinationLng ?? null,
   });
+
+  const [approvedMeetingSpots, setApprovedMeetingSpots] = useState<
+    ApprovedMeetingSpot[]
+  >(source?.approvedMeetingSpots ?? []);
+  const [newSpotLabel, setNewSpotLabel] = useState('');
+  const [maxDetourMinutes, setMaxDetourMinutes] = useState<0 | 5 | 10 | 15>(
+    source?.maxDetourMinutes ?? 5
+  );
+
   const [dateStr, setDateStr] = useState(initialDate);
   const [timeStr, setTimeStr] = useState(initialTime);
   const [seats, setSeats] = useState(
@@ -230,6 +272,19 @@ function PublishOfferWizard({
   const [recurrenceDays, setRecurrenceDays] = useState<WeekdayCode[]>(
     source?.recurrenceDays ?? []
   );
+  const [weeksCount, setWeeksCount] = useState<1 | 2 | 3 | 4>(1);
+
+  const [approvalMode, setApprovalMode] = useState<BookingApprovalMode>(
+    source?.approvalMode ?? 'manual'
+  );
+  const [waitWindowMinutes, setWaitWindowMinutes] = useState<5 | 10 | 15>(
+    source?.waitWindowMinutes ?? 5
+  );
+  const [campusOnly, setCampusOnly] = useState(Boolean(source?.campusOnly));
+  const [maxBackSeatTwo, setMaxBackSeatTwo] = useState(
+    Boolean(source?.maxBackSeatTwo)
+  );
+
   const [vehicleModel, setVehicleModel] = useState(
     source?.vehicleModel ?? currentUser?.vehicleModel ?? ''
   );
@@ -245,41 +300,65 @@ function PublishOfferWizard({
   );
   const [photoError, setPhotoError] = useState<string | null>(null);
 
+  const [saveAsTemplate, setSaveAsTemplate] = useState(false);
+  const [templateName, setTemplateName] = useState('');
+  const [demandSignal, setDemandSignal] = useState<DriverDemandSignal | null>(
+    null
+  );
+
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [draftRestored, setDraftRestored] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [publishedCount, setPublishedCount] = useState<number | null>(null);
+  const [publishedOffers, setPublishedOffers] = useState<RideOffer[] | null>(
+    null
+  );
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [todayIso] = useState(() => getMontrealDateString(new Date()));
 
-  // Restore saved create-mode draft asynchronously if interrupted (Zeigarnik Effect)
+  // Restore saved create-mode draft asynchronously if interrupted
   useEffect(() => {
-    if (source || prefillOrigin || prefillDest) return;
+    if (!draftKey || source || prefillOrigin || prefillDest) return;
     let active = true;
     void Promise.resolve().then(() => {
       if (!active) return;
       try {
-        const raw = window.localStorage.getItem(DRAFT_STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (parsed && (parsed.departure || parsed.destination)) {
-            setDeparture(parsed.departure ?? '');
-            setDestination(parsed.destination ?? '');
-            if (parsed.dateStr) setDateStr(parsed.dateStr);
-            if (parsed.timeStr) setTimeStr(parsed.timeStr);
-            if (parsed.seats) setSeats(parsed.seats);
-            setCreateReturnTrip(Boolean(parsed.createReturnTrip));
-            if (parsed.returnTime) setReturnTime(parsed.returnTime);
-            if (parsed.recurrenceDays) setRecurrenceDays(parsed.recurrenceDays);
-            if (parsed.vehicleModel) setVehicleModel(parsed.vehicleModel);
-            if (parsed.vehicleColor) setVehicleColor(parsed.vehicleColor);
-            if (parsed.ridePreferences)
-              setRidePreferences(parsed.ridePreferences);
-            if (parsed.description) setDescription(parsed.description);
-            setDraftRestored(true);
+        const raw = window.localStorage.getItem(draftKey);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed && (parsed.departure || parsed.destination)) {
+          if (typeof parsed.step === 'number') {
+            setStep(Math.max(0, Math.min(3, parsed.step)));
           }
+          setDeparture(parsed.departure ?? '');
+          setDestination(parsed.destination ?? '');
+          if (parsed.depCoords) setDepCoords(parsed.depCoords);
+          if (parsed.destCoords) setDestCoords(parsed.destCoords);
+          if (Array.isArray(parsed.approvedMeetingSpots)) {
+            setApprovedMeetingSpots(parsed.approvedMeetingSpots);
+          }
+          if (parsed.maxDetourMinutes !== undefined) {
+            setMaxDetourMinutes(parsed.maxDetourMinutes);
+          }
+          if (parsed.dateStr) setDateStr(parsed.dateStr);
+          if (parsed.timeStr) setTimeStr(parsed.timeStr);
+          if (parsed.seats) setSeats(parsed.seats);
+          setCreateReturnTrip(Boolean(parsed.createReturnTrip));
+          if (parsed.returnTime) setReturnTime(parsed.returnTime);
+          if (parsed.recurrenceDays) setRecurrenceDays(parsed.recurrenceDays);
+          if (parsed.weeksCount) setWeeksCount(parsed.weeksCount);
+          if (parsed.approvalMode) setApprovalMode(parsed.approvalMode);
+          if (parsed.waitWindowMinutes) {
+            setWaitWindowMinutes(parsed.waitWindowMinutes);
+          }
+          setCampusOnly(Boolean(parsed.campusOnly));
+          setMaxBackSeatTwo(Boolean(parsed.maxBackSeatTwo));
+          if (parsed.vehicleModel) setVehicleModel(parsed.vehicleModel);
+          if (parsed.vehicleColor) setVehicleColor(parsed.vehicleColor);
+          if (parsed.ridePreferences) setRidePreferences(parsed.ridePreferences);
+          if (parsed.description) setDescription(parsed.description);
+          setDraftRestored(true);
         }
       } catch {
         // Ignore corrupted draft
@@ -288,24 +367,34 @@ function PublishOfferWizard({
     return () => {
       active = false;
     };
-  }, [source, prefillOrigin, prefillDest]);
+  }, [draftKey, source, prefillOrigin, prefillDest]);
 
-  // Auto-save draft while creating a new offer
+  // Auto-save user-scoped draft while creating a new offer
   useEffect(() => {
-    if (editId || publishedCount !== null) return;
+    if (!draftKey || editId || publishedOffers !== null) return;
     if (!departure && !destination && !description) return;
     try {
       window.localStorage.setItem(
-        DRAFT_STORAGE_KEY,
+        draftKey,
         JSON.stringify({
+          step,
           departure,
           destination,
+          depCoords,
+          destCoords,
+          approvedMeetingSpots,
+          maxDetourMinutes,
           dateStr,
           timeStr,
           seats,
           createReturnTrip,
           returnTime,
           recurrenceDays,
+          weeksCount,
+          approvalMode,
+          waitWindowMinutes,
+          campusOnly,
+          maxBackSeatTwo,
           vehicleModel,
           vehicleColor,
           ridePreferences,
@@ -316,27 +405,65 @@ function PublishOfferWizard({
       // Ignore quota errors
     }
   }, [
+    draftKey,
     editId,
-    publishedCount,
+    publishedOffers,
+    step,
     departure,
     destination,
+    depCoords,
+    destCoords,
+    approvedMeetingSpots,
+    maxDetourMinutes,
     dateStr,
     timeStr,
     seats,
     createReturnTrip,
     returnTime,
     recurrenceDays,
+    weeksCount,
+    approvalMode,
+    waitWindowMinutes,
+    campusOnly,
+    maxBackSeatTwo,
     vehicleModel,
     vehicleColor,
     ridePreferences,
     description,
   ]);
 
+  // Fetch corridor demand signal softly when both origin and destination are typed
+  useEffect(() => {
+    const dep = departure.trim();
+    const dest = destination.trim();
+    if (dep.length < 3 || dest.length < 3) return;
+    let active = true;
+    const timer = window.setTimeout(() => {
+      void api
+        .getCorridorDemand({ origin: dep, destination: dest })
+        .then((sig) => {
+          if (active) setDemandSignal(sig);
+        })
+        .catch(() => {
+          if (active) setDemandSignal(null);
+        });
+    }, 280);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [api, departure, destination]);
+
+  // Unified America/Toronto ISO timestamp (prevents local browser timezone drift)
   const combinedDepartureIso = useMemo(() => {
     if (!dateStr || !timeStr) return '';
-    const dt = new Date(`${dateStr}T${timeStr}:00`);
-    return Number.isNaN(dt.getTime()) ? '' : dt.toISOString();
+    return buildMontrealIso(dateStr, timeStr);
   }, [dateStr, timeStr]);
+
+  const returnTimeInvalid = useMemo(() => {
+    if (!createReturnTrip || !timeStr || !returnTime) return false;
+    return returnTime <= timeStr;
+  }, [createReturnTrip, timeStr, returnTime]);
 
   const validation = useMemo(
     () =>
@@ -350,6 +477,16 @@ function PublishOfferWizard({
     [departure, destination, combinedDepartureIso, seats, description]
   );
 
+  const nonProfitCheck = useMemo(
+    () => evaluateNonProfitGuardrails({ description }),
+    [description]
+  );
+
+  const scheduleConflict = useMemo(() => {
+    if (!combinedDepartureIso) return { hasConflict: false };
+    return detectScheduleConflict(combinedDepartureIso, myOffers, 90, editId);
+  }, [combinedDepartureIso, myOffers, editId]);
+
   const estimatedKm = useMemo(
     () =>
       estimateOfferDistanceKm({
@@ -362,20 +499,77 @@ function PublishOfferWizard({
       }),
     [departure, destination, depCoords, destCoords]
   );
-  const fuelEstimate = useMemo(
-    () => estimateFuelShareCad(estimatedKm),
-    [estimatedKm]
-  );
+
+  const effectiveSpots = useMemo(() => {
+    if (approvedMeetingSpots.length > 0) return approvedMeetingSpots;
+    if (departure.trim().length >= 3) {
+      return buildDefaultApprovedSpots(departure, locale, depCoords);
+    }
+    return [];
+  }, [approvedMeetingSpots, departure, locale, depCoords]);
+
+  const applyTemplate = (tpl: RideTemplate) => {
+    setDeparture(tpl.departure);
+    setDestination(tpl.destination);
+    setDepCoords({ lat: tpl.departureLat, lng: tpl.departureLng });
+    setDestCoords({ lat: tpl.destinationLat, lng: tpl.destinationLng });
+    setTimeStr(tpl.defaultTime || '08:00');
+    setSeats(tpl.seats);
+    setCreateReturnTrip(tpl.createReturnTrip);
+    if (tpl.returnTime) setReturnTime(tpl.returnTime);
+    setApprovalMode(tpl.approvalMode);
+    setWaitWindowMinutes(tpl.waitWindowMinutes);
+    setMaxDetourMinutes(tpl.maxDetourMinutes);
+    setCampusOnly(tpl.campusOnly);
+    setMaxBackSeatTwo(tpl.maxBackSeatTwo);
+    setApprovedMeetingSpots(tpl.approvedMeetingSpots ?? []);
+    setRidePreferences(tpl.ridePreferences ?? []);
+    setDescription(tpl.description ?? '');
+    pushToast({ message: tpl.name, variant: 'info' });
+  };
+
+  const handleAddApprovedSpot = () => {
+    const clean = newSpotLabel.trim();
+    if (clean.length < 3) return;
+    const coords = findMatchingSpotCoords(clean);
+    const next: ApprovedMeetingSpot = {
+      id: `spot-${Date.now()}`,
+      label: clean,
+      lat: coords?.lat ?? depCoords.lat ?? null,
+      lng: coords?.lng ?? depCoords.lng ?? null,
+    };
+    setApprovedMeetingSpots((prev) => [...prev.slice(0, 4), next]);
+    setNewSpotLabel('');
+  };
 
   const discardDraft = () => {
-    try {
-      window.localStorage.removeItem(DRAFT_STORAGE_KEY);
-    } catch {
-      // Ignore
+    if (draftKey) {
+      try {
+        window.localStorage.removeItem(draftKey);
+      } catch {
+        // Ignore
+      }
     }
+    setStep(0);
     setDeparture('');
     setDestination('');
+    setDepCoords({ lat: null, lng: null });
+    setDestCoords({ lat: null, lng: null });
+    setApprovedMeetingSpots([]);
+    setMaxDetourMinutes(5);
+    setDateStr(tomorrowDateInput());
+    setTimeStr('08:00');
+    setSeats(currentUser?.defaultSeats ?? 3);
+    setCreateReturnTrip(false);
+    setReturnTime('17:00');
+    setRecurrenceDays([]);
+    setWeeksCount(1);
+    setApprovalMode('manual');
+    setWaitWindowMinutes(5);
+    setCampusOnly(false);
+    setMaxBackSeatTwo(false);
     setDescription('');
+    setPhotoUrl(null);
     setDraftRestored(false);
   };
 
@@ -386,7 +580,16 @@ function PublishOfferWizard({
     }
     if (step === 1) {
       setTouched((prev) => ({ ...prev, departureTime: true, seats: true }));
-      if (validation.errors.departureTime || validation.errors.seats) return;
+      if (
+        validation.errors.departureTime ||
+        validation.errors.seats ||
+        returnTimeInvalid
+      ) {
+        return;
+      }
+    }
+    if (step === 2 && !nonProfitCheck.allowed) {
+      return;
     }
     const next = Math.min(3, step + 1);
     setStep(next);
@@ -421,19 +624,33 @@ function PublishOfferWizard({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitError(null);
-    if (!validation.valid) {
-      setTouched({
-        departure: true,
-        destination: true,
-        departureTime: true,
-        seats: true,
-        description: true,
-      });
+
+    // Validate all steps and jump directly to first invalid step
+    if (validation.errors.departure || validation.errors.destination) {
+      setTouched((p) => ({ ...p, departure: true, destination: true }));
+      setStep(0);
+      return;
+    }
+    if (
+      validation.errors.departureTime ||
+      validation.errors.seats ||
+      returnTimeInvalid
+    ) {
+      setTouched((p) => ({ ...p, departureTime: true, seats: true }));
+      setStep(1);
+      return;
+    }
+    if (validation.errors.description || !nonProfitCheck.allowed) {
+      setTouched((p) => ({ ...p, description: true }));
+      setStep(2);
       return;
     }
 
     setSubmitting(true);
     try {
+      const finalSpots =
+        approvedMeetingSpots.length > 0 ? approvedMeetingSpots : effectiveSpots;
+
       if (editingOffer) {
         await api.updateOffer({
           id: editingOffer.id,
@@ -450,6 +667,13 @@ function PublishOfferWizard({
           vehicleColor,
           photoUrl,
           ridePreferences,
+          approvalMode,
+          costShareMode: 'free',
+          waitWindowMinutes,
+          maxDetourMinutes,
+          campusOnly,
+          maxBackSeatTwo,
+          approvedMeetingSpots: finalSpots,
         });
         await refreshAll();
         pushToast({ message: t.profile.savedMessage, variant: 'success' });
@@ -470,29 +694,78 @@ function PublishOfferWizard({
           photoUrl,
           ridePreferences,
           recurrenceDays,
+          weeksCount: recurrenceDays.length > 0 ? weeksCount : 1,
           createReturnTrip,
           returnTime: createReturnTrip ? returnTime : undefined,
+          approvalMode,
+          costShareMode: 'free',
+          waitWindowMinutes,
+          maxDetourMinutes,
+          campusOnly,
+          maxBackSeatTwo,
+          approvedMeetingSpots: finalSpots,
         });
-        try {
-          window.localStorage.removeItem(DRAFT_STORAGE_KEY);
-        } catch {
-          // Ignore
+
+        if (saveAsTemplate) {
+          const cleanName =
+            templateName.trim() || `${departure.split('—')[0].trim()} → ${destination.split('—')[0].trim()}`;
+          await api
+            .saveRideTemplate({
+              name: cleanName.slice(0, 80),
+              departure,
+              destination,
+              departureLat: depCoords.lat,
+              departureLng: depCoords.lng,
+              destinationLat: destCoords.lat,
+              destinationLng: destCoords.lng,
+              defaultTime: timeStr,
+              seats,
+              createReturnTrip,
+              returnTime: createReturnTrip ? returnTime : undefined,
+              approvalMode,
+              costShareMode: 'free',
+              waitWindowMinutes,
+              maxDetourMinutes,
+              campusOnly,
+              maxBackSeatTwo,
+              approvedMeetingSpots: finalSpots,
+              ridePreferences,
+              description,
+            })
+            .then(() => track('driver_template_saved', { name: cleanName }))
+            .catch(() => {
+              // Non-blocking: offer already published cleanly
+            });
+        }
+
+        if (draftKey) {
+          try {
+            window.localStorage.removeItem(draftKey);
+          } catch {
+            // Ignore
+          }
         }
         await refreshAll();
         track('publish_completed', { count: res.offers.length });
-        setPublishedCount(res.offers.length);
+        setPublishedOffers(res.offers);
       }
     } catch (err) {
       const apiErr = err as ApiError;
-      setSubmitError(
-        apiErr.isOffline ? t.errors.offlineAction : t.errors.networkAction
-      );
+      if (apiErr.code === 'commercial_language') {
+        setSubmitError(t.driver.publishExtra.guardrailCommercialError);
+        setStep(2);
+      } else if (apiErr.code === 'non_profit_frequency_cap') {
+        setSubmitError(t.driver.publishExtra.guardrailFrequencyError);
+      } else {
+        setSubmitError(
+          apiErr.isOffline ? t.errors.offlineAction : t.errors.networkAction
+        );
+      }
     } finally {
       setSubmitting(false);
     }
   };
 
-  // Permission state if visitor is not signed in
   if (!currentUser) {
     return (
       <div className="mx-auto max-w-[720px] px-4 py-16 sm:px-6">
@@ -507,19 +780,38 @@ function PublishOfferWizard({
     );
   }
 
-  // Peak-End Completion Screen
-  if (publishedCount !== null) {
+  // Peak-End Completion Screen with 1-click Shareable Ride Link
+  if (publishedOffers !== null) {
+    const firstOffer = publishedOffers[0];
+    const handleCopyLink = async () => {
+      if (!firstOffer || typeof window === 'undefined') return;
+      const url = `${window.location.origin}/offers/${firstOffer.id}`;
+      try {
+        await navigator.clipboard.writeText(url);
+        pushToast({
+          message: t.driver.publishExtra.shareLinkCopied,
+          variant: 'success',
+        });
+      } catch {
+        // Ignore clipboard failure
+      }
+    };
+
     return (
       <div className="mx-auto max-w-[720px] px-4 py-16 sm:px-6">
         <div className="rounded-[var(--radius-container)] border border-border bg-surface p-8">
           <div className="flex h-12 w-12 items-center justify-center rounded-full bg-success/15 text-success">
-            <CheckCircle2 className="h-6 w-6" strokeWidth={1.75} aria-hidden="true" />
+            <CheckCircle2
+              className="h-6 w-6"
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
           </div>
           <h1 className="mt-4 font-display text-3xl font-bold text-ink">
             {t.publish.doneTitle}
           </h1>
           <p className="mt-2 text-base text-ink">
-            {t.publish.doneBody(publishedCount)}
+            {t.publish.doneBody(publishedOffers.length)}
           </p>
           <p className="mt-2 text-sm text-ink-soft">{t.publish.doneNextHint}</p>
 
@@ -531,15 +823,22 @@ function PublishOfferWizard({
             >
               {t.publish.viewMyOffersCta}
             </Button>
+            {firstOffer && (
+              <Button
+                variant="outline"
+                size="touch"
+                onClick={() => void handleCopyLink()}
+              >
+                <Copy className="h-4 w-4" aria-hidden="true" />
+                {t.driver.publishExtra.copyShareLink}
+              </Button>
+            )}
             <Button
-              variant="outline"
+              variant="ghost"
               size="touch"
               onClick={() => {
-                setPublishedCount(null);
-                setStep(0);
-                setDeparture('');
-                setDestination('');
-                setDescription('');
+                setPublishedOffers(null);
+                discardDraft();
               }}
             >
               {t.publish.publishAnotherCta}
@@ -596,9 +895,46 @@ function PublishOfferWizard({
       )}
 
       <form onSubmit={handleSubmit} className="mt-8 space-y-8" noValidate>
-        {/* STEP 1 — Route (Single-column, onBlur inline validation) */}
+        {/* STEP 1 — Templates, Route, Demand Signal & Approved Pickup Spots */}
         {step === 0 && (
           <div className="space-y-6">
+            {!editingOffer && rideTemplates.length > 0 && (
+              <div className="space-y-3 rounded-[var(--radius-container)] border border-border bg-surface p-4">
+                <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.05em] text-ink-soft">
+                  <Bookmark className="h-3.5 w-3.5 text-brand" aria-hidden="true" />
+                  {t.driver.publishExtra.templatesTitle}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {rideTemplates.map((tpl) => (
+                    <div
+                      key={tpl.id}
+                      className="inline-flex items-center overflow-hidden rounded-[var(--radius-control)] border border-border bg-surface-muted"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => applyTemplate(tpl)}
+                        className="min-h-[44px] px-3 text-left text-sm font-medium text-ink transition-colors duration-150 hover:bg-surface"
+                      >
+                        {tpl.name}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={t.driver.publishExtra.deleteTemplateAria}
+                        onClick={() =>
+                          void api
+                            .deleteRideTemplate(tpl.id)
+                            .then(() => refreshDriverSuite())
+                        }
+                        className="flex min-h-[44px] min-w-[44px] items-center justify-center border-l border-border text-ink-soft hover:bg-surface hover:text-danger"
+                      >
+                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <LocationAutocompleteField
               id="publish-departure"
               label={t.publish.departureLabel}
@@ -628,7 +964,11 @@ function PublishOfferWizard({
                   setDestCoords(depCoords);
                 }}
               >
-                <ArrowLeftRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                <ArrowLeftRight
+                  className="h-4 w-4"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
                 {t.offers.swapAria}
               </Button>
             </div>
@@ -651,13 +991,127 @@ function PublishOfferWizard({
               }}
             />
 
+            {/* Corridor Demand Signal */}
+            {demandSignal && demandSignal.matchingAlertsCount > 0 && (
+              <div
+                role="status"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border border-border bg-surface-muted px-4 py-3 text-sm"
+              >
+                <span className="flex items-center gap-2 font-medium text-ink">
+                  <Sparkles
+                    className="h-4 w-4 shrink-0 text-brand"
+                    aria-hidden="true"
+                  />
+                  {t.driver.publishExtra.demandHigh(
+                    demandSignal.matchingAlertsCount
+                  )}
+                </span>
+                {demandSignal.suggestedSlots.length > 0 && (
+                  <span className="font-mono text-xs text-ink-soft">
+                    {t.driver.publishExtra.demandSlotsHint(
+                      demandSignal.suggestedSlots.join(' · ')
+                    )}
+                  </span>
+                )}
+              </div>
+            )}
+
+            {/* Driver-Defined Approved Meeting Spots */}
+            <div className="space-y-3 border-t border-border pt-6">
+              <div>
+                <span className="block text-sm font-medium text-ink">
+                  {t.driver.publishExtra.approvedSpotsTitle}
+                </span>
+                <p className="mt-0.5 text-xs text-ink-soft">
+                  {t.driver.publishExtra.approvedSpotsHint}
+                </p>
+              </div>
+
+              {effectiveSpots.length > 0 && (
+                <ul className="space-y-2">
+                  {effectiveSpots.map((spot) => (
+                    <li
+                      key={spot.id}
+                      className="flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-border bg-surface px-3.5 py-2.5 text-sm text-ink"
+                    >
+                      <span className="flex items-center gap-2">
+                        <MapPin
+                          className="h-4 w-4 shrink-0 text-brand"
+                          aria-hidden="true"
+                        />
+                        <span>{spot.label}</span>
+                      </span>
+                      {approvedMeetingSpots.some((s) => s.id === spot.id) && (
+                        <button
+                          type="button"
+                          aria-label={t.driver.publishExtra.removeSpotAria}
+                          onClick={() =>
+                            setApprovedMeetingSpots((prev) =>
+                              prev.filter((s) => s.id !== spot.id)
+                            )
+                          }
+                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-ink-soft hover:bg-surface-muted hover:text-ink"
+                        >
+                          <X className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <input
+                  type="text"
+                  value={newSpotLabel}
+                  onChange={(e) => setNewSpotLabel(e.target.value)}
+                  placeholder={t.driver.publishExtra.addSpotPlaceholder}
+                  aria-label={t.driver.publishExtra.addSpotPlaceholder}
+                  className="h-11 flex-1 rounded-[var(--radius-control)] border border-border bg-surface px-3 text-sm text-ink"
+                />
+                <Button
+                  variant="outline"
+                  disabled={newSpotLabel.trim().length < 3}
+                  onClick={handleAddApprovedSpot}
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  {t.driver.publishExtra.addSpotButton}
+                </Button>
+              </div>
+            </div>
+
+            {/* Max Detour Selector */}
+            <div className="space-y-2">
+              <span className="block text-sm font-medium text-ink">
+                {t.driver.publishExtra.maxDetourLabel}
+              </span>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {([0, 5, 10, 15] as const).map((min) => (
+                  <button
+                    key={min}
+                    type="button"
+                    aria-pressed={maxDetourMinutes === min}
+                    onClick={() => setMaxDetourMinutes(min)}
+                    className={cn(
+                      'min-h-[44px] rounded-[var(--radius-control)] border px-3 font-mono text-xs font-medium transition-colors duration-150',
+                      maxDetourMinutes === min
+                        ? 'border-brand bg-brand/10 text-brand'
+                        : 'border-border bg-surface text-ink-soft hover:text-ink'
+                    )}
+                  >
+                    {t.driver.publishExtra.detourOption(min)}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <p className="rounded-[var(--radius-control)] border border-border bg-surface-muted px-4 py-3 text-sm text-ink-soft">
               {t.publish.costSharingBanner}
             </p>
           </div>
         )}
 
-        {/* STEP 2 — Schedule, Seats, Round-trip & Recurrence */}
+        {/* STEP 2 — Schedule, Conflict Check, Seats, Series & Rules */}
         {step === 1 && (
           <div className="space-y-6">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -707,6 +1161,24 @@ function PublishOfferWizard({
               </p>
             )}
 
+            {scheduleConflict.hasConflict && scheduleConflict.conflictingOffer && (
+              <div
+                role="status"
+                className="flex items-start gap-2.5 rounded-[var(--radius-control)] border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-ink"
+              >
+                <AlertTriangle
+                  className="mt-0.5 h-4 w-4 shrink-0 text-warning"
+                  aria-hidden="true"
+                />
+                <span>
+                  {t.driver.publishExtra.conflictWarning(
+                    `${scheduleConflict.conflictingOffer.departure} → ${scheduleConflict.conflictingOffer.destination}`,
+                    scheduleConflict.conflictingOffer.diffMinutes
+                  )}
+                </span>
+              </div>
+            )}
+
             {/* Seats Stepper */}
             <div className="space-y-2">
               <span className="block text-sm font-medium text-ink">
@@ -737,7 +1209,7 @@ function PublishOfferWizard({
               </div>
             </div>
 
-            {/* Optional Round-Trip & Weekly Recurrence (create mode) */}
+            {/* Optional Round-Trip & Multi-Week Recurrence (create mode) */}
             {!editingOffer && (
               <div className="space-y-6 border-t border-border pt-6">
                 <div className="space-y-3">
@@ -776,11 +1248,16 @@ function PublishOfferWizard({
                         onChange={(e) => setReturnTime(e.target.value)}
                         className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-surface px-3 text-sm text-ink"
                       />
+                      {returnTimeInvalid && (
+                        <p role="alert" className="text-xs font-medium text-danger">
+                          {t.driver.publishExtra.returnTimeError}
+                        </p>
+                      )}
                     </div>
                   )}
                 </div>
 
-                <div className="space-y-2">
+                <div className="space-y-3">
                   <div className="flex items-baseline justify-between">
                     <span className="text-sm font-medium text-ink">
                       {t.publish.recurrenceLabel}
@@ -792,7 +1269,7 @@ function PublishOfferWizard({
                   <p className="text-xs text-ink-soft">
                     {t.publish.recurrenceHint}
                   </p>
-                  <div className="flex flex-wrap gap-2 pt-1">
+                  <div className="flex flex-wrap gap-2">
                     {WEEKDAYS.map((day) => {
                       const active = recurrenceDays.includes(day);
                       return (
@@ -813,54 +1290,160 @@ function PublishOfferWizard({
                       );
                     })}
                   </div>
+
+                  {recurrenceDays.length > 0 && (
+                    <div className="space-y-2 pt-2">
+                      <span className="block text-sm font-medium text-ink">
+                        {t.driver.publishExtra.weeksCountLabel}
+                      </span>
+                      <div className="grid grid-cols-4 gap-2">
+                        {([1, 2, 3, 4] as const).map((w) => (
+                          <button
+                            key={w}
+                            type="button"
+                            aria-pressed={weeksCount === w}
+                            onClick={() => setWeeksCount(w)}
+                            className={cn(
+                              'min-h-[44px] rounded-[var(--radius-control)] border px-2 text-xs font-medium transition-colors duration-150',
+                              weeksCount === w
+                                ? 'border-brand bg-brand/10 text-brand'
+                                : 'border-border bg-surface text-ink-soft hover:text-ink'
+                            )}
+                          >
+                            {t.driver.publishExtra.weeksOption(w)}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
+
+            {/* Approval Mode & Pickup Policies (100 % free CSSDA) */}
+            <div className="space-y-5 border-t border-border pt-6">
+              <div className="space-y-2">
+                <Label
+                  htmlFor="publish-approval-mode"
+                  className="text-sm font-medium text-ink"
+                >
+                  {t.driver.publishExtra.approvalModeLabel}
+                </Label>
+                <select
+                  id="publish-approval-mode"
+                  value={approvalMode}
+                  onChange={(e) =>
+                    setApprovalMode(e.target.value as BookingApprovalMode)
+                  }
+                  className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-surface px-3 text-sm text-ink"
+                >
+                  {(
+                    ['manual', 'instant_verified', 'instant_regulars'] as const
+                  ).map((m) => (
+                    <option key={m} value={m}>
+                      {t.driver.publishExtra.approvalModes[m]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-2">
+                <span className="block text-sm font-medium text-ink">
+                  {t.driver.publishExtra.waitWindowLabel}
+                </span>
+                <div className="grid grid-cols-3 gap-2">
+                  {([5, 10, 15] as const).map((w) => (
+                    <button
+                      key={w}
+                      type="button"
+                      aria-pressed={waitWindowMinutes === w}
+                      onClick={() => setWaitWindowMinutes(w)}
+                      className={cn(
+                        'min-h-[44px] rounded-[var(--radius-control)] border font-mono text-xs font-medium transition-colors duration-150',
+                        waitWindowMinutes === w
+                          ? 'border-brand bg-brand/10 text-brand'
+                          : 'border-border bg-surface text-ink-soft hover:text-ink'
+                      )}
+                    >
+                      {w} {t.common.minutesUnit}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex min-h-[44px] items-center justify-between gap-3 rounded-[var(--radius-control)] border border-border bg-surface px-3.5 py-2.5">
+                <Label
+                  htmlFor="publish-campus-only"
+                  className="cursor-pointer text-sm font-normal text-ink"
+                >
+                  {t.driver.publishExtra.campusOnlyLabel}
+                </Label>
+                <Switch
+                  id="publish-campus-only"
+                  checked={campusOnly}
+                  onCheckedChange={setCampusOnly}
+                />
+              </div>
+
+              <div className="flex min-h-[44px] items-center justify-between gap-3 rounded-[var(--radius-control)] border border-border bg-surface px-3.5 py-2.5">
+                <Label
+                  htmlFor="publish-max-backseat"
+                  className="cursor-pointer text-sm font-normal text-ink"
+                >
+                  {t.driver.publishExtra.maxBackSeatTwoLabel}
+                </Label>
+                <Switch
+                  id="publish-max-backseat"
+                  checked={maxBackSeatTwo}
+                  onCheckedChange={setMaxBackSeatTwo}
+                />
+              </div>
+            </div>
           </div>
         )}
 
-        {/* STEP 3 — Vehicle, Comfort & Optional Photo */}
+        {/* STEP 3 — Vehicle, Comfort, Community Guardrail & Optional Photo */}
         {step === 2 && (
           <div className="space-y-6">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <label
+                <Label
                   htmlFor="publish-vehicle-model"
-                  className="block text-sm font-medium text-ink"
+                  className="text-sm font-medium text-ink"
                 >
                   {t.publish.vehicleModelLabel}
-                </label>
-                <input
+                </Label>
+                <Input
                   id="publish-vehicle-model"
                   type="text"
                   maxLength={80}
                   value={vehicleModel}
                   onChange={(e) => setVehicleModel(e.target.value)}
                   placeholder={t.publish.vehicleModelPlaceholder}
-                  className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-surface px-4 text-sm text-ink"
+                  className="h-11 border-border bg-surface px-4 text-sm text-ink"
                 />
               </div>
 
               <div className="space-y-2">
                 <div className="flex items-baseline justify-between">
-                  <label
+                  <Label
                     htmlFor="publish-vehicle-color"
-                    className="block text-sm font-medium text-ink"
+                    className="text-sm font-medium text-ink"
                   >
                     {t.publish.vehicleColorLabel}
-                  </label>
+                  </Label>
                   <span className="text-xs text-ink-soft">
                     {t.common.optionalTag}
                   </span>
                 </div>
-                <input
+                <Input
                   id="publish-vehicle-color"
                   type="text"
                   maxLength={40}
                   value={vehicleColor}
                   onChange={(e) => setVehicleColor(e.target.value)}
                   placeholder={t.publish.vehicleColorPlaceholder}
-                  className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-surface px-4 text-sm text-ink"
+                  className="h-11 border-border bg-surface px-4 text-sm text-ink"
                 />
               </div>
             </div>
@@ -879,7 +1462,7 @@ function PublishOfferWizard({
                       aria-pressed={active}
                       onClick={() => togglePref(prefKey)}
                       className={cn(
-                        'min-h-[40px] rounded-[var(--radius-control)] border px-3 text-sm font-medium transition-colors duration-150',
+                        'min-h-[44px] rounded-[var(--radius-control)] border px-3 text-sm font-medium transition-colors duration-150',
                         active
                           ? 'border-brand bg-brand/10 text-brand'
                           : 'border-border bg-surface text-ink-soft hover:text-ink'
@@ -894,30 +1477,39 @@ function PublishOfferWizard({
 
             <div className="space-y-2">
               <div className="flex items-baseline justify-between">
-                <label
+                <Label
                   htmlFor="publish-desc"
-                  className="block text-sm font-medium text-ink"
+                  className="text-sm font-medium text-ink"
                 >
                   {t.publish.descriptionLabel}
-                </label>
+                </Label>
                 <span className="font-mono text-xs text-ink-soft">
                   {t.publish.charsRemaining(
                     Math.max(0, MAX_DESCRIPTION_LENGTH - description.length)
                   )}
                 </span>
               </div>
-              <textarea
+              <Textarea
                 id="publish-desc"
                 rows={4}
                 maxLength={MAX_DESCRIPTION_LENGTH}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder={t.publish.descriptionPlaceholder}
-                className="w-full rounded-[var(--radius-control)] border border-border bg-surface p-3 text-sm text-ink"
+                aria-invalid={!nonProfitCheck.allowed || undefined}
+                className={cn(
+                  'bg-surface p-3 text-sm text-ink',
+                  !nonProfitCheck.allowed ? 'border-danger' : 'border-border'
+                )}
               />
+              {!nonProfitCheck.allowed && (
+                <p role="alert" className="text-xs font-medium text-danger">
+                  {t.driver.publishExtra.guardrailCommercialError}
+                </p>
+              )}
             </div>
 
-            {/* Optional Photo Upload (Keyboard accessible via sr-only + focus-within!) */}
+            {/* Optional Photo Upload */}
             <div className="space-y-2">
               <div className="flex items-baseline justify-between">
                 <span className="text-sm font-medium text-ink">
@@ -930,8 +1522,16 @@ function PublishOfferWizard({
 
               <div className="flex flex-wrap items-center gap-3">
                 <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[var(--radius-control)] border border-border bg-surface px-4 text-sm font-medium text-ink transition-colors duration-150 focus-within:outline-2 focus-within:outline-brand hover:bg-surface-muted">
-                  <ImagePlus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                  <span>{t.onboarding.avatarAction}</span>
+                  <ImagePlus
+                    className="h-4 w-4"
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {photoUrl
+                      ? t.driver.publishExtra.changePhotoButton
+                      : t.driver.publishExtra.uploadPhotoButton}
+                  </span>
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -948,7 +1548,7 @@ function PublishOfferWizard({
                     onClick={() => setPhotoUrl(null)}
                   >
                     <Trash2 className="h-4 w-4" aria-hidden="true" />
-                    {t.myOffers.deleteOffer}
+                    {t.driver.publishExtra.removePhotoButton}
                   </Button>
                 )}
               </div>
@@ -973,7 +1573,7 @@ function PublishOfferWizard({
           </div>
         )}
 
-        {/* STEP 4 — Passenger Preview & Submit */}
+        {/* STEP 4 — Passenger Preview, Save Template & Submit */}
         {step === 3 && (
           <div className="space-y-6">
             <h2 className="font-display text-xl font-semibold text-ink">
@@ -984,7 +1584,10 @@ function PublishOfferWizard({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-3 font-mono text-sm tabular-nums text-ink">
                   <span className="inline-flex items-center gap-1.5 font-semibold">
-                    <Calendar className="h-4 w-4 text-brand" aria-hidden="true" />
+                    <Calendar
+                      className="h-4 w-4 text-brand"
+                      aria-hidden="true"
+                    />
                     {formatRideDate(combinedDepartureIso, locale)}
                   </span>
                   <span className="inline-flex items-center gap-1.5 font-semibold">
@@ -1006,35 +1609,32 @@ function PublishOfferWizard({
               <div className="flex flex-wrap items-center gap-4 text-sm text-ink-soft">
                 <span className="inline-flex items-center gap-1.5">
                   <Car className="h-4 w-4" aria-hidden="true" />
-                  {vehicleModel || 'Véhicule personnel'}
+                  {vehicleModel || t.offers.vehicleLabel}
                   {vehicleColor ? ` · ${vehicleColor}` : ''}
                 </span>
                 <span className="inline-flex items-center gap-1.5 font-mono text-xs tabular-nums">
-                  <Fuel className="h-4 w-4" aria-hidden="true" />
-                  {t.offers.fuelShareLabel(
-                    formatCadAmount(fuelEstimate.perPassengerCad, locale)
-                  )}{' '}
-                  ({estimatedKm} {t.common.kmUnit})
+                  <Route className="h-4 w-4 text-brand" aria-hidden="true" />
+                  {t.driver.closure.freeRideLabel} · ~{estimatedKm} {t.common.kmUnit}
                 </span>
               </div>
 
-              {(createReturnTrip || recurrenceDays.length > 0) && (
-                <div className="flex flex-wrap gap-2">
-                  {createReturnTrip && (
-                    <Badge variant="brand">
-                      {t.offers.roundTripBadge} · {returnTime}
-                    </Badge>
-                  )}
-                  {recurrenceDays.length > 0 && (
-                    <Badge variant="neutral">
-                      <Repeat className="h-3 w-3" aria-hidden="true" />
-                      {recurrenceDays
-                        .map((d) => t.weekdays[d].short)
-                        .join(' · ')}
-                    </Badge>
-                  )}
-                </div>
-              )}
+              <div className="flex flex-wrap gap-2">
+                <Badge variant="neutral">
+                  {t.driver.publishExtra.approvalModes[approvalMode]}
+                </Badge>
+                {createReturnTrip && (
+                  <Badge variant="brand">
+                    {t.offers.roundTripBadge} · {returnTime}
+                  </Badge>
+                )}
+                {recurrenceDays.length > 0 && (
+                  <Badge variant="neutral">
+                    <Repeat className="h-3 w-3" aria-hidden="true" />
+                    {recurrenceDays.map((d) => t.weekdays[d].short).join(' · ')} ·{' '}
+                    {t.driver.publishExtra.weeksOption(weeksCount)}
+                  </Badge>
+                )}
+              </div>
 
               {description && (
                 <p className="border-t border-border pt-3 text-sm text-ink-soft">
@@ -1053,13 +1653,45 @@ function PublishOfferWizard({
                 </div>
               )}
             </div>
+
+            {!editingOffer && (
+              <div className="space-y-3 rounded-[var(--radius-control)] border border-border bg-surface-muted p-4">
+                <label className="flex min-h-[44px] cursor-pointer items-center gap-3">
+                  <input
+                    type="checkbox"
+                    checked={saveAsTemplate}
+                    onChange={(e) => setSaveAsTemplate(e.target.checked)}
+                    className="h-4 w-4 accent-brand"
+                  />
+                  <span className="text-sm font-medium text-ink">
+                    {t.driver.publishExtra.saveAsTemplateLabel}
+                  </span>
+                </label>
+                {saveAsTemplate && (
+                  <input
+                    type="text"
+                    maxLength={80}
+                    value={templateName}
+                    onChange={(e) => setTemplateName(e.target.value)}
+                    placeholder={t.driver.publishExtra.templateNamePlaceholder}
+                    aria-label={t.driver.publishExtra.templateNamePlaceholder}
+                    className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-surface px-3 text-sm text-ink"
+                  />
+                )}
+              </div>
+            )}
           </div>
         )}
 
-        {/* Footer Controls — Left-aligned primary action directly below form */}
+        {/* Footer Controls */}
         <div className="flex flex-wrap items-center gap-3 border-t border-border pt-6">
           {step < 3 ? (
-            <Button type="button" variant="primary" size="touch" onClick={handleNextStep}>
+            <Button
+              type="button"
+              variant="primary"
+              size="touch"
+              onClick={handleNextStep}
+            >
               {t.publish.nextButton}
             </Button>
           ) : (

@@ -5,10 +5,15 @@ import {
   bookings,
   conversations,
   corridorAlerts,
+  driverLedgerEntries,
   driverReviews,
   favorites,
   messages,
   offers,
+  offerWaitlist,
+  passengerReviews,
+  regularRiders,
+  rideTemplates,
 } from '../../../../../src/db/schema.ts';
 import { resolveAuthFromRequest } from '../../../../../src/lib/auth-server.ts';
 import { apiError, getRequestId } from '../../../../../src/lib/api-utils.ts';
@@ -35,6 +40,11 @@ export async function GET(req: NextRequest) {
       userMessages,
       userReviews,
       userAlerts,
+      userTemplates,
+      userLedger,
+      userPassengerReviews,
+      userRegulars,
+      userWaitlist,
     ] = await Promise.all([
       db
         .select()
@@ -74,11 +84,41 @@ export async function GET(req: NextRequest) {
         .select()
         .from(corridorAlerts)
         .where(eq(corridorAlerts.userId, authUser.id)),
+      db
+        .select()
+        .from(rideTemplates)
+        .where(eq(rideTemplates.ownerId, authUser.id)),
+      db
+        .select()
+        .from(driverLedgerEntries)
+        .where(eq(driverLedgerEntries.driverId, authUser.id)),
+      db
+        .select()
+        .from(passengerReviews)
+        .where(
+          or(
+            eq(passengerReviews.driverId, authUser.id),
+            eq(passengerReviews.passengerId, authUser.id)
+          )
+        ),
+      db
+        .select()
+        .from(regularRiders)
+        .where(
+          or(
+            eq(regularRiders.driverId, authUser.id),
+            eq(regularRiders.passengerId, authUser.id)
+          )
+        ),
+      db
+        .select()
+        .from(offerWaitlist)
+        .where(eq(offerWaitlist.passengerId, authUser.id)),
     ]);
 
     return NextResponse.json(
       {
-        schemaVersion: 'ridemate-law25-export-v1',
+        schemaVersion: 'ridemate-law25-export-v2',
         exportedAt: new Date().toISOString(),
         profile: authUser,
         offers: userOffers,
@@ -88,6 +128,11 @@ export async function GET(req: NextRequest) {
         sentMessages: userMessages,
         reviews: userReviews,
         corridorAlerts: userAlerts,
+        rideTemplates: userTemplates,
+        driverLedger: userLedger,
+        passengerReviews: userPassengerReviews,
+        regularRiders: userRegulars,
+        waitlist: userWaitlist,
       },
       { headers: { 'Cache-Control': 'no-store' } }
     );

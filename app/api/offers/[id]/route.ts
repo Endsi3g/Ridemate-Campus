@@ -54,7 +54,10 @@ export async function GET(
     }
 
     const authUser = await resolveAuthFromRequest(req);
-    const serialized = await getSerializedOfferById(offerId, authUser?.id);
+    if (!authUser) {
+      return apiError('unauthorized', 401, { requestId });
+    }
+    const serialized = await getSerializedOfferById(offerId, authUser.id);
     if (!serialized) {
       return apiError('offer_not_found', 404, { requestId });
     }

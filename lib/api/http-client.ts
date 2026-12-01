@@ -3,26 +3,40 @@ import type {
   ChatMessage,
   ConversationSummary,
   CorridorAlertItem,
+  DriverDemandSignal,
+  DriverFuelLedgerEntry,
+  DriverLedgerSummary,
+  DriverReadinessReport,
   DriverReview,
   DriverTrackRecord,
   GroundingCampusInfoResult,
   GroundingMeetingSpotsResult,
   NurturingStep,
   OfferSearchFilters,
+  PassengerReview,
   PlannedRouteSummary,
+  RegularRider,
   RideOffer,
+  RideTemplate,
   SchoolItem,
   SeatBooking,
   UserProfile,
   VerifiedSchoolCandidate,
+  WaitlistEntry,
 } from '@/components/types';
 import {
   ApiError,
+  type BoardingMutationPayload,
+  type BroadcastToOfferPayload,
   type CreateBookingPayload,
   type CreateOfferPayload,
   type PlanRoutePayload,
   type RideMateApiClient,
+  type SaveRideTemplatePayload,
+  type SeriesMutationPayload,
   type SessionPayload,
+  type TransitionBookingOptions,
+  type TripPhaseMutationPayload,
   type UpdateOfferPayload,
   type UpdateProfilePayload,
 } from './types';
@@ -133,31 +147,6 @@ export class HttpApiClient implements RideMateApiClient {
     return data;
   }
 
-  async signInOAuth(
-    provider: 'google' | 'apple'
-  ): Promise<{ token: string; user: UserProfile }> {
-    const [{ signInWithPopup }, fb] = await Promise.all([
-      import('firebase/auth'),
-      import('@/src/lib/firebase'),
-    ]);
-    const auth = fb.getClientFirebaseAuth();
-    if (!auth) {
-      throw new ApiError('Firebase Auth not configured', {
-        code: 'firebase_unavailable',
-        status: 500,
-      });
-    }
-    const authProvider =
-      provider === 'google'
-        ? fb.getGoogleAuthProvider()
-        : fb.getAppleAuthProvider();
-    const cred = await signInWithPopup(auth, authProvider);
-    const idToken = await cred.user.getIdToken();
-    this.token = idToken;
-    const me = await this.request<{ user: UserProfile }>('/api/auth/me');
-    return { token: idToken, user: me.user };
-  }
-
   async requestEmailVerification(params: {
     email: string;
     firstName?: string;
@@ -198,16 +187,6 @@ export class HttpApiClient implements RideMateApiClient {
       // Proceed with local cleanup even if offline
     } finally {
       this.token = null;
-    }
-    try {
-      const [{ signOut }, fb] = await Promise.all([
-        import('firebase/auth'),
-        import('@/src/lib/firebase'),
-      ]);
-      const auth = fb.getClientFirebaseAuth();
-      if (auth) await signOut(auth);
-    } catch {
-      // Ignore client Firebase sign-out fallback
     }
   }
 
@@ -376,11 +355,174 @@ export class HttpApiClient implements RideMateApiClient {
     );
   }
 
-  async transitionBooking(bookingId: number, action: BookingTransitionAction) {
+  async transitionBooking(
+    bookingId: number,
+    action: BookingTransitionAction,
+    options?: TransitionBookingOptions
+  ) {
     return this.request<{ booking: SeatBooking; offer: RideOffer }>(
       `/api/bookings/${bookingId}`,
-      { method: 'PATCH', body: JSON.stringify({ action }) }
+      { method: 'PATCH', body: JSON.stringify({ action, ...(options ?? {}) }) }
     );
+  }
+
+  // Driver Suite v4 HTTP endpoints
+  async updateDriverReadiness(payload: UpdateProfilePayload) {
+    return this.request<{ user: UserProfile; readiness: DriverReadinessReport }>(
+      '/api/driver/readiness',
+      { method: 'PATCH', body: JSON.stringify(payload) }
+    );
+  }
+
+  async listRideTemplates(): Promise<RideTemplate[]> {
+    const data = await this.request<{ templates: RideTemplate[] }>(
+      '/api/driver/templates'
+    );
+    return data.templates ?? [];
+  }
+
+  async saveRideTemplate(payload: SaveRideTemplatePayload) {
+    return this.request<{ template: RideTemplate }>('/api/driver/templates', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async deleteRideTemplate(templateId: string) {
+    return this.request<{ deleted: true }>(
+      `/api/driver/templates?id=${encodeURIComponent(templateId)}`,
+      { method: 'DELETE' }
+    );
+  }
+
+  async getCorridorDemand(params: {
+    origin: string;
+    destination: string;
+  }): Promise<DriverDemandSignal> {
+    const qs = new URLSearchParams({
+      origin: params.origin,
+      destination: params.destination,
+    });
+    return this.request<DriverDemandSignal>(
+      `/api/driver/demand?${qs.toString()}`
+    );
+  }
+
+  async mutateOfferSeries(payload: SeriesMutationPayload) {
+    return this.request<{
+      affectedOffers: RideOffer[];
+      notifiedPassengersCount: number;
+    }>(`/api/driver/series/${encodeURIComponent(payload.seriesId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async broadcastToOfferPassengers(payload: BroadcastToOfferPayload) {
+    return this.request<{ sentCount: number; conversationIds: number[] }>(
+      `/api/driver/offers/${payload.offerId}/broadcast`,
+      { method: 'POST', body: JSON.stringify(payload) }
+    );
+  }
+
+  async updateTripPhase(payload: TripPhaseMutationPayload) {
+    return this.request<{
+      offer: RideOffer;
+      bookings: SeatBooking[];
+      ledgerEntry?: DriverFuelLedgerEntry | null;
+    }>(`/api/driver/offers/${payload.offerId}/trip-phase`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async updatePassengerBoarding(payload: BoardingMutationPayload) {
+    return this.request<{ booking: SeatBooking }>(
+      `/api/driver/offers/${payload.offerId}/boarding`,
+      { method: 'PATCH', body: JSON.stringify(payload) }
+    );
+  }
+
+  async listOfferWaitlist(offerId: number): Promise<WaitlistEntry[]> {
+    const data = await this.request<{ waitlist: WaitlistEntry[] }>(
+      `/api/driver/offers/${offerId}/waitlist`
+    );
+    return data.waitlist ?? [];
+  }
+
+  async joinOfferWaitlist(params: {
+    offerId: number;
+    seatsRequested: number;
+    meetingSpotLabel: string;
+  }) {
+    return this.request<{ entry: WaitlistEntry }>(
+      `/api/driver/offers/${params.offerId}/waitlist`,
+      { method: 'POST', body: JSON.stringify(params) }
+    );
+  }
+
+  async promoteWaitlistEntry(offerId: number, entryId: string) {
+    return this.request<{ booking: SeatBooking; offer: RideOffer }>(
+      `/api/driver/offers/${offerId}/waitlist`,
+      { method: 'PATCH', body: JSON.stringify({ entryId, action: 'promote' }) }
+    );
+  }
+
+  async listDriverLedger(period: 'month' | 'term' | 'all' = 'all') {
+    return this.request<{
+      entries: DriverFuelLedgerEntry[];
+      summary: DriverLedgerSummary;
+    }>(`/api/driver/ledger?period=${period}`);
+  }
+
+  async setLedgerSettled(entryId: string, settledOffApp: boolean) {
+    return this.request<{ entry: DriverFuelLedgerEntry }>('/api/driver/ledger', {
+      method: 'PATCH',
+      body: JSON.stringify({ entryId, settledOffApp }),
+    });
+  }
+
+  async listRegularRiders(): Promise<RegularRider[]> {
+    const data = await this.request<{ regulars: RegularRider[] }>(
+      '/api/driver/regulars'
+    );
+    return data.regulars ?? [];
+  }
+
+  async upsertRegularRider(params: {
+    passengerId: number;
+    autoAccept?: boolean;
+  }) {
+    return this.request<{ regular: RegularRider }>('/api/driver/regulars', {
+      method: 'POST',
+      body: JSON.stringify(params),
+    });
+  }
+
+  async removeRegularRider(passengerId: number) {
+    return this.request<{ removed: true }>(
+      `/api/driver/regulars?passengerId=${passengerId}`,
+      { method: 'DELETE' }
+    );
+  }
+
+  async submitPassengerReview(params: {
+    bookingId: number;
+    rating: number;
+    tags: Array<'punctual' | 'respectful' | 'clear_comms'>;
+    comment: string;
+  }) {
+    return this.request<{ review: PassengerReview }>(
+      '/api/driver/reviews/passenger',
+      { method: 'POST', body: JSON.stringify(params) }
+    );
+  }
+
+  async replyToDriverReview(params: { reviewId: string; reply: string }) {
+    return this.request<{ review: DriverReview }>('/api/driver/reviews/reply', {
+      method: 'POST',
+      body: JSON.stringify(params),
+    });
   }
 
   async listFavorites() {

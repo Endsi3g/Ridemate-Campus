@@ -2,17 +2,27 @@ import type {
   AdminReportItem,
   ChatMessage,
   CorridorAlertItem,
+  DriverFuelLedgerEntry,
   DriverReview,
   MockEventLogEntry,
+  PassengerReview,
+  RegularRider,
   ResilienceConfig,
+  RideTemplate,
   SchoolItem,
   SeatBooking,
+  WaitlistEntry,
 } from '@/components/types';
 import {
   buildSeedBookings,
   buildSeedConversations,
+  buildSeedDriverLedger,
   buildSeedMessages,
   buildSeedOffers,
+  buildSeedPassengerReviews,
+  buildSeedRegularRiders,
+  buildSeedTemplates,
+  buildSeedWaitlist,
   futureAt,
   SEED_REPORTS,
   SEED_REVIEWS,
@@ -24,8 +34,10 @@ import {
 } from './seed-data';
 import { computeEffectiveOfferStatus } from '@/lib/ridemate-rules';
 
-export const MOCK_STORE_KEY = 'ridemate_mock_store_v3';
-export const MOCK_STORE_VERSION = 3;
+export const LEGACY_MOCK_STORE_KEY_V3 = 'ridemate_mock_store_v3';
+export const LEGACY_MOCK_STORE_KEY_V4 = 'ridemate_mock_store_v4';
+export const MOCK_STORE_KEY = 'ridemate_mock_store_v5';
+export const MOCK_STORE_VERSION = 5;
 
 export interface NurturingLeadRecord {
   email: string;
@@ -55,14 +67,31 @@ export interface MockStoreSnapshot {
   users: StoredMockUser[];
   offers: StoredMockOffer[];
   bookings: SeatBooking[];
-  favorites: Array<{ id: number; userId: number; offerId: number; createdAt: string }>;
+  favorites: Array<{
+    id: number;
+    userId: number;
+    offerId: number;
+    createdAt: string;
+  }>;
   conversations: StoredMockConversation[];
   messages: ChatMessage[];
-  blocks: Array<{ id: number; authorId: number; blockedId: number; createdAt: string }>;
+  blocks: Array<{
+    id: number;
+    authorId: number;
+    blockedId: number;
+    createdAt: string;
+  }>;
   reports: AdminReportItem[];
   reviews: DriverReview[];
   nurturingLeads: NurturingLeadRecord[];
   corridorAlerts: CorridorAlertItem[];
+  rideTemplates: RideTemplate[];
+  waitlist: WaitlistEntry[];
+  driverLedger: DriverFuelLedgerEntry[];
+  passengerReviews: PassengerReview[];
+  regularRiders: RegularRider[];
+  appliedMutationIds: string[];
+  broadcastHistory: Array<{ offerId: number; sentAt: string }>;
   eventLog: MockEventLogEntry[];
 }
 
@@ -71,7 +100,7 @@ export function createInitialSnapshot(): MockStoreSnapshot {
   return {
     version: MOCK_STORE_VERSION,
     seededAt: nowIso,
-    activeUserId: 101, // Default demo persona: Alex (Passenger & Driver · UdeM)
+    activeUserId: 101,
     nextIds: {
       schools: 100,
       users: 200,
@@ -99,22 +128,52 @@ export function createInitialSnapshot(): MockStoreSnapshot {
     reviews: structuredClone(SEED_REVIEWS),
     nurturingLeads: [
       {
-        email: 'alex.roy@umontreal.ca',
+        email: 'alex.roy@ele.cssda.gouv.qc.ca',
         firstName: 'Alex',
-        schoolName: 'Université de Montréal',
+        schoolName: 'Centre de formation professionnelle des Riverains (CFPR)',
         commuteRole: 'both',
         locale: 'fr',
         createdAt: nowIso,
       },
     ],
-    corridorAlerts: [],
+    corridorAlerts: [
+      {
+        id: 'alert-seed-1',
+        origin: 'Gare Exo Repentigny',
+        destination: 'Centre de formation professionnelle des Riverains (CFPR)',
+        campus: 'Centre de formation professionnelle des Riverains (CFPR)',
+        createdAt: nowIso,
+      },
+      {
+        id: 'alert-seed-2',
+        origin: 'Gare Exo Mascouche',
+        destination: 'Centre de formation professionnelle des Moulins — Terrebonne',
+        campus: 'Centre de formation professionnelle des Moulins — Terrebonne',
+        createdAt: nowIso,
+      },
+      {
+        id: 'alert-seed-3',
+        origin: 'Terminus Terrebonne',
+        destination: 'École secondaire Félix-Leclerc',
+        campus: 'École secondaire Félix-Leclerc',
+        createdAt: nowIso,
+      },
+    ],
+    rideTemplates: buildSeedTemplates(),
+    waitlist: buildSeedWaitlist(),
+    driverLedger: buildSeedDriverLedger(),
+    passengerReviews: buildSeedPassengerReviews(),
+    regularRiders: buildSeedRegularRiders(),
+    appliedMutationIds: [],
+    broadcastHistory: [],
     eventLog: [
       {
         id: 'evt-seed-init',
         timestamp: nowIso,
         category: 'system',
         action: 'mock_store_initialized',
-        detail: 'ridemate_mock_store_v3 ready (24 campuses, 18 rides, 4 personas)',
+        detail:
+          'ridemate_mock_store_v5 ready (20 établissements CSSDA, 0 $, 19 trajets Lanaudière-Sud)',
       },
     ],
   };
@@ -128,19 +187,37 @@ let resilienceConfig: ResilienceConfig = {
 };
 
 function canUseStorage(): boolean {
-  return typeof window !== 'undefined' && typeof window.localStorage !== 'undefined';
+  return (
+    typeof window !== 'undefined' && typeof window.localStorage !== 'undefined'
+  );
 }
 
 function autoRollExpiredSeedOffers(snapshot: MockStoreSnapshot): boolean {
   const now = new Date();
+  let changed = false;
+
+  // Keep Camille's imminent demo offer #19 upcoming if it has not been started/completed
+  const liveOffer = snapshot.offers.find((o) => o.id === 19);
+  if (
+    liveOffer &&
+    liveOffer.status !== 'deleted' &&
+    (!liveOffer.tripPhase || liveOffer.tripPhase === 'scheduled') &&
+    new Date(liveOffer.departureTime).getTime() < now.getTime() + 5 * 60_000
+  ) {
+    liveOffer.departureTime = new Date(
+      now.getTime() + 45 * 60_000
+    ).toISOString();
+    changed = true;
+  }
+
   const hasAnyUpcomingOpen = snapshot.offers.some(
     (o) =>
+      o.id !== 19 &&
       o.status === 'open' &&
       computeEffectiveOfferStatus(o.status, o.departureTime, now) === 'open'
   );
-  if (hasAnyUpcomingOpen) return false;
+  if (hasAnyUpcomingOpen) return changed;
 
-  let changed = false;
   for (const offer of snapshot.offers) {
     if (
       offer.seedOffsetDays !== undefined &&
@@ -163,20 +240,19 @@ function autoRollExpiredSeedOffers(snapshot: MockStoreSnapshot): boolean {
 }
 
 export function migrateOrRecoverSnapshot(raw: unknown): MockStoreSnapshot {
-  if (
-    !raw ||
-    typeof raw !== 'object' ||
-    (raw as Partial<MockStoreSnapshot>).version !== MOCK_STORE_VERSION
-  ) {
-    // Clean migration from v1/v2 or corrupted payloads into fresh v3 snapshot
+  if (!raw || typeof raw !== 'object') {
+    return createInitialSnapshot();
+  }
+  const version = (raw as Partial<MockStoreSnapshot>).version;
+  if (version !== MOCK_STORE_VERSION) {
     const fresh = createInitialSnapshot();
-    if (raw && typeof raw === 'object' && 'version' in raw) {
+    if ('version' in raw) {
       fresh.eventLog.unshift({
         id: `evt-mig-${Date.now()}`,
         timestamp: new Date().toISOString(),
         category: 'system',
         action: 'mock_store_migrated',
-        detail: `Migrated from v${String((raw as { version?: unknown }).version ?? '?')} to v${MOCK_STORE_VERSION}`,
+        detail: `Migrated from v${String(version ?? '?')} to CSSDA v${MOCK_STORE_VERSION}`,
       });
     }
     return fresh;
@@ -196,8 +272,24 @@ export function migrateOrRecoverSnapshot(raw: unknown): MockStoreSnapshot {
 
   if (!Array.isArray(candidate.corridorAlerts)) candidate.corridorAlerts = [];
   if (!Array.isArray(candidate.eventLog)) candidate.eventLog = [];
-  if (!Array.isArray(candidate.reviews)) candidate.reviews = structuredClone(SEED_REVIEWS);
-  if (!Array.isArray(candidate.reports)) candidate.reports = structuredClone(SEED_REPORTS);
+  if (!Array.isArray(candidate.reviews))
+    candidate.reviews = structuredClone(SEED_REVIEWS);
+  if (!Array.isArray(candidate.reports))
+    candidate.reports = structuredClone(SEED_REPORTS);
+  if (!Array.isArray(candidate.rideTemplates))
+    candidate.rideTemplates = buildSeedTemplates();
+  if (!Array.isArray(candidate.waitlist))
+    candidate.waitlist = buildSeedWaitlist();
+  if (!Array.isArray(candidate.driverLedger))
+    candidate.driverLedger = buildSeedDriverLedger();
+  if (!Array.isArray(candidate.passengerReviews))
+    candidate.passengerReviews = buildSeedPassengerReviews();
+  if (!Array.isArray(candidate.regularRiders))
+    candidate.regularRiders = buildSeedRegularRiders();
+  if (!Array.isArray(candidate.appliedMutationIds))
+    candidate.appliedMutationIds = [];
+  if (!Array.isArray(candidate.broadcastHistory))
+    candidate.broadcastHistory = [];
 
   autoRollExpiredSeedOffers(candidate);
   return candidate;
@@ -221,7 +313,6 @@ export function loadMockStore(): MockStoreSnapshot {
         return memorySnapshot;
       }
     } catch {
-      // Corrupted JSON recovers cleanly
       memorySnapshot = createInitialSnapshot();
       saveMockStore(memorySnapshot);
       return memorySnapshot;
@@ -235,13 +326,28 @@ export function loadMockStore(): MockStoreSnapshot {
   return memorySnapshot;
 }
 
+export function invalidateMemoryStoreCache(): void {
+  memorySnapshot = null;
+}
+
 export function saveMockStore(snapshot: MockStoreSnapshot): void {
   memorySnapshot = snapshot;
   if (canUseStorage()) {
     try {
       window.localStorage.setItem(MOCK_STORE_KEY, JSON.stringify(snapshot));
     } catch {
-      // Storage quota fallback — keep in-memory store active
+      // Handle QuotaExceededError gracefully: trim eventLog & retry once before falling back to RAM
+      try {
+        const trimmed: MockStoreSnapshot = {
+          ...snapshot,
+          eventLog: snapshot.eventLog.slice(0, 20),
+          appliedMutationIds: snapshot.appliedMutationIds.slice(-30),
+        };
+        memorySnapshot = trimmed;
+        window.localStorage.setItem(MOCK_STORE_KEY, JSON.stringify(trimmed));
+      } catch {
+        // Keep in-memory snapshot active without crashing UI
+      }
     }
   }
 }
@@ -275,21 +381,19 @@ export function appendMockEvent(
   }
 }
 
-export function getResilienceSettings(): ResilienceConfig {
+export function getResilienceConfig(): ResilienceConfig {
   return { ...resilienceConfig };
 }
 
-export function updateResilienceSettings(
+export function updateResilienceConfig(
   patch: Partial<ResilienceConfig>
 ): ResilienceConfig {
   resilienceConfig = { ...resilienceConfig, ...patch };
   return { ...resilienceConfig };
 }
 
-export function consumeFailNextRequest(): boolean {
-  if (resilienceConfig.failNextRequest) {
-    resilienceConfig.failNextRequest = false;
-    return true;
-  }
-  return false;
+export function consumeFailNextFlag(): boolean {
+  if (!resilienceConfig.failNextRequest) return false;
+  resilienceConfig = { ...resilienceConfig, failNextRequest: false };
+  return true;
 }

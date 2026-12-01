@@ -5,6 +5,8 @@ import {
   estimateDrivingMinutes,
   findMatchingSpotCoords,
 } from '../../../../lib/ridemate-rules.ts';
+import { resolveAuthFromRequest } from '../../../../src/lib/auth-server.ts';
+import { apiError, getRequestId } from '../../../../src/lib/api-utils.ts';
 
 export const dynamic = 'force-dynamic';
 
@@ -206,7 +208,12 @@ async function fetchOsmRoadAlternatives(
 }
 
 export async function POST(req: NextRequest) {
+  const requestId = getRequestId(req);
   try {
+    const authUser = await resolveAuthFromRequest(req);
+    if (!authUser) {
+      return apiError('unauthorized', 401, { requestId });
+    }
     const body = await req.json();
     const originLabel =
       typeof body?.originLabel === 'string' ? body.originLabel.trim() : '';
@@ -226,8 +233,8 @@ export async function POST(req: NextRequest) {
       body?.destinationLng
     );
 
-    const origin = originCoords ?? { lat: 45.5252, lng: -73.5219 }; // Métro Longueuil
-    const destination = destCoords ?? { lat: 45.5017, lng: -73.6157 }; // UdeM Roger-Gaudry
+    const origin = originCoords ?? { lat: 45.7623, lng: -73.4757 }; // Gare Exo Repentigny
+    const destination = destCoords ?? { lat: 45.7517, lng: -73.4437 }; // CFP des Riverains
 
     const cacheKey = `v2:${origin.lat.toFixed(4)},${origin.lng.toFixed(4)}->${destination.lat.toFixed(4)},${destination.lng.toFixed(4)}`;
     const now = Date.now();

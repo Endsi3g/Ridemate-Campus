@@ -33,30 +33,31 @@ function buildNurturingSequence(
   commuteRole: string
 ): NurturingStep[] {
   const campus =
-    schoolName || (locale === 'fr' ? 'votre campus' : 'your campus');
+    schoolName ||
+    (locale === 'fr' ? 'votre établissement CSSDA' : 'your CSSDA school');
 
   if (locale === 'en') {
     const roleTip =
       commuteRole === 'driver'
-        ? 'How to offset gas costs legally in Quebec without for-profit fees.'
+        ? 'Share empty seats freely across CSSDA — 100 % free, zero payments.'
         : commuteRole === 'passenger'
-          ? 'Save up to 65% on campus commutes and bookmark your morning drivers.'
+          ? 'Find free morning rides and save your regular CSSDA corridors.'
           : 'Switch seamlessly between offering empty seats and finding a ride back.';
 
     return [
       {
         step: 1,
         dayOffset: 0,
-        title: `Welcome to RideMate Campus — ${campus}`,
-        summary: `Quick campus onboarding checklist & verified safety guide. ${roleTip}`,
+        title: `Welcome to RideMate CSSDA — ${campus}`,
+        summary: `Quick onboarding checklist & safety guide. ${roleTip}`,
         status: 'sent',
       },
       {
         step: 2,
         dayOffset: 2,
-        title: `Live routes near ${campus} this week`,
+        title: `Active CSSDA routes near ${campus} this week`,
         summary:
-          'Curated digest of top student corridors (Metro Longueuil, Montmorency, REM Brossard → Campus).',
+          'Digest of top Lanaudière-Sud corridors (Gare Repentigny, Terminus Terrebonne, Mascouche → CFP des Riverains & Félix-Leclerc).',
         status: 'scheduled',
       },
       {
@@ -64,15 +65,15 @@ function buildNurturingSequence(
         dayOffset: 5,
         title: 'Safe public pickup spots & Law 25 privacy guide',
         summary:
-          'Best well-lit meeting areas around transit hubs and how your contact info stays hidden.',
+          'Well-lit Exo stations and school drop-offs, plus how your contact info stays protected.',
         status: 'scheduled',
       },
       {
         step: 4,
         dayOffset: 10,
-        title: 'Invite 2 classmates & unlock instant mobile access',
+        title: 'Install on mobile & invite classmates via Microsoft Teams',
         summary:
-          'Install RideMate Campus on your phone home screen and share your schedule with peers.',
+          'Add RideMate CSSDA to your phone home screen for one-tap access to daily commutes.',
         status: 'scheduled',
       },
     ];
@@ -80,17 +81,17 @@ function buildNurturingSequence(
 
   const roleTipFr =
     commuteRole === 'driver'
-      ? 'Comment partager vos frais d’essence au Québec en toute conformité SAAQ.'
+      ? 'Partagez vos places libres 100 % gratuitement entre membres du CSSDA.'
       : commuteRole === 'passenger'
-        ? 'Économisez jusqu’à 65 % sur vos trajets et sauvegardez vos conducteurs favoris.'
+        ? 'Trouvez facilement un trajet gratuit vers votre école ou CFP et sauvegardez vos favoris.'
         : 'Alternez facilement entre proposer vos places libres et réserver un retour.';
 
   return [
     {
       step: 1,
       dayOffset: 0,
-      title: `Bienvenue sur RideMate Campus — ${campus}`,
-      summary: `Guide express de démarrage et réflexes sécurité sur le campus. ${roleTipFr}`,
+      title: `Bienvenue sur RideMate CSSDA — ${campus}`,
+      summary: `Guide express de démarrage et réflexes sécurité. ${roleTipFr}`,
       status: 'sent',
     },
     {
@@ -98,7 +99,7 @@ function buildNurturingSequence(
       dayOffset: 2,
       title: `Trajets populaires vers ${campus} cette semaine`,
       summary:
-        'Sélection des corridors les plus actifs (Métro Longueuil, Montmorency, REM Brossard → Campus).',
+        'Sélection des corridors les plus actifs (Gare Exo Repentigny, Terminus Terrebonne, Mascouche → CFP des Riverains & Félix-Leclerc).',
       status: 'scheduled',
     },
     {
@@ -106,15 +107,15 @@ function buildNurturingSequence(
       dayOffset: 5,
       title: 'Points de rencontre publics & protection Loi 25',
       summary:
-        'Nos lieux publics recommandés près des stations de métro et comment votre courriel reste protégé.',
+        'Nos lieux publics recommandés près des gares Exo et comment votre courriel CSSDA reste protégé.',
       status: 'scheduled',
     },
     {
       step: 4,
       dayOffset: 10,
-      title: 'Installez l’app mobile et partagez avec votre cohorte',
+      title: 'Installez l’app mobile et partagez sur Microsoft Teams',
       summary:
-        'Ajoutez RideMate Campus sur votre écran d’accueil iOS/Android pour recevoir vos trajets en un geste.',
+        'Ajoutez RideMate CSSDA sur votre écran d’accueil iOS/Android pour accéder à vos trajets en un geste.',
       status: 'scheduled',
     },
   ];

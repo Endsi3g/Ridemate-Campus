@@ -23,8 +23,8 @@ export const dynamic = 'force-dynamic';
 const MeetingSpotsSchema = z.object({
   location: z.string().trim().min(2).max(160),
   destination: z.string().trim().max(160).optional().default(''),
-  lat: z.number().min(-90).max(90).optional().default(45.5017),
-  lng: z.number().min(-180).max(180).optional().default(-73.6157),
+  lat: z.number().min(-90).max(90).optional().default(45.7365),
+  lng: z.number().min(-180).max(180).optional().default(-73.4494),
   locale: z.enum(['fr', 'en']).optional().default('fr'),
 });
 
@@ -33,21 +33,22 @@ function buildFallbackMeetingSpots(
   destination: string,
   locale: 'fr' | 'en'
 ): { text: string; places: MapPlaceLink[] } {
-  const destLabel = destination || (locale === 'en' ? 'campus' : 'le campus');
+  const destLabel =
+    destination || (locale === 'en' ? 'your CSSDA school' : 'votre école CSSDA');
   return locale === 'en'
     ? {
         text: [
-          `- **Main transit / drop-off zone near ${location}**: Well-lit, covered, and easy to spot for quick boarding toward ${destLabel}.`,
-          `- **Nearest STM / REM main entrance**: High foot traffic with safe curb access and clear landmarks.`,
-          '- **Campus pavilion or public library entrance**: Visible landmark where both driver and passenger can confirm vehicle color/model before boarding.',
+          `- **Main drop-off zone near ${location}**: Well-lit, public, and easy to spot for quick boarding toward ${destLabel}.`,
+          `- **Nearest Exo station or bus terminus**: High visibility with safe curb access and clear landmarks.`,
+          '- **Main school or municipal library entrance**: Visible landmark where both driver and passenger can confirm vehicle color/model before boarding.',
         ].join('\n'),
         places: [],
       }
     : {
         text: [
-          `- **Dépose-minute principal près de ${location}** : Zone éclairée, achalandée et facile à repérer en direction de ${destLabel}.`,
-          '- **Entrée principale STM / REM la plus proche** : Repère clair avec accès sécuritaire en bordure de rue.',
-          '- **Entrée d’un pavillon universitaire ou d’une bibliothèque publique** : Point public idéal pour confirmer modèle et couleur du véhicule.',
+          `- **Dépose-minute principal près de ${location}** : Zone éclairée, publique et facile à repérer en direction de ${destLabel}.`,
+          '- **Gare Exo ou terminus d’autobus le plus proche** : Repère clair avec accès sécuritaire en bordure de rue.',
+          '- **Entrée principale de l’établissement ou bibliothèque municipale** : Point public idéal pour confirmer modèle et couleur du véhicule.',
         ].join('\n'),
         places: [],
       };

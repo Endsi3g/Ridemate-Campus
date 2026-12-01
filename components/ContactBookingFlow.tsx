@@ -23,7 +23,10 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorBanner } from '@/components/ui/error-banner';
 import { Skeleton } from '@/components/ui/skeleton';
 import { getApiClient, type ApiError } from '@/lib/api/client';
-import { buildPrefilledStarterMessage } from '@/lib/ridemate-rules';
+import {
+  buildDefaultApprovedSpots,
+  buildPrefilledStarterMessage,
+} from '@/lib/ridemate-rules';
 import { formatRideDate, formatRideTime24 } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
@@ -91,27 +94,28 @@ export function ContactBookingFlow({ offerId }: { offerId: number }) {
 
   const spotOptions = useMemo(() => {
     const dep = offer?.departure ?? '';
+    const driverSpots =
+      offer?.approvedMeetingSpots && offer.approvedMeetingSpots.length > 0
+        ? offer.approvedMeetingSpots
+        : buildDefaultApprovedSpots(dep, locale, {
+            lat: offer?.departureLat ?? null,
+            lng: offer?.departureLng ?? null,
+          });
     return [
-      {
-        id: 'main-dropoff',
-        label:
-          locale === 'en'
-            ? `Main public drop-off — ${dep}`
-            : `Dépose-minute principal — ${dep}`,
-      },
-      {
-        id: 'transit-exit',
-        label:
-          locale === 'en'
-            ? `Nearest STM / REM entrance (${dep})`
-            : `Entrée STM / REM la plus proche (${dep})`,
-      },
+      ...driverSpots.map((s) => ({
+        id: s.id,
+        label: s.label,
+        lat: s.lat ?? null,
+        lng: s.lng ?? null,
+      })),
       {
         id: 'custom',
         label: t.booking.customSpotOption,
+        lat: null as number | null,
+        lng: null as number | null,
       },
     ];
-  }, [offer?.departure, locale, t.booking.customSpotOption]);
+  }, [offer, locale, t.booking.customSpotOption]);
 
   const defaultStarterMessage = useMemo(() => {
     if (!offer) return '';
@@ -253,10 +257,13 @@ export function ContactBookingFlow({ offerId }: { offerId: number }) {
   }
 
   const maxSeats = Math.max(1, offer.seats);
+  const effectiveSpotId = spotOptions.some((s) => s.id === spotId)
+    ? spotId
+    : (spotOptions[0]?.id ?? 'custom');
   const selectedSpotObj =
-    spotOptions.find((s) => s.id === spotId) ?? spotOptions[0];
+    spotOptions.find((s) => s.id === effectiveSpotId) ?? spotOptions[0];
   const resolvedSpotLabel =
-    spotId === 'custom' ? customSpot.trim() : selectedSpotObj.label;
+    effectiveSpotId === 'custom' ? customSpot.trim() : selectedSpotObj.label;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -271,8 +278,10 @@ export function ContactBookingFlow({ offerId }: { offerId: number }) {
       const res = await api.createBookingRequest({
         offerId: offer.id,
         seatsRequested,
-        meetingSpotId: spotId,
+        meetingSpotId: selectedSpotObj.id,
         meetingSpotLabel: resolvedSpotLabel,
+        meetingSpotLat: selectedSpotObj.lat,
+        meetingSpotLng: selectedSpotObj.lng,
         note: messageText,
       });
       await refreshAll();
