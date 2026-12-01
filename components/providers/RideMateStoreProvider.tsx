@@ -144,25 +144,28 @@ export function RideMateStoreProvider({
       setSchools(session.schools);
       setBlockedUsers(session.blockedUsers);
 
-      const pub = await api.listPublicOffers();
-      setPublicOffers(pub);
+      const pubRes = await api.listPublicOffers().catch(() => null);
+      if (pubRes) setPublicOffers(pubRes);
 
       if (session.user) {
-        const [mine, favs, bks, convs, reports] = await Promise.all([
-          api.listMyOffers().catch(() => []),
-          api.listFavorites().catch(() => ({ favoriteIds: [], offers: [] })),
-          api.listBookings().catch(() => []),
-          api.listConversations().catch(() => []),
-          session.user.role === 'admin'
-            ? api.listAdminReports().catch(() => [])
-            : Promise.resolve([]),
-        ]);
-        setMyOffers(mine);
-        setFavorites(favs.offers);
-        setFavoriteIds(favs.favoriteIds);
-        setBookings(bks);
-        setConversations(convs);
-        setAdminReports(reports);
+        const [mineRes, favsRes, bksRes, convsRes, reportsRes] =
+          await Promise.allSettled([
+            api.listMyOffers(),
+            api.listFavorites(),
+            api.listBookings(),
+            api.listConversations(),
+            session.user.role === 'admin'
+              ? api.listAdminReports()
+              : Promise.resolve([]),
+          ]);
+        if (mineRes.status === 'fulfilled') setMyOffers(mineRes.value);
+        if (favsRes.status === 'fulfilled') {
+          setFavorites(favsRes.value.offers);
+          setFavoriteIds(favsRes.value.favoriteIds);
+        }
+        if (bksRes.status === 'fulfilled') setBookings(bksRes.value);
+        if (convsRes.status === 'fulfilled') setConversations(convsRes.value);
+        if (reportsRes.status === 'fulfilled') setAdminReports(reportsRes.value);
       } else {
         setMyOffers([]);
         setFavorites([]);
@@ -172,13 +175,18 @@ export function RideMateStoreProvider({
         setAdminReports([]);
       }
       syncMockMeta();
+    } catch {
+      // Preserve last-known cached state on transient bootstrap failure
     } finally {
       setSessionReady(true);
     }
   }, [api, syncMockMeta]);
 
   useEffect(() => {
-    void refreshAll();
+    const timer = window.setTimeout(() => {
+      void refreshAll();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [refreshAll]);
 
   useEffect(() => {
@@ -307,10 +315,18 @@ export function RideMateStoreProvider({
 
   const pendingDriverRequestsCount = useMemo(() => {
     if (!currentUser) return 0;
+    const inactiveOfferIds = new Set(
+      myOffers
+        .filter((o) => o.status === 'expired' || o.status === 'deleted')
+        .map((o) => o.id)
+    );
     return bookings.filter(
-      (b) => b.driverId === currentUser.id && b.status === 'pending'
+      (b) =>
+        b.driverId === currentUser.id &&
+        b.status === 'pending' &&
+        !inactiveOfferIds.has(b.offerId)
     ).length;
-  }, [bookings, currentUser]);
+  }, [bookings, currentUser, myOffers]);
 
   const activePersona = useMemo(() => inferPersona(currentUser), [currentUser]);
   const isOffline = browserOffline || resilience.offlineMode;

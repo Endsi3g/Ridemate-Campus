@@ -1,0 +1,101 @@
+import { z } from 'zod';
+
+const ServerEnvSchema = z.object({
+  NODE_ENV: z
+    .enum(['development', 'test', 'production'])
+    .default('development'),
+  NEXT_PUBLIC_USE_MOCK_DATA: z.string().optional(),
+  NEXT_PUBLIC_APP_URL: z.string().url().optional(),
+  DATABASE_URL: z.string().optional(),
+  SQL_HOST: z.string().optional(),
+  SQL_PORT: z.coerce.number().int().positive().optional(),
+  SQL_USER: z.string().optional(),
+  SQL_PASSWORD: z.string().optional(),
+  SQL_DB_NAME: z.string().optional(),
+  PGSSLMODE: z.string().optional(),
+  SESSION_SIGNING_SECRET: z.string().optional(),
+  ADMIN_EMAILS: z.string().optional(),
+  ALLOW_PILOT_LOGIN: z.string().optional(),
+  GEMINI_API_KEY: z.string().optional(),
+  GEMINI_MODEL: z.string().optional(),
+  GOOGLE_MAPS_API_KEY: z.string().optional(),
+  RESEND_API_KEY: z.string().optional(),
+  MAIL_FROM: z.string().optional(),
+  FIREBASE_ADMIN_PROJECT_ID: z.string().optional(),
+  FIREBASE_ADMIN_CLIENT_EMAIL: z.string().optional(),
+  FIREBASE_ADMIN_PRIVATE_KEY: z.string().optional(),
+});
+
+export type ServerEnv = z.infer<typeof ServerEnvSchema>;
+
+let cachedEnv: ServerEnv | null = null;
+
+export function getServerEnv(): ServerEnv {
+  if (cachedEnv) return cachedEnv;
+  const parsed = ServerEnvSchema.safeParse(process.env);
+  if (!parsed.success) {
+    // Non-fatal fallback for malformed optional URL/port in dev; log details
+    cachedEnv = {
+      NODE_ENV:
+        process.env.NODE_ENV === 'production'
+          ? 'production'
+          : process.env.NODE_ENV === 'test'
+            ? 'test'
+            : 'development',
+      NEXT_PUBLIC_USE_MOCK_DATA: process.env.NEXT_PUBLIC_USE_MOCK_DATA,
+      DATABASE_URL: process.env.DATABASE_URL,
+      SQL_HOST: process.env.SQL_HOST,
+      SQL_USER: process.env.SQL_USER,
+      SQL_PASSWORD: process.env.SQL_PASSWORD,
+      SQL_DB_NAME: process.env.SQL_DB_NAME,
+      PGSSLMODE: process.env.PGSSLMODE,
+      SESSION_SIGNING_SECRET: process.env.SESSION_SIGNING_SECRET,
+      ADMIN_EMAILS: process.env.ADMIN_EMAILS,
+      ALLOW_PILOT_LOGIN: process.env.ALLOW_PILOT_LOGIN,
+      GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+      GEMINI_MODEL: process.env.GEMINI_MODEL,
+      GOOGLE_MAPS_API_KEY: process.env.GOOGLE_MAPS_API_KEY,
+      RESEND_API_KEY: process.env.RESEND_API_KEY,
+      MAIL_FROM: process.env.MAIL_FROM,
+      FIREBASE_ADMIN_PROJECT_ID: process.env.FIREBASE_ADMIN_PROJECT_ID,
+      FIREBASE_ADMIN_CLIENT_EMAIL: process.env.FIREBASE_ADMIN_CLIENT_EMAIL,
+      FIREBASE_ADMIN_PRIVATE_KEY: process.env.FIREBASE_ADMIN_PRIVATE_KEY,
+    };
+    return cachedEnv;
+  }
+  cachedEnv = parsed.data;
+  return cachedEnv;
+}
+
+export function isMockModeServer(): boolean {
+  return process.env.NEXT_PUBLIC_USE_MOCK_DATA !== 'false';
+}
+
+export function isPilotLoginAllowed(): boolean {
+  if (process.env.ALLOW_PILOT_LOGIN === 'true') return true;
+  if (process.env.ALLOW_PILOT_LOGIN === 'false') return false;
+  return process.env.NODE_ENV !== 'production';
+}
+
+export function getAdminEmails(): string[] {
+  const raw = process.env.ADMIN_EMAILS || 'admin@ridemate.campus';
+  return raw
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+export function getPublicAppUrl(): string {
+  const configured = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  if (configured && /^https?:\/\//i.test(configured)) {
+    return configured.replace(/\/+$/, '');
+  }
+  return 'http://localhost:3000';
+}
+
+export function isDatabaseConfigured(): boolean {
+  return Boolean(
+    process.env.DATABASE_URL ||
+      (process.env.SQL_HOST && process.env.SQL_USER && process.env.SQL_DB_NAME)
+  );
+}

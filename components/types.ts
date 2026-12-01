@@ -250,6 +250,7 @@ export interface BookingSystemMeta {
   seatsRequested: number;
   meetingSpotLabel?: string;
   cancellationKind?: CancellationKind | null;
+  actorName?: string;
 }
 
 export interface ChatMessage {

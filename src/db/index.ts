@@ -1,6 +1,7 @@
 import { drizzle } from 'drizzle-orm/node-postgres';
-import { Pool } from 'pg';
+import { Pool, type PoolConfig } from 'pg';
 import * as schema from './schema.ts';
+import { logger } from '../lib/logger.ts';
 
 declare global {
   var _postgresPool: Pool | undefined;
@@ -36,28 +37,52 @@ export function isTransientDbError(error: unknown): boolean {
   return false;
 }
 
+function buildSslOption(): PoolConfig['ssl'] {
+  const mode = (process.env.PGSSLMODE ?? '').toLowerCase();
+  if (mode === 'disable' || mode === 'false') return false;
+  if (mode === 'verify-full') return { rejectUnauthorized: true };
+  if (mode === 'require' || process.env.NODE_ENV === 'production') {
+    return { rejectUnauthorized: false };
+  }
+  return undefined;
+}
+
 export const createPool = () => {
   if (!global._postgresPool) {
-    global._postgresPool = new Pool({
-      host: process.env.SQL_HOST,
-      user: process.env.SQL_USER,
-      password: process.env.SQL_PASSWORD,
-      database: process.env.SQL_DB_NAME,
-      max: 10,
-      idleTimeoutMillis: 10_000,
-      connectionTimeoutMillis: 20_000,
-      keepAlive: true,
-      keepAliveInitialDelayMillis: 10_000,
-      allowExitOnIdle: true,
-    });
+    const ssl = buildSslOption();
+    const poolConfig: PoolConfig = process.env.DATABASE_URL
+      ? {
+          connectionString: process.env.DATABASE_URL,
+          ssl,
+          max: 10,
+          idleTimeoutMillis: 10_000,
+          connectionTimeoutMillis: 20_000,
+          keepAlive: true,
+          keepAliveInitialDelayMillis: 10_000,
+          allowExitOnIdle: true,
+        }
+      : {
+          host: process.env.SQL_HOST,
+          port: process.env.SQL_PORT ? Number(process.env.SQL_PORT) : 5432,
+          user: process.env.SQL_USER,
+          password: process.env.SQL_PASSWORD,
+          database: process.env.SQL_DB_NAME,
+          ssl,
+          max: 10,
+          idleTimeoutMillis: 10_000,
+          connectionTimeoutMillis: 20_000,
+          keepAlive: true,
+          keepAliveInitialDelayMillis: 10_000,
+          allowExitOnIdle: true,
+        };
 
-    // Cloud SQL Developer edition scales to zero when idle; pg.Pool automatically
-    // removes terminated idle clients and opens fresh connections on the next query.
+    global._postgresPool = new Pool(poolConfig);
+
     global._postgresPool.on('error', (err) => {
       if (isTransientDbError(err)) {
-        console.warn('[db] Idle SQL client closed by server; pool will reconnect on next query.');
+        logger.warn('Idle SQL client closed; pool will reconnect on next query.');
       } else {
-        console.warn('[db] SQL pool client error:', err.message);
+        logger.error('Unexpected SQL pool client error', { error: err });
       }
     });
   }
@@ -68,8 +93,19 @@ const pool = createPool();
 
 export const db = drizzle(pool, { schema });
 
+export async function checkDbHealth(): Promise<{ ok: boolean; latencyMs: number }> {
+  const started = Date.now();
+  try {
+    await pool.query('SELECT 1');
+    return { ok: true, latencyMs: Date.now() - started };
+  } catch (error) {
+    logger.warn('Database health check failed', { error });
+    return { ok: false, latencyMs: Date.now() - started };
+  }
+}
+
 /**
- * Runs a DB operation with automatic transparent retry when Cloud SQL
+ * Runs a DB operation with automatic transparent retry when serverless/Cloud SQL
  * wakes up from scale-to-zero and closes a previously idle socket.
  */
 export async function withDbRetry<T>(
@@ -83,7 +119,9 @@ export async function withDbRetry<T>(
     } catch (error) {
       lastError = error;
       if (attempt < maxRetries && isTransientDbError(error)) {
-        await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
+        await new Promise((resolve) =>
+          setTimeout(resolve, 250 * (attempt + 1))
+        );
         continue;
       }
       throw error;

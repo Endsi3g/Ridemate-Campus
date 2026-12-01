@@ -35,9 +35,12 @@ import {
   type ReportTargetType,
 } from '@/lib/ridemate-rules';
 
+const DEFAULT_TIMEOUT_MS = 15_000;
+
 /**
- * Contract-compatible HTTP implementation for reconnecting the real backend
- * when NEXT_PUBLIC_USE_MOCK_DATA=false.
+ * Production-grade HTTP implementation of RideMateApiClient.
+ * Uses HttpOnly SameSite cookies (`credentials: 'same-origin'`) with optional
+ * Bearer fallback so authenticated sessions survive full page reloads.
  */
 export class HttpApiClient implements RideMateApiClient {
   readonly mode = 'http' as const;
@@ -53,40 +56,48 @@ export class HttpApiClient implements RideMateApiClient {
 
   private async request<T>(url: string, init?: RequestInit): Promise<T> {
     let res: Response;
+    const signal =
+      init?.signal ??
+      (typeof AbortSignal !== 'undefined' &&
+      typeof AbortSignal.timeout === 'function'
+        ? AbortSignal.timeout(DEFAULT_TIMEOUT_MS)
+        : undefined);
+
     try {
       res = await fetch(url, {
         ...init,
+        credentials: 'same-origin',
+        signal,
         headers: { ...this.headers(), ...(init?.headers ?? {}) },
       });
-    } catch {
-      throw new ApiError('Network request failed', {
-        code: 'network_error',
-        status: 0,
-        isOffline: typeof navigator !== 'undefined' && !navigator.onLine,
-      });
+    } catch (err) {
+      const isAbort = err instanceof DOMException && err.name === 'AbortError';
+      throw new ApiError(
+        isAbort ? 'Request timed out' : 'Network request failed',
+        {
+          code: isAbort ? 'request_timeout' : 'network_error',
+          status: 0,
+          isOffline: typeof navigator !== 'undefined' && !navigator.onLine,
+        }
+      );
     }
 
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      throw new ApiError(data?.error || `Request failed (${res.status})`, {
-        code: typeof data?.error === 'string' ? data.error : 'request_failed',
-        status: res.status,
-        details: data?.errors,
-      });
+      throw new ApiError(
+        data?.message || data?.error || `Request failed (${res.status})`,
+        {
+          code: typeof data?.error === 'string' ? data.error : 'request_failed',
+          status: res.status,
+          details: data?.errors,
+        }
+      );
     }
     return data as T;
   }
 
   async getSession(): Promise<SessionPayload> {
     const schoolsRes = await this.request<{ schools: SchoolItem[] }>('/api/schools');
-    if (!this.token) {
-      return {
-        token: null,
-        user: null,
-        schools: schoolsRes.schools ?? [],
-        blockedUsers: [],
-      };
-    }
     try {
       const me = await this.request<{
         user: UserProfile;
@@ -94,19 +105,22 @@ export class HttpApiClient implements RideMateApiClient {
         blockedUsers: Array<{ id: number; firstName: string; schoolName: string }>;
       }>('/api/auth/me');
       return {
-        token: this.token,
+        token: this.token ?? 'cookie-session',
         user: me.user,
         schools: me.schools ?? schoolsRes.schools ?? [],
         blockedUsers: me.blockedUsers ?? [],
       };
-    } catch {
-      this.token = null;
-      return {
-        token: null,
-        user: null,
-        schools: schoolsRes.schools ?? [],
-        blockedUsers: [],
-      };
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        this.token = null;
+        return {
+          token: null,
+          user: null,
+          schools: schoolsRes.schools ?? [],
+          blockedUsers: [],
+        };
+      }
+      throw err;
     }
   }
 
@@ -176,7 +190,15 @@ export class HttpApiClient implements RideMateApiClient {
   }
 
   async signOut(): Promise<void> {
-    this.token = null;
+    try {
+      await this.request<{ signedOut: true }>('/api/auth/logout', {
+        method: 'POST',
+      });
+    } catch {
+      // Proceed with local cleanup even if offline
+    } finally {
+      this.token = null;
+    }
     try {
       const [{ signOut }, fb] = await Promise.all([
         import('firebase/auth'),
@@ -197,8 +219,7 @@ export class HttpApiClient implements RideMateApiClient {
   }
 
   async exportPersonalData(): Promise<Record<string, unknown>> {
-    const me = await this.request<Record<string, unknown>>('/api/auth/me');
-    return { exportedAt: new Date().toISOString(), ...me };
+    return this.request<Record<string, unknown>>('/api/auth/me/export');
   }
 
   async deleteAccount(): Promise<{ deleted: true }> {
@@ -274,11 +295,17 @@ export class HttpApiClient implements RideMateApiClient {
   }
 
   async createOffer(payload: CreateOfferPayload): Promise<{ offers: RideOffer[] }> {
-    const data = await this.request<{ offer: RideOffer }>('/api/offers', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
-    return { offers: [data.offer] };
+    const data = await this.request<{ offers?: RideOffer[]; offer?: RideOffer }>(
+      '/api/offers',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
+    if (Array.isArray(data.offers) && data.offers.length > 0) {
+      return { offers: data.offers };
+    }
+    return { offers: data.offer ? [data.offer] : [] };
   }
 
   async updateOffer(payload: UpdateOfferPayload): Promise<{ offer: RideOffer }> {
@@ -288,21 +315,21 @@ export class HttpApiClient implements RideMateApiClient {
     });
   }
 
-  async adjustOfferSeats(offerId: number, delta: -1 | 1): Promise<{ offer: RideOffer }> {
-    const current = await this.getOffer(offerId);
-    if (!current) {
-      throw new ApiError('Offer not found', { code: 'not_found', status: 404 });
-    }
-    const nextSeats = Math.max(0, Math.min(6, current.seats + delta));
-    return this.updateOffer({
-      id: offerId,
-      seats: nextSeats,
-      status: nextSeats === 0 ? 'full' : 'open',
+  async adjustOfferSeats(
+    offerId: number,
+    delta: -1 | 1
+  ): Promise<{ offer: RideOffer }> {
+    return this.request<{ offer: RideOffer }>(`/api/offers/${offerId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ seatDelta: delta }),
     });
   }
 
   async markOfferCompleted(offerId: number): Promise<{ offer: RideOffer }> {
-    return this.updateOffer({ id: offerId, status: 'full' });
+    return this.request<{ offer: RideOffer }>(`/api/offers/${offerId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ action: 'complete' }),
+    });
   }
 
   async deleteOffer(offerId: number): Promise<{ deleted: true }> {
@@ -335,37 +362,18 @@ export class HttpApiClient implements RideMateApiClient {
   }
 
   async listBookings(): Promise<SeatBooking[]> {
-    try {
-      const data = await this.request<{ bookings: SeatBooking[] }>('/api/bookings');
-      return data.bookings ?? [];
-    } catch {
-      return [];
-    }
+    const data = await this.request<{ bookings: SeatBooking[] }>('/api/bookings');
+    return data.bookings ?? [];
   }
 
   async createBookingRequest(payload: CreateBookingPayload) {
-    const conv = await this.startConversation({
-      offerId: payload.offerId,
-      initialMessage: payload.note,
-    });
-    return {
-      conversationId: conv.conversationId,
-      booking: {
-        id: Date.now(),
-        offerId: payload.offerId,
-        conversationId: conv.conversationId,
-        passengerId: 0,
-        passenger: { id: 0, firstName: '', schoolName: '' },
-        driverId: 0,
-        seatsRequested: payload.seatsRequested,
-        meetingSpotId: payload.meetingSpotId,
-        meetingSpotLabel: payload.meetingSpotLabel,
-        note: payload.note,
-        status: 'pending' as const,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      },
-    };
+    return this.request<{ booking: SeatBooking; conversationId: number }>(
+      '/api/bookings',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
   }
 
   async transitionBooking(bookingId: number, action: BookingTransitionAction) {
@@ -422,8 +430,11 @@ export class HttpApiClient implements RideMateApiClient {
     );
   }
 
-  async markConversationRead(): Promise<void> {
-    // Supported natively once backend read_at column is added
+  async markConversationRead(conversationId: number): Promise<void> {
+    await this.request<{ readAt: string }>(
+      `/api/conversations/${conversationId}/read`,
+      { method: 'POST' }
+    );
   }
 
   async getDriverProfile(driverId: number): Promise<DriverTrackRecord | null> {
@@ -432,8 +443,9 @@ export class HttpApiClient implements RideMateApiClient {
         `/api/drivers/${driverId}`
       );
       return data.driver ?? null;
-    } catch {
-      return null;
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) return null;
+      throw err;
     }
   }
 
@@ -445,7 +457,14 @@ export class HttpApiClient implements RideMateApiClient {
   }) {
     return this.request<{ review: DriverReview }>(
       `/api/drivers/${params.driverId}/reviews`,
-      { method: 'POST', body: JSON.stringify(params) }
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          bookingId: params.bookingId,
+          rating: params.rating,
+          comment: params.comment,
+        }),
+      }
     );
   }
 
@@ -469,13 +488,18 @@ export class HttpApiClient implements RideMateApiClient {
     reason: ReportReason;
     details?: string;
   }) {
-    const data = await this.request<{ report: AdminReportItem }>('/api/reports', {
+    const data = await this.request<{
+      report: AdminReportItem;
+      caseRef?: string;
+    }>('/api/reports', {
       method: 'POST',
       body: JSON.stringify(params),
     });
     return {
       report: data.report,
-      caseRef: formatSafetyCaseReference(params.targetType, data.report.id),
+      caseRef:
+        data.caseRef ??
+        formatSafetyCaseReference(params.targetType, data.report.id),
     };
   }
 
@@ -512,15 +536,17 @@ export class HttpApiClient implements RideMateApiClient {
     commuteRole?: 'driver' | 'passenger' | 'both';
     locale?: Locale;
   }) {
-    const data = await this.request<{ sequence: NurturingStep[] }>(
+    return this.request<{ enrolled: boolean; sequence: NurturingStep[] }>(
       '/api/nurturing',
       { method: 'POST', body: JSON.stringify(params) }
     );
-    return { enrolled: true, sequence: data.sequence ?? [] };
   }
 
   async listCorridorAlerts(): Promise<CorridorAlertItem[]> {
-    return [];
+    const data = await this.request<{ alerts: CorridorAlertItem[] }>(
+      '/api/corridor-alerts'
+    );
+    return data.alerts ?? [];
   }
 
   async createCorridorAlert(params: {
@@ -528,11 +554,11 @@ export class HttpApiClient implements RideMateApiClient {
     destination: string;
     campus?: string;
   }): Promise<CorridorAlertItem> {
-    return {
-      id: `alert-${Date.now()}`,
-      ...params,
-      createdAt: new Date().toISOString(),
-    };
+    const data = await this.request<{ alert: CorridorAlertItem }>(
+      '/api/corridor-alerts',
+      { method: 'POST', body: JSON.stringify(params) }
+    );
+    return data.alert;
   }
 
   async getMeetingSpots(params: {

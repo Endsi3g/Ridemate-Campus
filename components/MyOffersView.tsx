@@ -27,6 +27,7 @@ import { Badge } from '@/components/ui/badge';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorBanner } from '@/components/ui/error-banner';
+import { Skeleton } from '@/components/ui/skeleton';
 import { getApiClient, type ApiError } from '@/lib/api/client';
 import { formatRideDate, formatRideTime24 } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
@@ -36,7 +37,8 @@ type TabKey = 'upcoming' | 'pending' | 'past';
 export function MyOffersView() {
   const router = useRouter();
   const { t, locale } = useThemeLocale();
-  const { currentUser, myOffers, bookings, refreshAll } = useRideMateStore();
+  const { currentUser, sessionReady, myOffers, bookings, refreshAll } =
+    useRideMateStore();
   const { pushToast } = useToast();
   const { track } = useAnalytics();
   const api = getApiClient();
@@ -44,6 +46,7 @@ export function MyOffersView() {
   const [activeTab, setActiveTab] = useState<TabKey>('upcoming');
   const [busyId, setBusyId] = useState<number | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<RideOffer | null>(null);
+  const [completeTarget, setCompleteTarget] = useState<RideOffer | null>(null);
   const [declineTarget, setDeclineTarget] = useState<SeatBooking | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -87,6 +90,21 @@ export function MyOffersView() {
       acceptance: rate,
     };
   }, [bookings, currentUser, upcomingOffers, pendingBookings, pastOffers]);
+
+  if (!sessionReady) {
+    return (
+      <div className="mx-auto max-w-[1280px] space-y-6 px-4 py-10 sm:px-6">
+        <Skeleton className="h-9 w-56" />
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <Skeleton className="h-24 w-full" />
+          <Skeleton className="h-24 w-full" />
+          <Skeleton className="h-24 w-full" />
+          <Skeleton className="h-24 w-full" />
+        </div>
+        <Skeleton className="h-44 w-full" />
+      </div>
+    );
+  }
 
   if (!currentUser) {
     return (
@@ -348,16 +366,7 @@ export function MyOffersView() {
                           variant="outline"
                           size="compact"
                           loading={isBusy}
-                          onClick={() =>
-                            void runAction(offer.id, async () => {
-                              await api.markOfferCompleted(offer.id);
-                              track('ride_completed', { offerId: offer.id });
-                              pushToast({
-                                message: t.booking.systemEvents.ride_completed(),
-                                variant: 'success',
-                              });
-                            })
-                          }
+                          onClick={() => setCompleteTarget(offer)}
                         >
                           <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                           {t.myOffers.markCompleted}
@@ -454,7 +463,7 @@ export function MyOffersView() {
 
                       <div className="flex flex-wrap items-center gap-2">
                         <Button
-                          variant="primary"
+                          variant="outline"
                           size="compact"
                           loading={isBusy}
                           onClick={() =>
@@ -572,6 +581,35 @@ export function MyOffersView() {
           )}
         </div>
       )}
+
+      {/* Complete Ride Confirmation Dialog */}
+      <ConfirmDialog
+        open={Boolean(completeTarget)}
+        onOpenChange={(open) => !open && setCompleteTarget(null)}
+        title={t.myOffers.markCompleted}
+        description={
+          completeTarget
+            ? `${completeTarget.departure} → ${completeTarget.destination}`
+            : ''
+        }
+        confirmLabel={t.myOffers.markCompleted}
+        cancelLabel={t.common.cancel}
+        destructive={false}
+        loading={Boolean(completeTarget && busyId === completeTarget.id)}
+        onConfirm={async () => {
+          if (!completeTarget) return;
+          const id = completeTarget.id;
+          await runAction(id, async () => {
+            await api.markOfferCompleted(id);
+            track('ride_completed', { offerId: id });
+            pushToast({
+              message: t.booking.systemEvents.ride_completed(),
+              variant: 'success',
+            });
+          });
+          setCompleteTarget(null);
+        }}
+      />
 
       {/* Delete Ride Confirmation Dialog */}
       <ConfirmDialog

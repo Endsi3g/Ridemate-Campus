@@ -45,7 +45,7 @@ export interface CampusSpot {
   transitNote?: string;
 }
 
-export const ADMIN_EMAILS = ['kbelceus776@gmail.com', 'admin@ridemate.campus'];
+export const ADMIN_EMAILS = ['admin@ridemate.campus'];
 
 export const MAX_NEW_CONVERSATIONS_PER_HOUR = 5;
 export const MAX_DESCRIPTION_LENGTH = 500;

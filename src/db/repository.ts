@@ -1,10 +1,21 @@
-import { and, desc, eq, gte, inArray, isNull, like, or } from 'drizzle-orm';
+import {
+  and,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  like,
+  or,
+} from 'drizzle-orm';
 import { db, withDbRetry } from './index.ts';
 import {
   blocks,
+  bookings,
   conversations,
+  driverReviews,
   favorites,
-  messages,
   offers,
   reports,
   schools,
@@ -12,14 +23,293 @@ import {
 } from './schema.ts';
 import {
   computeEffectiveOfferStatus,
+  computeHaversineKm,
+  getMontrealDateString,
   OfferStatus,
   sanitizePublicUser,
   sortFavoriteOffers,
+  type WeekdayCode,
 } from '../../lib/ridemate-rules.ts';
+import type { RideOffer, SeatBooking } from '../../components/types';
+import { logger } from '../lib/logger.ts';
 
 let seedPromise: Promise<void> | null = null;
 
+function normalizeFold(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+const VALID_WEEKDAYS = new Set<WeekdayCode>([
+  'mon',
+  'tue',
+  'wed',
+  'thu',
+  'fri',
+]);
+
+function parseRecurrenceDays(raw: string | null | undefined): WeekdayCode[] {
+  if (!raw) return [];
+  return raw
+    .split(',')
+    .map((v) => v.trim().toLowerCase() as WeekdayCode)
+    .filter((code) => VALID_WEEKDAYS.has(code));
+}
+
+interface DriverAggregate {
+  rating?: number;
+  reviewCount: number;
+  completedRides: number;
+}
+
+export async function loadDriverAggregates(
+  authorIds: number[]
+): Promise<Map<number, DriverAggregate>> {
+  const uniqueIds = [...new Set(authorIds.filter((id) => id > 0))];
+  const map = new Map<number, DriverAggregate>();
+  if (uniqueIds.length === 0) return map;
+
+  const [reviewRows, completedOfferRows] = await Promise.all([
+    db
+      .select({
+        driverId: driverReviews.driverId,
+        rating: driverReviews.rating,
+      })
+      .from(driverReviews)
+      .where(inArray(driverReviews.driverId, uniqueIds)),
+    db
+      .select({
+        authorId: offers.authorId,
+        id: offers.id,
+      })
+      .from(offers)
+      .where(
+        and(
+          inArray(offers.authorId, uniqueIds),
+          isNotNull(offers.completedAt)
+        )
+      ),
+  ]);
+
+  const ratingBuckets = new Map<number, { sum: number; count: number }>();
+  for (const r of reviewRows) {
+    const bucket = ratingBuckets.get(r.driverId) ?? { sum: 0, count: 0 };
+    bucket.sum += r.rating;
+    bucket.count += 1;
+    ratingBuckets.set(r.driverId, bucket);
+  }
+
+  const completedCounts = new Map<number, number>();
+  for (const o of completedOfferRows) {
+    completedCounts.set(o.authorId, (completedCounts.get(o.authorId) ?? 0) + 1);
+  }
+
+  for (const id of uniqueIds) {
+    const rb = ratingBuckets.get(id);
+    map.set(id, {
+      rating:
+        rb && rb.count > 0
+          ? Number((rb.sum / rb.count).toFixed(1))
+          : undefined,
+      reviewCount: rb?.count ?? 0,
+      completedRides: completedCounts.get(id) ?? 0,
+    });
+  }
+
+  return map;
+}
+
+export async function loadPendingBookingCounts(
+  offerIds: number[]
+): Promise<Map<number, number>> {
+  const uniqueIds = [...new Set(offerIds.filter((id) => id > 0))];
+  const map = new Map<number, number>();
+  if (uniqueIds.length === 0) return map;
+
+  const pendingRows = await db
+    .select({ offerId: bookings.offerId })
+    .from(bookings)
+    .where(
+      and(
+        inArray(bookings.offerId, uniqueIds),
+        eq(bookings.status, 'pending')
+      )
+    );
+
+  for (const row of pendingRows) {
+    map.set(row.offerId, (map.get(row.offerId) ?? 0) + 1);
+  }
+  return map;
+}
+
+export function serializeOfferRow(params: {
+  offer: typeof offers.$inferSelect;
+  author: typeof users.$inferSelect;
+  schoolName: string | null;
+  aggregate?: DriverAggregate;
+  pendingRequestsCount?: number;
+  now?: Date;
+}): RideOffer {
+  const { offer, author, schoolName, aggregate, pendingRequestsCount, now } =
+    params;
+  const effectiveStatus = computeEffectiveOfferStatus(
+    offer.status as OfferStatus,
+    offer.departureTime,
+    now ?? new Date()
+  );
+
+  const computedKm =
+    typeof offer.estimatedKm === 'number' && offer.estimatedKm > 0
+      ? offer.estimatedKm
+      : typeof offer.departureLat === 'number' &&
+          typeof offer.departureLng === 'number' &&
+          typeof offer.destinationLat === 'number' &&
+          typeof offer.destinationLng === 'number'
+        ? Math.max(
+            2,
+            Math.round(
+              computeHaversineKm(
+                { lat: offer.departureLat, lng: offer.departureLng },
+                { lat: offer.destinationLat, lng: offer.destinationLng }
+              ) * 1.25
+            )
+          )
+        : undefined;
+
+  return {
+    id: offer.id,
+    authorId: offer.authorId,
+    departure: offer.departure,
+    destination: offer.destination,
+    departureLat: offer.departureLat,
+    departureLng: offer.departureLng,
+    destinationLat: offer.destinationLat,
+    destinationLng: offer.destinationLng,
+    departureTime: offer.departureTime.toISOString(),
+    seats: offer.seats,
+    description: offer.description,
+    vehicleModel: offer.vehicleModel || 'Véhicule personnel',
+    vehicleColor: offer.vehicleColor || '',
+    photoUrl: offer.photoUrl ?? null,
+    ridePreferences: offer.ridePreferences
+      ? offer.ridePreferences.split(',').filter(Boolean)
+      : [],
+    status: effectiveStatus,
+    createdAt: offer.createdAt.toISOString(),
+    recurrenceDays: parseRecurrenceDays(offer.recurrenceDays),
+    returnOfferId: offer.returnOfferId ?? null,
+    seriesId: offer.seriesId ?? null,
+    completedAt: offer.completedAt ? offer.completedAt.toISOString() : null,
+    estimatedKm: computedKm,
+    pendingRequestsCount: pendingRequestsCount ?? 0,
+    author: {
+      ...sanitizePublicUser({
+        id: author.id,
+        firstName: author.firstName,
+        schoolName: schoolName ?? 'Campus',
+        emailVerified: author.emailVerified,
+      }),
+      avatarUrl: author.avatarUrl ?? null,
+      rating: aggregate?.rating,
+      reviewCount: aggregate?.reviewCount ?? 0,
+      completedRides: aggregate?.completedRides ?? 0,
+    },
+  };
+}
+
+export async function getSerializedOfferById(
+  offerId: number,
+  viewerId?: number | null
+): Promise<RideOffer | null> {
+  const rows = await db
+    .select({ offer: offers, author: users, school: schools })
+    .from(offers)
+    .innerJoin(users, eq(offers.authorId, users.id))
+    .leftJoin(schools, eq(users.schoolId, schools.id))
+    .where(eq(offers.id, offerId))
+    .limit(1);
+
+  if (
+    rows.length === 0 ||
+    rows[0].offer.status === 'deleted' ||
+    rows[0].author.deletedAt
+  ) {
+    return null;
+  }
+
+  const row = rows[0];
+  if (viewerId && viewerId !== row.offer.authorId) {
+    const blocked = await getBlockedUserIdsFor(viewerId);
+    if (blocked.has(row.offer.authorId)) {
+      return null;
+    }
+  }
+
+  const [aggregates, pendingCounts] = await Promise.all([
+    loadDriverAggregates([row.offer.authorId]),
+    loadPendingBookingCounts([row.offer.id]),
+  ]);
+
+  return serializeOfferRow({
+    offer: row.offer,
+    author: row.author,
+    schoolName: row.school?.name ?? 'Campus',
+    aggregate: aggregates.get(row.offer.authorId),
+    pendingRequestsCount: pendingCounts.get(row.offer.id) ?? 0,
+  });
+}
+
+export async function serializeBookingRow(
+  bookingRow: typeof bookings.$inferSelect
+): Promise<SeatBooking> {
+  const [passengerRows] = await Promise.all([
+    db
+      .select({ user: users, school: schools })
+      .from(users)
+      .leftJoin(schools, eq(users.schoolId, schools.id))
+      .where(eq(users.id, bookingRow.passengerId))
+      .limit(1),
+  ]);
+
+  const p = passengerRows[0];
+  return {
+    id: bookingRow.id,
+    offerId: bookingRow.offerId,
+    conversationId: bookingRow.conversationId,
+    passengerId: bookingRow.passengerId,
+    passenger: {
+      id: p?.user.id ?? bookingRow.passengerId,
+      firstName: p?.user.firstName ?? 'Étudiant',
+      schoolName: p?.school?.name ?? 'Campus',
+      emailVerified: p?.user.emailVerified ?? false,
+      avatarUrl: p?.user.avatarUrl ?? null,
+    },
+    driverId: bookingRow.driverId,
+    seatsRequested: bookingRow.seatsRequested,
+    meetingSpotId: bookingRow.meetingSpotId,
+    meetingSpotLabel: bookingRow.meetingSpotLabel,
+    note: bookingRow.note,
+    status: bookingRow.status as SeatBooking['status'],
+    cancellationKind:
+      (bookingRow.cancellationKind as SeatBooking['cancellationKind']) ?? null,
+    reviewedByPassenger: bookingRow.reviewedByPassenger,
+    createdAt: bookingRow.createdAt.toISOString(),
+    updatedAt: bookingRow.updatedAt.toISOString(),
+  };
+}
+
 export async function ensureSeedData(): Promise<void> {
+  // Never run automatic dev seeding on live production traffic unless explicitly enabled
+  if (
+    process.env.NODE_ENV === 'production' &&
+    process.env.ALLOW_RUNTIME_SEED !== 'true'
+  ) {
+    return;
+  }
+
   if (seedPromise) return seedPromise;
   seedPromise = (async () => {
     try {
@@ -35,14 +325,16 @@ export async function ensureSeedData(): Promise<void> {
             {
               name: 'Université de Montréal',
               emailDomains: 'umontreal.ca,ridemate.campus',
-              campusLocation: 'Pavillon Roger-Gaudry — 2900 boul. Édouard-Montpetit',
+              campusLocation:
+                'Pavillon Roger-Gaudry — 2900 boul. Édouard-Montpetit',
               lat: 45.5017,
               lng: -73.6157,
             },
             {
               name: 'Polytechnique Montréal',
               emailDomains: 'polymtl.ca',
-              campusLocation: 'Pavillon Principal — 2500 chemin de Polytechnique',
+              campusLocation:
+                'Pavillon Principal — 2500 chemin de Polytechnique',
               lat: 45.5048,
               lng: -73.6132,
             },
@@ -70,7 +362,8 @@ export async function ensureSeedData(): Promise<void> {
             {
               name: 'UQAM',
               emailDomains: 'uqam.ca,courrier.uqam.ca',
-              campusLocation: 'Pavillon Judith-Jasmin — 405 rue Sainte-Catherine E.',
+              campusLocation:
+                'Pavillon Judith-Jasmin — 405 rue Sainte-Catherine E.',
               lat: 45.5137,
               lng: -73.5612,
             },
@@ -89,7 +382,6 @@ export async function ensureSeedData(): Promise<void> {
 
       const existingOffers = await db.select().from(offers).limit(1);
       if (existingOffers.length > 0) {
-        // Ensure pilot campus offers stay upcoming when testing on future dates
         const now = new Date();
         const openUpcoming = await db
           .select({ id: offers.id })
@@ -138,7 +430,6 @@ export async function ensureSeedData(): Promise<void> {
         return;
       }
 
-      // Seed pilot student drivers (real records in Cloud SQL for initial campus pilot)
       const seedDrivers = [
         {
           uid: 'pilot-driver-camille',
@@ -187,7 +478,6 @@ export async function ensureSeedData(): Promise<void> {
         driverIds[d.uid] = u.id;
       }
 
-      // Create upcoming future dates relative to current time so offers never appear expired
       const futureAt = (daysAhead: number, hour: number, minute: number) => {
         const dt = new Date();
         dt.setDate(dt.getDate() + daysAhead);
@@ -264,34 +554,19 @@ export async function ensureSeedData(): Promise<void> {
           ridePreferences: 'non_fumeur,musique_calme',
           status: 'open',
         },
-        {
-          authorId: driverIds['pilot-driver-camille'],
-          departure: 'Gare de banlieue Saint-Bruno / Promenades',
-          destination: 'Campus MIL — Université de Montréal',
-          departureLat: 45.5313,
-          departureLng: -73.3526,
-          destinationLat: 45.5227,
-          destinationLng: -73.6194,
-          departureTime: futureAt(3, 9, 10),
-          seats: 3,
-          description:
-            'Je passe par la 116 puis le pont Jacques-Cartier. Parfait pour les cours de 10 h au Campus MIL.',
-          vehicleModel: 'Hyundai Kona 2023',
-          vehicleColor: 'Argent',
-          ridePreferences: 'non_fumeur,bagages',
-          status: 'open',
-        },
       ]);
     } catch (error) {
       seedPromise = null;
-      console.error('Seed check error:', error);
+      logger.warn('Seed check error', { error });
     }
   })();
 
   return seedPromise;
 }
 
-export async function getBlockedUserIdsFor(userId: number): Promise<Set<number>> {
+export async function getBlockedUserIdsFor(
+  userId: number
+): Promise<Set<number>> {
   try {
     const rows = await withDbRetry(() =>
       db
@@ -306,7 +581,7 @@ export async function getBlockedUserIdsFor(userId: number): Promise<Set<number>>
     }
     return blocked;
   } catch (error) {
-    console.error('Failed to query blocks:', error);
+    logger.error('Failed to query blocks', { error });
     throw new Error('Unable to verify block list.', { cause: error });
   }
 }
@@ -318,7 +593,7 @@ export async function listAllSchools() {
       return await db.select().from(schools);
     });
   } catch (error) {
-    console.error('Failed to load schools:', error);
+    logger.error('Failed to load schools', { error });
     throw new Error('Unable to load campus list.', { cause: error });
   }
 }
@@ -328,14 +603,15 @@ export async function listPublicOffers(params: {
   departure?: string;
   destination?: string;
   date?: string;
-}) {
+  limit?: number;
+}): Promise<RideOffer[]> {
   try {
     return await withDbRetry(async () => {
       await ensureSeedData();
       const now = new Date();
+      const cap = Math.min(Math.max(params.limit ?? 150, 1), 250);
 
-      // Auto-expire past open offers in DB (F4)
-      const allOpen = await db
+      const upcomingRows = await db
         .select({
           offer: offers,
           author: users,
@@ -344,97 +620,66 @@ export async function listPublicOffers(params: {
         .from(offers)
         .innerJoin(users, eq(offers.authorId, users.id))
         .leftJoin(schools, eq(users.schoolId, schools.id))
-        .where(and(eq(offers.status, 'open'), isNull(users.deletedAt)));
+        .where(
+          and(
+            inArray(offers.status, ['open', 'full']),
+            gte(offers.departureTime, now),
+            isNull(users.deletedAt)
+          )
+        )
+        .limit(cap);
 
-    const expiredIds: number[] = [];
-    const activeRows = [];
+      const blockedSet = params.viewerId
+        ? await getBlockedUserIdsFor(params.viewerId)
+        : new Set<number>();
 
-    for (const row of allOpen) {
-      const effective = computeEffectiveOfferStatus(
-        row.offer.status as OfferStatus,
-        row.offer.departureTime,
-        now
-      );
-      if (effective === 'expired') {
-        expiredIds.push(row.offer.id);
-      } else {
-        activeRows.push(row);
-      }
-    }
+      const depQuery = normalizeFold(params.departure ?? '');
+      const destQuery = normalizeFold(params.destination ?? '');
+      const dateQuery = (params.date ?? '').trim();
 
-    if (expiredIds.length > 0) {
-      await db
-        .update(offers)
-        .set({ status: 'expired' })
-        .where(inArray(offers.id, expiredIds));
-    }
-
-    const blockedSet = params.viewerId
-      ? await getBlockedUserIdsFor(params.viewerId)
-      : new Set<number>();
-
-    const depQuery = (params.departure ?? '').trim().toLowerCase();
-    const destQuery = (params.destination ?? '').trim().toLowerCase();
-    const dateQuery = (params.date ?? '').trim();
-
-    return activeRows
-      .filter(({ offer }) => {
+      const filtered = upcomingRows.filter(({ offer }) => {
         if (blockedSet.has(offer.authorId)) return false;
-        if (depQuery && !offer.departure.toLowerCase().includes(depQuery)) {
+        if (depQuery && !normalizeFold(offer.departure).includes(depQuery)) {
           return false;
         }
-        if (destQuery && !offer.destination.toLowerCase().includes(destQuery)) {
+        if (destQuery && !normalizeFold(offer.destination).includes(destQuery)) {
           return false;
         }
         if (dateQuery) {
-          const d = new Date(offer.departureTime);
-          const yyyy = d.getFullYear();
-          const mm = String(d.getMonth() + 1).padStart(2, '0');
-          const dd = String(d.getDate()).padStart(2, '0');
-          if (`${yyyy}-${mm}-${dd}` !== dateQuery) return false;
+          const montrealDate = getMontrealDateString(offer.departureTime);
+          if (montrealDate !== dateQuery) return false;
         }
         return true;
-      })
-      .sort(
-        (a, b) =>
-          new Date(a.offer.departureTime).getTime() -
-          new Date(b.offer.departureTime).getTime()
-      )
-      .map(({ offer, author, school }) => ({
-        id: offer.id,
-        authorId: offer.authorId,
-        departure: offer.departure,
-        destination: offer.destination,
-        departureLat: offer.departureLat,
-        departureLng: offer.departureLng,
-        destinationLat: offer.destinationLat,
-        destinationLng: offer.destinationLng,
-        departureTime: offer.departureTime.toISOString(),
-        seats: offer.seats,
-        description: offer.description,
-        vehicleModel: offer.vehicleModel || 'Véhicule personnel',
-        vehicleColor: offer.vehicleColor || '',
-        photoUrl: offer.photoUrl ?? null,
-        ridePreferences: offer.ridePreferences
-          ? offer.ridePreferences.split(',').filter(Boolean)
-          : [],
-        status: offer.status as OfferStatus,
-        createdAt: offer.createdAt.toISOString(),
-        author: sanitizePublicUser({
-          id: author.id,
-          firstName: author.firstName,
-          schoolName: school?.name ?? 'Campus',
-          emailVerified: author.emailVerified,
-        }),
-      }));
+      });
+
+      const [aggregates, pendingCounts] = await Promise.all([
+        loadDriverAggregates(filtered.map((r) => r.offer.authorId)),
+        loadPendingBookingCounts(filtered.map((r) => r.offer.id)),
+      ]);
+
+      return filtered
+        .sort(
+          (a, b) =>
+            a.offer.departureTime.getTime() - b.offer.departureTime.getTime()
+        )
+        .map(({ offer, author, school }) =>
+          serializeOfferRow({
+            offer,
+            author,
+            schoolName: school?.name ?? 'Campus',
+            aggregate: aggregates.get(offer.authorId),
+            pendingRequestsCount: pendingCounts.get(offer.id) ?? 0,
+            now,
+          })
+        );
     });
   } catch (error) {
-    console.error('Failed to list public offers:', error);
+    logger.error('Failed to list public offers', { error });
     throw new Error('Unable to load ride offers.', { cause: error });
   }
 }
 
-export async function listUserOwnOffers(userId: number) {
+export async function listUserOwnOffers(userId: number): Promise<RideOffer[]> {
   try {
     await ensureSeedData();
     const now = new Date();
@@ -450,44 +695,24 @@ export async function listUserOwnOffers(userId: number) {
       .where(eq(offers.authorId, userId))
       .orderBy(desc(offers.departureTime));
 
-    return rows
-      .filter((r) => r.offer.status !== 'deleted')
-      .map(({ offer, author, school }) => {
-        const effectiveStatus = computeEffectiveOfferStatus(
-          offer.status as OfferStatus,
-          offer.departureTime,
-          now
-        );
-        return {
-          id: offer.id,
-          authorId: offer.authorId,
-          departure: offer.departure,
-          destination: offer.destination,
-          departureLat: offer.departureLat,
-          departureLng: offer.departureLng,
-          destinationLat: offer.destinationLat,
-          destinationLng: offer.destinationLng,
-          departureTime: offer.departureTime.toISOString(),
-          seats: offer.seats,
-          description: offer.description,
-          vehicleModel: offer.vehicleModel || 'Véhicule personnel',
-          vehicleColor: offer.vehicleColor || '',
-          photoUrl: offer.photoUrl ?? null,
-          ridePreferences: offer.ridePreferences
-            ? offer.ridePreferences.split(',').filter(Boolean)
-            : [],
-          status: effectiveStatus,
-          createdAt: offer.createdAt.toISOString(),
-          author: sanitizePublicUser({
-            id: author.id,
-            firstName: author.firstName,
-            schoolName: school?.name ?? 'Campus',
-            emailVerified: author.emailVerified,
-          }),
-        };
-      });
+    const visible = rows.filter((r) => r.offer.status !== 'deleted');
+    const [aggregates, pendingCounts] = await Promise.all([
+      loadDriverAggregates([userId]),
+      loadPendingBookingCounts(visible.map((r) => r.offer.id)),
+    ]);
+
+    return visible.map(({ offer, author, school }) =>
+      serializeOfferRow({
+        offer,
+        author,
+        schoolName: school?.name ?? 'Campus',
+        aggregate: aggregates.get(offer.authorId),
+        pendingRequestsCount: pendingCounts.get(offer.id) ?? 0,
+        now,
+      })
+    );
   } catch (error) {
-    console.error('Failed to list user offers:', error);
+    logger.error('Failed to list user offers', { error });
     throw new Error('Unable to load your ride offers.', { cause: error });
   }
 }
@@ -528,12 +753,14 @@ export async function listReportsForAdmin() {
       reporterFirstName: reporter.firstName,
     }));
   } catch (error) {
-    console.error('Failed to list reports:', error);
+    logger.error('Failed to list reports', { error });
     throw new Error('Unable to load moderation reports.', { cause: error });
   }
 }
 
-export async function listUserFavoriteOffers(userId: number) {
+export async function listUserFavoriteOffers(
+  userId: number
+): Promise<RideOffer[]> {
   try {
     await ensureSeedData();
     const now = new Date();
@@ -552,49 +779,30 @@ export async function listUserFavoriteOffers(userId: number) {
       .leftJoin(schools, eq(users.schoolId, schools.id))
       .where(and(eq(favorites.userId, userId), isNull(users.deletedAt)));
 
-    const mapped = rows
-      .filter(
-        ({ offer }) =>
-          offer.status !== 'deleted' && !blockedSet.has(offer.authorId)
-      )
-      .map(({ offer, author, school }) => {
-        const effectiveStatus = computeEffectiveOfferStatus(
-          offer.status as OfferStatus,
-          offer.departureTime,
-          now
-        );
-        return {
-          id: offer.id,
-          authorId: offer.authorId,
-          departure: offer.departure,
-          destination: offer.destination,
-          departureLat: offer.departureLat,
-          departureLng: offer.departureLng,
-          destinationLat: offer.destinationLat,
-          destinationLng: offer.destinationLng,
-          departureTime: offer.departureTime.toISOString(),
-          seats: offer.seats,
-          description: offer.description,
-          vehicleModel: offer.vehicleModel || 'Véhicule personnel',
-          vehicleColor: offer.vehicleColor || '',
-          photoUrl: offer.photoUrl ?? null,
-          ridePreferences: offer.ridePreferences
-            ? offer.ridePreferences.split(',').filter(Boolean)
-            : [],
-          status: effectiveStatus,
-          createdAt: offer.createdAt.toISOString(),
-          author: sanitizePublicUser({
-            id: author.id,
-            firstName: author.firstName,
-            schoolName: school?.name ?? 'Campus',
-            emailVerified: author.emailVerified,
-          }),
-        };
-      });
+    const visible = rows.filter(
+      ({ offer }) =>
+        offer.status !== 'deleted' && !blockedSet.has(offer.authorId)
+    );
+
+    const [aggregates, pendingCounts] = await Promise.all([
+      loadDriverAggregates(visible.map((r) => r.offer.authorId)),
+      loadPendingBookingCounts(visible.map((r) => r.offer.id)),
+    ]);
+
+    const mapped = visible.map(({ offer, author, school }) =>
+      serializeOfferRow({
+        offer,
+        author,
+        schoolName: school?.name ?? 'Campus',
+        aggregate: aggregates.get(offer.authorId),
+        pendingRequestsCount: pendingCounts.get(offer.id) ?? 0,
+        now,
+      })
+    );
 
     return sortFavoriteOffers(mapped, now);
   } catch (error) {
-    console.error('Failed to list favorite offers:', error);
+    logger.error('Failed to list favorite offers', { error });
     throw new Error('Unable to load favorite offers.', { cause: error });
   }
 }

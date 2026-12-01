@@ -1,62 +1,75 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
+import { z } from 'zod';
 import { db } from '../../../src/db/index.ts';
-import { reports } from '../../../src/db/schema.ts';
+import { reports, users } from '../../../src/db/schema.ts';
 import { resolveAuthFromRequest } from '../../../src/lib/auth-server.ts';
 import { listReportsForAdmin } from '../../../src/db/repository.ts';
-
-const ALLOWED_REASONS = new Set([
-  'unsafe_behavior',
-  'commercial_profit',
-  'spam_or_fake',
-  'harassment',
-  'inaccurate_info',
-  'other',
-]);
+import {
+  formatSafetyCaseReference,
+  type ReportTargetType,
+} from '../../../lib/ridemate-rules.ts';
+import {
+  apiError,
+  getRequestId,
+  parseJsonBody,
+} from '../../../src/lib/api-utils.ts';
+import { logger } from '../../../src/lib/logger.ts';
 
 export const dynamic = 'force-dynamic';
 
+const CreateReportSchema = z.object({
+  targetType: z.enum(['offer', 'message', 'user']),
+  targetId: z.number().int().positive(),
+  reason: z.enum([
+    'unsafe_behavior',
+    'commercial_profit',
+    'spam_or_fake',
+    'harassment',
+    'inaccurate_info',
+    'other',
+  ]),
+  details: z.string().trim().max(500).optional().default(''),
+});
+
+const PatchReportSchema = z.object({
+  id: z.number().int().positive(),
+  status: z.enum(['reviewed', 'resolved']),
+});
+
 export async function GET(req: NextRequest) {
+  const requestId = getRequestId(req);
   try {
     const authUser = await resolveAuthFromRequest(req);
     if (!authUser) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      return apiError('unauthorized', 401, { requestId });
     }
     if (authUser.role !== 'admin') {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      return apiError('forbidden', 403, { requestId });
     }
 
     const items = await listReportsForAdmin();
     return NextResponse.json({ reports: items });
   } catch (error) {
-    console.error('GET /api/reports error:', error);
-    return NextResponse.json(
-      { error: 'Unable to load reports.' },
-      { status: 500 }
-    );
+    logger.error('GET /api/reports error', { requestId, error });
+    return apiError('reports_load_failed', 500, {
+      message: 'Unable to load reports.',
+      requestId,
+    });
   }
 }
 
 export async function POST(req: NextRequest) {
+  const requestId = getRequestId(req);
   try {
     const authUser = await resolveAuthFromRequest(req);
     if (!authUser) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      return apiError('unauthorized', 401, { requestId });
     }
 
-    const body = await req.json();
-    const targetType = body.targetType === 'message' ? 'message' : 'offer';
-    const targetId = Number(body.targetId);
-    const reason =
-      typeof body.reason === 'string' && ALLOWED_REASONS.has(body.reason)
-        ? body.reason
-        : 'other';
-    const details =
-      typeof body.details === 'string' ? body.details.trim().slice(0, 500) : '';
-
-    if (!Number.isInteger(targetId) || targetId <= 0) {
-      return NextResponse.json({ error: 'Invalid targetId' }, { status: 400 });
-    }
+    const parsed = await parseJsonBody(req, CreateReportSchema);
+    if (!parsed.ok) return parsed.response;
+    const { targetType, targetId, reason, details } = parsed.data;
 
     const [created] = await db
       .insert(reports)
@@ -70,61 +83,83 @@ export async function POST(req: NextRequest) {
       })
       .returning();
 
+    const caseRef = formatSafetyCaseReference(
+      targetType as ReportTargetType,
+      created.id
+    );
+
     return NextResponse.json(
       {
+        caseRef,
         report: {
-          ...created,
+          id: created.id,
+          targetType: created.targetType,
+          targetId: created.targetId,
+          reason: created.reason,
+          details: created.details,
+          status: created.status,
           createdAt: created.createdAt.toISOString(),
+          reporterFirstName: authUser.firstName,
         },
       },
       { status: 201 }
     );
   } catch (error) {
-    console.error('POST /api/reports error:', error);
-    return NextResponse.json(
-      { error: 'Unable to submit report.' },
-      { status: 500 }
-    );
+    logger.error('POST /api/reports error', { requestId, error });
+    return apiError('report_create_failed', 500, {
+      message: 'Unable to submit report.',
+      requestId,
+    });
   }
 }
 
 export async function PATCH(req: NextRequest) {
+  const requestId = getRequestId(req);
   try {
     const authUser = await resolveAuthFromRequest(req);
     if (!authUser) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      return apiError('unauthorized', 401, { requestId });
     }
     if (authUser.role !== 'admin') {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      return apiError('forbidden', 403, { requestId });
     }
 
-    const body = await req.json();
-    const reportId = Number(body.id);
-    const status =
-      body.status === 'reviewed' || body.status === 'resolved'
-        ? body.status
-        : null;
-
-    if (!Number.isInteger(reportId) || !status) {
-      return NextResponse.json({ error: 'Invalid parameters' }, { status: 400 });
-    }
+    const parsed = await parseJsonBody(req, PatchReportSchema);
+    if (!parsed.ok) return parsed.response;
 
     const [updated] = await db
       .update(reports)
-      .set({ status })
-      .where(eq(reports.id, reportId))
+      .set({ status: parsed.data.status })
+      .where(eq(reports.id, parsed.data.id))
       .returning();
 
     if (!updated) {
-      return NextResponse.json({ error: 'Report not found' }, { status: 404 });
+      return apiError('report_not_found', 404, { requestId });
     }
 
-    return NextResponse.json({ report: updated });
+    const [reporter] = await db
+      .select({ firstName: users.firstName })
+      .from(users)
+      .where(eq(users.id, updated.authorId))
+      .limit(1);
+
+    return NextResponse.json({
+      report: {
+        id: updated.id,
+        targetType: updated.targetType,
+        targetId: updated.targetId,
+        reason: updated.reason,
+        details: updated.details,
+        status: updated.status,
+        createdAt: updated.createdAt.toISOString(),
+        reporterFirstName: reporter?.firstName ?? 'Étudiant',
+      },
+    });
   } catch (error) {
-    console.error('PATCH /api/reports error:', error);
-    return NextResponse.json(
-      { error: 'Unable to update report.' },
-      { status: 500 }
-    );
+    logger.error('PATCH /api/reports error', { requestId, error });
+    return apiError('report_update_failed', 500, {
+      message: 'Unable to update report.',
+      requestId,
+    });
   }
 }

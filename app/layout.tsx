@@ -4,6 +4,7 @@ import './globals.css';
 import { cn } from '@/lib/utils';
 import { AppProviders } from '@/components/providers/AppProviders';
 import { AppShell } from '@/components/layout/AppShell';
+import { getPublicAppUrl } from '@/src/lib/env';
 
 const fraunces = Fraunces({
   subsets: ['latin'],
@@ -36,12 +37,20 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
+  metadataBase: new URL(getPublicAppUrl()),
   title: {
     default: 'RideMate Campus — Covoiturage étudiant gratuit et vérifié',
     template: '%s · RideMate Campus',
   },
   description:
     'Covoiturage gratuit, bilingue et sans commission entre étudiants d’universités et de cégeps du Québec — réservations confirmées, carte interactive et conformité Loi 25.',
+  alternates: {
+    canonical: '/',
+    languages: {
+      'fr-CA': '/',
+      'en-CA': '/',
+    },
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',

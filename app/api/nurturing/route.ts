@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
+import { z } from 'zod';
 import { db } from '../../../src/db/index.ts';
 import { nurturingLeads } from '../../../src/db/schema.ts';
 import { resolveAuthFromRequest } from '../../../src/lib/auth-server.ts';
@@ -8,23 +9,32 @@ import {
   normalizeEmail,
   type Locale,
 } from '../../../lib/ridemate-rules.ts';
+import {
+  apiError,
+  getRequestId,
+  parseJsonBody,
+} from '../../../src/lib/api-utils.ts';
+import { logger } from '../../../src/lib/logger.ts';
+import type { NurturingStep } from '../../../components/types';
 
 export const dynamic = 'force-dynamic';
 
-export interface NurturingStep {
-  step: number;
-  dayLabel: string;
-  subject: string;
-  summary: string;
-  status: 'sent' | 'scheduled';
-}
+const SubscribeNurturingSchema = z.object({
+  email: z.string().min(3).max(160),
+  firstName: z.string().trim().max(60).optional().default(''),
+  schoolName: z.string().trim().max(120).optional().default(''),
+  commuteRole: z.enum(['driver', 'passenger', 'both']).optional().default('both'),
+  locale: z.enum(['fr', 'en']).optional().default('fr'),
+});
 
 function buildNurturingSequence(
   locale: Locale,
   schoolName: string,
   commuteRole: string
 ): NurturingStep[] {
-  const campus = schoolName || (locale === 'fr' ? 'votre campus' : 'your campus');
+  const campus =
+    schoolName || (locale === 'fr' ? 'votre campus' : 'your campus');
+
   if (locale === 'en') {
     const roleTip =
       commuteRole === 'driver'
@@ -36,31 +46,31 @@ function buildNurturingSequence(
     return [
       {
         step: 1,
-        dayLabel: 'Day 0',
-        subject: `Welcome to RideMate Campus — ${campus}`,
+        dayOffset: 0,
+        title: `Welcome to RideMate Campus — ${campus}`,
         summary: `Quick campus onboarding checklist & verified safety guide. ${roleTip}`,
         status: 'sent',
       },
       {
         step: 2,
-        dayLabel: 'Day +2',
-        subject: `Live routes near ${campus} this week`,
+        dayOffset: 2,
+        title: `Live routes near ${campus} this week`,
         summary:
           'Curated digest of top student corridors (Metro Longueuil, Montmorency, REM Brossard → Campus).',
         status: 'scheduled',
       },
       {
         step: 3,
-        dayLabel: 'Day +5',
-        subject: 'Safe public pickup spots & Law 25 privacy guide',
+        dayOffset: 5,
+        title: 'Safe public pickup spots & Law 25 privacy guide',
         summary:
           'Best well-lit meeting areas around transit hubs and how your contact info stays hidden.',
         status: 'scheduled',
       },
       {
         step: 4,
-        dayLabel: 'Day +10',
-        subject: 'Invite 2 classmates & unlock instant mobile access',
+        dayOffset: 10,
+        title: 'Invite 2 classmates & unlock instant mobile access',
         summary:
           'Install RideMate Campus on your phone home screen and share your schedule with peers.',
         status: 'scheduled',
@@ -78,31 +88,31 @@ function buildNurturingSequence(
   return [
     {
       step: 1,
-      dayLabel: 'Jour 0',
-      subject: `Bienvenue sur RideMate Campus — ${campus}`,
+      dayOffset: 0,
+      title: `Bienvenue sur RideMate Campus — ${campus}`,
       summary: `Guide express de démarrage et réflexes sécurité sur le campus. ${roleTipFr}`,
       status: 'sent',
     },
     {
       step: 2,
-      dayLabel: 'Jour +2',
-      subject: `Trajets populaires vers ${campus} cette semaine`,
+      dayOffset: 2,
+      title: `Trajets populaires vers ${campus} cette semaine`,
       summary:
         'Sélection des corridors les plus actifs (Métro Longueuil, Montmorency, REM Brossard → Campus).',
       status: 'scheduled',
     },
     {
       step: 3,
-      dayLabel: 'Jour +5',
-      subject: 'Points de rencontre publics & protection Loi 25',
+      dayOffset: 5,
+      title: 'Points de rencontre publics & protection Loi 25',
       summary:
         'Nos lieux publics recommandés près des stations de métro et comment votre courriel reste protégé.',
       status: 'scheduled',
     },
     {
       step: 4,
-      dayLabel: 'Jour +10',
-      subject: 'Installez l’app mobile et partagez avec votre cohorte',
+      dayOffset: 10,
+      title: 'Installez l’app mobile et partagez avec votre cohorte',
       summary:
         'Ajoutez RideMate Campus sur votre écran d’accueil iOS/Android pour recevoir vos trajets en un geste.',
       status: 'scheduled',
@@ -111,6 +121,7 @@ function buildNurturingSequence(
 }
 
 export async function GET(req: NextRequest) {
+  const requestId = getRequestId(req);
   try {
     const locale: Locale =
       req.nextUrl.searchParams.get('locale') === 'en' ? 'en' : 'fr';
@@ -123,7 +134,11 @@ export async function GET(req: NextRequest) {
     }
 
     const existing = await db
-      .select()
+      .select({
+        schoolName: nurturingLeads.schoolName,
+        commuteRole: nurturingLeads.commuteRole,
+        unsubscribedAt: nurturingLeads.unsubscribedAt,
+      })
       .from(nurturingLeads)
       .where(eq(nurturingLeads.email, normalizeEmail(user.schoolEmail)))
       .limit(1);
@@ -131,80 +146,87 @@ export async function GET(req: NextRequest) {
     const lead = existing[0] ?? null;
     const school = lead?.schoolName || user.schoolName || '';
     const role = lead?.commuteRole || user.commuteRole || 'both';
+    const enrolled = Boolean(
+      (lead && !lead.unsubscribedAt) || user.nurturingOptIn
+    );
 
     return NextResponse.json({
-      enrolled: Boolean(lead) || user.nurturingOptIn,
-      lead,
+      enrolled,
       sequence: buildNurturingSequence(locale, school, role),
     });
   } catch (error) {
-    console.error('GET /api/nurturing error:', error);
-    return NextResponse.json(
-      { error: 'Unable to load nurturing sequence.' },
-      { status: 500 }
-    );
+    logger.error('GET /api/nurturing error', { requestId, error });
+    return apiError('nurturing_load_failed', 500, {
+      message: 'Unable to load nurturing sequence.',
+      requestId,
+    });
   }
 }
 
 export async function POST(req: NextRequest) {
+  const requestId = getRequestId(req);
   try {
-    const body = await req.json();
-    const rawEmail = typeof body?.email === 'string' ? body.email : '';
-    const email = normalizeEmail(rawEmail);
+    const parsed = await parseJsonBody(req, SubscribeNurturingSchema);
+    if (!parsed.ok) return parsed.response;
 
+    const email = normalizeEmail(parsed.data.email);
     if (!isValidEmailAddress(email)) {
-      return NextResponse.json({ error: 'invalid_email' }, { status: 400 });
+      return apiError('invalid_email', 400, { requestId });
     }
 
-    const firstName =
-      typeof body?.firstName === 'string'
-        ? body.firstName.trim().slice(0, 60)
-        : '';
-    const schoolName =
-      typeof body?.schoolName === 'string'
-        ? body.schoolName.trim().slice(0, 120)
-        : '';
-    const commuteRole =
-      body?.commuteRole === 'driver' ||
-      body?.commuteRole === 'passenger' ||
-      body?.commuteRole === 'both'
-        ? body.commuteRole
-        : 'both';
-    const locale: Locale = body?.locale === 'en' ? 'en' : 'fr';
+    const authUser = await resolveAuthFromRequest(req);
+    const { firstName, schoolName, commuteRole, locale } = parsed.data;
 
-    const [lead] = await db
-      .insert(nurturingLeads)
-      .values({
-        email,
-        firstName,
-        schoolName,
-        commuteRole,
-        locale,
-        sequenceStep: 1,
-      })
-      .onConflictDoUpdate({
-        target: nurturingLeads.email,
-        set: {
-          firstName: firstName || undefined,
-          schoolName: schoolName || undefined,
+    // Security: only an authenticated owner of this email may update an existing lead;
+    // unauthenticated signups use ON CONFLICT DO NOTHING so third parties cannot overwrite records.
+    if (authUser && normalizeEmail(authUser.schoolEmail) === email) {
+      await db
+        .insert(nurturingLeads)
+        .values({
+          email,
+          firstName: firstName || authUser.firstName,
+          schoolName: schoolName || authUser.schoolName || '',
           commuteRole,
           locale,
-        },
-      })
-      .returning();
+          sequenceStep: 1,
+          unsubscribedAt: null,
+        })
+        .onConflictDoUpdate({
+          target: nurturingLeads.email,
+          set: {
+            firstName: firstName || authUser.firstName,
+            schoolName: schoolName || authUser.schoolName || '',
+            commuteRole,
+            locale,
+            unsubscribedAt: null,
+          },
+        });
+    } else {
+      await db
+        .insert(nurturingLeads)
+        .values({
+          email,
+          firstName,
+          schoolName,
+          commuteRole,
+          locale,
+          sequenceStep: 1,
+        })
+        .onConflictDoNothing();
+    }
 
     return NextResponse.json(
       {
-        lead,
+        enrolled: true,
         sequence: buildNurturingSequence(locale, schoolName, commuteRole),
       },
       { status: 201 }
     );
   } catch (error) {
-    console.error('POST /api/nurturing error:', error);
-    return NextResponse.json(
-      { error: 'Unable to enroll in student email sequence.' },
-      { status: 500 }
-    );
+    logger.error('POST /api/nurturing error', { requestId, error });
+    return apiError('nurturing_enroll_failed', 500, {
+      message: 'Unable to enroll in student email sequence.',
+      requestId,
+    });
   }
 }

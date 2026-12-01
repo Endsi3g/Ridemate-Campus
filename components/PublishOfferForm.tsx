@@ -26,6 +26,7 @@ import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorBanner } from '@/components/ui/error-banner';
 import { ProgressSteps } from '@/components/ui/progress-steps';
+import { Skeleton } from '@/components/ui/skeleton';
 import { getApiClient, type ApiError } from '@/lib/api/client';
 import {
   estimateFuelShareCad,
@@ -98,7 +99,7 @@ export function PublishOfferForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { t } = useThemeLocale();
-  const { currentUser, myOffers } = useRideMateStore();
+  const { currentUser, sessionReady, myOffers } = useRideMateStore();
 
   const editId = Number(searchParams.get('edit') ?? '0') || null;
   const duplicateId = Number(searchParams.get('duplicate') ?? '0') || null;
@@ -115,6 +116,16 @@ export function PublishOfferForm() {
     [duplicateId, myOffers]
   );
 
+  if (!sessionReady) {
+    return (
+      <div className="mx-auto max-w-[720px] space-y-6 px-4 py-12 sm:px-6">
+        <Skeleton className="h-9 w-56" />
+        <Skeleton className="h-12 w-full" />
+        <Skeleton className="h-72 w-full" />
+      </div>
+    );
+  }
+
   if (!currentUser) {
     return (
       <div className="mx-auto max-w-[720px] px-4 py-16 sm:px-6">
@@ -124,6 +135,20 @@ export function PublishOfferForm() {
           body={t.errors.signInRequiredBody}
           actionLabel={t.errors.signInCta}
           onAction={() => router.push('/auth?next=/publish')}
+        />
+      </div>
+    );
+  }
+
+  if (editId && !editingOffer) {
+    return (
+      <div className="mx-auto max-w-[720px] px-4 py-16 sm:px-6">
+        <EmptyState
+          variant="no-results"
+          title={t.errors.notFoundTitle}
+          body={t.errors.notFoundBody}
+          actionLabel={t.myOffers.heading}
+          onAction={() => router.push('/my-offers')}
         />
       </div>
     );

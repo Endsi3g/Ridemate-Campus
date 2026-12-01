@@ -21,6 +21,7 @@ import { Badge } from '@/components/ui/badge';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorBanner } from '@/components/ui/error-banner';
+import { Skeleton } from '@/components/ui/skeleton';
 import { getApiClient, type ApiError } from '@/lib/api/client';
 import {
   RIDE_PREFERENCE_KEYS,
@@ -33,7 +34,17 @@ import { cn } from '@/lib/utils';
 export function ProfileView() {
   const router = useRouter();
   const { t } = useThemeLocale();
-  const { currentUser } = useRideMateStore();
+  const { currentUser, sessionReady } = useRideMateStore();
+
+  if (!sessionReady) {
+    return (
+      <div className="mx-auto max-w-[720px] space-y-6 px-4 py-12 sm:px-6">
+        <Skeleton className="h-9 w-48" />
+        <Skeleton className="h-56 w-full" />
+        <Skeleton className="h-48 w-full" />
+      </div>
+    );
+  }
 
   if (!currentUser) {
     return (
@@ -338,7 +349,7 @@ function ProfileViewContent({ currentUser }: { currentUser: UserProfile }) {
                         : 'border-border bg-surface text-ink-soft hover:text-ink'
                     )}
                   >
-                    {mode === 'light' ? 'Clair' : 'Sombre'}
+                    {mode === 'light' ? t.nav.themeLight : t.nav.themeDark}
                   </button>
                 ))}
               </div>

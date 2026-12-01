@@ -43,9 +43,12 @@ export function DriverProfileView({ driverId }: { driverId: number }) {
   const [loadedProfile, setLoadedProfile] = useState<{
     key: string;
     data: DriverTrackRecord | null;
+    error: string | null;
   } | null>(null);
   const profile =
     loadedProfile?.key === profileKey ? loadedProfile.data : null;
+  const loadError =
+    loadedProfile?.key === profileKey ? loadedProfile.error : null;
   const loading = loadedProfile?.key !== profileKey;
 
   const [rating, setRating] = useState(5);
@@ -57,13 +60,28 @@ export function DriverProfileView({ driverId }: { driverId: number }) {
 
   useEffect(() => {
     let cancelled = false;
-    void api.getDriverProfile(driverId, locale).then((res) => {
-      if (!cancelled) setLoadedProfile({ key: profileKey, data: res });
-    });
+    void api
+      .getDriverProfile(driverId, locale)
+      .then((res) => {
+        if (!cancelled) {
+          setLoadedProfile({ key: profileKey, data: res, error: null });
+        }
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        const apiErr = err as ApiError;
+        setLoadedProfile({
+          key: profileKey,
+          data: null,
+          error: apiErr.isOffline
+            ? t.errors.offlineAction
+            : t.errors.networkAction,
+        });
+      });
     return () => {
       cancelled = true;
     };
-  }, [driverId, locale, profileKey, api]);
+  }, [driverId, locale, profileKey, api, t.errors.offlineAction, t.errors.networkAction]);
 
   // Always show ALL unfiltered upcoming rides for this driver
   const upcomingRides = useMemo(
@@ -104,7 +122,7 @@ export function DriverProfileView({ driverId }: { driverId: number }) {
       });
       setComment('');
       const refreshed = await api.getDriverProfile(driverId, locale);
-      setLoadedProfile({ key: profileKey, data: refreshed });
+      setLoadedProfile({ key: profileKey, data: refreshed, error: null });
       await refreshAll();
       track('review_published', { driverId, rating });
       pushToast({
@@ -137,6 +155,19 @@ export function DriverProfileView({ driverId }: { driverId: number }) {
         <Skeleton className="h-8 w-32" />
         <Skeleton className="h-24 w-full" />
         <Skeleton className="h-48 w-full" />
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="mx-auto max-w-[720px] px-4 py-12 sm:px-6">
+        <ErrorBanner
+          whatHappened={t.errors.whatHappenedDefault}
+          whatToDo={loadError}
+          retryLabel={t.errors.retryButton}
+          onRetry={() => setLoadedProfile(null)}
+        />
       </div>
     );
   }

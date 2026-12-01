@@ -1,84 +1,71 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
+import { z } from 'zod';
 import { db } from '../../../../src/db/index.ts';
-import { offers, schools, users } from '../../../../src/db/schema.ts';
+import { bookings, messages, offers } from '../../../../src/db/schema.ts';
 import { resolveAuthFromRequest } from '../../../../src/lib/auth-server.ts';
+import { getSerializedOfferById } from '../../../../src/db/repository.ts';
 import {
-  computeEffectiveOfferStatus,
+  classifyCancellationTiming,
   findMatchingSpotCoords,
-  OfferStatus,
-  sanitizePublicUser,
   sanitizeRidePreferences,
   validateOfferInput,
   validatePhotoDataUrl,
 } from '../../../../lib/ridemate-rules.ts';
+import {
+  apiError,
+  getRequestId,
+  parseJsonBody,
+  parsePositiveIntId,
+} from '../../../../src/lib/api-utils.ts';
+import { logger } from '../../../../src/lib/logger.ts';
 
 export const dynamic = 'force-dynamic';
 
+const PatchOfferSchema = z.object({
+  action: z.enum(['complete']).optional(),
+  seatDelta: z.union([z.literal(-1), z.literal(1)]).optional(),
+  status: z.enum(['open', 'full']).optional(),
+  departure: z.string().trim().min(2).max(160).optional(),
+  destination: z.string().trim().min(2).max(160).optional(),
+  departureLat: z.number().min(-90).max(90).nullable().optional(),
+  departureLng: z.number().min(-180).max(180).nullable().optional(),
+  destinationLat: z.number().min(-90).max(90).nullable().optional(),
+  destinationLng: z.number().min(-180).max(180).nullable().optional(),
+  departureTime: z.string().min(8).max(60).optional(),
+  seats: z.coerce.number().int().min(0).max(6).optional(),
+  description: z.string().trim().max(1000).optional(),
+  vehicleModel: z.string().trim().max(80).optional(),
+  vehicleColor: z.string().trim().max(40).optional(),
+  photoUrl: z.string().max(600_000).nullable().optional(),
+  ridePreferences: z.union([z.array(z.string()), z.string()]).optional(),
+});
+
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const requestId = getRequestId(req);
   try {
     const { id } = await context.params;
-    const offerId = Number(id);
-    if (!Number.isInteger(offerId) || offerId <= 0) {
-      return NextResponse.json({ error: 'Invalid offer ID' }, { status: 400 });
+    const offerId = parsePositiveIntId(id);
+    if (!offerId) {
+      return apiError('invalid_offer_id', 400, { requestId });
     }
 
-    const rows = await db
-      .select({ offer: offers, author: users, school: schools })
-      .from(offers)
-      .innerJoin(users, eq(offers.authorId, users.id))
-      .leftJoin(schools, eq(users.schoolId, schools.id))
-      .where(eq(offers.id, offerId))
-      .limit(1);
-
-    if (rows.length === 0 || rows[0].offer.status === 'deleted') {
-      return NextResponse.json({ error: 'Offer not found' }, { status: 404 });
+    const authUser = await resolveAuthFromRequest(req);
+    const serialized = await getSerializedOfferById(offerId, authUser?.id);
+    if (!serialized) {
+      return apiError('offer_not_found', 404, { requestId });
     }
 
-    const { offer, author, school } = rows[0];
-    const effectiveStatus = computeEffectiveOfferStatus(
-      offer.status as OfferStatus,
-      offer.departureTime
-    );
-
-    return NextResponse.json({
-      offer: {
-        id: offer.id,
-        authorId: offer.authorId,
-        departure: offer.departure,
-        destination: offer.destination,
-        departureLat: offer.departureLat,
-        departureLng: offer.departureLng,
-        destinationLat: offer.destinationLat,
-        destinationLng: offer.destinationLng,
-        departureTime: offer.departureTime.toISOString(),
-        seats: offer.seats,
-        description: offer.description,
-        vehicleModel: offer.vehicleModel || 'Véhicule personnel',
-        vehicleColor: offer.vehicleColor || '',
-        photoUrl: offer.photoUrl ?? null,
-        ridePreferences: offer.ridePreferences
-          ? offer.ridePreferences.split(',').filter(Boolean)
-          : [],
-        status: effectiveStatus,
-        createdAt: offer.createdAt.toISOString(),
-        author: sanitizePublicUser({
-          id: author.id,
-          firstName: author.firstName,
-          schoolName: school?.name ?? 'Campus',
-          emailVerified: author.emailVerified,
-        }),
-      },
-    });
+    return NextResponse.json({ offer: serialized });
   } catch (error) {
-    console.error('GET /api/offers/[id] error:', error);
-    return NextResponse.json(
-      { error: 'Unable to load offer.' },
-      { status: 500 }
-    );
+    logger.error('GET /api/offers/[id] error', { requestId, error });
+    return apiError('offer_load_failed', 500, {
+      message: 'Unable to load offer.',
+      requestId,
+    });
   }
 }
 
@@ -86,16 +73,17 @@ export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const requestId = getRequestId(req);
   try {
     const authUser = await resolveAuthFromRequest(req);
     if (!authUser) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      return apiError('unauthorized', 401, { requestId });
     }
 
     const { id } = await context.params;
-    const offerId = Number(id);
-    if (!Number.isInteger(offerId) || offerId <= 0) {
-      return NextResponse.json({ error: 'Invalid offer ID' }, { status: 400 });
+    const offerId = parsePositiveIntId(id);
+    if (!offerId) {
+      return apiError('invalid_offer_id', 400, { requestId });
     }
 
     const existingRows = await db
@@ -105,62 +93,122 @@ export async function PATCH(
       .limit(1);
 
     if (existingRows.length === 0 || existingRows[0].status === 'deleted') {
-      return NextResponse.json({ error: 'Offer not found' }, { status: 404 });
+      return apiError('offer_not_found', 404, { requestId });
     }
 
     const existing = existingRows[0];
     if (existing.authorId !== authUser.id && authUser.role !== 'admin') {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      return apiError('forbidden', 403, { requestId });
     }
 
-    const body = await req.json();
+    const parsed = await parseJsonBody(req, PatchOfferSchema);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.data;
 
-    // Quick status toggle (open <-> full)
-    if (
-      body.status &&
-      (body.status === 'open' || body.status === 'full') &&
-      body.departure === undefined
-    ) {
-      const [updated] = await db
-        .update(offers)
-        .set({ status: body.status })
-        .where(eq(offers.id, offerId))
-        .returning();
-      return NextResponse.json({
-        offer: {
-          ...updated,
-          departureTime: updated.departureTime.toISOString(),
-          createdAt: updated.createdAt.toISOString(),
-        },
+    // 1. Complete ride atomically (marks offer completed/expired, completes accepted bookings, expires pending)
+    if (body.action === 'complete') {
+      const now = new Date();
+      await db.transaction(async (tx) => {
+        await tx
+          .update(offers)
+          .set({
+            status: 'expired',
+            completedAt: now,
+            updatedAt: now,
+          })
+          .where(eq(offers.id, offerId));
+
+        const acceptedBookings = await tx
+          .select()
+          .from(bookings)
+          .where(
+            and(eq(bookings.offerId, offerId), eq(bookings.status, 'accepted'))
+          );
+
+        for (const b of acceptedBookings) {
+          await tx
+            .update(bookings)
+            .set({ status: 'completed', updatedAt: now })
+            .where(eq(bookings.id, b.id));
+          await tx.insert(messages).values({
+            conversationId: b.conversationId,
+            senderId: authUser.id,
+            body: 'Trajet marqué terminé.',
+            messageType: 'system_booking',
+            systemMeta: {
+              event: 'ride_completed',
+              bookingId: b.id,
+              seatsRequested: b.seatsRequested,
+              actorName: authUser.firstName,
+            },
+          });
+        }
+
+        await tx
+          .update(bookings)
+          .set({ status: 'expired', updatedAt: now })
+          .where(
+            and(eq(bookings.offerId, offerId), eq(bookings.status, 'pending'))
+          );
       });
+
+      const offer = await getSerializedOfferById(offerId, authUser.id);
+      return NextResponse.json({ offer });
     }
 
-    const departure =
-      typeof body.departure === 'string'
-        ? body.departure.trim()
-        : existing.departure;
-    const destination =
-      typeof body.destination === 'string'
-        ? body.destination.trim()
-        : existing.destination;
+    // 2. Atomic seatDelta adjustment (-1 | +1)
+    if (body.seatDelta !== undefined) {
+      const delta = body.seatDelta;
+      await db
+        .update(offers)
+        .set({
+          seats: sql`GREATEST(0, LEAST(6, ${offers.seats} + ${delta}))`,
+          status: sql`CASE WHEN GREATEST(0, LEAST(6, ${offers.seats} + ${delta})) = 0 THEN 'full' ELSE 'open' END`,
+          updatedAt: new Date(),
+        })
+        .where(eq(offers.id, offerId));
+
+      const offer = await getSerializedOfferById(offerId, authUser.id);
+      return NextResponse.json({ offer });
+    }
+
+    // 3. Quick seats / status update without full form edit
+    if (
+      body.departure === undefined &&
+      body.destination === undefined &&
+      (body.status !== undefined || body.seats !== undefined)
+    ) {
+      const nextSeats =
+        body.seats !== undefined
+          ? Math.max(0, Math.min(6, body.seats))
+          : body.status === 'full'
+            ? 0
+            : Math.max(1, existing.seats);
+      const nextStatus =
+        body.status ?? (nextSeats === 0 ? 'full' : 'open');
+
+      await db
+        .update(offers)
+        .set({
+          seats: nextSeats,
+          status: nextStatus,
+          updatedAt: new Date(),
+        })
+        .where(eq(offers.id, offerId));
+
+      const offer = await getSerializedOfferById(offerId, authUser.id);
+      return NextResponse.json({ offer });
+    }
+
+    // 4. Full offer edit
+    const departure = body.departure ?? existing.departure;
+    const destination = body.destination ?? existing.destination;
     const departureTime =
-      typeof body.departureTime === 'string'
-        ? body.departureTime
-        : existing.departureTime.toISOString();
-    const seats =
-      body.seats !== undefined ? Number(body.seats) : existing.seats;
-    const description =
-      typeof body.description === 'string'
-        ? body.description.trim()
-        : existing.description;
-    const vehicleModel =
-      typeof body.vehicleModel === 'string'
-        ? body.vehicleModel.trim().slice(0, 80)
-        : existing.vehicleModel;
-    const vehicleColor =
-      typeof body.vehicleColor === 'string'
-        ? body.vehicleColor.trim().slice(0, 40)
-        : existing.vehicleColor;
+      body.departureTime ?? existing.departureTime.toISOString();
+    const seats = body.seats ?? existing.seats;
+    const description = body.description ?? existing.description;
+    const vehicleModel = body.vehicleModel ?? existing.vehicleModel;
+    const vehicleColor = body.vehicleColor ?? existing.vehicleColor;
     const ridePreferences =
       body.ridePreferences !== undefined
         ? sanitizeRidePreferences(body.ridePreferences)
@@ -171,50 +219,43 @@ export async function PATCH(
         : { valid: true, sanitized: existing.photoUrl };
 
     if (!photoCheck.valid) {
-      return NextResponse.json(
-        { error: 'Invalid photo format or size.' },
-        { status: 400 }
-      );
+      return apiError('invalid_photo', 400, {
+        message: 'Invalid photo format or size.',
+        requestId,
+      });
     }
 
     const validation = validateOfferInput({
       departure,
       destination,
       departureTime,
-      seats,
+      seats: Math.max(1, seats),
       description,
     });
     if (!validation.valid) {
-      return NextResponse.json(
-        { error: 'Validation failed', errors: validation.errors },
-        { status: 400 }
-      );
+      return apiError('validation_failed', 400, {
+        message: 'Validation failed',
+        errors: validation.errors,
+        requestId,
+      });
     }
 
     const fallbackDep = findMatchingSpotCoords(departure);
     const fallbackDest = findMatchingSpotCoords(destination);
 
-    const [updated] = await db
+    await db
       .update(offers)
       .set({
         departure,
         destination,
         departureLat:
-          typeof body.departureLat === 'number'
-            ? body.departureLat
-            : fallbackDep?.lat ?? existing.departureLat,
+          body.departureLat ?? fallbackDep?.lat ?? existing.departureLat,
         departureLng:
-          typeof body.departureLng === 'number'
-            ? body.departureLng
-            : fallbackDep?.lng ?? existing.departureLng,
+          body.departureLng ?? fallbackDep?.lng ?? existing.departureLng,
         destinationLat:
-          typeof body.destinationLat === 'number'
-            ? body.destinationLat
-            : fallbackDest?.lat ?? existing.destinationLat,
+          body.destinationLat ?? fallbackDest?.lat ?? existing.destinationLat,
         destinationLng:
-          typeof body.destinationLng === 'number'
-            ? body.destinationLng
-            : fallbackDest?.lng ?? existing.destinationLng,
+          body.destinationLng ?? fallbackDest?.lng ?? existing.destinationLng,
         departureTime: new Date(departureTime),
         seats,
         description,
@@ -222,30 +263,19 @@ export async function PATCH(
         vehicleColor,
         photoUrl: photoCheck.sanitized,
         ridePreferences,
-        status:
-          body.status === 'open' || body.status === 'full'
-            ? body.status
-            : existing.status,
+        status: body.status ?? (seats === 0 ? 'full' : existing.status),
+        updatedAt: new Date(),
       })
-      .where(eq(offers.id, offerId))
-      .returning();
+      .where(eq(offers.id, offerId));
 
-    return NextResponse.json({
-      offer: {
-        ...updated,
-        ridePreferences: updated.ridePreferences
-          ? updated.ridePreferences.split(',').filter(Boolean)
-          : [],
-        departureTime: updated.departureTime.toISOString(),
-        createdAt: updated.createdAt.toISOString(),
-      },
-    });
+    const offer = await getSerializedOfferById(offerId, authUser.id);
+    return NextResponse.json({ offer });
   } catch (error) {
-    console.error('PATCH /api/offers/[id] error:', error);
-    return NextResponse.json(
-      { error: 'Unable to update offer.' },
-      { status: 500 }
-    );
+    logger.error('PATCH /api/offers/[id] error', { requestId, error });
+    return apiError('offer_update_failed', 500, {
+      message: 'Unable to update offer.',
+      requestId,
+    });
   }
 }
 
@@ -253,16 +283,17 @@ export async function DELETE(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const requestId = getRequestId(req);
   try {
     const authUser = await resolveAuthFromRequest(req);
     if (!authUser) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      return apiError('unauthorized', 401, { requestId });
     }
 
     const { id } = await context.params;
-    const offerId = Number(id);
-    if (!Number.isInteger(offerId) || offerId <= 0) {
-      return NextResponse.json({ error: 'Invalid offer ID' }, { status: 400 });
+    const offerId = parsePositiveIntId(id);
+    if (!offerId) {
+      return apiError('invalid_offer_id', 400, { requestId });
     }
 
     const existingRows = await db
@@ -272,24 +303,68 @@ export async function DELETE(
       .limit(1);
 
     if (existingRows.length === 0) {
-      return NextResponse.json({ error: 'Offer not found' }, { status: 404 });
+      return apiError('offer_not_found', 404, { requestId });
     }
 
-    if (existingRows[0].authorId !== authUser.id && authUser.role !== 'admin') {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    const existing = existingRows[0];
+    if (existing.authorId !== authUser.id && authUser.role !== 'admin') {
+      return apiError('forbidden', 403, { requestId });
     }
 
-    await db
-      .update(offers)
-      .set({ status: 'deleted' })
-      .where(eq(offers.id, offerId));
+    const now = new Date();
+    const cancellationKind = classifyCancellationTiming(
+      existing.departureTime,
+      now
+    );
+
+    await db.transaction(async (tx) => {
+      await tx
+        .update(offers)
+        .set({ status: 'deleted', updatedAt: now })
+        .where(eq(offers.id, offerId));
+
+      const affectedBookings = await tx
+        .select()
+        .from(bookings)
+        .where(
+          and(
+            eq(bookings.offerId, offerId),
+            inArray(bookings.status, ['pending', 'accepted'])
+          )
+        );
+
+      for (const b of affectedBookings) {
+        await tx
+          .update(bookings)
+          .set({
+            status: 'cancelled',
+            cancellationKind,
+            updatedAt: now,
+          })
+          .where(eq(bookings.id, b.id));
+
+        await tx.insert(messages).values({
+          conversationId: b.conversationId,
+          senderId: authUser.id,
+          body: 'Trajet annulé par le conducteur.',
+          messageType: 'system_booking',
+          systemMeta: {
+            event: 'booking_cancelled',
+            bookingId: b.id,
+            seatsRequested: b.seatsRequested,
+            cancellationKind,
+            actorName: authUser.firstName,
+          },
+        });
+      }
+    });
 
     return NextResponse.json({ deleted: true });
   } catch (error) {
-    console.error('DELETE /api/offers/[id] error:', error);
-    return NextResponse.json(
-      { error: 'Unable to delete offer.' },
-      { status: 500 }
-    );
+    logger.error('DELETE /api/offers/[id] error', { requestId, error });
+    return apiError('offer_delete_failed', 500, {
+      message: 'Unable to delete offer.',
+      requestId,
+    });
   }
 }

@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { and, desc, eq, or } from 'drizzle-orm';
+import { and, desc, eq, inArray, or } from 'drizzle-orm';
+import { z } from 'zod';
 import { db } from '../../../src/db/index.ts';
 import {
+  bookings,
   conversations,
   messages,
   offers,
@@ -12,20 +14,33 @@ import { resolveAuthFromRequest } from '../../../src/lib/auth-server.ts';
 import {
   countRecentConversations,
   getBlockedUserIdsFor,
+  serializeBookingRow,
 } from '../../../src/db/repository.ts';
 import {
   canStartConversation,
   OfferStatus,
   sanitizePublicUser,
 } from '../../../lib/ridemate-rules.ts';
+import {
+  apiError,
+  getRequestId,
+  parseJsonBody,
+} from '../../../src/lib/api-utils.ts';
+import { logger } from '../../../src/lib/logger.ts';
 
 export const dynamic = 'force-dynamic';
 
+const StartConversationSchema = z.object({
+  offerId: z.number().int().positive(),
+  initialMessage: z.string().trim().max(1000).optional().default(''),
+});
+
 export async function GET(req: NextRequest) {
+  const requestId = getRequestId(req);
   try {
     const authUser = await resolveAuthFromRequest(req);
     if (!authUser) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      return apiError('unauthorized', 401, { requestId });
     }
 
     const blockedSet = await getBlockedUserIdsFor(authUser.id);
@@ -45,61 +60,118 @@ export async function GET(req: NextRequest) {
       )
       .orderBy(desc(conversations.createdAt));
 
-    const results = [];
-    for (const row of rows) {
-      const peerId =
-        row.conversation.initiatorId === authUser.id
-          ? row.offer.authorId
-          : row.conversation.initiatorId;
+    if (rows.length === 0) {
+      return NextResponse.json({ conversations: [] });
+    }
 
-      const peerRows = await db
+    const convIds = rows.map((r) => r.conversation.id);
+    const peerIds = [
+      ...new Set(
+        rows.map((r) =>
+          r.conversation.initiatorId === authUser.id
+            ? r.offer.authorId
+            : r.conversation.initiatorId
+        )
+      ),
+    ];
+
+    // Batched lookups — zero N+1 queries
+    const [peerRows, allMessages, allBookings] = await Promise.all([
+      db
         .select({ user: users, school: schools })
         .from(users)
         .leftJoin(schools, eq(users.schoolId, schools.id))
-        .where(eq(users.id, peerId))
-        .limit(1);
-
-      const peer = peerRows[0];
-      const latestMessages = await db
+        .where(inArray(users.id, peerIds)),
+      db
         .select()
         .from(messages)
-        .where(eq(messages.conversationId, row.conversation.id))
-        .orderBy(desc(messages.sentAt))
-        .limit(1);
+        .where(inArray(messages.conversationId, convIds))
+        .orderBy(desc(messages.sentAt)),
+      db
+        .select()
+        .from(bookings)
+        .where(inArray(bookings.conversationId, convIds))
+        .orderBy(desc(bookings.updatedAt)),
+    ]);
 
-      const lastMsg = latestMessages[0] ?? null;
-
-      results.push({
-        id: row.conversation.id,
-        offerId: row.offer.id,
-        createdAt: row.conversation.createdAt.toISOString(),
-        isBlocked: blockedSet.has(peerId),
-        offer: {
-          id: row.offer.id,
-          departure: row.offer.departure,
-          destination: row.offer.destination,
-          departureTime: row.offer.departureTime.toISOString(),
-          seats: row.offer.seats,
-          status: row.offer.status,
-          authorId: row.offer.authorId,
-        },
-        peer: peer
-          ? sanitizePublicUser({
-              id: peer.user.id,
-              firstName: peer.user.firstName,
-              schoolName: peer.school?.name ?? 'Campus',
-            })
-          : { id: peerId, firstName: 'Étudiant', schoolName: 'Campus' },
-        lastMessage: lastMsg
-          ? {
-              id: lastMsg.id,
-              body: lastMsg.body,
-              senderId: lastMsg.senderId,
-              sentAt: lastMsg.sentAt.toISOString(),
-            }
-          : null,
-      });
+    const peerMap = new Map(peerRows.map((p) => [p.user.id, p]));
+    const lastMsgMap = new Map<number, typeof messages.$inferSelect>();
+    const unreadMap = new Map<number, number>();
+    for (const msg of allMessages) {
+      if (!lastMsgMap.has(msg.conversationId)) {
+        lastMsgMap.set(msg.conversationId, msg);
+      }
+      if (msg.senderId !== authUser.id && !msg.readAt) {
+        unreadMap.set(
+          msg.conversationId,
+          (unreadMap.get(msg.conversationId) ?? 0) + 1
+        );
+      }
     }
+
+    const latestBookingByConv = new Map<number, typeof bookings.$inferSelect>();
+    for (const b of allBookings) {
+      if (!latestBookingByConv.has(b.conversationId)) {
+        latestBookingByConv.set(b.conversationId, b);
+      }
+    }
+
+    const results = await Promise.all(
+      rows.map(async (row) => {
+        const peerId =
+          row.conversation.initiatorId === authUser.id
+            ? row.offer.authorId
+            : row.conversation.initiatorId;
+        const peer = peerMap.get(peerId);
+        const lastMsg = lastMsgMap.get(row.conversation.id) ?? null;
+        const rawBooking = latestBookingByConv.get(row.conversation.id);
+        const serializedBooking = rawBooking
+          ? await serializeBookingRow(rawBooking)
+          : null;
+
+        return {
+          id: row.conversation.id,
+          offerId: row.offer.id,
+          createdAt: row.conversation.createdAt.toISOString(),
+          isBlocked: blockedSet.has(peerId),
+          unreadCount: unreadMap.get(row.conversation.id) ?? 0,
+          booking: serializedBooking,
+          offer: {
+            id: row.offer.id,
+            departure: row.offer.departure,
+            destination: row.offer.destination,
+            departureLat: row.offer.departureLat,
+            departureLng: row.offer.departureLng,
+            destinationLat: row.offer.destinationLat,
+            destinationLng: row.offer.destinationLng,
+            departureTime: row.offer.departureTime.toISOString(),
+            seats: row.offer.seats,
+            status: row.offer.status,
+            authorId: row.offer.authorId,
+          },
+          peer: peer
+            ? {
+                ...sanitizePublicUser({
+                  id: peer.user.id,
+                  firstName: peer.user.firstName,
+                  schoolName: peer.school?.name ?? 'Campus',
+                  emailVerified: peer.user.emailVerified,
+                }),
+                avatarUrl: peer.user.avatarUrl ?? null,
+              }
+            : { id: peerId, firstName: 'Étudiant', schoolName: 'Campus' },
+          lastMessage: lastMsg
+            ? {
+                id: lastMsg.id,
+                body: lastMsg.body,
+                senderId: lastMsg.senderId,
+                sentAt: lastMsg.sentAt.toISOString(),
+                messageType: lastMsg.messageType,
+              }
+            : null,
+        };
+      })
+    );
 
     results.sort((a, b) => {
       const ta = new Date(a.lastMessage?.sentAt ?? a.createdAt).getTime();
@@ -109,29 +181,25 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({ conversations: results });
   } catch (error) {
-    console.error('GET /api/conversations error:', error);
-    return NextResponse.json(
-      { error: 'Unable to load conversations.' },
-      { status: 500 }
-    );
+    logger.error('GET /api/conversations error', { requestId, error });
+    return apiError('conversations_load_failed', 500, {
+      message: 'Unable to load conversations.',
+      requestId,
+    });
   }
 }
 
 export async function POST(req: NextRequest) {
+  const requestId = getRequestId(req);
   try {
     const authUser = await resolveAuthFromRequest(req);
     if (!authUser) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      return apiError('unauthorized', 401, { requestId });
     }
 
-    const body = await req.json();
-    const offerId = Number(body.offerId);
-    const initialMessage =
-      typeof body.initialMessage === 'string' ? body.initialMessage.trim() : '';
-
-    if (!Number.isInteger(offerId) || offerId <= 0) {
-      return NextResponse.json({ error: 'Invalid offerId' }, { status: 400 });
-    }
+    const parsed = await parseJsonBody(req, StartConversationSchema);
+    if (!parsed.ok) return parsed.response;
+    const { offerId, initialMessage } = parsed.data;
 
     const offerRows = await db
       .select()
@@ -139,8 +207,8 @@ export async function POST(req: NextRequest) {
       .where(eq(offers.id, offerId))
       .limit(1);
 
-    if (offerRows.length === 0) {
-      return NextResponse.json({ error: 'Offer not found' }, { status: 404 });
+    if (offerRows.length === 0 || offerRows[0].status === 'deleted') {
+      return apiError('offer_not_found', 404, { requestId });
     }
 
     const offer = offerRows[0];
@@ -175,7 +243,7 @@ export async function POST(req: NextRequest) {
           : check.reason === 'offer_unavailable'
             ? 400
             : 403;
-      return NextResponse.json({ error: check.reason }, { status });
+      return apiError(check.reason ?? 'forbidden', status, { requestId });
     }
 
     let conv = existingConv[0];
@@ -185,26 +253,28 @@ export async function POST(req: NextRequest) {
         .values({
           offerId,
           initiatorId: authUser.id,
+          lastReadByInitiatorAt: new Date(),
         })
         .returning();
       conv = created;
     }
 
-    if (initialMessage.length > 0 && initialMessage.length <= 1000) {
+    if (initialMessage.length > 0) {
       await db.insert(messages).values({
         conversationId: conv.id,
         senderId: authUser.id,
         body: initialMessage,
-        emailNotified: true,
+        messageType: 'text',
+        emailNotified: false,
       });
     }
 
     return NextResponse.json({ conversationId: conv.id }, { status: 201 });
   } catch (error) {
-    console.error('POST /api/conversations error:', error);
-    return NextResponse.json(
-      { error: 'Unable to start conversation.' },
-      { status: 500 }
-    );
+    logger.error('POST /api/conversations error', { requestId, error });
+    return apiError('conversation_start_failed', 500, {
+      message: 'Unable to start conversation.',
+      requestId,
+    });
   }
 }

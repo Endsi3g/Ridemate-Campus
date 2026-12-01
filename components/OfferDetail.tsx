@@ -113,6 +113,7 @@ export function OfferDetail({ offerId }: { offerId: number }) {
   const [blockDialogOpen, setBlockDialogOpen] = useState(false);
   const [blockBusy, setBlockBusy] = useState(false);
   const [statusBusy, setStatusBusy] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   const infoReqSeq = useRef(0);
 
@@ -171,7 +172,7 @@ export function OfferDetail({ offerId }: { offerId: number }) {
     return () => {
       cancelled = true;
     };
-  }, [offerId, api, t, track]);
+  }, [offerId, reloadKey, api, t, track]);
 
   const isSaved = offer ? favoriteIds.includes(offer.id) : false;
   const isOwnOffer = Boolean(currentUser && offer && currentUser.id === offer.authorId);
@@ -359,7 +360,10 @@ export function OfferDetail({ offerId }: { offerId: number }) {
           whatHappened={t.errors.whatHappenedDefault}
           whatToDo={loadError}
           retryLabel={t.errors.retryButton}
-          onRetry={() => router.refresh()}
+          onRetry={() => {
+            setLoadedDetail(null);
+            setReloadKey((k) => k + 1);
+          }}
         />
       </div>
     );

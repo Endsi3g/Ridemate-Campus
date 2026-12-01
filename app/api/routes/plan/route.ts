@@ -30,6 +30,24 @@ interface CachedRouteEntry {
 
 const SERVER_ROUTE_CACHE = new Map<string, CachedRouteEntry>();
 const CACHE_TTL_MS = 30 * 60 * 1000;
+const MAX_ROUTE_CACHE_ENTRIES = 500;
+
+function writeRouteCache(key: string, entry: CachedRouteEntry): void {
+  const now = Date.now();
+  if (SERVER_ROUTE_CACHE.size >= MAX_ROUTE_CACHE_ENTRIES) {
+    for (const [k, v] of SERVER_ROUTE_CACHE.entries()) {
+      if (v.expiresAt <= now) {
+        SERVER_ROUTE_CACHE.delete(k);
+      }
+    }
+    while (SERVER_ROUTE_CACHE.size >= MAX_ROUTE_CACHE_ENTRIES) {
+      const oldestKey = SERVER_ROUTE_CACHE.keys().next().value;
+      if (oldestKey === undefined) break;
+      SERVER_ROUTE_CACHE.delete(oldestKey);
+    }
+  }
+  SERVER_ROUTE_CACHE.set(key, entry);
+}
 
 function getServerMapsKey(): string {
   return (
@@ -240,7 +258,7 @@ export async function POST(req: NextRequest) {
         alternatives: osmAlternatives,
         source: 'osrm',
       };
-      SERVER_ROUTE_CACHE.set(cacheKey, {
+      writeRouteCache(cacheKey, {
         route: routePayload,
         expiresAt: now + CACHE_TTL_MS,
       });
@@ -312,6 +330,8 @@ export async function POST(req: NextRequest) {
                 durationMinutes,
                 encodedPolyline:
                   firstRoute.polyline?.encodedPolyline ?? null,
+                coordinates: [],
+                alternatives: [],
                 source: 'routes_api',
               },
             });

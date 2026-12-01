@@ -457,7 +457,31 @@ export function MessagesView() {
                           {isSystem ? (
                             <div className="flex justify-center">
                               <p className="max-w-md rounded-[var(--radius-control)] border border-border bg-bg px-4 py-2 text-center text-xs font-medium text-ink-soft">
-                                {msg.body}
+                                {(() => {
+                                  const meta = msg.systemMeta;
+                                  if (!meta) return msg.body;
+                                  switch (meta.event) {
+                                    case 'booking_requested':
+                                      return t.booking.systemEvents.booking_requested(
+                                        meta.seatsRequested,
+                                        meta.meetingSpotLabel
+                                      );
+                                    case 'booking_accepted':
+                                      return t.booking.systemEvents.booking_accepted(
+                                        meta.seatsRequested
+                                      );
+                                    case 'booking_declined':
+                                      return t.booking.systemEvents.booking_declined();
+                                    case 'booking_cancelled':
+                                      return t.booking.systemEvents.booking_cancelled(
+                                        meta.cancellationKind === 'late'
+                                      );
+                                    case 'ride_completed':
+                                      return t.booking.systemEvents.ride_completed();
+                                    default:
+                                      return msg.body;
+                                  }
+                                })()}
                               </p>
                             </div>
                           ) : (

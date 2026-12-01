@@ -1,0 +1,108 @@
+import { NextRequest, NextResponse } from 'next/server';
+import {
+  getGlobalRateLimiter,
+  resolveRateLimitTier,
+} from './src/lib/rate-limit';
+
+function getClientIp(req: NextRequest): string {
+  const forwarded = req.headers.get('x-forwarded-for');
+  if (forwarded) {
+    const first = forwarded.split(',')[0]?.trim();
+    if (first) return first;
+  }
+  const realIp = req.headers.get('x-real-ip')?.trim();
+  if (realIp) return realIp;
+  return 'unknown';
+}
+
+function buildContentSecurityPolicy(isDev: boolean): string {
+  const scriptSrc = [
+    "'self'",
+    "'unsafe-inline'",
+    ...(isDev ? ["'unsafe-eval'"] : []),
+    'https://apis.google.com',
+  ].join(' ');
+
+  return [
+    "default-src 'self'",
+    `script-src ${scriptSrc}`,
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com data:",
+    "img-src 'self' data: blob: https://*.basemaps.cartocdn.com https://tile.openstreetmap.org https://*.googleusercontent.com",
+    "worker-src 'self' blob:",
+    "child-src 'self' blob:",
+    "connect-src 'self' https://*.basemaps.cartocdn.com https://basemaps.cartocdn.com https://tiles.basemaps.cartocdn.com https://router.project-osrm.org https://nominatim.openstreetmap.org https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://*.firebaseio.com",
+    "frame-ancestors 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+  ].join('; ');
+}
+
+export function middleware(req: NextRequest) {
+  const requestId =
+    req.headers.get('x-request-id')?.trim() || crypto.randomUUID();
+  const { pathname } = req.nextUrl;
+  const isApi = pathname.startsWith('/api/');
+
+  // Rate limit API endpoints (skip lightweight healthcheck probe)
+  if (isApi && pathname !== '/api/health') {
+    const ip = getClientIp(req);
+    const { tier, config } = resolveRateLimitTier(pathname, req.method);
+    const limiter = getGlobalRateLimiter();
+    const verdict = limiter.check(`${tier}:${ip}`, config);
+
+    if (!verdict.allowed) {
+      return NextResponse.json(
+        {
+          error: 'rate_limit_exceeded',
+          message: 'Too many requests. Please retry shortly.',
+          retryAfterSeconds: verdict.retryAfterSeconds,
+        },
+        {
+          status: 429,
+          headers: {
+            'x-request-id': requestId,
+            'Retry-After': String(verdict.retryAfterSeconds),
+            'X-RateLimit-Limit': String(verdict.limit),
+            'X-RateLimit-Remaining': '0',
+            'X-RateLimit-Reset': String(Math.ceil(verdict.resetAt / 1000)),
+            'Cache-Control': 'no-store',
+          },
+        }
+      );
+    }
+
+    const requestHeaders = new Headers(req.headers);
+    requestHeaders.set('x-request-id', requestId);
+    const res = NextResponse.next({ request: { headers: requestHeaders } });
+    res.headers.set('x-request-id', requestId);
+    res.headers.set('X-RateLimit-Limit', String(verdict.limit));
+    res.headers.set('X-RateLimit-Remaining', String(verdict.remaining));
+    res.headers.set('X-RateLimit-Reset', String(Math.ceil(verdict.resetAt / 1000)));
+    res.headers.set('Cache-Control', 'no-store');
+    res.headers.set('X-Content-Type-Options', 'nosniff');
+    return res;
+  }
+
+  const requestHeaders = new Headers(req.headers);
+  requestHeaders.set('x-request-id', requestId);
+  const res = NextResponse.next({ request: { headers: requestHeaders } });
+  res.headers.set('x-request-id', requestId);
+
+  if (isApi) {
+    res.headers.set('Cache-Control', 'no-store');
+  } else {
+    res.headers.set(
+      'Content-Security-Policy',
+      buildContentSecurityPolicy(process.env.NODE_ENV !== 'production')
+    );
+  }
+
+  return res;
+}
+
+export const config = {
+  matcher: [
+    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|woff2|mjs)$).*)',
+  ],
+};

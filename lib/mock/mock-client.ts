@@ -35,6 +35,7 @@ import {
   applyBookingTransition,
   canLeaveVerifiedReview,
   canStartConversation,
+  classifyCancellationTiming,
   computeEffectiveOfferStatus,
   DEFAULT_ALLOWED_DOMAINS,
   estimateOfferDistanceKm,
@@ -1131,7 +1132,7 @@ export class MockApiClient implements RideMateApiClient {
     const nowIso = new Date().toISOString();
     offer.completedAt = nowIso;
     offer.status = 'expired';
-    // Move all accepted bookings on this offer to completed + post system message
+    // Move all accepted bookings on this offer to completed + expire remaining pending requests
     for (const booking of store.bookings) {
       if (booking.offerId === offer.id && booking.status === 'accepted') {
         booking.status = 'completed';
@@ -1149,8 +1150,12 @@ export class MockApiClient implements RideMateApiClient {
             event: 'ride_completed',
             bookingId: booking.id,
             seatsRequested: booking.seatsRequested,
+            actorName: user.firstName,
           },
         });
+      } else if (booking.offerId === offer.id && booking.status === 'pending') {
+        booking.status = 'expired';
+        booking.updatedAt = nowIso;
       }
     }
     appendMockEvent(store, 'booking', 'ride_completed', `Offer #${offer.id} marked completed`);
@@ -1172,14 +1177,34 @@ export class MockApiClient implements RideMateApiClient {
       throw new ApiError('Forbidden', { code: 'forbidden', status: 403 });
     }
     offer.status = 'deleted';
-    const nowIso = new Date().toISOString();
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const cancellationKind = classifyCancellationTiming(offer.departureTime, now);
     for (const booking of store.bookings) {
       if (
         booking.offerId === offer.id &&
         (booking.status === 'pending' || booking.status === 'accepted')
       ) {
         booking.status = 'cancelled';
+        booking.cancellationKind = cancellationKind;
         booking.updatedAt = nowIso;
+        store.messages.push({
+          id: ++store.nextIds.messages,
+          conversationId: booking.conversationId,
+          senderId: user.id,
+          senderFirstName: user.firstName,
+          body: `Trajet annulé par ${user.firstName}.`,
+          emailNotified: true,
+          sentAt: nowIso,
+          messageType: 'system_booking',
+          systemMeta: {
+            event: 'booking_cancelled',
+            bookingId: booking.id,
+            seatsRequested: booking.seatsRequested,
+            cancellationKind,
+            actorName: user.firstName,
+          },
+        });
       }
     }
     appendMockEvent(store, 'offer', 'offer_deleted', `Deleted offer #${offer.id}`);
@@ -1195,6 +1220,9 @@ export class MockApiClient implements RideMateApiClient {
     if (!source) {
       throw new ApiError('Offer not found', { code: 'not_found', status: 404 });
     }
+    if (source.authorId !== user.id && user.role !== 'admin') {
+      throw new ApiError('Forbidden', { code: 'forbidden', status: 403 });
+    }
     const prevDate = new Date(source.departureTime);
     const nextDate = new Date();
     nextDate.setDate(nextDate.getDate() + 1);
@@ -1209,6 +1237,8 @@ export class MockApiClient implements RideMateApiClient {
       seats: Math.max(1, source.seats || user.defaultSeats || 3),
       status: 'open',
       completedAt: null,
+      returnOfferId: null,
+      seriesId: null,
       createdAt: new Date().toISOString(),
     };
     store.offers.unshift(cloned);

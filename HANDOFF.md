@@ -53,20 +53,16 @@ GEMINI_API_KEY=...
 ```
 > **Note sécurité :** `app/page.tsx` ne lit plus jamais `GOOGLE_MAPS_API_KEY` (serveur). Seule `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` peut être exposée au client si l'autocomplétion Google Places est activée.
 
-### Étape B — Évolutions Schéma PostgreSQL / Drizzle (`src/db/schema.ts`)
-Voir [docs/DATA-MODEL.md](docs/DATA-MODEL.md) pour le détail exact des colonnes :
-1. **Nouvelle table `bookings`** (`id`, `offer_id`, `conversation_id`, `passenger_id`, `driver_id`, `seats_requested`, `meeting_spot_id`, `meeting_spot_label`, `note`, `status`, `cancellation_kind`, `created_at`, `updated_at`) avec contrainte anti-double réservation active `(offer_id, passenger_id)` et transaction SQL atomique sur `offers.seats`.
-2. **Nouvelle table `driver_reviews`** (`id`, `booking_id` unique par participant, `driver_id`, `reviewer_id`, `rating`, `comment`, `corridor`, `created_at`).
-3. **Colonnes ajoutées à `users`** : `vehicle_model`, `vehicle_color`, `default_seats`, `preferred_amenities`, `bio`.
-4. **Colonnes ajoutées à `offers`** : `recurrence_days`, `return_offer_id`, `series_id`, `completed_at`.
-5. **Colonnes ajoutées à `messages`** : `message_type` (`text | system_booking`), `system_meta` (JSONB), `read_at`.
+### Étape B — Schéma PostgreSQL / Drizzle & Routes API (100 % Prêts)
+Toutes les évolutions schéma et routes API sont désormais **implémentées et alignées** entre `HttpApiClient`, `src/db/schema.ts` et les 22 routes `app/api/**` :
+1. **Schéma (`src/db/schema.ts`)** : tables `bookings`, `driver_reviews`, `corridor_alerts`, colonnes véhicule/bio/avatar/OTP haché/`token_version`, récurrence/aller-retour/`completed_at`, `message_type`/`system_meta`/`read_at`, `timestamptz` et index de production. Exécuter `bun run db:push` ou `bun run db:migrate`.
+2. **Sécurité SaaS (`middleware.ts`, `next.config.ts`, `src/lib/*`)** : rate limiting glissant par palier, headers de sécurité + CSP, `x-request-id`, logger JSON avec masquage PII, validation Zod sur les routes, cookies `HttpOnly` (`rm_session`), `GET /api/health`, `GET /api/auth/me/export`, `POST /api/auth/logout`, CI `.github/workflows/ci.yml`.
+3. **SEO & Résilience Frontend** : `app/global-error.tsx`, `app/robots.ts`, `app/sitemap.ts`, guards `sessionReady`, repli offline MapLibre corrigé, messages système localisés FR/EN, confirmations destructives complètes.
 
-### Étape C — Routes API Serveur à Créer ou Corriger (`app/api/*`)
-1. **Corriger `app/api/auth/school-verify/route.ts`** : accepter `action === 'confirm' || action === 'verify'`, remplacer `Math.random()` par `crypto.randomInt`, ne plus retourner `previewCode` en production.
-2. **Ajouter `app/api/bookings/route.ts` & `app/api/bookings/[id]/route.ts`** : `GET`, `POST`, `PATCH` (`accept | decline | cancel | complete`) en réutilisant `validateBookingRequest` et `applyBookingTransition` de `lib/ridemate-rules.ts` dans une transaction SQL avec `SELECT ... FOR UPDATE`.
-3. **Ajouter `app/api/drivers/[id]/route.ts` & `app/api/drivers/[id]/reviews/route.ts`** : profil agrégé réel et avis vérifiés (`canLeaveVerifiedReview`).
-4. **Enrichir `PATCH /api/auth/me` & `GET /api/auth/me/export`** : persister véhicule/bio/préférences/avatar et exposer l'export JSON Loi 25.
-5. **Enrichir `PATCH /api/offers/[id]`** : supporter l'ajustement atomique de places (`seats`) et renvoyer l'objet `RideOffer` normalisé complet (`ridePreferences: string[]`, `author`).
+### Étape C — Checklist Avant Déploiement Production (`NEXT_PUBLIC_USE_MOCK_DATA=false`)
+1. Générer `SESSION_SIGNING_SECRET` (`openssl rand -hex 32`), configurer `DATABASE_URL` (TLS activé), `ADMIN_EMAILS`, `ALLOW_PILOT_LOGIN=false`, `NEXT_PUBLIC_APP_URL` et `RESEND_API_KEY`.
+2. Appliquer le schéma PostgreSQL via `bun run db:push` (ou `bun run db:generate && bun run db:migrate`).
+3. Vérifier `GET /api/health` (`status: "ok"`, `database: "connected"`).
 
 ---
 

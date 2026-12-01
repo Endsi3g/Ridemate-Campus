@@ -1,7 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { eq, ilike } from 'drizzle-orm';
+import { z } from 'zod';
 import { db } from '../../../../src/db/index.ts';
 import { schools } from '../../../../src/db/schema.ts';
+import { resolveAuthFromRequest } from '../../../../src/lib/auth-server.ts';
+import {
+  apiError,
+  escapeLikePattern,
+  getRequestId,
+  parseJsonBody,
+} from '../../../../src/lib/api-utils.ts';
+import { logger } from '../../../../src/lib/logger.ts';
 
 export const dynamic = 'force-dynamic';
 
@@ -58,10 +67,19 @@ function inferInstitutionType(name: string, types: string[]): string {
   if (types.includes('university') || lower.includes('universit')) {
     return 'university';
   }
-  if (lower.includes('cégep') || lower.includes('cegep') || lower.includes('collège') || lower.includes('college')) {
+  if (
+    lower.includes('cégep') ||
+    lower.includes('cegep') ||
+    lower.includes('collège') ||
+    lower.includes('college')
+  ) {
     return 'cegep';
   }
-  if (lower.includes('centre de formation') || lower.includes('cfp') || lower.includes('institut')) {
+  if (
+    lower.includes('centre de formation') ||
+    lower.includes('cfp') ||
+    lower.includes('institut')
+  ) {
     return 'training_center';
   }
   return 'school';
@@ -77,30 +95,43 @@ export interface VerifiedSchoolCandidate {
   verifiedByGoogle: boolean;
 }
 
+const SchoolVerifyRequestSchema = z.discriminatedUnion('action', [
+  z.object({
+    action: z.literal('search'),
+    query: z.string().trim().min(3).max(140),
+    city: z.string().trim().max(120).optional(),
+    locale: z.enum(['fr', 'en']).optional(),
+  }),
+  z.object({
+    action: z.literal('register'),
+    name: z.string().trim().min(3).max(140),
+    formattedAddress: z.string().trim().max(200).optional(),
+    placeId: z.string().trim().max(160).nullable().optional(),
+    lat: z.number().min(-90).max(90).optional(),
+    lng: z.number().min(-180).max(180).optional(),
+    institutionType: z
+      .enum(['university', 'cegep', 'training_center', 'school'])
+      .optional(),
+    verifiedByGoogle: z.boolean().optional(),
+  }),
+]);
+
 export async function POST(req: NextRequest) {
+  const requestId = getRequestId(req);
   try {
-    const body = await req.json();
-    const action = typeof body?.action === 'string' ? body.action : 'search';
+    const parsed = await parseJsonBody(req, SchoolVerifyRequestSchema);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.data;
 
-    if (action === 'search') {
-      const query = typeof body?.query === 'string' ? body.query.trim() : '';
-      const city =
-        typeof body?.city === 'string' && body.city.trim()
-          ? body.city.trim()
-          : 'Montréal, QC, Canada';
+    if (body.action === 'search') {
+      const query = body.query;
+      const city = body.city || 'Montréal, QC, Canada';
+      const safePattern = `%${escapeLikePattern(query)}%`;
 
-      if (query.length < 3 || query.length > 140) {
-        return NextResponse.json(
-          { error: 'query_too_short', candidates: [] },
-          { status: 400 }
-        );
-      }
-
-      // Check existing DB matches first
       const existingMatches = await db
         .select()
         .from(schools)
-        .where(ilike(schools.name, `%${query}%`))
+        .where(ilike(schools.name, safePattern))
         .limit(5);
 
       const apiKey = getServerMapsKey();
@@ -120,7 +151,7 @@ export async function POST(req: NextRequest) {
               },
               body: JSON.stringify({
                 textQuery: `${query} ${city}`,
-                languageCode: body?.locale === 'en' ? 'en' : 'fr',
+                languageCode: body.locale === 'en' ? 'en' : 'fr',
                 regionCode: 'CA',
                 maxResultCount: 6,
                 locationBias: {
@@ -130,6 +161,7 @@ export async function POST(req: NextRequest) {
                   },
                 },
               }),
+              signal: AbortSignal.timeout(8_000),
             }
           );
 
@@ -169,7 +201,10 @@ export async function POST(req: NextRequest) {
             }
           }
         } catch (err) {
-          console.error('Google Places searchText verification failed:', err);
+          logger.warn('Google Places searchText verification failed', {
+            requestId,
+            error: err,
+          });
         }
       }
 
@@ -180,93 +215,66 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    if (action === 'register') {
-      const name = typeof body?.name === 'string' ? body.name.trim() : '';
-      const formattedAddress =
-        typeof body?.formattedAddress === 'string'
-          ? body.formattedAddress.trim()
-          : 'Montréal, QC';
-      const placeId =
-        typeof body?.placeId === 'string' && body.placeId.trim()
-          ? body.placeId.trim()
-          : null;
-      const lat =
-        typeof body?.lat === 'number' && Number.isFinite(body.lat)
-          ? body.lat
-          : 45.5088;
-      const lng =
-        typeof body?.lng === 'number' && Number.isFinite(body.lng)
-          ? body.lng
-          : -73.5878;
-      const verifiedByGoogle = Boolean(body?.verifiedByGoogle && placeId);
-      const institutionType =
-        typeof body?.institutionType === 'string' &&
-        ['university', 'cegep', 'training_center', 'school'].includes(
-          body.institutionType
-        )
-          ? body.institutionType
-          : inferInstitutionType(name, []);
-
-      if (name.length < 3 || name.length > 140) {
-        return NextResponse.json(
-          { error: 'invalid_school_name' },
-          { status: 400 }
-        );
-      }
-
-      // Idempotent check by googlePlaceId first, then case-insensitive name
-      if (placeId) {
-        const byPlace = await db
-          .select()
-          .from(schools)
-          .where(eq(schools.googlePlaceId, placeId))
-          .limit(1);
-        if (byPlace.length > 0) {
-          return NextResponse.json({ school: byPlace[0], created: false });
-        }
-      }
-
-      const byName = await db
-        .select()
-        .from(schools)
-        .where(ilike(schools.name, name))
-        .limit(1);
-
-      if (byName.length > 0) {
-        return NextResponse.json({ school: byName[0], created: false });
-      }
-
-      const emailDomain =
-        typeof body?.emailDomain === 'string'
-          ? body.emailDomain.trim().toLowerCase().slice(0, 80)
-          : '';
-
-      const [created] = await db
-        .insert(schools)
-        .values({
-          name,
-          emailDomains: emailDomain,
-          campusLocation: formattedAddress.slice(0, 200),
-          lat,
-          lng,
-          googlePlaceId: placeId,
-          verifiedByGoogle,
-          institutionType,
-        })
-        .returning();
-
-      return NextResponse.json(
-        { school: created, created: true },
-        { status: 201 }
-      );
+    // action === 'register' — require authentication & never auto-trust user-supplied email domains
+    const authUser = await resolveAuthFromRequest(req);
+    if (!authUser) {
+      return apiError('unauthorized', 401, { requestId });
     }
 
-    return NextResponse.json({ error: 'invalid_action' }, { status: 400 });
-  } catch (error) {
-    console.error('POST /api/schools/verify error:', error);
+    const name = body.name;
+    const formattedAddress = body.formattedAddress || 'Montréal, QC';
+    const placeId = body.placeId?.trim() || null;
+    const lat = body.lat ?? 45.5088;
+    const lng = body.lng ?? -73.5878;
+    const verifiedByGoogle = Boolean(body.verifiedByGoogle && placeId);
+    const institutionType =
+      body.institutionType ?? inferInstitutionType(name, []);
+
+    if (placeId) {
+      const byPlace = await db
+        .select()
+        .from(schools)
+        .where(eq(schools.googlePlaceId, placeId))
+        .limit(1);
+      if (byPlace.length > 0) {
+        return NextResponse.json({ school: byPlace[0], created: false });
+      }
+    }
+
+    const byName = await db
+      .select()
+      .from(schools)
+      .where(ilike(schools.name, escapeLikePattern(name)))
+      .limit(1);
+
+    if (byName.length > 0) {
+      return NextResponse.json({ school: byName[0], created: false });
+    }
+
+    // Security: user-registered institutions NEVER receive auto-trusted emailDomains
+    const [created] = await db
+      .insert(schools)
+      .values({
+        name,
+        emailDomains: '',
+        campusLocation: formattedAddress.slice(0, 200),
+        lat,
+        lng,
+        googlePlaceId: placeId,
+        verifiedByGoogle,
+        institutionType,
+      })
+      .returning();
+
     return NextResponse.json(
-      { error: 'Unable to verify school at this time.' },
-      { status: 500 }
+      { school: created, created: true },
+      { status: 201 }
     );
+  } catch (error) {
+    logger.error('POST /api/schools/verify error', { requestId, error });
+    return apiError('school_verify_failed', 500, {
+      message: 'Unable to verify school at this time.',
+      requestId,
+    });
   }
 }

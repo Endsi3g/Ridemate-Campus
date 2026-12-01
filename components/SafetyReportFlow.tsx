@@ -13,6 +13,7 @@ import { useToast } from '@/components/providers/ToastProvider';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorBanner } from '@/components/ui/error-banner';
+import { Skeleton } from '@/components/ui/skeleton';
 import { getApiClient, type ApiError } from '@/lib/api/client';
 import type { ReportReason, ReportTargetType } from '@/lib/ridemate-rules';
 import { cn } from '@/lib/utils';
@@ -30,7 +31,7 @@ export function SafetyReportFlow() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { t } = useThemeLocale();
-  const { currentUser, refreshAll } = useRideMateStore();
+  const { currentUser, sessionReady, refreshAll } = useRideMateStore();
   const { pushToast } = useToast();
   const api = getApiClient();
 
@@ -47,6 +48,15 @@ export function SafetyReportFlow() {
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [caseRef, setCaseRef] = useState<string | null>(null);
+
+  if (!sessionReady) {
+    return (
+      <div className="mx-auto max-w-[720px] space-y-6 px-4 py-12 sm:px-6">
+        <Skeleton className="h-9 w-56" />
+        <Skeleton className="h-64 w-full" />
+      </div>
+    );
+  }
 
   if (!currentUser) {
     return (

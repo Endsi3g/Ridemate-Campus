@@ -32,15 +32,17 @@ const MAX_MSG_LENGTH = 1000;
 export function ContactBookingFlow({ offerId }: { offerId: number }) {
   const router = useRouter();
   const { t, locale } = useThemeLocale();
-  const { currentUser, bookings, refreshAll } = useRideMateStore();
+  const { currentUser, sessionReady, bookings, refreshAll } = useRideMateStore();
   const { track } = useAnalytics();
   const api = getApiClient();
 
   const [loadedState, setLoadedState] = useState<{
     offerId: number;
     offer: RideOffer | null;
+    error: string | null;
   } | null>(null);
   const offer = loadedState?.offerId === offerId ? loadedState.offer : null;
+  const loadError = loadedState?.offerId === offerId ? loadedState.error : null;
   const loading = loadedState?.offerId !== offerId;
 
   const [seatsRequested, setSeatsRequested] = useState(1);
@@ -64,13 +66,28 @@ export function ContactBookingFlow({ offerId }: { offerId: number }) {
 
   useEffect(() => {
     let cancelled = false;
-    void api.getOffer(offerId).then((found) => {
-      if (!cancelled) setLoadedState({ offerId, offer: found });
-    });
+    void api
+      .getOffer(offerId)
+      .then((found) => {
+        if (!cancelled) {
+          setLoadedState({ offerId, offer: found, error: null });
+        }
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        const apiErr = err as ApiError;
+        setLoadedState({
+          offerId,
+          offer: null,
+          error: apiErr.isOffline
+            ? t.errors.offlineAction
+            : t.errors.networkAction,
+        });
+      });
     return () => {
       cancelled = true;
     };
-  }, [offerId, api]);
+  }, [offerId, api, t.errors.offlineAction, t.errors.networkAction]);
 
   const spotOptions = useMemo(() => {
     const dep = offer?.departure ?? '';
@@ -120,6 +137,15 @@ export function ContactBookingFlow({ offerId }: { offerId: number }) {
     );
   }, [bookings, currentUser, offer]);
 
+  if (!sessionReady) {
+    return (
+      <div className="mx-auto max-w-[720px] space-y-6 px-4 py-12 sm:px-6">
+        <Skeleton className="h-8 w-48" />
+        <Skeleton className="h-64 w-full" />
+      </div>
+    );
+  }
+
   if (!currentUser) {
     return (
       <div className="mx-auto max-w-[720px] px-4 py-16 sm:px-6">
@@ -147,6 +173,19 @@ export function ContactBookingFlow({ offerId }: { offerId: number }) {
     );
   }
 
+  if (loadError) {
+    return (
+      <div className="mx-auto max-w-[720px] px-4 py-12 sm:px-6">
+        <ErrorBanner
+          whatHappened={t.errors.whatHappenedDefault}
+          whatToDo={loadError}
+          retryLabel={t.errors.retryButton}
+          onRetry={() => setLoadedState(null)}
+        />
+      </div>
+    );
+  }
+
   if (!offer) {
     return (
       <div className="mx-auto max-w-[720px] px-4 py-16 sm:px-6">
@@ -156,6 +195,20 @@ export function ContactBookingFlow({ offerId }: { offerId: number }) {
           body={t.errors.notFoundBody}
           actionLabel={t.offers.backToList}
           onAction={() => router.push('/offers')}
+        />
+      </div>
+    );
+  }
+
+  if (offer.authorId === currentUser.id) {
+    return (
+      <div className="mx-auto max-w-[720px] px-4 py-16 sm:px-6">
+        <EmptyState
+          variant="no-permission"
+          title={t.offers.ownOfferNote}
+          body={t.myOffers.subheading}
+          actionLabel={t.myOffers.heading}
+          onAction={() => router.push('/my-offers')}
         />
       </div>
     );

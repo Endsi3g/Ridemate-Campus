@@ -53,7 +53,7 @@ app/
 ├── auth/ & onboarding/      # Connexion/inscription & onboarding adaptatif
 ├── report/                  # Signalement sécurité + 911/811
 ├── install/ & legal/        # Guide PWA + QR code ISO-18004 & Conditions/Loi 25
-└── api/                     # 15 Route Handlers serveur (utilisés si NEXT_PUBLIC_USE_MOCK_DATA=false)
+└── api/                     # 22 Route Handlers SaaS complets (health, auth, Loi 25 export, offers, bookings, drivers, reviews, messages, alerts, grounding)
 
 components/
 ├── layout/                  # AppShell, DemoPersonaBar
@@ -98,8 +98,9 @@ tests/
 bun run dev          # Serveur local http://localhost:3000 (mode Mock autonome)
 bun run typecheck    # TypeScript strict (tsc --noEmit)
 bun run lint         # ESLint flat config
-bun test             # Tests unitaires, intégration & résilience (17 tests)
+bun test             # Tests unitaires, sécurité, parité i18n & contrats Mock/HTTP (28 tests)
 bun run build        # Build de production Next.js App Router (sans backend)
+bun run verify       # Pipeline complet CI (typecheck + lint + test + build)
 ```
 
 ---

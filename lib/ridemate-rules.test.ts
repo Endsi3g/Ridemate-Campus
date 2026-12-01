@@ -44,7 +44,7 @@ test('F1: authorizes allowed school domains and rejects public consumer domains'
   assert.equal(isAuthorizedSchoolEmail('student@sub.mcgill.ca').valid, true);
   assert.equal(isAuthorizedSchoolEmail('stranger@gmail.com').valid, false);
   assert.equal(isAuthorizedSchoolEmail('not-an-email').valid, false);
-  assert.equal(isAuthorizedSchoolEmail('kbelceus776@gmail.com').isAdminOverride, true);
+  assert.equal(isAuthorizedSchoolEmail('admin@ridemate.campus').isAdminOverride, true);
 });
 
 test('F2: validates departure, destination, future datetime, seats 1..6, and description <= 500 chars', () => {

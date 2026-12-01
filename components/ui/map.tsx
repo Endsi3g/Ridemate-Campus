@@ -360,13 +360,15 @@ const Map = forwardRef<MapRef, MapProps>(function Map(
 
         // Track load state + graceful offline fallback to tile-less blank style
         let fellBackToBlank = false;
+        let styleHasLoaded = false;
         instance.on("load", () => setIsLoaded(true));
         instance.on("style.load", () => {
+          styleHasLoaded = true;
           styleSwapInFlightRef.current = false;
           setIsStyleLoaded(true);
         });
         instance.on("error", () => {
-          if (!fellBackToBlank && !isStyleLoaded) {
+          if (!fellBackToBlank && !styleHasLoaded) {
             fellBackToBlank = true;
             try {
               instance.setStyle(blankMapStyle);

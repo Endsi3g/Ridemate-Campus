@@ -1,66 +1,75 @@
-# Guide Backend & Base de données — RideMate Campus
+# Guide Backend & Base de données — RideMate Campus (SaaS Production-Ready)
 
-Ce guide reflète exactement les **15 fichiers de routes API présents dans `app/api/`**, le schéma Drizzle actuel (`src/db/schema.ts`), le pool PostgreSQL (`src/db/index.ts`) et les évolutions prévues pour la reconnexion depuis `dev/frontend`.
+Ce guide reflète exactement les **22 routes API serveur (`app/api/**`)**, le schéma Drizzle complet (`src/db/schema.ts`), la couche sécurité (`middleware.ts`, `src/lib/*`), et la parité 100 % avec `HttpApiClient`.
 
 ---
 
 ## 1. Base de données PostgreSQL & Drizzle ORM
 
-- **`src/db/index.ts`** : singleton `pg.Pool` sur `global._postgresPool`, configuré pour le scale-to-zero Cloud SQL (`idleTimeoutMillis: 10_000`, `connectionTimeoutMillis: 20_000`, `keepAlive: true`) + wrapper `withDbRetry(operation, maxRetries = 2)` pour les codes transitoires (`57P01`, `57P02`, `57P03`, `08000`, `08003`, `08006`, `ECONNRESET`).
-- **Tables actuelles (`src/db/schema.ts`)** : `schools`, `users`, `offers`, `conversations`, `messages`, `favorites`, `blocks`, `reports`, `nurturingLeads`.
-- **Évolutions cibles pour la reconnexion Backend** : voir [docs/DATA-MODEL.md](DATA-MODEL.md) et [HANDOFF.md](../HANDOFF.md) (ajout des tables `bookings` et `driver_reviews`, colonnes véhicule/bio/récurrence).
+- **`src/db/index.ts`** : singleton `pg.Pool` sur `global._postgresPool`, supporte `DATABASE_URL` ou `SQL_HOST`/`SQL_PORT`/`SQL_USER`/`SQL_PASSWORD`/`SQL_DB_NAME`, TLS/SSL activé automatiquement en production (`PGSSLMODE`), `checkDbHealth()` (`SELECT 1`), et `withDbRetry()` pour les reconnexions transitoires (`57P01–57P03`, `08000–08006`, `ECONNRESET`).
+- **Tables complètes (`src/db/schema.ts`, toutes en `timestamptz` avec index ciblés)** :
+  - `schools` (index unique `google_place_id`)
+  - `users` (inclut `vehicle_model`, `vehicle_color`, `default_seats`, `preferred_amenities`, `bio`, `verification_code` haché SHA-256, `verification_attempts`, `token_version`, `updated_at`, `deleted_at`)
+  - `offers` (inclut `recurrence_days`, `return_offer_id`, `series_id`, `estimated_km`, `completed_at`, `updated_at` + index `(status, departure_time)`, `author_id`, `series_id`)
+  - `bookings` (contrainte unique partielle active `(offer_id, passenger_id) WHERE status IN ('pending','accepted')` + `cancellation_kind`, `reviewed_by_passenger`)
+  - `driver_reviews` (contrainte unique `(booking_id, reviewer_id)`)
+  - `corridor_alerts`
+  - `conversations` (`last_read_by_initiator_at`, `last_read_by_driver_at`) & `messages` (`message_type`, `system_meta` JSONB, `read_at`)
+  - `favorites`, `blocks`, `reports`, `nurturing_leads` (`unsubscribed_at`)
+- **Migrations CLI (`package.json`)** : `bun run db:generate`, `bun run db:migrate`, `bun run db:push`. Le seeding de développement est désactivé en production (`NODE_ENV === 'production'`).
 
 ---
 
-## 2. Inventaire Exact des 15 Routes API (`app/api/**`)
+## 2. Sécurité, Observabilité & Résilience Serveur
 
-Toutes les routes authentifiées attendent `Authorization: Bearer <token>` (jeton HMAC `rm_...` 7 jours ou Firebase ID token vérifié par `src/lib/auth-server.ts`).
-
-### Authentification & Profil
-- **`GET /api/auth/me`** *(auth)* : retourne `{ user, schools, blockedUsers }`.
-- **`PATCH /api/auth/me`** *(auth)* : met à jour `{ firstName?, schoolId?, commuteRole?, nurturingOptIn? }`. Retourne `{ user }`.
-- **`DELETE /api/auth/me`** *(auth)* : soft-delete des offres de l'utilisateur et anonymisation Loi 25 (`{ deleted: true }`).
-- **`POST /api/auth/school-verify`** *(public)* :
-  - `action: 'pilot'` : connexion instantanée du compte pilote `alex.roy@umontreal.ca` → `{ token, user }`.
-  - `action: 'request'` : envoie un code 6 chiffres (TTL 15 min) pour `{ email, firstName?, schoolId?, commuteRole?, nurturingOptIn?, locale? }`.
-  - `action: 'confirm'` : valide `{ email, code }` et retourne `{ token, user }`. *(Note : à étendre pour accepter également `action: 'verify'` lors de la reconnexion.)*
-
-### Offres de covoiturage
-- **`GET /api/offers`** *(auth optionnelle)* : liste publique filtrable (`?departure=&destination=&date=YYYY-MM-DD`, auto-expiration + filtrage blocages bilatéraux) ou offres personnelles (`?mine=1`, auth requise).
-- **`POST /api/offers`** *(auth)* : crée une offre après `validateOfferInput()` et `validatePhotoDataUrl()`.
-- **`GET /api/offers/[id]`** *(public)* : retourne une offre unique (`404` si supprimée).
-- **`PATCH /api/offers/[id]`** *(auth, auteur/admin)* : bascule rapide `status: 'open' | 'full'` ou édition complète.
-- **`DELETE /api/offers/[id]`** *(auth, auteur/admin)* : soft-delete (`status = 'deleted'`).
-
-### Favoris
-- **`GET /api/favorites`** *(auth)* : retourne `{ favoriteIds, offers }` triés via `sortFavoriteOffers()`.
-- **`POST /api/favorites`** *(auth)* : ajoute `{ offerId }` (`201 { saved: true, offerId }`).
-- **`DELETE /api/favorites?offerId=<id>`** *(auth)* : retire des favoris (`200 { saved: false, offerId }`).
-
-### Messagerie privée
-- **`GET /api/conversations`** *(auth)* : liste les fils triés par dernier message avec `peer` sanitisé, `offer` et `isBlocked`.
-- **`POST /api/conversations`** *(auth)* : crée/récupère la conversation pour `{ offerId, initialMessage? }` (applique `canStartConversation()` : anti auto-contact, blocage bilatéral, limite 5 nouveaux fils/heure).
-- **`GET /api/conversations/[id]/messages`** *(auth, participant)* : retourne `{ isBlocked, messages }`.
-- **`POST /api/conversations/[id]/messages`** *(auth, participant)* : envoie `{ body }` (1–1000 car., bloqué si `isBlocked`).
-
-### Sécurité, Blocages & Modération
-- **`POST /api/blocks`** *(auth)* : bloque `{ blockedId }`. *(Les utilisateurs bloqués sont lus via `GET /api/auth/me`.)*
-- **`DELETE /api/blocks?blockedId=<id>`** *(auth)* : débloque un utilisateur.
-- **`GET /api/reports`** *(admin)* : liste les signalements (`{ reports }`).
-- **`POST /api/reports`** *(auth)* : crée un signalement `{ targetType, targetId, reason, details? }`.
-- **`PATCH /api/reports`** *(admin)* : met à jour `{ id, status: 'reviewed' | 'resolved' }`.
-
-### Écoles, Routage, Alertes & Grounding IA
-- **`GET /api/schools`** *(public)* : liste les établissements enregistrés (`{ schools }`).
-- **`POST /api/schools/verify`** *(public)* : `action: 'search'` (DB + Google Places Text Search) et `action: 'register'` (enregistrement idempotent).
-- **`POST /api/routes/plan`** *(public)* : calcule un itinéraire réel `{ originLabel?, destinationLabel?, originLat?, originLng?, destinationLat?, destinationLng? }` via OSRM (+ calibration Montréal), fallback Google Routes v2, fallback estimé Haversine.
-- **`GET /api/nurturing?locale=`** & **`POST /api/nurturing`** : séquence d'alertes campus (Jour 0 / +2 / +5 / +10).
-- **`POST /api/grounding/campus-info`** *(Gemini Search Grounding)* : infos trafic corridor (`mode: 'transit'`) ou règles covoiturage Québec (`mode: 'rules'`).
-- **`POST /api/grounding/meeting-spots`** *(Gemini Maps Grounding)* : suggestions de points de rencontre publics près de `location`.
+- **`middleware.ts` & `src/lib/rate-limit.ts`** :
+  - Identifiant de corrélation `x-request-id` (UUID) sur chaque requête/réponse.
+  - Rate limiter glissant borné en mémoire (max 5 000 clés, anti-DoS mémoire) avec paliers dédiés (`auth` 15/min, `grounding` 20/min, `routing` 30/min, `mutation` 60/min, `default` 120/min) renvoyant `429` + `Retry-After` + `X-RateLimit-*`.
+  - En-têtes de sécurité (`CSP`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, `HSTS` en prod, `Cache-Control: no-store` sur `/api/*`).
+- **`src/lib/auth-server.ts`** :
+  - `SESSION_SIGNING_SECRET` (≥ 32 car.) obligatoire en production (fail-fast).
+  - Double support `HttpOnly; SameSite=Lax; Secure` cookie (`rm_session`) + `Authorization: Bearer` (`rm_` HMAC-SHA256 ou Firebase ID Token).
+  - Révocation serveur via `token_version` + refus absolu de ressusciter un compte supprimé (`deleted_at IS NOT NULL`).
+  - OTP cryptographique (`crypto.randomInt`), stockage haché HMAC-SHA256, comparaison temps constant (`timingSafeEqual`), verrouillage après 5 essais, jamais de `previewCode` exposé en production.
+  - Liste d'administrateurs lue uniquement côté serveur via `process.env.ADMIN_EMAILS`.
+- **`src/lib/api-utils.ts`, `src/lib/logger.ts`, `src/lib/mailer.ts`, `src/lib/env.ts`** :
+  - Validation Zod systématique (`parseJsonBody`), échappement `ILIKE` (`escapeLikePattern`), assainissement anti-injection de prompt (`sanitizePromptInput`), logger JSON structuré avec masquage automatique des PII/jetons, et envoi transactionnel Resend (`RESEND_API_KEY`).
 
 ---
 
-## 3. Variables d'environnement complètes
+## 3. Inventaire Exact des 22 Routes API (`app/api/**`)
 
-- **Mode Frontend Mock (défaut sur `dev/frontend`)** : aucune variable requise (`NEXT_PUBLIC_USE_MOCK_DATA` vaut `true` par défaut).
-- **Mode Backend réel (`NEXT_PUBLIC_USE_MOCK_DATA=false`)** : `SQL_HOST`, `SQL_USER`, `SQL_PASSWORD`, `SQL_DB_NAME`, `SESSION_SIGNING_SECRET`, `NEXT_PUBLIC_FIREBASE_*`, `FIREBASE_ADMIN_*`, et optionnellement `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`, `GOOGLE_MAPS_API_KEY`, `GEMINI_API_KEY`.
+### Observabilité
+- **`GET /api/health`** *(public)* : sonde liveness/readiness (`mode`, `status`, latence DB `SELECT 1` en mode HTTP, `Cache-Control: no-store`).
+
+### Authentification, Profil & Loi 25
+- **`GET /api/auth/me`** *(auth)* : `{ user, schools, blockedUsers }` (profil complet incluant véhicule, préférences, bio).
+- **`PATCH /api/auth/me`** *(auth)* : validation Zod complète (prénom, `schoolId` vérifié FK, véhicule, couleur, places par défaut, préférences, bio, avatar).
+- **`DELETE /api/auth/me`** *(auth)* : effacement transactionnel Loi 25 — restitue les places des réservations acceptées, annule les trajets/réservations actifs, purge favoris/alertes/blocages/leads, incrémente `token_version`, anonymise l'utilisateur et efface le cookie.
+- **`GET /api/auth/me/export`** *(auth)* : export portable JSON Loi 25 (`profile`, `offers`, `bookings`, `favorites`, `conversations`, `sentMessages`, `reviews`, `corridorAlerts`).
+- **`POST /api/auth/logout`** *(auth optionnelle)* : rotation `token_version` et suppression du cookie `rm_session`.
+- **`POST /api/auth/school-verify`** *(public, rate-limité)* : `pilot` (bloqué en prod sauf `ALLOW_PILOT_LOGIN=true`), `request` (OTP haché + envoi mail sans écraser un compte existant), `confirm` / `verify`.
+
+### Offres & Réservations
+- **`GET /api/offers`** *(auth optionnelle)* : offres publiques filtrables (insensible aux accents, date `America/Toronto`, pagination) ou personnelles (`?mine=1`).
+- **`POST /api/offers`** *(auth)* : création avec support récurrence hebdomadaire (`mon..fri`) + aller-retour lié → `{ offers, offer }`.
+- **`GET /api/offers/[id]`** *(auth optionnelle)* : offre normalisée respectant `deletedAt` et blocages bilatéraux.
+- **`PATCH /api/offers/[id]`** *(auth, auteur/admin)* : `action: 'complete'` (transactionnelle + messages système), `seatDelta: -1 | 1` atomique, mise à jour rapide `seats`/`status` ou édition complète.
+- **`DELETE /api/offers/[id]`** *(auth, auteur/admin)* : soft-delete transactionnel annulant les réservations actives avec message système horodaté aux passagers.
+- **`GET /api/bookings`** & **`POST /api/bookings`** *(auth)* : liste des réservations passager/conducteur et demande transactionnelle (validation `validateBookingRequest`, upsert conversation, message système `booking_requested`).
+- **`PATCH /api/bookings/[id]`** *(auth, participant)* : transitions `accept | decline | cancel | complete` via `applyBookingTransition` + `classifyCancellationTiming` avec ajustement atomique des places et message système.
+
+### Conducteurs, Avis, Messagerie, Favoris & Alertes
+- **`GET /api/drivers/[id]`** *(auth optionnelle)* : profil agrégé réel (`DriverTrackRecord`) depuis les offres complétées et avis vérifiés.
+- **`POST /api/drivers/[id]/reviews`** *(auth)* : avis vérifié strictement contrôlé par `canLeaveVerifiedReview`.
+- **`GET /api/conversations`**, **`POST /api/conversations`** *(auth)* : requêtes groupées sans N+1, inclut `unreadCount`, `booking`, `peer` sanitisé.
+- **`GET /api/conversations/[id]/messages`**, **`POST /api/conversations/[id]/messages`** *(auth, participant)* : messages texte et `system_booking` (`systemMeta`, `readAt`).
+- **`POST /api/conversations/[id]/read`** *(auth, participant)* : persiste les accusés de lecture.
+- **`GET / POST / DELETE /api/favorites`** *(auth)* & **`GET / POST / DELETE /api/corridor-alerts`** *(auth)*.
+
+### Sécurité, Écoles, Routage & Grounding IA
+- **`POST / DELETE /api/blocks`** *(auth)* & **`GET / POST / PATCH /api/reports`** *(auth / admin, Zod, `caseRef`, sans fuite `authorId`)*.
+- **`GET /api/schools`** & **`POST /api/schools/verify`** (`register` authentifié, zéro confiance auto sur `emailDomain`, échappement `ILIKE`).
+- **`POST /api/routes/plan`** (cache borné 500 entrées, OSRM + fallback Google Routes v2 + Haversine).
+- **`GET / POST /api/nurturing`** (format `NurturingStep` aligné, sans fuite de ligne `lead` brute).
+- **`POST /api/grounding/campus-info`** & **`POST /api/grounding/meeting-spots`** (`GEMINI_MODEL`, anti-injection de prompt et repli déterministe Québec si `GEMINI_API_KEY` est absente).
