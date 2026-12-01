@@ -52,7 +52,7 @@ export function FullScreenMenu({ open, onOpenChange }: FullScreenMenuProps) {
 
   const items = [
     { href: '/', label: t.nav.home, icon: Home },
-    { href: '/offers', label: t.nav.offers, icon: Compass },
+    { href: '/trajets', label: t.nav.offers, icon: Compass },
     { href: '/planner', label: t.nav.planner, icon: MapIcon },
     { href: '/publish', label: t.nav.postOffer, icon: PlusCircle },
     {

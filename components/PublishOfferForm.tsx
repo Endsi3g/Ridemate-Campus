@@ -785,7 +785,7 @@ function PublishOfferWizard({
     const firstOffer = publishedOffers[0];
     const handleCopyLink = async () => {
       if (!firstOffer || typeof window === 'undefined') return;
-      const url = `${window.location.origin}/offers/${firstOffer.id}`;
+      const url = `${window.location.origin}/trajets/${firstOffer.id}`;
       try {
         await navigator.clipboard.writeText(url);
         pushToast({

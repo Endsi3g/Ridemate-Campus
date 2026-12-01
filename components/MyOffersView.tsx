@@ -29,6 +29,7 @@ import { DriverBroadcastSheet } from '@/components/driver/DriverBroadcastSheet';
 import { DriverIncomingRequestSheet } from '@/components/driver/DriverIncomingRequestSheet';
 import { DriverPassengerManifest } from '@/components/driver/DriverPassengerManifest';
 import { DriverSeriesGroupCard } from '@/components/driver/DriverSeriesGroupCard';
+import { Tooltip } from '@/components/Tooltip';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -458,7 +459,7 @@ export function MyOffersView() {
                             </Badge>
                           </div>
                           <Link
-                            href={`/offers/${offer.id}`}
+                            href={`/trajets/${offer.id}`}
                             className="block text-sm font-semibold text-ink hover:text-brand hover:underline"
                           >
                             {offer.departure} → {offer.destination}
@@ -528,7 +529,7 @@ export function MyOffersView() {
                         </div>
                         <h2 className="pt-1 font-sans text-lg font-semibold text-ink">
                           <Link
-                            href={`/offers/${offer.id}`}
+                            href={`/trajets/${offer.id}`}
                             className="hover:text-brand hover:underline"
                           >
                             {offer.departure} → {offer.destination}
@@ -548,39 +549,43 @@ export function MyOffersView() {
 
                       {/* Inline Seat Stepper (isolated busyKey!) */}
                       <div className="flex items-center gap-2 rounded-[var(--radius-control)] border border-border bg-bg p-1">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          loading={busyKey === `seat-minus-${offer.id}`}
-                          disabled={
-                            busyKey !== null || offer.seats <= 0
-                          }
-                          aria-label={t.myOffers.seatsAdjustMinusAria}
-                          onClick={() =>
-                            void runAction(`seat-minus-${offer.id}`, async () => {
-                              await api.adjustOfferSeats(offer.id, -1);
-                            })
-                          }
-                        >
-                          <Minus className="h-4 w-4" aria-hidden="true" />
-                        </Button>
+                        <Tooltip content={t.myOffers.seatsAdjustMinusAria}>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            loading={busyKey === `seat-minus-${offer.id}`}
+                            disabled={
+                              busyKey !== null || offer.seats <= 0
+                            }
+                            aria-label={t.myOffers.seatsAdjustMinusAria}
+                            onClick={() =>
+                              void runAction(`seat-minus-${offer.id}`, async () => {
+                                await api.adjustOfferSeats(offer.id, -1);
+                              })
+                            }
+                          >
+                            <Minus className="h-4 w-4" aria-hidden="true" />
+                          </Button>
+                        </Tooltip>
                         <span className="min-w-[84px] text-center font-mono text-sm font-semibold tabular-nums text-ink">
                           {t.offers.seatsLabel(offer.seats)}
                         </span>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          loading={busyKey === `seat-plus-${offer.id}`}
-                          disabled={busyKey !== null || offer.seats >= 6}
-                          aria-label={t.myOffers.seatsAdjustPlusAria}
-                          onClick={() =>
-                            void runAction(`seat-plus-${offer.id}`, async () => {
-                              await api.adjustOfferSeats(offer.id, 1);
-                            })
-                          }
-                        >
-                          <Plus className="h-4 w-4" aria-hidden="true" />
-                        </Button>
+                        <Tooltip content={t.myOffers.seatsAdjustPlusAria}>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            loading={busyKey === `seat-plus-${offer.id}`}
+                            disabled={busyKey !== null || offer.seats >= 6}
+                            aria-label={t.myOffers.seatsAdjustPlusAria}
+                            onClick={() =>
+                              void runAction(`seat-plus-${offer.id}`, async () => {
+                                await api.adjustOfferSeats(offer.id, 1);
+                              })
+                            }
+                          >
+                            <Plus className="h-4 w-4" aria-hidden="true" />
+                          </Button>
+                        </Tooltip>
                       </div>
                     </div>
 
@@ -594,16 +599,18 @@ export function MyOffersView() {
 
                     <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
                       <div className="flex flex-wrap items-center gap-2">
-                        <Button
-                          variant="outline"
-                          size="compact"
-                          onClick={() =>
-                            router.push(`/my-offers/${offer.id}/live`)
-                          }
-                        >
-                          <Navigation className="h-4 w-4 text-brand" aria-hidden="true" />
-                          {t.driver.commandCenter.nextDepartureLiveCta}
-                        </Button>
+                        <Tooltip content={t.driver.commandCenter.nextDepartureLiveCta}>
+                          <Button
+                            variant="outline"
+                            size="compact"
+                            onClick={() =>
+                              router.push(`/my-offers/${offer.id}/live`)
+                            }
+                          >
+                            <Navigation className="h-4 w-4 text-brand" aria-hidden="true" />
+                            {t.driver.commandCenter.nextDepartureLiveCta}
+                          </Button>
+                        </Tooltip>
 
                         <Button
                           variant="outline"

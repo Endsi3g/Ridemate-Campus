@@ -160,7 +160,7 @@ export function ContactBookingFlow({ offerId }: { offerId: number }) {
           actionLabel={t.errors.signInCta}
           onAction={() =>
             router.push(
-              `/auth?next=${encodeURIComponent(`/offers/${offerId}/contact`)}`
+              `/auth?next=${encodeURIComponent(`/trajets/${offerId}/contact`)}`
             )
           }
         />
@@ -198,7 +198,7 @@ export function ContactBookingFlow({ offerId }: { offerId: number }) {
           title={t.errors.notFoundTitle}
           body={t.errors.notFoundBody}
           actionLabel={t.offers.backToList}
-          onAction={() => router.push('/offers')}
+          onAction={() => router.push('/trajets')}
         />
       </div>
     );
@@ -246,7 +246,7 @@ export function ContactBookingFlow({ offerId }: { offerId: number }) {
             <Button
               variant="outline"
               size="touch"
-              onClick={() => router.push('/offers')}
+              onClick={() => router.push('/trajets')}
             >
               {t.booking.backToOffersCta}
             </Button>
@@ -316,7 +316,7 @@ export function ContactBookingFlow({ offerId }: { offerId: number }) {
   return (
     <div className="mx-auto max-w-[720px] px-4 py-8 sm:px-6 lg:py-12">
       <Link
-        href={`/offers/${offer.id}`}
+        href={`/trajets/${offer.id}`}
         className="inline-flex min-h-[44px] items-center gap-2 text-sm font-medium text-ink-soft hover:text-ink"
       >
         <ArrowLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
@@ -484,6 +484,48 @@ export function ContactBookingFlow({ offerId }: { offerId: number }) {
               </span>
             </div>
             <p className="text-xs text-ink-soft">{t.booking.messageHelper}</p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  {
+                    key: 'standard',
+                    label: t.booking.messagePresets.standard,
+                    build: () => defaultStarterMessage,
+                  },
+                  {
+                    key: 'pickupQuestion',
+                    label: t.booking.messagePresets.pickupQuestion,
+                    build: () =>
+                      t.booking.messagePresets.pickupQuestionBody(
+                        offer.author.firstName,
+                        spotId === 'custom'
+                          ? customSpot.trim() || offer.departure
+                          : (spotOptions.find((s) => s.id === spotId)?.label ??
+                            offer.departure)
+                      ),
+                  },
+                  {
+                    key: 'roundTrip',
+                    label: t.booking.messagePresets.roundTrip,
+                    build: () =>
+                      t.booking.messagePresets.roundTripBody(
+                        offer.author.firstName,
+                        offer.destination,
+                        seatsRequested
+                      ),
+                  },
+                ] as const
+              ).map((preset) => (
+                <button
+                  key={preset.key}
+                  type="button"
+                  onClick={() => setCustomMessage(preset.build())}
+                  className="h-7 rounded-full border border-border bg-surface px-2.5 text-xs font-medium text-ink-soft transition-colors duration-150 hover:border-brand/50 hover:text-ink"
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
             <textarea
               id="booking-message"
               rows={4}
@@ -519,7 +561,7 @@ export function ContactBookingFlow({ offerId }: { offerId: number }) {
             <Button
               type="button"
               variant="ghost"
-              onClick={() => router.push(`/offers/${offer.id}`)}
+              onClick={() => router.push(`/trajets/${offer.id}`)}
             >
               {t.common.cancel}
             </Button>

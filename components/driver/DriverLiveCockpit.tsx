@@ -484,7 +484,7 @@ export function DriverLiveCockpit({ offerId }: { offerId: number }) {
 
   const handleShareTrip = async () => {
     if (typeof window === 'undefined') return;
-    const url = `${window.location.origin}/offers/${offer.id}`;
+    const url = `${window.location.origin}/trajets/${offer.id}`;
     try {
       if (navigator.share) {
         await navigator.share({

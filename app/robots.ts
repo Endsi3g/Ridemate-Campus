@@ -7,7 +7,7 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: '*',
-        allow: ['/', '/offers', '/planner', '/install', '/legal'],
+        allow: ['/', '/trajets', '/planner', '/install', '/legal'],
         disallow: [
           '/api/',
           '/messages',

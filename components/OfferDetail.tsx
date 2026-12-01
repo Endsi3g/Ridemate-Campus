@@ -39,6 +39,7 @@ import { useRideMateStore } from '@/components/providers/RideMateStoreProvider';
 import { useToast } from '@/components/providers/ToastProvider';
 import { useAnalytics } from '@/components/providers/AnalyticsProvider';
 import { RouteStudioMap } from '@/components/MapsWorkspace';
+import { Tooltip } from '@/components/Tooltip';
 import { DriverBroadcastSheet } from '@/components/driver/DriverBroadcastSheet';
 import { DriverPassengerManifest } from '@/components/driver/DriverPassengerManifest';
 import { Button } from '@/components/ui/button';
@@ -203,7 +204,7 @@ export function OfferDetail({ offerId }: { offerId: number }) {
 
   const handleShare = async () => {
     if (!offer || typeof window === 'undefined') return;
-    const url = `${window.location.origin}/offers/${offer.id}`;
+    const url = `${window.location.origin}/trajets/${offer.id}`;
     try {
       if (navigator.share) {
         await navigator.share({
@@ -303,7 +304,7 @@ export function OfferDetail({ offerId }: { offerId: number }) {
       await refreshAll();
       setBlockDialogOpen(false);
       pushToast({ message: t.offers.blockConfirmAction, variant: 'info' });
-      router.push('/offers');
+      router.push('/trajets');
     } catch (err) {
       const apiErr = err as ApiError;
       pushToast({
@@ -413,7 +414,7 @@ export function OfferDetail({ offerId }: { offerId: number }) {
           title={t.errors.notFoundTitle}
           body={t.errors.notFoundBody}
           actionLabel={t.offers.backToList}
-          onAction={() => router.push('/offers')}
+          onAction={() => router.push('/trajets')}
         />
       </div>
     );
@@ -440,11 +441,11 @@ export function OfferDetail({ offerId }: { offerId: number }) {
       return;
     }
     if (!currentUser) {
-      router.push(`/auth?next=${encodeURIComponent(`/offers/${offer.id}/contact`)}`);
+      router.push(`/auth?next=${encodeURIComponent(`/trajets/${offer.id}/contact`)}`);
       return;
     }
     if (canRequestSeat) {
-      router.push(`/offers/${offer.id}/contact`);
+      router.push(`/trajets/${offer.id}/contact`);
     }
   };
 
@@ -452,7 +453,7 @@ export function OfferDetail({ offerId }: { offerId: number }) {
     <div className="mx-auto max-w-4xl px-4 pb-28 pt-8 sm:px-6 md:pb-12">
       {/* Breadcrumb back */}
       <Link
-        href="/offers"
+        href="/trajets"
         className="inline-flex min-h-[44px] items-center gap-2 text-sm font-medium text-ink-soft transition-colors duration-150 hover:text-ink"
       >
         <ArrowLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
@@ -482,7 +483,7 @@ export function OfferDetail({ offerId }: { offerId: number }) {
             </Badge>
           )}
           {offer.returnOfferId && (
-            <Link href={`/offers/${offer.returnOfferId}`}>
+            <Link href={`/trajets/${offer.returnOfferId}`}>
               <Badge variant="brand">{t.offers.roundTripBadge}</Badge>
             </Link>
           )}
@@ -563,30 +564,40 @@ export function OfferDetail({ offerId }: { offerId: number }) {
             )}
 
           {!isOwnOffer && (
-            <Button
-              variant="outline"
-              onClick={() => void toggleFavorite(offer.id)}
-              aria-pressed={isSaved}
+            <Tooltip
+              content={
+                isSaved ? t.offers.removeFavorite : t.offers.saveFavorite
+              }
             >
-              <Bookmark
-                className="h-4 w-4"
-                fill={isSaved ? 'currentColor' : 'none'}
-                strokeWidth={1.75}
-                aria-hidden="true"
-              />
-              {isSaved ? t.offers.savedLabel : t.offers.saveFavorite}
-            </Button>
+              <Button
+                variant="outline"
+                onClick={() => void toggleFavorite(offer.id)}
+                aria-pressed={isSaved}
+              >
+                <Bookmark
+                  className="h-4 w-4"
+                  fill={isSaved ? 'currentColor' : 'none'}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+                {isSaved ? t.offers.savedLabel : t.offers.saveFavorite}
+              </Button>
+            </Tooltip>
           )}
 
-          <Button variant="outline" onClick={() => void handleShare()}>
-            <Share2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-            {t.offers.shareRide}
-          </Button>
+          <Tooltip content={t.offers.shareRide}>
+            <Button variant="outline" onClick={() => void handleShare()}>
+              <Share2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+              {t.offers.shareRide}
+            </Button>
+          </Tooltip>
 
-          <Button variant="outline" onClick={handleExportIcs}>
-            <CalendarPlus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-            {t.offers.exportCalendar}
-          </Button>
+          <Tooltip content={t.offers.exportCalendar}>
+            <Button variant="outline" onClick={handleExportIcs}>
+              <CalendarPlus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+              {t.offers.exportCalendar}
+            </Button>
+          </Tooltip>
         </div>
 
         {!isOwnOffer && offer.revealedPlate && (
@@ -893,7 +904,7 @@ export function OfferDetail({ offerId }: { offerId: number }) {
           <p className="text-sm text-ink-soft">{t.offers.safetyNotice}</p>
           <div className="flex flex-wrap items-center gap-3">
             <Link
-              href={`/report?type=offer&targetId=${offer.id}&authorId=${offer.authorId}&authorName=${encodeURIComponent(offer.author.firstName)}&next=${encodeURIComponent(`/offers/${offer.id}`)}`}
+              href={`/report?type=offer&targetId=${offer.id}&authorId=${offer.authorId}&authorName=${encodeURIComponent(offer.author.firstName)}&next=${encodeURIComponent(`/trajets/${offer.id}`)}`}
               className="inline-flex min-h-[40px] items-center gap-2 rounded-[var(--radius-control)] border border-border px-3 text-sm font-medium text-ink-soft transition-colors duration-150 hover:bg-surface-muted hover:text-ink"
             >
               <Flag className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />

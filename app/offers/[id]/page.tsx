@@ -1,25 +1,25 @@
-import type { Metadata } from 'next';
-import { OfferDetail } from '@/components/OfferDetail';
+import { redirect } from 'next/navigation';
 
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}): Promise<Metadata> {
-  const { id } = await params;
-  return {
-    title: `Trajet #${id}`,
-    description:
-      'Consultez l’itinéraire, les places disponibles et demandez une place au sein du réseau CSSDA.',
-  };
+function buildQuery(sp: Record<string, string | string[] | undefined>): string {
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(sp)) {
+    if (Array.isArray(v)) {
+      for (const item of v) params.append(k, item);
+    } else if (typeof v === 'string') {
+      params.set(k, v);
+    }
+  }
+  const qs = params.toString();
+  return qs ? `?${qs}` : '';
 }
 
-export default async function OfferDetailPage({
+export default async function LegacyOfferDetailRedirectPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { id } = await params;
-  const parsed = Number.parseInt(id, 10);
-  return <OfferDetail offerId={Number.isFinite(parsed) ? parsed : 0} />;
+  const [{ id }, sp] = await Promise.all([params, searchParams]);
+  redirect(`/trajets/${id}${buildQuery(sp)}`);
 }

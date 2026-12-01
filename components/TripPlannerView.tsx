@@ -20,9 +20,11 @@ import {
   RouteStudioMap,
 } from '@/components/MapsWorkspace';
 import { OpenStreetMapLogo } from '@/components/BrandLogos';
+import { Tooltip } from '@/components/Tooltip';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
+import { Spinner } from '@/components/ui/spinner';
 import { fetchRealRoadRoute } from '@/lib/route-client';
 import {
   findMatchingSpotCoords,
@@ -239,7 +241,7 @@ function TripPlannerInner({
   };
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:py-6">
+    <div className="w-full px-4 py-4 sm:px-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1">
           <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.05em] text-ink-soft">
@@ -254,23 +256,27 @@ function TripPlannerInner({
           </p>
         </div>
 
-        <Button
-          variant="outline"
-          size="compact"
-          onClick={() => setExpanded((e) => !e)}
+        <Tooltip
+          content={expanded ? t.planner.collapseMap : t.planner.expandMap}
         >
-          {expanded ? (
-            <>
-              <Minimize2 className="h-4 w-4" aria-hidden="true" />
-              {t.planner.collapseMap}
-            </>
-          ) : (
-            <>
-              <Maximize2 className="h-4 w-4" aria-hidden="true" />
-              {t.planner.expandMap}
-            </>
-          )}
-        </Button>
+          <Button
+            variant="outline"
+            size="compact"
+            onClick={() => setExpanded((e) => !e)}
+          >
+            {expanded ? (
+              <>
+                <Minimize2 className="h-4 w-4" aria-hidden="true" />
+                {t.planner.collapseMap}
+              </>
+            ) : (
+              <>
+                <Maximize2 className="h-4 w-4" aria-hidden="true" />
+                {t.planner.expandMap}
+              </>
+            )}
+          </Button>
+        </Tooltip>
       </header>
 
       {/* Main Layout (pure CSS Grid — no Framer Motion layout stretch on WebGL!) */}
@@ -300,15 +306,17 @@ function TripPlannerInner({
 
             {/* Swap always available, even when map is expanded */}
             <div className="flex justify-end">
-              <Button
-                variant="ghost"
-                size="compact"
-                onClick={handleSwap}
-                aria-label={t.offers.swapAria}
-              >
-                <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />
-                {t.offers.swapAria}
-              </Button>
+              <Tooltip content={t.offers.swapAria}>
+                <Button
+                  variant="ghost"
+                  size="compact"
+                  onClick={handleSwap}
+                  aria-label={t.offers.swapAria}
+                >
+                  <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />
+                  {t.offers.swapAria}
+                </Button>
+              </Tooltip>
             </div>
 
             <LocationAutocompleteField
@@ -418,7 +426,13 @@ function TripPlannerInner({
         </div>
 
         {/* Interactive Map Column */}
-        <div className={cn(!expanded && 'lg:col-span-7')}>
+        <div className={cn('relative', !expanded && 'lg:col-span-7')}>
+          {computing && (
+            <div className="pointer-events-none absolute top-3 left-3 z-20 inline-flex items-center gap-2 rounded-full border border-border bg-surface/95 px-3 py-1.5 text-xs font-medium text-ink shadow-sm backdrop-blur-sm">
+              <Spinner className="size-3.5 text-brand" aria-hidden="true" />
+              <span>{t.planner.computeButton}</span>
+            </div>
+          )}
           <RouteStudioMap
             route={route}
             selectedRouteIndex={selectedRouteIndex}
@@ -465,7 +479,7 @@ function TripPlannerInner({
             {matchingOffers.map((offer) => (
               <Link
                 key={offer.id}
-                href={`/offers/${offer.id}`}
+                href={`/trajets/${offer.id}`}
                 className="flex flex-col justify-between rounded-[var(--radius-container)] border border-border bg-surface p-5 transition-colors duration-150 hover:border-brand/50"
               >
                 <div>

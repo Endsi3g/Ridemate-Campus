@@ -30,6 +30,7 @@ import { DemoPersonaBar } from './DemoPersonaBar';
 import { CommandPalette } from './CommandPalette';
 import { NavGroup } from './NavGroup';
 import { FullScreenMenu } from '@/components/FullScreenMenu';
+import { Tooltip } from '@/components/Tooltip';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
   Breadcrumb,
@@ -120,7 +121,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Build crisp Vercel-style breadcrumb label for active route
   const currentBreadcrumb = (() => {
     if (pathname === '/') return t.nav.home;
-    if (pathname.startsWith('/offers')) return t.nav.offers;
+    if (pathname.startsWith('/trajets') || pathname.startsWith('/offers')) return t.nav.offers;
     if (pathname.startsWith('/planner')) return t.nav.planner;
     if (pathname.startsWith('/publish')) return t.nav.postOffer;
     if (pathname.startsWith('/my-offers/ledger')) return t.nav.ledger;
@@ -179,30 +180,37 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </Link>
 
               <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={toggleLocale}
-                  aria-label={t.nav.switchLang}
-                  className="inline-flex h-9 min-w-[40px] items-center justify-center gap-1 rounded-[var(--radius-control)] px-2 text-xs font-mono font-semibold uppercase text-ink-soft transition-colors duration-150 hover:bg-surface-muted hover:text-ink"
-                >
-                  <Globe className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                  <span>{locale === 'fr' ? 'EN' : 'FR'}</span>
-                </button>
+                <Tooltip content={t.nav.switchLang} side="bottom">
+                  <button
+                    type="button"
+                    onClick={toggleLocale}
+                    aria-label={t.nav.switchLang}
+                    className="inline-flex h-9 min-w-[40px] items-center justify-center gap-1 rounded-[var(--radius-control)] px-2 text-xs font-mono font-semibold uppercase text-ink-soft transition-colors duration-150 hover:bg-surface-muted hover:text-ink"
+                  >
+                    <Globe className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                    <span>{locale === 'fr' ? 'EN' : 'FR'}</span>
+                  </button>
+                </Tooltip>
 
-                <button
-                  type="button"
-                  onClick={toggleTheme}
-                  aria-label={
-                    theme === 'dark' ? t.nav.themeLight : t.nav.themeDark
-                  }
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-control)] text-ink-soft transition-colors duration-150 hover:bg-surface-muted hover:text-ink"
+                <Tooltip
+                  content={theme === 'dark' ? t.nav.themeLight : t.nav.themeDark}
+                  side="bottom"
                 >
-                  {theme === 'dark' ? (
-                    <Sun className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                  ) : (
-                    <Moon className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                  )}
-                </button>
+                  <button
+                    type="button"
+                    onClick={toggleTheme}
+                    aria-label={
+                      theme === 'dark' ? t.nav.themeLight : t.nav.themeDark
+                    }
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-control)] text-ink-soft transition-colors duration-150 hover:bg-surface-muted hover:text-ink"
+                  >
+                    {theme === 'dark' ? (
+                      <Sun className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                    ) : (
+                      <Moon className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                    )}
+                  </button>
+                </Tooltip>
 
                 {!currentUser && pathname !== '/auth' && (
                   <>
@@ -261,7 +269,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Authenticated CSSDA Workspace — Linear/Vercel Sidebar on desktop + Uber/Waze mobile nav
   const exploreLinks = [
     { href: '/', label: t.nav.home, icon: Home },
-    { href: '/offers', label: t.nav.offers, icon: Compass },
+    { href: '/trajets', label: t.nav.offers, icon: Compass },
     { href: '/planner', label: t.nav.planner, icon: MapIcon },
     { href: '/favorites', label: t.nav.favorites, icon: Bookmark },
   ];
@@ -290,7 +298,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const mobileLinks = [
     { href: '/', label: t.nav.home, icon: Home },
-    { href: '/offers', label: t.nav.offers, icon: Compass },
+    { href: '/trajets', label: t.nav.offers, icon: Compass },
     { href: '/publish', label: t.nav.postOffer, icon: PlusCircle },
     {
       href: '/my-offers',
@@ -450,10 +458,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {/* Single sticky header — Vercel precision */}
         <header className="sticky top-0 z-40 flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border bg-bg/95 px-4 backdrop-blur-sm sm:px-6">
           <div className="flex min-w-0 items-center gap-2">
-            <SidebarTrigger
-              aria-label={t.nav.sidebarToggle}
-              className="hidden md:inline-flex"
-            />
+            <Tooltip content={t.nav.sidebarToggleHint} side="bottom">
+              <SidebarTrigger
+                aria-label={t.nav.sidebarToggle}
+                className="hidden md:inline-flex"
+              />
+            </Tooltip>
             <Link
               href="/"
               className="flex items-center gap-2 font-display text-base font-bold text-ink md:hidden"
@@ -488,34 +498,38 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           <div className="flex items-center gap-2">
             {/* Linear ⌘K Command Palette Trigger */}
-            <button
-              type="button"
-              onClick={() => setCommandOpen(true)}
-              aria-label={t.nav.commandTrigger}
-              className="inline-flex h-9 min-h-[36px] items-center gap-2 rounded-[var(--radius-control)] border border-border bg-surface px-2.5 text-xs text-ink-soft transition-colors duration-150 hover:bg-surface-muted hover:text-ink sm:min-w-[210px] sm:justify-between sm:px-3"
-            >
-              <span className="flex items-center gap-2 truncate">
-                <Search className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                <span className="hidden truncate sm:inline">
-                  {t.nav.commandTrigger}
+            <Tooltip content={t.nav.commandTrigger} side="bottom">
+              <button
+                type="button"
+                onClick={() => setCommandOpen(true)}
+                aria-label={t.nav.commandTrigger}
+                className="inline-flex h-9 min-h-[36px] items-center gap-2 rounded-[var(--radius-control)] border border-border bg-surface px-2.5 text-xs text-ink-soft transition-colors duration-150 hover:bg-surface-muted hover:text-ink sm:min-w-[210px] sm:justify-between sm:px-3"
+              >
+                <span className="flex items-center gap-2 truncate">
+                  <Search className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                  <span className="hidden truncate sm:inline">
+                    {t.nav.commandTrigger}
+                  </span>
                 </span>
-              </span>
-              <Kbd className="hidden sm:inline-flex">⌘K</Kbd>
-            </button>
+                <Kbd className="hidden sm:inline-flex">⌘K</Kbd>
+              </button>
+            </Tooltip>
 
-            <Link
-              href="/publish"
-              aria-current={isActive('/publish') ? 'page' : undefined}
-              className={cn(
-                'hidden h-9 min-h-[36px] items-center gap-1.5 rounded-[var(--radius-control)] border px-3 text-xs font-medium transition-colors duration-150 lg:inline-flex',
-                isActive('/publish')
-                  ? 'border-brand bg-brand/10 text-brand'
-                  : 'border-border bg-surface text-ink hover:bg-surface-muted'
-              )}
-            >
-              <PlusCircle className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-              <span>{t.nav.postOffer}</span>
-            </Link>
+            <Tooltip content={t.nav.postOffer} side="bottom">
+              <Link
+                href="/publish"
+                aria-current={isActive('/publish') ? 'page' : undefined}
+                className={cn(
+                  'hidden h-9 min-h-[36px] items-center gap-1.5 rounded-[var(--radius-control)] border px-3 text-xs font-medium transition-colors duration-150 lg:inline-flex',
+                  isActive('/publish')
+                    ? 'border-brand bg-brand/10 text-brand'
+                    : 'border-border bg-surface text-ink hover:bg-surface-muted'
+                )}
+              >
+                <PlusCircle className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                <span>{t.nav.postOffer}</span>
+              </Link>
+            </Tooltip>
 
             <button
               type="button"

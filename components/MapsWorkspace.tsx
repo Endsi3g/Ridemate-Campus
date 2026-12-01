@@ -36,6 +36,7 @@ import {
   useMap,
 } from '@/components/ui/map';
 import { Slider } from '@/components/ui/slider';
+import { Spinner } from '@/components/ui/spinner';
 import { Button } from '@/components/ui/button';
 import { OpenStreetMapLogo } from '@/components/BrandLogos';
 import { getMapPalette } from '@/lib/design/tokens';
@@ -386,17 +387,20 @@ export function CampusOffersMap({
         route?.coordinates && route.coordinates.length >= 2
           ? route.coordinates
           : decodeEncodedPolylineToLngLat(route?.encodedPolyline);
-      if (coords.length >= 2) {
-        setPreviewRouteState({ offerId: targetId, coords });
-      }
+      setPreviewRouteState({ offerId: targetId, coords });
     });
     return () => {
       cancelled = true;
     };
   }, [previewTarget]);
 
+  const loadingPreview = Boolean(
+    previewTarget && previewRouteState?.offerId !== previewTarget.id
+  );
   const previewRoute =
-    previewTarget && previewRouteState?.offerId === previewTarget.id
+    previewTarget &&
+    previewRouteState?.offerId === previewTarget.id &&
+    previewRouteState.coords.length >= 2
       ? previewRouteState.coords
       : null;
 
@@ -430,6 +434,12 @@ export function CampusOffersMap({
           <MapAutoResize />
           <FitBoundsOnce coords={allHubCoords} boundsId={boundsId} />
           <MapControls position="bottom-right" showZoom showCompass />
+
+          {loadingPreview && (
+            <div className="pointer-events-none absolute right-3 top-3 z-10 inline-flex items-center gap-1.5 rounded-full border border-border bg-surface/95 px-2.5 py-1 text-[11px] font-medium text-ink-soft shadow-sm">
+              <Spinner className="size-3 text-brand" />
+            </div>
+          )}
 
           {previewRoute && previewRoute.length >= 2 && (
             <>
@@ -1016,6 +1026,7 @@ export function LocationAutocompleteField({
 }) {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
+  const [searchingQuery, setSearchingQuery] = useState<string | null>(null);
   const [remoteState, setRemoteState] = useState<{
     query: string;
     items: PlaceSuggestion[];
@@ -1029,6 +1040,7 @@ export function LocationAutocompleteField({
 
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
+      setSearchingQuery(q);
       const url =
         `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=5&countrycodes=ca` +
         `&viewbox=-74.8,46.4,-72.5,45.0&q=${encodeURIComponent(q)}`;
@@ -1047,6 +1059,9 @@ export function LocationAutocompleteField({
         })
         .catch(() => {
           // Keep local suggestions silently on abort/network errors
+        })
+        .finally(() => {
+          setSearchingQuery((cur) => (cur === q ? null : cur));
         });
     }, 300);
 
@@ -1055,6 +1070,9 @@ export function LocationAutocompleteField({
       controller.abort();
     };
   }, [open, value]);
+
+  const searchingRemote =
+    open && value.trim().length >= 3 && searchingQuery === value.trim();
 
   const localSuggestions = useMemo(() => {
     const q = stripDiacritics(value);
@@ -1203,10 +1221,16 @@ export function LocationAutocompleteField({
             setActiveIndex(-1);
           }}
           className={cn(
-            'h-10 w-full rounded-[var(--radius-control)] border bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-ink-soft/75 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+            'h-10 w-full rounded-[var(--radius-control)] border bg-surface pl-9 pr-8 text-sm text-ink placeholder:text-ink-soft/75 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
             error ? 'border-danger' : 'border-border'
           )}
         />
+        {searchingRemote && (
+          <Spinner
+            className="pointer-events-none absolute right-2.5 top-1/2 size-3.5 -translate-y-1/2 text-brand"
+            aria-hidden="true"
+          />
+        )}
       </div>
 
       {open && suggestions.length > 0 && (

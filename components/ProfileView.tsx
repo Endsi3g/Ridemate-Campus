@@ -1015,7 +1015,7 @@ function ProfileViewContent({ currentUser }: { currentUser: UserProfile }) {
                     </div>
                     {rep.targetType === 'offer' && (
                       <Link
-                        href={`/offers/${rep.targetId}`}
+                        href={`/trajets/${rep.targetId}`}
                         className="inline-flex items-center gap-1 text-xs font-medium text-brand hover:underline"
                       >
                         {t.myOffers.viewOffer}

@@ -36,6 +36,7 @@ export const FR_TRANSLATIONS: Translations = {
     commandGroupSchools: 'Établissements du CSSDA',
     commandGroupActions: 'Actions rapides',
     sidebarToggle: 'Afficher ou réduire la barre latérale',
+    sidebarToggleHint: 'Plier / déplier le menu (⌘B)',
   },
   demo: {
     badge: 'Démo CSSDA',
@@ -240,6 +241,11 @@ export const FR_TRANSLATIONS: Translations = {
     advancedFilters: 'Filtres',
     campusLabel: 'Établissement CSSDA',
     allCampuses: 'Tous les établissements',
+    allSchoolsCombobox: '20 écoles',
+    searchSchoolsPlaceholder: 'Filtrer un établissement CSSDA…',
+    savedOnlyToggle: 'Sauvegardés',
+    filtersPopoverLabel: 'Filtres',
+    activeFiltersCount: (n) => `${n} filtre${n > 1 ? 's' : ''}`,
     timeSlotLabel: 'Créneau horaire',
     timeSlots: {
       all: 'Toute la journée',
@@ -342,6 +348,19 @@ export const FR_TRANSLATIONS: Translations = {
     customSpotPlaceholder: 'Ex. Devant la pharmacie près de la sortie nord',
     messageLabel: 'Message au conducteur',
     messageHelper: 'Présentez brièvement votre point de départ ou vos bagages éventuels.',
+    messagePresets: {
+      standard: 'Demande standard',
+      pickupQuestion: 'Point de rencontre',
+      roundTrip: 'Aller-retour',
+      pickupQuestionBody: (driverName, spotLabel, dateLabel) =>
+        dateLabel
+          ? `Bonjour ${driverName}, est-ce que le point de rencontre « ${spotLabel} » vous convient le ${dateLabel} ?`
+          : `Bonjour ${driverName}, est-ce que le point de rencontre « ${spotLabel} » vous convient bien ?`,
+      roundTripBody: (driverName, destination, seats) =>
+        seats
+          ? `Bonjour ${driverName}, je souhaite réserver ${seats} place(s) vers ${destination}. Prévoyez-vous aussi un trajet retour en fin de journée ?`
+          : `Bonjour ${driverName}, je suis intéressé par votre trajet vers ${destination}. Faites-vous aussi le retour en fin de journée ?`,
+    },
     cancellationRuleNote:
       'Annulation possible à tout moment. Une annulation à moins de 2 heures du départ est signalée comme tardive au conducteur.',
     submitButton: 'Envoyer la demande de place',
@@ -564,6 +583,94 @@ export const FR_TRANSLATIONS: Translations = {
     todayLabel: 'Aujourd’hui',
     yesterdayLabel: 'Hier',
     unreadBadge: (n) => (n === 1 ? '1 non lu' : `${n} non lus`),
+    searchPlaceholder: 'Rechercher un membre ou un trajet…',
+    newMessageCta: 'Nouveau',
+    newMessageTitle: 'Envoyer un message',
+    newMessageSubtitle:
+      'Choisissez un trajet du réseau CSSDA pour ouvrir une conversation avec un message prêt à l’envoi.',
+    newMessagePickRideLabel: 'Trajets disponibles',
+    newMessageNoRides: 'Aucun autre trajet ouvert disponible pour démarrer une discussion.',
+    templatesButton: 'Modèles',
+    templatesTitle: 'Messages prêts à l’envoi',
+    templatesHint:
+      'Cliquez sur un message pour l’insérer, ou sur l’icône d’envoi pour l’expédier en un clic.',
+    sendNowTooltip: 'Envoyer en 1 clic',
+    insertTemplateTooltip: 'Insérer dans le champ',
+    statusSending: 'Envoi…',
+    statusSent: 'Envoyé',
+    statusFailed: 'Non envoyé',
+    retrySendCta: 'Réessayer',
+    inspectorToggleTooltip: 'Détails du trajet',
+    inspectorTitle: 'Aperçu du trajet',
+    openRidePageCta: 'Ouvrir la fiche trajet',
+    templateCategories: {
+      arrival: 'Arrivée',
+      delay: 'Retard',
+      pickup: 'Point de rencontre',
+      wrapup: 'Retour & merci',
+    },
+    templatesByRole: (isDriver, vehicleLabel) =>
+      isDriver
+        ? [
+            {
+              category: 'arrival',
+              items: [
+                `Je suis arrivé au point de rencontre (${vehicleLabel}).`,
+                'Je suis stationné juste devant l’entrée principale, feux allumés.',
+              ],
+            },
+            {
+              category: 'delay',
+              items: [
+                'Petit ralentissement sur la route, j’aurai environ 5 min de retard.',
+                'Un peu de trafic ce matin, j’arrive dans 10 min max.',
+              ],
+            },
+            {
+              category: 'pickup',
+              items: [
+                'Peux-tu me confirmer le point de rencontre exact avant mon départ ?',
+                'Tout est bon pour le départ prévu, à tout de suite !',
+              ],
+            },
+            {
+              category: 'wrapup',
+              items: [
+                'Je fais aussi le trajet retour en fin de journée si tu as besoin.',
+                'Merci pour le covoiturage aujourd’hui !',
+              ],
+            },
+          ]
+        : [
+            {
+              category: 'arrival',
+              items: [
+                'Je suis arrivé au point de rencontre !',
+                'Je t’attends devant l’entrée principale avec mon sac.',
+              ],
+            },
+            {
+              category: 'delay',
+              items: [
+                'J’aurai environ 5 minutes de retard, j’arrive vite.',
+                'Mon autobus vient d’arriver avec du retard, j’arrive dans 8–10 min.',
+              ],
+            },
+            {
+              category: 'pickup',
+              items: [
+                'Peux-tu me confirmer le modèle ou la couleur du véhicule ?',
+                'Est-ce qu’on se retrouve bien près de l’entrée principale ?',
+              ],
+            },
+            {
+              category: 'wrapup',
+              items: [
+                'Parfait pour moi, merci beaucoup pour le trajet !',
+                'Est-ce que tu fais aussi le retour en fin d’après-midi ?',
+              ],
+            },
+          ],
   },
   planner: {
     heading: 'Planificateur de corridor',

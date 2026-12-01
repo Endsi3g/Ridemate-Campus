@@ -40,7 +40,7 @@ export function SafetyReportFlow() {
   const targetId = Number(searchParams.get('targetId') ?? '0') || 0;
   const authorId = Number(searchParams.get('authorId') ?? '0') || null;
   const authorName = searchParams.get('authorName') || null;
-  const returnPath = searchParams.get('next') || '/offers';
+  const returnPath = searchParams.get('next') || '/trajets';
 
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [details, setDetails] = useState('');

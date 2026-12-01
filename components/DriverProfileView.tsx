@@ -214,7 +214,7 @@ export function DriverProfileView({ driverId }: { driverId: number }) {
           title={t.errors.notFoundTitle}
           body={t.errors.notFoundBody}
           actionLabel={t.offers.backToList}
-          onAction={() => router.push('/offers')}
+          onAction={() => router.push('/trajets')}
         />
       </div>
     );
@@ -396,7 +396,7 @@ export function DriverProfileView({ driverId }: { driverId: number }) {
             {upcomingRides.map((offer) => (
               <li key={offer.id}>
                 <Link
-                  href={`/offers/${offer.id}`}
+                  href={`/trajets/${offer.id}`}
                   className="flex flex-wrap items-center justify-between gap-4 rounded-[var(--radius-container)] border border-border bg-surface p-5 transition-colors duration-150 hover:border-brand/50"
                 >
                   <div>
@@ -672,7 +672,7 @@ export function DriverProfileView({ driverId }: { driverId: number }) {
             await api.blockUser(profile.driverId);
             await refreshAll();
             setBlockOpen(false);
-            router.push('/offers');
+            router.push('/trajets');
           } finally {
             setBlockBusy(false);
           }

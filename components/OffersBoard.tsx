@@ -3,11 +3,15 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { motion } from 'motion/react';
 import {
   ArrowLeftRight,
   Bell,
   Bookmark,
+  Building2,
   Calendar,
+  Check,
+  ChevronDown,
   Clock,
   List,
   Map as MapIcon,
@@ -33,10 +37,23 @@ import { CampusOffersMap } from '@/components/MapsWorkspace';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from '@/components/ui/command';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorBanner } from '@/components/ui/error-banner';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover';
 import {
   Select,
   SelectContent,
@@ -45,6 +62,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { RideCardSkeleton } from '@/components/ui/skeleton';
+import { Spinner } from '@/components/ui/spinner';
 import { Tooltip } from '@/components/Tooltip';
 import { getApiClient, type ApiError } from '@/lib/api/client';
 import {
@@ -64,8 +82,6 @@ const QUICK_CAMPUSES = [
   { key: 'Industries', label: 'CFP des Moulins (Masc.)' },
   { key: 'Jean-Baptiste-Meilleur', label: 'Jean-Baptiste-Meilleur' },
   { key: 'Armand-Corbeil', label: 'Armand-Corbeil' },
-  { key: "L'Avenir", label: "Centre L'Avenir" },
-  { key: 'Le Prélude', label: 'Le Prélude' },
 ];
 
 export function OffersBoard() {
@@ -105,8 +121,13 @@ export function OffersBoard() {
   const [sortBy, setSortBy] = useState<OfferSortBy>(
     () => (searchParams.get('sort') as OfferSortBy) || 'soonest'
   );
+  const [savedOnly, setSavedOnly] = useState(
+    () => searchParams.get('saved') === '1'
+  );
 
-  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [schoolComboboxOpen, setSchoolComboboxOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [favBusyId, setFavBusyId] = useState<number | null>(null);
   const [displayMode, setDisplayMode] = useState<'list' | 'split' | 'map'>(
     'split'
   );
@@ -143,17 +164,30 @@ export function OffersBoard() {
     [departure, destination, date, campus, timeSlot, minSeats, prefs, sortBy]
   );
 
+  const activeAdvancedCount =
+    (timeSlot !== 'all' ? 1 : 0) +
+    (minSeats > 1 ? 1 : 0) +
+    (sortBy !== 'soonest' ? 1 : 0) +
+    prefs.length;
+
   const hasActiveFilter = Boolean(
     departure.trim() ||
       destination.trim() ||
       date ||
       campus ||
-      timeSlot !== 'all' ||
-      minSeats > 1 ||
-      prefs.length > 0
+      savedOnly ||
+      activeAdvancedCount > 0
   );
 
-  // Sync URL cleanly (debounced 250ms) and query RideMateApiClient
+  const displayedOffers = useMemo(
+    () =>
+      savedOnly
+        ? offers.filter((o) => favoriteIds.includes(o.id))
+        : offers,
+    [offers, savedOnly, favoriteIds]
+  );
+
+  // Sync URL cleanly (debounced 220ms) and query RideMateApiClient
   const runSearch = useCallback(
     async (filters: OfferSearchFilters) => {
       setLoading(true);
@@ -196,7 +230,8 @@ export function OffersBoard() {
       if (minSeats > 1) qs.set('seats', String(minSeats));
       if (prefs.length > 0) qs.set('prefs', prefs.join(','));
       if (sortBy !== 'soonest') qs.set('sort', sortBy);
-      const nextUrl = `/offers${qs.toString() ? `?${qs.toString()}` : ''}`;
+      if (savedOnly) qs.set('saved', '1');
+      const nextUrl = `/trajets${qs.toString() ? `?${qs.toString()}` : ''}`;
       window.history.replaceState(null, '', nextUrl);
       void runSearch(activeFilters);
     }, 220);
@@ -211,6 +246,7 @@ export function OffersBoard() {
     minSeats,
     prefs,
     sortBy,
+    savedOnly,
     activeFilters,
     runSearch,
     publicOffers,
@@ -225,6 +261,16 @@ export function OffersBoard() {
     setMinSeats(1);
     setPrefs([]);
     setSortBy('soonest');
+    setSavedOnly(false);
+  };
+
+  const handleToggleFavorite = async (offerId: number) => {
+    setFavBusyId(offerId);
+    try {
+      await toggleFavorite(offerId);
+    } finally {
+      setFavBusyId(null);
+    }
   };
 
   const handleSwap = () => {
@@ -262,18 +308,18 @@ export function OffersBoard() {
   };
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:py-12">
-      {/* Page Header — 1 primary CTA (Publish) if user wants to offer a ride, kept secondary on search board */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="space-y-1">
-          <h1 className="font-display text-3xl font-bold text-ink sm:text-4xl">
+    <div className="w-full px-4 py-4 sm:px-6">
+      {/* Page Header — Compact dense linear bar */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-0.5">
+          <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
             {t.offers.heading}
           </h1>
-          <p className="text-base text-ink-soft">{t.offers.subheading}</p>
+          <p className="text-sm text-ink-soft">{t.offers.subheading}</p>
         </div>
 
         <div className="flex items-center gap-2">
-          {/* Desktop view switcher */}
+          {/* Desktop view switcher with tooltips */}
           <div
             role="group"
             aria-label={t.offers.viewList}
@@ -286,24 +332,25 @@ export function OffersBoard() {
                 { id: 'map', label: t.offers.viewMap, icon: MapIcon },
               ] as const
             ).map((mode) => (
-              <button
-                key={mode.id}
-                type="button"
-                aria-pressed={displayMode === mode.id}
-                onClick={() => setDisplayMode(mode.id)}
-                className={cn(
-                  'min-h-[36px] rounded-[var(--radius-control)] px-3 text-xs font-medium transition-colors duration-150',
-                  displayMode === mode.id
-                    ? 'bg-brand text-brand-fg'
-                    : 'text-ink-soft hover:bg-surface-muted hover:text-ink'
-                )}
-              >
-                {mode.label}
-              </button>
+              <Tooltip key={mode.id} content={mode.label}>
+                <button
+                  type="button"
+                  aria-pressed={displayMode === mode.id}
+                  onClick={() => setDisplayMode(mode.id)}
+                  className={cn(
+                    'min-h-[34px] rounded-[calc(var(--radius-control)-4px)] px-3 text-xs font-medium transition-colors duration-150',
+                    displayMode === mode.id
+                      ? 'bg-brand text-brand-fg'
+                      : 'text-ink-soft hover:bg-surface-muted hover:text-ink'
+                  )}
+                >
+                  {mode.label}
+                </button>
+              </Tooltip>
             ))}
           </div>
 
-          {/* Mobile/Tablet switcher (no hidden split bug!) */}
+          {/* Mobile/Tablet switcher */}
           <div
             role="group"
             aria-label={t.offers.viewList}
@@ -321,7 +368,7 @@ export function OffersBoard() {
                 aria-pressed={mobileMode === mode.id}
                 onClick={() => setMobileMode(mode.id)}
                 className={cn(
-                  'min-h-[36px] rounded-[var(--radius-control)] px-3 text-xs font-medium transition-colors duration-150',
+                  'min-h-[34px] rounded-[calc(var(--radius-control)-4px)] px-3 text-xs font-medium transition-colors duration-150',
                   mobileMode === mode.id
                     ? 'bg-brand text-brand-fg'
                     : 'text-ink-soft hover:bg-surface-muted hover:text-ink'
@@ -334,14 +381,16 @@ export function OffersBoard() {
         </div>
       </div>
 
-      {/* Filter Bar — Linear precision inline filters using official shadcn/ui */}
+      {/* Filter Bar — Single-line scrollable school pills + Combobox + Filters Popover */}
       <section
         aria-label={t.offers.advancedFilters}
-        className="mt-6 rounded-[var(--radius-container)] border border-border bg-surface p-4 sm:p-5"
+        className="mt-4 rounded-[var(--radius-container)] border border-border bg-surface p-3 sm:p-4"
       >
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-12 md:items-end">
-          <div className="space-y-1.5 md:col-span-4">
-            <Label htmlFor="filter-departure">{t.offers.filterDeparture}</Label>
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-12 md:items-end">
+          <div className="space-y-1 md:col-span-4">
+            <Label htmlFor="filter-departure" className="text-xs text-ink-soft">
+              {t.offers.filterDeparture}
+            </Label>
             <div className="relative">
               <Input
                 id="filter-departure"
@@ -349,7 +398,7 @@ export function OffersBoard() {
                 value={departure}
                 onChange={(e) => setDeparture(e.target.value)}
                 placeholder={t.publish.departurePlaceholder}
-                className="h-11 rounded-[var(--radius-control)] border-border bg-bg pr-9"
+                className="h-10 rounded-[var(--radius-control)] border-border bg-bg pr-9 text-sm"
               />
               {departure && (
                 <button
@@ -372,13 +421,19 @@ export function OffersBoard() {
                 aria-label={t.offers.swapAria}
                 onClick={handleSwap}
               >
-                <ArrowLeftRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                <ArrowLeftRight
+                  className="h-4 w-4"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
               </Button>
             </Tooltip>
           </div>
 
-          <div className="space-y-1.5 md:col-span-4">
-            <Label htmlFor="filter-destination">{t.offers.filterDestination}</Label>
+          <div className="space-y-1 md:col-span-4">
+            <Label htmlFor="filter-destination" className="text-xs text-ink-soft">
+              {t.offers.filterDestination}
+            </Label>
             <div className="relative">
               <Input
                 id="filter-destination"
@@ -386,7 +441,7 @@ export function OffersBoard() {
                 value={destination}
                 onChange={(e) => setDestination(e.target.value)}
                 placeholder={t.publish.destinationPlaceholder}
-                className="h-11 rounded-[var(--radius-control)] border-border bg-bg pr-9"
+                className="h-10 rounded-[var(--radius-control)] border-border bg-bg pr-9 text-sm"
               />
               {destination && (
                 <button
@@ -401,22 +456,24 @@ export function OffersBoard() {
             </div>
           </div>
 
-          <div className="space-y-1.5 md:col-span-3">
-            <Label htmlFor="filter-date">{t.offers.filterDate}</Label>
+          <div className="space-y-1 md:col-span-3">
+            <Label htmlFor="filter-date" className="text-xs text-ink-soft">
+              {t.offers.filterDate}
+            </Label>
             <Input
               id="filter-date"
               type="date"
               min={todayIso}
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="h-11 rounded-[var(--radius-control)] border-border bg-bg"
+              className="h-10 rounded-[var(--radius-control)] border-border bg-bg text-sm"
             />
           </div>
         </div>
 
-        {/* Quick Campus & Date Pills + More Filters Disclosure */}
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-          <div className="flex flex-wrap items-center gap-2">
+        {/* Single-line campus scroll strip + unified right toolbar */}
+        <div className="mt-3 flex flex-col gap-2.5 border-t border-border pt-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="no-scrollbar flex min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5">
             {QUICK_CAMPUSES.map((c) => {
               const active = campus === c.key;
               return (
@@ -426,7 +483,7 @@ export function OffersBoard() {
                   aria-pressed={active}
                   onClick={() => setCampus(c.key)}
                   className={cn(
-                    'min-h-[36px] rounded-full border px-3 text-xs font-medium transition-colors duration-150',
+                    'h-8 shrink-0 whitespace-nowrap rounded-full border px-3 text-xs font-medium transition-colors duration-150',
                     active
                       ? 'border-brand bg-brand/10 text-brand'
                       : 'border-border bg-bg text-ink-soft hover:text-ink'
@@ -438,13 +495,119 @@ export function OffersBoard() {
             })}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+            {/* 20-School Searchable Combobox */}
+            <Popover
+              open={schoolComboboxOpen}
+              onOpenChange={setSchoolComboboxOpen}
+            >
+              <PopoverTrigger
+                render={
+                  <Button
+                    variant="outline"
+                    size="compact"
+                    role="combobox"
+                    aria-expanded={schoolComboboxOpen}
+                    className={cn(
+                      'max-w-[200px] justify-between gap-1.5 text-xs',
+                      campus &&
+                        !QUICK_CAMPUSES.some((q) => q.key === campus) &&
+                        'border-brand bg-brand/10 text-brand'
+                    )}
+                  >
+                    <Building2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span className="truncate">
+                      {campus || t.offers.allSchoolsCombobox}
+                    </span>
+                    <ChevronDown
+                      className="h-3.5 w-3.5 shrink-0 opacity-60"
+                      aria-hidden="true"
+                    />
+                  </Button>
+                }
+              />
+              <PopoverContent align="end" className="w-[300px] p-0">
+                <Command>
+                  <CommandInput placeholder={t.offers.searchSchoolsPlaceholder} />
+                  <CommandList>
+                    <CommandEmpty>{t.nav.commandEmpty}</CommandEmpty>
+                    <CommandGroup>
+                      <CommandItem
+                        value="__all__"
+                        onSelect={() => {
+                          setCampus('');
+                          setSchoolComboboxOpen(false);
+                        }}
+                      >
+                        <Check
+                          className={cn(
+                            'mr-2 h-3.5 w-3.5',
+                            campus === '' ? 'opacity-100' : 'opacity-0'
+                          )}
+                          aria-hidden="true"
+                        />
+                        {t.offers.allCampuses}
+                      </CommandItem>
+                      {schools.map((s) => (
+                        <CommandItem
+                          key={s.id}
+                          value={s.name}
+                          onSelect={() => {
+                            setCampus(s.name);
+                            setSchoolComboboxOpen(false);
+                          }}
+                        >
+                          <Check
+                            className={cn(
+                              'mr-2 h-3.5 w-3.5 shrink-0',
+                              campus === s.name ? 'opacity-100' : 'opacity-0'
+                            )}
+                            aria-hidden="true"
+                          />
+                          <span className="truncate">{s.name}</span>
+                        </CommandItem>
+                      ))}
+                    </CommandGroup>
+                  </CommandList>
+                </Command>
+              </PopoverContent>
+            </Popover>
+
+            {/* Saved Rides Filter Toggle */}
+            <Tooltip content={t.offers.savedOnlyToggle}>
+              <button
+                type="button"
+                aria-pressed={savedOnly}
+                onClick={() => setSavedOnly((prev) => !prev)}
+                className={cn(
+                  'inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] border px-2.5 text-xs font-medium transition-colors duration-150',
+                  savedOnly
+                    ? 'border-brand bg-brand/10 text-brand'
+                    : 'border-border bg-bg text-ink-soft hover:text-ink'
+                )}
+              >
+                <Bookmark
+                  className="h-3.5 w-3.5"
+                  fill={savedOnly ? 'currentColor' : 'none'}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+                <span>{t.offers.savedOnlyToggle}</span>
+                {favoriteIds.length > 0 && (
+                  <span className="rounded-full bg-surface-muted px-1.5 font-mono text-[11px] tabular-nums text-ink">
+                    {favoriteIds.length}
+                  </span>
+                )}
+              </button>
+            </Tooltip>
+
+            {/* Quick Today / Tomorrow pills */}
             <button
               type="button"
               aria-pressed={date === todayIso}
               onClick={() => setDate(date === todayIso ? '' : todayIso)}
               className={cn(
-                'min-h-[36px] rounded-[var(--radius-control)] border px-3 text-xs font-medium transition-colors duration-150',
+                'hidden h-8 shrink-0 items-center rounded-[var(--radius-control)] border px-2.5 text-xs font-medium transition-colors duration-150 sm:inline-flex',
                 date === todayIso
                   ? 'border-brand bg-brand/10 text-brand'
                   : 'border-border bg-bg text-ink-soft hover:text-ink'
@@ -457,7 +620,7 @@ export function OffersBoard() {
               aria-pressed={date === tomorrowIso}
               onClick={() => setDate(date === tomorrowIso ? '' : tomorrowIso)}
               className={cn(
-                'min-h-[36px] rounded-[var(--radius-control)] border px-3 text-xs font-medium transition-colors duration-150',
+                'hidden h-8 shrink-0 items-center rounded-[var(--radius-control)] border px-2.5 text-xs font-medium transition-colors duration-150 sm:inline-flex',
                 date === tomorrowIso
                   ? 'border-brand bg-brand/10 text-brand'
                   : 'border-border bg-bg text-ink-soft hover:text-ink'
@@ -466,164 +629,186 @@ export function OffersBoard() {
               {t.offers.dateQuick.tomorrow}
             </button>
 
-            <Button
-              variant="outline"
-              size="compact"
-              aria-expanded={showAdvanced}
-              onClick={() => setShowAdvanced((prev) => !prev)}
-            >
-              <SlidersHorizontal className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-              {t.offers.advancedFilters}
-            </Button>
+            {/* Compact Filters Popover */}
+            <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
+              <PopoverTrigger
+                render={
+                  <Button
+                    variant="outline"
+                    size="compact"
+                    aria-expanded={filtersOpen}
+                    className={cn(
+                      'gap-1.5 text-xs',
+                      activeAdvancedCount > 0 && 'border-brand bg-brand/10 text-brand'
+                    )}
+                  >
+                    <SlidersHorizontal
+                      className="h-3.5 w-3.5"
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                    />
+                    <span>{t.offers.filtersPopoverLabel}</span>
+                    {activeAdvancedCount > 0 && (
+                      <span
+                        aria-label={t.offers.activeFiltersCount(
+                          activeAdvancedCount
+                        )}
+                        className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-brand px-1 font-mono text-[10px] font-semibold text-brand-fg tabular-nums"
+                      >
+                        {activeAdvancedCount}
+                      </span>
+                    )}
+                  </Button>
+                }
+              />
+              <PopoverContent align="end" className="w-[320px] p-4 sm:w-[360px]">
+                <div className="space-y-4">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="filter-timeslot">{t.offers.timeSlotLabel}</Label>
+                    <Select
+                      value={timeSlot}
+                      onValueChange={(v) => v && setTimeSlot(v as OfferTimeSlot)}
+                    >
+                      <SelectTrigger
+                        id="filter-timeslot"
+                        className="h-9 w-full border-border bg-bg text-sm"
+                      >
+                        <SelectValue>{t.offers.timeSlots[timeSlot]}</SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">{t.offers.timeSlots.all}</SelectItem>
+                        <SelectItem value="morning">
+                          {t.offers.timeSlots.morning}
+                        </SelectItem>
+                        <SelectItem value="midday">
+                          {t.offers.timeSlots.midday}
+                        </SelectItem>
+                        <SelectItem value="evening">
+                          {t.offers.timeSlots.evening}
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="filter-min-seats">
+                        {t.offers.minSeatsLabel}
+                      </Label>
+                      <Select
+                        value={String(minSeats)}
+                        onValueChange={(v) => v && setMinSeats(Number(v))}
+                      >
+                        <SelectTrigger
+                          id="filter-min-seats"
+                          className="h-9 w-full border-border bg-bg text-sm"
+                        >
+                          <SelectValue>{`${minSeats}+`}</SelectValue>
+                        </SelectTrigger>
+                        <SelectContent>
+                          {[1, 2, 3, 4].map((n) => (
+                            <SelectItem key={n} value={String(n)}>
+                              {n}+
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label htmlFor="filter-sort">{t.offers.sortLabel}</Label>
+                      <Select
+                        value={sortBy}
+                        onValueChange={(v) => v && setSortBy(v as OfferSortBy)}
+                      >
+                        <SelectTrigger
+                          id="filter-sort"
+                          className="h-9 w-full border-border bg-bg text-sm"
+                        >
+                          <SelectValue>{t.offers.sortOptions[sortBy]}</SelectValue>
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="soonest">
+                            {t.offers.sortOptions.soonest}
+                          </SelectItem>
+                          <SelectItem value="relevance">
+                            {t.offers.sortOptions.relevance}
+                          </SelectItem>
+                          <SelectItem value="closest">
+                            {t.offers.sortOptions.closest}
+                          </SelectItem>
+                          <SelectItem value="rating">
+                            {t.offers.sortOptions.rating}
+                          </SelectItem>
+                          <SelectItem value="seats">
+                            {t.offers.sortOptions.seats}
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2 border-t border-border pt-3">
+                    <p className="text-xs font-medium text-ink">
+                      {t.onboarding.amenitiesLabel}
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {RIDE_PREFERENCE_KEYS.map((prefKey: RidePreferenceKey) => {
+                        const active = prefs.includes(prefKey);
+                        return (
+                          <button
+                            key={prefKey}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => togglePref(prefKey)}
+                            className={cn(
+                              'min-h-[32px] rounded-[var(--radius-control)] border px-2.5 text-xs font-medium transition-colors duration-150',
+                              active
+                                ? 'border-brand bg-brand/10 text-brand'
+                                : 'border-border bg-bg text-ink-soft hover:text-ink'
+                            )}
+                          >
+                            {t.prefs[prefKey]}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              </PopoverContent>
+            </Popover>
 
             {hasActiveFilter && (
-              <Button variant="ghost" size="compact" onClick={clearAllFilters}>
-                {t.offers.clearFilters}
-              </Button>
+              <Tooltip content={t.offers.clearFilters}>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t.offers.clearFilters}
+                  onClick={clearAllFilters}
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </Button>
+              </Tooltip>
             )}
           </div>
         </div>
-
-        {/* Progressive disclosure: Advanced Filters (shadcn Select + full 20 CSSDA schools) */}
-        {showAdvanced && (
-          <div className="mt-4 grid grid-cols-1 gap-4 border-t border-border pt-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="filter-school">{t.offers.campusLabel}</Label>
-              <Select
-                value={campus || '__all__'}
-                onValueChange={(v) => setCampus(!v || v === '__all__' ? '' : v)}
-              >
-                <SelectTrigger
-                  id="filter-school"
-                  className="h-10 w-full border-border bg-bg text-sm"
-                >
-                  <SelectValue>{campus || t.offers.allCampuses}</SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__all__">{t.offers.allCampuses}</SelectItem>
-                  {schools.map((s) => (
-                    <SelectItem key={s.id} value={s.name}>
-                      {s.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="filter-timeslot">{t.offers.timeSlotLabel}</Label>
-              <Select
-                value={timeSlot}
-                onValueChange={(v) => v && setTimeSlot(v as OfferTimeSlot)}
-              >
-                <SelectTrigger
-                  id="filter-timeslot"
-                  className="h-10 w-full border-border bg-bg text-sm"
-                >
-                  <SelectValue>{t.offers.timeSlots[timeSlot]}</SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">{t.offers.timeSlots.all}</SelectItem>
-                  <SelectItem value="morning">{t.offers.timeSlots.morning}</SelectItem>
-                  <SelectItem value="midday">{t.offers.timeSlots.midday}</SelectItem>
-                  <SelectItem value="evening">{t.offers.timeSlots.evening}</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="filter-min-seats">{t.offers.minSeatsLabel}</Label>
-              <Select
-                value={String(minSeats)}
-                onValueChange={(v) => v && setMinSeats(Number(v))}
-              >
-                <SelectTrigger
-                  id="filter-min-seats"
-                  className="h-10 w-full border-border bg-bg text-sm"
-                >
-                  <SelectValue>{`${minSeats}+`}</SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {[1, 2, 3, 4].map((n) => (
-                    <SelectItem key={n} value={String(n)}>
-                      {n}+
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="filter-sort">{t.offers.sortLabel}</Label>
-              <Select
-                value={sortBy}
-                onValueChange={(v) => v && setSortBy(v as OfferSortBy)}
-              >
-                <SelectTrigger
-                  id="filter-sort"
-                  className="h-10 w-full border-border bg-bg text-sm"
-                >
-                  <SelectValue>{t.offers.sortOptions[sortBy]}</SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="soonest">{t.offers.sortOptions.soonest}</SelectItem>
-                  <SelectItem value="relevance">{t.offers.sortOptions.relevance}</SelectItem>
-                  <SelectItem value="closest">{t.offers.sortOptions.closest}</SelectItem>
-                  <SelectItem value="rating">{t.offers.sortOptions.rating}</SelectItem>
-                  <SelectItem value="seats">{t.offers.sortOptions.seats}</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-2 sm:col-span-2 lg:col-span-4">
-              <p className="text-sm font-medium text-ink">
-                {t.onboarding.amenitiesLabel}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {RIDE_PREFERENCE_KEYS.map((prefKey: RidePreferenceKey) => {
-                  const active = prefs.includes(prefKey);
-                  return (
-                    <button
-                      key={prefKey}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => togglePref(prefKey)}
-                      className={cn(
-                        'min-h-[36px] rounded-[var(--radius-control)] border px-3 text-xs font-medium transition-colors duration-150',
-                        active
-                          ? 'border-brand bg-brand/10 text-brand'
-                          : 'border-border bg-bg text-ink-soft hover:text-ink'
-                      )}
-                    >
-                      {t.prefs[prefKey]}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        )}
       </section>
 
-      {/* Results Header + Subtle Non-Destructive Re-filter Progress Bar */}
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm font-medium text-ink-soft" aria-live="polite">
-          {t.offers.resultsCount(offers.length)}
-        </p>
+      {/* Results Header + Non-Destructive Live Spinner */}
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <p className="text-sm font-medium text-ink-soft" aria-live="polite">
+            {t.offers.resultsCount(displayedOffers.length)}
+          </p>
+          {loading && (
+            <Spinner className="size-3.5 text-brand" aria-hidden="true" />
+          )}
+        </div>
         <p className="text-xs text-ink-soft">{t.offers.costSharingNotice}</p>
       </div>
 
-      {loading && offers.length > 0 && (
-        <div
-          aria-hidden="true"
-          className="mt-2 h-1 w-full overflow-hidden rounded-full bg-surface-muted"
-        >
-          <div className="h-full w-1/3 animate-pulse rounded-full bg-brand" />
-        </div>
-      )}
-
       {errorMsg && (
-        <div className="mt-6">
+        <div className="mt-4">
           <ErrorBanner
             whatHappened={errorMsg.what}
             why={errorMsg.why}
@@ -638,7 +823,7 @@ export function OffersBoard() {
       {/* Main Results Grid (Split / List / Map) */}
       <div
         className={cn(
-          'mt-6 grid grid-cols-1 gap-6',
+          'mt-4 grid grid-cols-1 gap-5',
           displayMode === 'split' && 'lg:grid-cols-12'
         )}
       >
@@ -646,7 +831,7 @@ export function OffersBoard() {
         <div
           className={cn(
             displayMode === 'map' && 'lg:hidden',
-            displayMode === 'split' && 'lg:col-span-7',
+            displayMode === 'split' && 'lg:col-span-7 xl:col-span-6',
             mobileMode === 'map' && 'hidden lg:block'
           )}
         >
@@ -656,7 +841,7 @@ export function OffersBoard() {
               <RideCardSkeleton />
               <RideCardSkeleton />
             </div>
-          ) : offers.length === 0 ? (
+          ) : displayedOffers.length === 0 ? (
             <EmptyState
               variant={hasActiveFilter ? 'filtered-out' : 'first-run'}
               title={
@@ -694,17 +879,21 @@ export function OffersBoard() {
               }
             />
           ) : (
-            <ul className="space-y-4">
-              {offers.map((offer) => {
+            <ul className="space-y-3">
+              {displayedOffers.map((offer) => {
                 const isSaved = favoriteIds.includes(offer.id);
+                const isFavBusy = favBusyId === offer.id;
                 const km = offer.estimatedKm ?? estimateOfferDistanceKm(offer);
 
                 return (
-                  <li
+                  <motion.li
                     key={offer.id}
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.16, ease: 'easeOut' }}
                     onMouseEnter={() => setHoveredOfferId(offer.id)}
                     onMouseLeave={() => setHoveredOfferId(null)}
-                    className="relative rounded-[var(--radius-container)] border border-border bg-surface p-5 transition-colors duration-150 hover:border-brand/50"
+                    className="relative rounded-[var(--radius-container)] border border-border bg-surface p-4 transition-colors duration-150 hover:border-brand/50 sm:p-5"
                   >
                     {/* Top meta row: Date/Time + Seats + Save button */}
                     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -733,9 +922,11 @@ export function OffersBoard() {
                             </Badge>
                           )}
                         {offer.returnOfferId && (
-                          <Badge variant="neutral">
-                            {t.offers.roundTripBadge}
-                          </Badge>
+                          <Tooltip content={t.offers.roundTripBadge}>
+                            <Badge variant="neutral">
+                              {t.offers.roundTripBadge}
+                            </Badge>
+                          </Tooltip>
                         )}
                       </div>
 
@@ -755,33 +946,38 @@ export function OffersBoard() {
                         >
                           <button
                             type="button"
+                            disabled={isFavBusy}
                             aria-pressed={isSaved}
                             aria-label={
                               isSaved
                                 ? t.offers.removeFavorite
                                 : t.offers.saveFavorite
                             }
-                            onClick={() => void toggleFavorite(offer.id)}
+                            onClick={() => void handleToggleFavorite(offer.id)}
                             className={cn(
-                              'inline-flex h-10 w-10 items-center justify-center rounded-[var(--radius-control)] border transition-colors duration-150',
+                              'inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-control)] border transition-colors duration-150 disabled:opacity-60',
                               isSaved
                                 ? 'border-brand bg-brand/10 text-brand'
                                 : 'border-border bg-bg text-ink-soft hover:text-ink'
                             )}
                           >
-                            <Bookmark
-                              className="h-4 w-4"
-                              fill={isSaved ? 'currentColor' : 'none'}
-                              strokeWidth={1.75}
-                              aria-hidden="true"
-                            />
+                            {isFavBusy ? (
+                              <Spinner className="size-4" aria-hidden="true" />
+                            ) : (
+                              <Bookmark
+                                className="h-4 w-4"
+                                fill={isSaved ? 'currentColor' : 'none'}
+                                strokeWidth={1.75}
+                                aria-hidden="true"
+                              />
+                            )}
                           </button>
                         </Tooltip>
                       </div>
                     </div>
 
                     {/* Connected A -> B Corridor (Stretched-link heading for WCAG compliance) */}
-                    <div className="mt-4 flex items-stretch gap-3">
+                    <div className="mt-3.5 flex items-stretch gap-3">
                       <div
                         className="flex flex-col items-center py-1"
                         aria-hidden="true"
@@ -790,23 +986,23 @@ export function OffersBoard() {
                         <span className="my-1 w-px flex-1 bg-border" />
                         <span className="h-2.5 w-2.5 rounded-full bg-brand" />
                       </div>
-                      <div className="min-w-0 flex-1 space-y-2">
+                      <div className="min-w-0 flex-1 space-y-1.5">
                         <h2 className="font-sans text-base font-semibold leading-snug text-ink">
                           <Link
-                            href={`/offers/${offer.id}`}
+                            href={`/trajets/${offer.id}`}
                             className="after:absolute after:inset-0 focus-visible:outline-none"
                           >
                             {offer.departure}
                           </Link>
                         </h2>
-                        <p className="text-base font-medium leading-snug text-ink-soft">
+                        <p className="text-sm font-medium leading-snug text-ink-soft sm:text-base">
                           {offer.destination}
                         </p>
                       </div>
                     </div>
 
-                    {/* Footer: Driver trust + Distance (100% free — 0 $) */}
-                    <div className="mt-4 flex flex-wrap items-center justify-between gap-4 border-t border-border pt-3.5">
+                    {/* Footer: Driver trust + Distance */}
+                    <div className="mt-3.5 flex flex-wrap items-center justify-between gap-4 border-t border-border pt-3">
                       <div className="relative z-10 flex items-center gap-3">
                         <Link
                           href={`/drivers/${offer.author.id}`}
@@ -827,11 +1023,15 @@ export function OffersBoard() {
                             <span className="flex items-center gap-1.5 font-semibold text-ink">
                               {offer.author.firstName}
                               {offer.author.emailVerified && (
-                                <ShieldCheck
-                                  className="h-4 w-4 text-success"
-                                  strokeWidth={1.75}
-                                  aria-label={t.auth.verifiedBadge}
-                                />
+                                <Tooltip content={t.auth.verifiedBadge}>
+                                  <span className="inline-flex items-center">
+                                    <ShieldCheck
+                                      className="h-4 w-4 text-success"
+                                      strokeWidth={1.75}
+                                      aria-label={t.auth.verifiedBadge}
+                                    />
+                                  </span>
+                                </Tooltip>
                               )}
                             </span>
                             <span className="block truncate text-xs text-ink-soft">
@@ -859,7 +1059,7 @@ export function OffersBoard() {
                         </span>
                       </div>
                     </div>
-                  </li>
+                  </motion.li>
                 );
               })}
             </ul>
@@ -870,14 +1070,16 @@ export function OffersBoard() {
         <div
           className={cn(
             displayMode === 'list' && 'lg:hidden',
-            displayMode === 'split' && 'lg:sticky lg:top-24 lg:col-span-5 lg:self-start',
+            displayMode === 'split' &&
+              'lg:sticky lg:top-16 lg:col-span-5 lg:self-start xl:col-span-6',
             mobileMode === 'list' && 'hidden lg:block'
           )}
         >
           <CampusOffersMap
-            offers={offers}
+            offers={displayedOffers}
             hoveredOfferId={hoveredOfferId}
-            onSelectOffer={(offer) => router.push(`/offers/${offer.id}`)}
+            onSelectOffer={(offer) => router.push(`/trajets/${offer.id}`)}
+            heightClass="h-[460px] lg:h-[calc(100dvh-13rem)]"
             theme={theme}
             locale={locale}
             t={t}

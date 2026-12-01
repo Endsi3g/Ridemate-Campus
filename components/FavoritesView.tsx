@@ -92,7 +92,7 @@ export function FavoritesView() {
             title={t.favorites.emptyTitle}
             body={t.favorites.emptyBody}
             actionLabel={t.favorites.emptyCta}
-            onAction={() => router.push('/offers')}
+            onAction={() => router.push('/trajets')}
           />
         ) : (
           <ul className="space-y-3">
@@ -158,7 +158,7 @@ export function FavoritesView() {
                       <div className="mt-3 space-y-1">
                         <h2 className="font-sans text-base font-semibold text-ink">
                           <Link
-                            href={`/offers/${offer.id}`}
+                            href={`/trajets/${offer.id}`}
                             className="after:absolute after:inset-0 focus-visible:outline-none"
                           >
                             {offer.departure} → {offer.destination}
@@ -203,7 +203,7 @@ export function FavoritesView() {
                             size="compact"
                             className="relative z-10"
                             onClick={() =>
-                              router.push(`/offers/${offer.id}/contact`)
+                              router.push(`/trajets/${offer.id}/contact`)
                             }
                           >
                             {t.offers.requestSeat}

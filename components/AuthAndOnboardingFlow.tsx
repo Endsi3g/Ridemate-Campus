@@ -394,9 +394,9 @@ export function OnboardingFlowView() {
 
   if (completed) {
     const driverPrimary = commuteRole === 'driver';
-    const primaryHref = safeNext || (driverPrimary ? '/publish' : '/offers');
+    const primaryHref = safeNext || (driverPrimary ? '/publish' : '/trajets');
     const primaryLabel =
-      safeNext && safeNext !== '/offers' && safeNext !== '/publish'
+      safeNext && safeNext !== '/trajets' && safeNext !== '/publish'
         ? t.onboarding.nextButton
         : driverPrimary
           ? t.onboarding.goPublish
@@ -423,11 +423,11 @@ export function OnboardingFlowView() {
             >
               {primaryLabel}
             </Button>
-            {primaryHref !== '/offers' && (
+            {primaryHref !== '/trajets' && (
               <Button
                 variant="outline"
                 size="touch"
-                onClick={() => router.push('/offers')}
+                onClick={() => router.push('/trajets')}
               >
                 {t.onboarding.goOffers}
               </Button>
@@ -475,7 +475,7 @@ export function OnboardingFlowView() {
             {t.onboarding.heading}
           </h1>
         </div>
-        <Button variant="ghost" onClick={() => router.push('/offers')}>
+        <Button variant="ghost" onClick={() => router.push('/trajets')}>
           {t.onboarding.skipButton}
         </Button>
       </header>

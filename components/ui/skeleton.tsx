@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 
 export function Skeleton({
@@ -63,6 +64,41 @@ export function InboxSkeleton() {
           <Skeleton className="mt-2 h-3 w-1/2" />
         </div>
       ))}
+    </div>
+  );
+}
+
+export function ChatThreadSkeleton() {
+  return (
+    <div aria-hidden="true" className="space-y-4 p-4">
+      <div className="flex items-end gap-2">
+        <Skeleton className="h-7 w-7 shrink-0 rounded-full" />
+        <Skeleton className="h-12 w-56 rounded-2xl" />
+      </div>
+      <div className="flex justify-end">
+        <Skeleton className="h-10 w-44 rounded-2xl" />
+      </div>
+      <div className="flex items-end gap-2">
+        <Skeleton className="h-7 w-7 shrink-0 rounded-full" />
+        <Skeleton className="h-16 w-64 rounded-2xl" />
+      </div>
+      <div className="flex justify-end">
+        <Skeleton className="h-12 w-52 rounded-2xl" />
+      </div>
+    </div>
+  );
+}
+
+export function MapSkeleton({ className }: { className?: string }) {
+  return (
+    <div
+      aria-hidden="true"
+      className={cn(
+        'flex items-center justify-center rounded-[var(--radius-container)] border border-border bg-surface-muted/40',
+        className
+      )}
+    >
+      <Spinner className="size-5 text-brand" />
     </div>
   );
 }

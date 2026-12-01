@@ -16,7 +16,7 @@ export default function NotFound() {
         title={t.errors.notFoundTitle}
         body={t.errors.notFoundBody}
         actionLabel={t.errors.notFoundCta}
-        onAction={() => router.push('/offers')}
+        onAction={() => router.push('/trajets')}
       />
     </div>
   );

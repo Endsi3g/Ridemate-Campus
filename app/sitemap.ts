@@ -12,7 +12,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 1,
     },
     {
-      url: `${baseUrl}/offers`,
+      url: `${baseUrl}/trajets`,
       lastModified: now,
       changeFrequency: 'hourly',
       priority: 0.9,

@@ -78,7 +78,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
               <span>{t.nav.home}</span>
               <CommandShortcut>G H</CommandShortcut>
             </CommandItem>
-            <CommandItem onSelect={() => go('/offers')}>
+            <CommandItem onSelect={() => go('/trajets')}>
               <Compass className="h-4 w-4" strokeWidth={1.75} />
               <span>{t.nav.offers}</span>
               <CommandShortcut>G R</CommandShortcut>
@@ -130,7 +130,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
                 key={school.id}
                 value={`${school.name} ${school.campusLocation}`}
                 onSelect={() =>
-                  go(`/offers?campus=${encodeURIComponent(school.name)}`)
+                  go(`/trajets?campus=${encodeURIComponent(school.name)}`)
                 }
               >
                 <Building2 className="h-4 w-4 shrink-0 text-ink-soft" strokeWidth={1.75} />

@@ -23,6 +23,7 @@ import {
   LocationAutocompleteField,
   RouteStudioMap,
 } from '@/components/MapsWorkspace';
+import { Tooltip } from '@/components/Tooltip';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -189,7 +190,7 @@ export function AuthPanel() {
       from: origin,
       to: destination,
     });
-    router.push(`/offers${qs.toString() ? `?${qs.toString()}` : ''}`);
+    router.push(`/trajets${qs.toString() ? `?${qs.toString()}` : ''}`);
   };
 
   const handleOpenPlanner = () => {
@@ -365,7 +366,7 @@ export function AuthPanel() {
    * Branch B: Authenticated In-App Accueil (Dense Uber × Linear × Vercel)
    * ----------------------------------------------------------------------- */
   return (
-    <div className="mx-auto max-w-7xl space-y-5 px-4 py-4 sm:px-6 lg:py-5">
+    <div className="w-full space-y-5 px-4 py-4 sm:px-6 lg:py-5">
       {/* Imminent Driver Departure Bar (Uber Driver style 1-tap launch) */}
       {imminentDriverOffer && (
         <div className="flex flex-col gap-3 rounded-[var(--radius-container)] border border-brand/40 bg-brand/8 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
@@ -428,16 +429,18 @@ export function AuthPanel() {
                 />
 
                 <div className="flex justify-end">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={handleSwap}
-                    aria-label={t.offers.swapAria}
-                    className="h-7 px-2 text-xs"
-                  >
-                    <ArrowLeftRight className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                    <span>{t.offers.swapAria}</span>
-                  </Button>
+                  <Tooltip content={t.offers.swapAria}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={handleSwap}
+                      aria-label={t.offers.swapAria}
+                      className="h-7 px-2 text-xs"
+                    >
+                      <ArrowLeftRight className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                      <span>{t.offers.swapAria}</span>
+                    </Button>
+                  </Tooltip>
                 </div>
 
                 <LocationAutocompleteField
@@ -486,7 +489,7 @@ export function AuthPanel() {
               {QUICK_CSSDA_DESTINATIONS.map((spot) => (
                 <Link
                   key={spot.id}
-                  href={`/offers?campus=${encodeURIComponent(spot.query)}`}
+                  href={`/trajets?campus=${encodeURIComponent(spot.query)}`}
                   className="inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 text-xs font-medium text-ink transition-colors duration-150 hover:border-brand/60 hover:text-brand"
                 >
                   <Building2
@@ -541,7 +544,7 @@ export function AuthPanel() {
             locale={locale}
             t={t}
             heightClass="h-[340px] sm:h-[420px] lg:h-[460px]"
-            onSelectOffer={(offer) => router.push(`/offers/${offer.id}`)}
+            onSelectOffer={(offer) => router.push(`/trajets/${offer.id}`)}
           />
         </div>
       </section>
@@ -553,7 +556,7 @@ export function AuthPanel() {
             {t.hero.corridorsHeading}
           </h2>
           <Link
-            href="/offers"
+            href="/trajets"
             className="inline-flex min-h-[32px] items-center gap-1 text-xs font-medium text-brand hover:underline"
           >
             {t.hero.primaryCta}

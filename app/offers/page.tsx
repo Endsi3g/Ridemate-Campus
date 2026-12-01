@@ -1,25 +1,23 @@
-import type { Metadata } from 'next';
-import React, { Suspense } from 'react';
-import { OffersBoard } from '@/components/OffersBoard';
-import { RideCardSkeleton } from '@/components/ui/skeleton';
+import { redirect } from 'next/navigation';
 
-export const metadata: Metadata = {
-  title: 'Trajets disponibles',
-  description:
-    'Recherchez un covoiturage entre les 20 établissements du CSSDA (Repentigny, Terrebonne, Mascouche, L’Assomption).',
-};
+function buildQuery(sp: Record<string, string | string[] | undefined>): string {
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(sp)) {
+    if (Array.isArray(v)) {
+      for (const item of v) params.append(k, item);
+    } else if (typeof v === 'string') {
+      params.set(k, v);
+    }
+  }
+  const qs = params.toString();
+  return qs ? `?${qs}` : '';
+}
 
-export default function OffersPage() {
-  return (
-    <Suspense
-      fallback={
-        <div className="mx-auto max-w-7xl space-y-4 px-4 py-12 sm:px-6">
-          <RideCardSkeleton />
-          <RideCardSkeleton />
-        </div>
-      }
-    >
-      <OffersBoard />
-    </Suspense>
-  );
+export default async function LegacyOffersRedirectPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const sp = await searchParams;
+  redirect(`/trajets${buildQuery(sp)}`);
 }

@@ -43,6 +43,7 @@ export interface Translations {
     commandGroupSchools: string;
     commandGroupActions: string;
     sidebarToggle: string;
+    sidebarToggleHint: string;
   };
   demo: {
     badge: string;
@@ -198,6 +199,11 @@ export interface Translations {
     advancedFilters: string;
     campusLabel: string;
     allCampuses: string;
+    allSchoolsCombobox: string;
+    searchSchoolsPlaceholder: string;
+    savedOnlyToggle: string;
+    filtersPopoverLabel: string;
+    activeFiltersCount: (n: number) => string;
     timeSlotLabel: string;
     timeSlots: {
       all: string;
@@ -277,6 +283,21 @@ export interface Translations {
     customSpotPlaceholder: string;
     messageLabel: string;
     messageHelper: string;
+    messagePresets: {
+      standard: string;
+      pickupQuestion: string;
+      roundTrip: string;
+      pickupQuestionBody: (
+        driverName: string,
+        spotLabel: string,
+        dateLabel?: string
+      ) => string;
+      roundTripBody: (
+        driverName: string,
+        destination: string,
+        seats?: number
+      ) => string;
+    };
     cancellationRuleNote: string;
     submitButton: string;
     alreadyBookedNotice: string;
@@ -436,6 +457,37 @@ export interface Translations {
     todayLabel: string;
     yesterdayLabel: string;
     unreadBadge: (n: number) => string;
+    searchPlaceholder: string;
+    newMessageCta: string;
+    newMessageTitle: string;
+    newMessageSubtitle: string;
+    newMessagePickRideLabel: string;
+    newMessageNoRides: string;
+    templatesButton: string;
+    templatesTitle: string;
+    templatesHint: string;
+    sendNowTooltip: string;
+    insertTemplateTooltip: string;
+    statusSending: string;
+    statusSent: string;
+    statusFailed: string;
+    retrySendCta: string;
+    inspectorToggleTooltip: string;
+    inspectorTitle: string;
+    openRidePageCta: string;
+    templateCategories: {
+      arrival: string;
+      delay: string;
+      pickup: string;
+      wrapup: string;
+    };
+    templatesByRole: (
+      isDriver: boolean,
+      vehicleLabel: string
+    ) => Array<{
+      category: 'arrival' | 'delay' | 'pickup' | 'wrapup';
+      items: string[];
+    }>;
   };
   planner: {
     heading: string;

@@ -3,50 +3,80 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { motion } from 'motion/react';
 import {
+  AlertCircle,
   ArrowLeft,
   Ban,
   Calendar,
+  Check,
+  Clock,
   ExternalLink,
   Flag,
   Megaphone,
+  Navigation,
+  PanelRight,
+  Plus,
+  RotateCcw,
+  Search,
   Send,
   ShieldAlert,
-  User,
+  Star,
+  Users,
+  X,
 } from 'lucide-react';
-import type { ChatMessage } from '@/components/types';
+import type { ChatMessage, PlannedRouteSummary } from '@/components/types';
 import { useThemeLocale } from '@/components/providers/ThemeLocaleProvider';
 import { useRideMateStore } from '@/components/providers/RideMateStoreProvider';
 import { useToast } from '@/components/providers/ToastProvider';
+import { RouteStudioMap } from '@/components/MapsWorkspace';
+import { Tooltip } from '@/components/Tooltip';
 import { BookingStatusCard } from '@/components/booking/BookingStatusCard';
 import { DriverBroadcastSheet } from '@/components/driver/DriverBroadcastSheet';
-import { Button } from '@/components/ui/button';
+import { MessageTemplatesPopover } from '@/components/messages/MessageTemplatesPopover';
+import { NewMessageDialog } from '@/components/messages/NewMessageDialog';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorBanner } from '@/components/ui/error-banner';
-import { InboxSkeleton } from '@/components/ui/skeleton';
+import { Input } from '@/components/ui/input';
+import {
+  ChatThreadSkeleton,
+  InboxSkeleton,
+  MapSkeleton,
+} from '@/components/ui/skeleton';
+import { Spinner } from '@/components/ui/spinner';
 import { getApiClient, type ApiError } from '@/lib/api/client';
 import {
   formatRelativeDayLabel,
   formatRideDate,
   formatRideTime24,
 } from '@/lib/i18n';
+import { fetchRealRoadRoute } from '@/lib/route-client';
 import { cn } from '@/lib/utils';
 
 const MAX_MESSAGE_LEN = 1000;
 
 type InboxFilterKey =
   | 'all'
-  | 'driver'
-  | 'passenger'
+  | 'unread'
   | 'action_needed'
-  | 'unread';
+  | 'driver'
+  | 'passenger';
+
+interface PendingOutgoingMessage {
+  tempId: string;
+  convId: number;
+  body: string;
+  status: 'sending' | 'failed';
+}
 
 export function MessagesView() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { t, locale } = useThemeLocale();
+  const { t, locale, theme } = useThemeLocale();
   const {
     currentUser,
     sessionReady,
@@ -60,21 +90,70 @@ export function MessagesView() {
   const api = getApiClient();
 
   const [inboxFilter, setInboxFilter] = useState<InboxFilterKey>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [newMessageOpen, setNewMessageOpen] = useState(false);
   const [broadcastOpen, setBroadcastOpen] = useState(false);
+  const [inspectorOpen, setInspectorOpen] = useState(true);
+
+  const filterCounts = useMemo(() => {
+    const counts: Record<InboxFilterKey, number> = {
+      all: conversations.length,
+      unread: 0,
+      action_needed: 0,
+      driver: 0,
+      passenger: 0,
+    };
+    if (!currentUser) return counts;
+    for (const conv of conversations) {
+      const isDriverThread = conv.offer.authorId === currentUser.id;
+      if (isDriverThread) counts.driver += 1;
+      else counts.passenger += 1;
+      if (isDriverThread && conv.booking?.status === 'pending') {
+        counts.action_needed += 1;
+      }
+      if ((conv.unreadCount ?? 0) > 0) {
+        counts.unread += 1;
+      }
+    }
+    return counts;
+  }, [conversations, currentUser]);
+
+  const totalUnread = useMemo(
+    () =>
+      conversations.reduce(
+        (sum, conv) => sum + (conv.unreadCount ?? 0),
+        0
+      ),
+    [conversations]
+  );
 
   const filteredConversations = useMemo(() => {
-    if (!currentUser) return conversations;
+    const q = searchQuery.trim().toLowerCase();
     return conversations.filter((conv) => {
-      const isDriverThread = conv.offer.authorId === currentUser.id;
-      if (inboxFilter === 'driver') return isDriverThread;
-      if (inboxFilter === 'passenger') return !isDriverThread;
-      if (inboxFilter === 'action_needed') {
-        return isDriverThread && conv.booking?.status === 'pending';
+      if (currentUser) {
+        const isDriverThread = conv.offer.authorId === currentUser.id;
+        if (inboxFilter === 'driver' && !isDriverThread) return false;
+        if (inboxFilter === 'passenger' && isDriverThread) return false;
+        if (
+          inboxFilter === 'action_needed' &&
+          !(isDriverThread && conv.booking?.status === 'pending')
+        ) {
+          return false;
+        }
+        if (inboxFilter === 'unread' && (conv.unreadCount ?? 0) === 0) {
+          return false;
+        }
       }
-      if (inboxFilter === 'unread') return (conv.unreadCount ?? 0) > 0;
-      return true;
+      if (!q) return true;
+      return (
+        conv.peer.firstName.toLowerCase().includes(q) ||
+        conv.peer.schoolName.toLowerCase().includes(q) ||
+        conv.offer.departure.toLowerCase().includes(q) ||
+        conv.offer.destination.toLowerCase().includes(q) ||
+        (conv.lastMessage?.body.toLowerCase().includes(q) ?? false)
+      );
     });
-  }, [conversations, currentUser, inboxFilter]);
+  }, [conversations, currentUser, inboxFilter, searchQuery]);
 
   const initialConvParam = Number(searchParams.get('c') ?? '0') || null;
   const [selectionOverride, setSelectionOverride] = useState<{
@@ -85,10 +164,17 @@ export function MessagesView() {
   const selectedId =
     selectionOverride && selectionOverride.param === initialConvParam
       ? selectionOverride.id
-      : (initialConvParam ?? filteredConversations[0]?.id ?? conversations[0]?.id ?? null);
+      : (initialConvParam ??
+        filteredConversations[0]?.id ??
+        conversations[0]?.id ??
+        null);
 
-  const setSelectedId = (id: number | null) =>
-    setSelectionOverride({ param: initialConvParam, id });
+  const setSelectedId = useCallback(
+    (id: number | null) => {
+      setSelectionOverride({ param: initialConvParam, id });
+    },
+    [initialConvParam]
+  );
 
   const [threadState, setThreadState] = useState<{
     convId: number;
@@ -96,21 +182,34 @@ export function MessagesView() {
     isBlocked: boolean;
     error: string | null;
   } | null>(null);
-  const messages =
-    threadState?.convId === selectedId ? threadState.messages : [];
+  const messages = useMemo(
+    () => (threadState?.convId === selectedId ? threadState.messages : []),
+    [threadState, selectedId]
+  );
   const isBlocked =
     threadState?.convId === selectedId ? threadState.isBlocked : false;
+  const threadError =
+    threadState?.convId === selectedId ? threadState.error : null;
   const loadingThread =
     Boolean(currentUser && selectedId) && threadState?.convId !== selectedId;
 
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
+  const [pendingMessages, setPendingMessages] = useState<
+    PendingOutgoingMessage[]
+  >([]);
   const [sendError, setSendError] = useState<string | null>(null);
   const [blockOpen, setBlockOpen] = useState(false);
   const [blockBusy, setBlockBusy] = useState(false);
 
-  // Internal scroll container ref (NEVER scrolls the outer window!)
+  const [inspectorRouteState, setInspectorRouteState] = useState<{
+    offerId: number;
+    route: PlannedRouteSummary | null;
+  } | null>(null);
+
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const pendingSeqRef = useRef(0);
 
   const activeConversation = useMemo(
     () => conversations.find((c) => c.id === selectedId) ?? null,
@@ -136,25 +235,35 @@ export function MessagesView() {
     );
   }, [activeConversation, activeIsDriverThread, bookings]);
 
-  const quickReplies = useMemo(() => {
-    if (!activeIsDriverThread) return t.messages.quickReplies;
-    const vehicleLabel = [
+  const vehicleLabel = useMemo(() => {
+    const joined = [
       activeOfferObj?.vehicleModel || currentUser?.vehicleModel,
       activeOfferObj?.vehicleColor || currentUser?.vehicleColor,
     ]
       .filter(Boolean)
       .join(' ');
-    return t.driver.inboxFilters.driverQuickReplies(
-      vehicleLabel || t.offers.vehicleLabel
-    );
+    return joined || t.offers.vehicleLabel;
   }, [
-    activeIsDriverThread,
     activeOfferObj?.vehicleColor,
     activeOfferObj?.vehicleModel,
     currentUser?.vehicleColor,
     currentUser?.vehicleModel,
-    t,
+    t.offers.vehicleLabel,
   ]);
+
+  const quickChipTemplates = useMemo(
+    () =>
+      t.messages
+        .templatesByRole(activeIsDriverThread, vehicleLabel)
+        .flatMap((g) => g.items)
+        .slice(0, 4),
+    [t.messages, activeIsDriverThread, vehicleLabel]
+  );
+
+  const activePendingMessages = useMemo(
+    () => pendingMessages.filter((p) => p.convId === selectedId),
+    [pendingMessages, selectedId]
+  );
 
   const loadThread = useCallback(
     async (convId: number) => {
@@ -216,48 +325,106 @@ export function MessagesView() {
     };
   }, [currentUser, selectedId, api, refreshMessages, t]);
 
+  useEffect(() => {
+    const offer = activeConversation?.offer;
+    if (!inspectorOpen || !offer) return;
+    let cancelled = false;
+    void fetchRealRoadRoute({
+      originLabel: offer.departure,
+      destinationLabel: offer.destination,
+      originLat: offer.departureLat,
+      originLng: offer.departureLng,
+      destinationLat: offer.destinationLat,
+      destinationLng: offer.destinationLng,
+    }).then((route) => {
+      if (!cancelled) {
+        setInspectorRouteState({ offerId: offer.id, route });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [inspectorOpen, activeConversation?.offer]);
+
   // Keep internal chat panel scrolled to bottom without moving the outer page
   useEffect(() => {
     const el = scrollContainerRef.current;
     if (el) {
       el.scrollTop = el.scrollHeight;
     }
-  }, [messages.length, selectedId]);
+  }, [messages.length, activePendingMessages.length, selectedId]);
 
-  const handleSend = async (textOverride?: string) => {
-    if (!activeConversation) return;
-    const text = (textOverride ?? draft).trim();
-    if (!text) return;
-    setSending(true);
-    setSendError(null);
-    try {
-      const res = await api.sendMessage(activeConversation.id, text);
-      setThreadState((prev) => ({
-        convId: activeConversation.id,
-        messages: [...(prev?.convId === activeConversation.id ? prev.messages : []), res.message],
-        isBlocked: prev?.isBlocked ?? false,
-        error: null,
-      }));
-      if (!textOverride) setDraft('');
-      await refreshMessages();
-    } catch (err) {
-      const apiErr = err as ApiError;
-      setSendError(
-        apiErr.code === 'user_blocked'
-          ? t.messages.blockedNotice
-          : apiErr.isOffline
-            ? t.errors.offlineAction
-            : t.errors.networkAction
-      );
-    } finally {
-      setSending(false);
-    }
+  const sendMessageText = useCallback(
+    async (rawText: string, retryTempId?: string) => {
+      if (!activeConversation) return;
+      const text = rawText.trim();
+      if (!text) return;
+
+      const convId = activeConversation.id;
+      const tempId =
+        retryTempId ?? `temp-${(pendingSeqRef.current += 1)}`;
+
+      setSending(true);
+      setSendError(null);
+      setPendingMessages((prev) => {
+        const exists = prev.some((p) => p.tempId === tempId);
+        if (exists) {
+          return prev.map((p) =>
+            p.tempId === tempId ? { ...p, status: 'sending' } : p
+          );
+        }
+        return [...prev, { tempId, convId, body: text, status: 'sending' }];
+      });
+
+      if (!retryTempId && rawText === draft) {
+        setDraft('');
+      }
+
+      try {
+        const res = await api.sendMessage(convId, text);
+        setPendingMessages((prev) => prev.filter((p) => p.tempId !== tempId));
+        setThreadState((prev) => ({
+          convId,
+          messages: [
+            ...(prev?.convId === convId ? prev.messages : []),
+            res.message,
+          ],
+          isBlocked: prev?.isBlocked ?? false,
+          error: null,
+        }));
+        await refreshMessages();
+      } catch (err) {
+        const apiErr = err as ApiError;
+        setPendingMessages((prev) =>
+          prev.map((p) =>
+            p.tempId === tempId ? { ...p, status: 'failed' } : p
+          )
+        );
+        setSendError(
+          apiErr.code === 'user_blocked'
+            ? t.messages.blockedNotice
+            : apiErr.isOffline
+              ? t.errors.offlineAction
+              : t.errors.networkAction
+        );
+      } finally {
+        setSending(false);
+      }
+    },
+    [activeConversation, api, draft, refreshMessages, t]
+  );
+
+  const handleInsertTemplate = (text: string) => {
+    setDraft(text);
+    textareaRef.current?.focus();
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      void handleSend();
+      if (draft.trim() && !sending) {
+        void sendMessageText(draft);
+      }
     }
   };
 
@@ -291,138 +458,235 @@ export function MessagesView() {
     );
   }
 
-  return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-      <header className="space-y-1">
-        <h1 className="font-display text-3xl font-bold text-ink">
-          {t.messages.heading}
-        </h1>
-        <p className="text-base text-ink-soft">{t.messages.subheading}</p>
-      </header>
+  const loadingInspectorRoute = Boolean(
+    activeConversation &&
+      inspectorRouteState?.offerId !== activeConversation.offer.id
+  );
 
+  return (
+    <div className="flex h-[calc(100dvh-3rem)] w-full flex-col overflow-hidden bg-bg pb-14 md:pb-0">
       {!sessionReady ? (
-        <div className="mt-6 rounded-[var(--radius-container)] border border-border bg-surface">
-          <InboxSkeleton />
+        <div className="flex-1 overflow-hidden p-4">
+          <div className="h-full rounded-[var(--radius-container)] border border-border bg-surface">
+            <InboxSkeleton />
+          </div>
         </div>
       ) : conversations.length === 0 ? (
-        <div className="mt-8">
-          <EmptyState
-            variant="first-run"
-            title={t.messages.emptyTitle}
-            body={t.messages.emptyBody}
-            actionLabel={t.messages.emptyCta}
-            onAction={() => router.push('/offers')}
-          />
+        <div className="flex flex-1 items-center justify-center px-4">
+          <div className="w-full max-w-[540px]">
+            <EmptyState
+              variant="first-run"
+              title={t.messages.emptyTitle}
+              body={t.messages.emptyBody}
+              actionLabel={t.messages.newMessageCta}
+              onAction={() => setNewMessageOpen(true)}
+              secondaryActionLabel={t.messages.emptyCta}
+              onSecondaryAction={() => router.push('/trajets')}
+            />
+          </div>
         </div>
       ) : (
-        <div className="mt-6 grid h-[calc(100dvh-230px)] min-h-[540px] grid-cols-1 overflow-hidden rounded-[var(--radius-container)] border border-border bg-surface lg:grid-cols-12">
-          {/* Inbox Sidebar */}
+        <div className="flex min-h-0 flex-1 overflow-hidden">
+          {/* Left Inbox Column */}
           <aside
             className={cn(
-              'flex flex-col border-border lg:col-span-4 lg:border-r',
+              'flex w-full shrink-0 flex-col border-r border-border bg-surface lg:w-80 xl:w-[340px]',
               selectedId !== null && 'hidden lg:flex'
             )}
           >
-            {/* Driver / Passenger / Action-Needed Filter Pills */}
-            <div className="flex flex-wrap gap-1.5 border-b border-border p-3">
+            {/* Inbox Header + New Message CTA */}
+            <div className="flex items-center justify-between gap-2 border-b border-border px-3.5 py-2.5">
+              <div className="flex min-w-0 items-center gap-2">
+                <h1 className="truncate font-display text-lg font-bold text-ink">
+                  {t.messages.heading}
+                </h1>
+                {totalUnread > 0 && (
+                  <Badge variant="brand" className="shrink-0 font-mono text-[11px]">
+                    {t.messages.unreadBadge(totalUnread)}
+                  </Badge>
+                )}
+              </div>
+
+              <Tooltip content={t.messages.newMessageCta} side="bottom">
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="compact"
+                  onClick={() => setNewMessageOpen(true)}
+                  className="shrink-0 gap-1"
+                >
+                  <Plus className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                  <span>{t.messages.newMessageCta}</span>
+                </Button>
+              </Tooltip>
+            </div>
+
+            {/* Instant Search */}
+            <div className="border-b border-border px-3 py-2">
+              <div className="relative">
+                <Search
+                  className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-ink-soft"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+                <Input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={t.messages.searchPlaceholder}
+                  className="h-8 rounded-[var(--radius-control)] border-border bg-bg pr-7 pl-8 text-xs"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    aria-label={t.offers.clearFilters}
+                    onClick={() => setSearchQuery('')}
+                    className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-ink-soft hover:text-ink"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Single-line Scrollable Role & Status Filters */}
+            <div className="no-scrollbar flex flex-nowrap items-center gap-1 overflow-x-auto border-b border-border px-3 py-2">
               {(
                 [
                   { id: 'all', label: t.driver.inboxFilters.all },
-                  { id: 'driver', label: t.driver.inboxFilters.driver },
-                  { id: 'passenger', label: t.driver.inboxFilters.passenger },
+                  { id: 'unread', label: t.driver.inboxFilters.unread },
                   {
                     id: 'action_needed',
                     label: t.driver.inboxFilters.actionNeeded,
                   },
-                  { id: 'unread', label: t.driver.inboxFilters.unread },
+                  { id: 'driver', label: t.driver.inboxFilters.driver },
+                  { id: 'passenger', label: t.driver.inboxFilters.passenger },
                 ] as const
-              ).map((pill) => (
-                <button
-                  key={pill.id}
-                  type="button"
-                  aria-pressed={inboxFilter === pill.id}
-                  onClick={() => setInboxFilter(pill.id)}
-                  className={cn(
-                    'min-h-[36px] rounded-[var(--radius-control)] border px-2.5 text-xs font-medium transition-colors duration-150',
-                    inboxFilter === pill.id
-                      ? 'border-brand bg-brand/10 text-brand'
-                      : 'border-border bg-surface text-ink-soft hover:text-ink'
-                  )}
-                >
-                  {pill.label}
-                </button>
-              ))}
-            </div>
-
-            <ul className="flex-1 divide-y divide-border overflow-y-auto">
-              {filteredConversations.map((conv) => {
-                const active = conv.id === selectedId;
-                const hasUnread = (conv.unreadCount ?? 0) > 0;
-                const timeIso = conv.lastMessage?.sentAt ?? conv.createdAt;
-
+              ).map((tab) => {
+                const count = filterCounts[tab.id];
+                const active = inboxFilter === tab.id;
                 return (
-                  <li key={conv.id}>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedId(conv.id)}
-                      className={cn(
-                        'flex min-h-[76px] w-full flex-col gap-1 px-4 py-3 text-left transition-colors duration-150',
-                        active
-                          ? 'bg-brand/8'
-                          : 'hover:bg-surface-muted/60'
-                      )}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="flex items-center gap-2 font-semibold text-ink">
-                          {hasUnread && (
-                            <span
-                              className="h-2.5 w-2.5 shrink-0 rounded-full bg-brand"
-                              aria-label={t.messages.unreadBadge(
-                                conv.unreadCount ?? 1
-                              )}
-                            />
-                          )}
-                          <span className="truncate">{conv.peer.firstName}</span>
-                        </span>
-                        <span className="shrink-0 font-mono text-xs tabular-nums text-ink-soft">
-                          {formatRideTime24(timeIso, locale)}
-                        </span>
-                      </div>
-
-                      <p className="truncate text-xs font-medium text-ink-soft">
-                        {conv.offer.departure} → {conv.offer.destination}
-                      </p>
-
-                      <div className="mt-1 flex items-center justify-between gap-2">
-                        <p className="truncate text-xs text-ink-soft">
-                          {conv.lastMessage?.body ?? ''}
-                        </p>
-                        {conv.booking && (
-                          <Badge
-                            variant={
-                              conv.booking.status === 'accepted' ||
-                              conv.booking.status === 'completed'
-                                ? 'success'
-                                : conv.booking.status === 'pending'
-                                  ? 'brand'
-                                  : 'neutral'
-                            }
-                          >
-                            {t.booking.statusBadge[conv.booking.status]}
-                          </Badge>
+                  <button
+                    key={tab.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setInboxFilter(tab.id)}
+                    className={cn(
+                      'inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-xs font-medium transition-colors duration-150',
+                      active
+                        ? 'bg-brand text-brand-fg'
+                        : 'bg-bg text-ink-soft hover:text-ink'
+                    )}
+                  >
+                    <span>{tab.label}</span>
+                    {count > 0 && tab.id !== 'all' && (
+                      <span
+                        className={cn(
+                          'rounded-full px-1 font-mono text-[10px] tabular-nums',
+                          active
+                            ? 'bg-brand-fg/20 text-brand-fg'
+                            : 'bg-surface-muted text-ink'
                         )}
-                      </div>
-                    </button>
-                  </li>
+                      >
+                        {count}
+                      </span>
+                    )}
+                  </button>
                 );
               })}
+            </div>
+
+            {/* Conversation List */}
+            <ul className="flex-1 divide-y divide-border overflow-y-auto">
+              {filteredConversations.length === 0 ? (
+                <li className="px-4 py-8 text-center text-xs text-ink-soft">
+                  {t.messages.emptyTitle}
+                </li>
+              ) : (
+                filteredConversations.map((conv) => {
+                  const active = conv.id === selectedId;
+                  const hasUnread = (conv.unreadCount ?? 0) > 0;
+                  const timeIso = conv.lastMessage?.sentAt ?? conv.createdAt;
+
+                  return (
+                    <li key={conv.id}>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedId(conv.id)}
+                        className={cn(
+                          'flex w-full items-start gap-2.5 px-3.5 py-2.5 text-left transition-colors duration-150',
+                          active ? 'bg-brand/8' : 'hover:bg-surface-muted/60'
+                        )}
+                      >
+                        <Avatar size="sm" className="mt-0.5 shrink-0">
+                          {conv.peer.avatarUrl && (
+                            <AvatarImage
+                              src={conv.peer.avatarUrl}
+                              alt={conv.peer.firstName}
+                            />
+                          )}
+                          <AvatarFallback className="bg-surface-muted font-mono text-[11px] font-semibold text-ink">
+                            {conv.peer.firstName.slice(0, 2).toUpperCase()}
+                          </AvatarFallback>
+                        </Avatar>
+
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-ink">
+                              {hasUnread && (
+                                <span
+                                  className="h-2 w-2 shrink-0 rounded-full bg-brand"
+                                  aria-label={t.messages.unreadBadge(
+                                    conv.unreadCount ?? 1
+                                  )}
+                                />
+                              )}
+                              <span className="truncate">
+                                {conv.peer.firstName}
+                              </span>
+                            </span>
+                            <span className="shrink-0 font-mono text-[11px] tabular-nums text-ink-soft">
+                              {formatRideTime24(timeIso, locale)}
+                            </span>
+                          </div>
+
+                          <p className="truncate text-[11px] font-medium text-ink-soft">
+                            {conv.offer.departure} → {conv.offer.destination}
+                          </p>
+
+                          <div className="flex items-center justify-between gap-2 pt-0.5">
+                            <p className="truncate text-xs text-ink-soft">
+                              {conv.lastMessage?.body ?? ''}
+                            </p>
+                            {conv.booking && (
+                              <Badge
+                                variant={
+                                  conv.booking.status === 'accepted' ||
+                                  conv.booking.status === 'completed'
+                                    ? 'success'
+                                    : conv.booking.status === 'pending'
+                                      ? 'brand'
+                                      : 'neutral'
+                                }
+                                className="shrink-0 px-1.5 py-0 text-[10px]"
+                              >
+                                {t.booking.statusBadge[conv.booking.status]}
+                              </Badge>
+                            )}
+                          </div>
+                        </div>
+                      </button>
+                    </li>
+                  );
+                })
+              )}
             </ul>
           </aside>
 
-          {/* Active Conversation Pane */}
+          {/* Center Thread Column */}
           <section
             className={cn(
-              'flex min-h-0 flex-col lg:col-span-8',
+              'flex min-w-0 flex-1 flex-col bg-bg',
               selectedId === null && 'hidden lg:flex'
             )}
           >
@@ -432,36 +696,55 @@ export function MessagesView() {
               </div>
             ) : (
               <>
-                {/* Thread Header with Clickable Ride & Driver Links */}
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label={t.messages.backToInbox}
-                      onClick={() => setSelectedId(null)}
-                      className="lg:hidden"
-                    >
-                      <ArrowLeft className="h-5 w-5" aria-hidden="true" />
-                    </Button>
+                {/* Sticky Compact Thread Header */}
+                <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border bg-surface px-3 sm:px-4">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <Tooltip content={t.messages.backToInbox} side="bottom">
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={t.messages.backToInbox}
+                        onClick={() => setSelectedId(null)}
+                        className="lg:hidden"
+                      >
+                        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                      </Button>
+                    </Tooltip>
+
+                    <Avatar size="sm" className="shrink-0">
+                      {activeConversation.peer.avatarUrl && (
+                        <AvatarImage
+                          src={activeConversation.peer.avatarUrl}
+                          alt={activeConversation.peer.firstName}
+                        />
+                      )}
+                      <AvatarFallback className="bg-surface-muted font-mono text-[11px] font-semibold text-ink">
+                        {activeConversation.peer.firstName
+                          .slice(0, 2)
+                          .toUpperCase()}
+                      </AvatarFallback>
+                    </Avatar>
+
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-1.5">
                         <Link
                           href={`/drivers/${activeConversation.peer.id}`}
-                          className="inline-flex items-center gap-1.5 font-semibold text-ink hover:text-brand hover:underline"
+                          className="truncate text-sm font-semibold text-ink hover:text-brand hover:underline"
                         >
-                          <User className="h-4 w-4" aria-hidden="true" />
-                          <span>{activeConversation.peer.firstName}</span>
+                          {activeConversation.peer.firstName}
                         </Link>
-                        <span className="truncate text-xs text-ink-soft">
+                        <span className="hidden truncate text-xs text-ink-soft sm:inline">
                           · {activeConversation.peer.schoolName}
                         </span>
                       </div>
                       <Link
-                        href={`/offers/${activeConversation.offer.id}`}
-                        className="mt-0.5 inline-flex max-w-full items-center gap-1.5 truncate text-xs text-ink-soft hover:text-brand hover:underline"
+                        href={`/trajets/${activeConversation.offer.id}`}
+                        className="flex max-w-full items-center gap-1 truncate text-[11px] text-ink-soft hover:text-brand hover:underline"
                       >
-                        <Calendar className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <Calendar
+                          className="h-3 w-3 shrink-0"
+                          aria-hidden="true"
+                        />
                         <span className="truncate">
                           {activeConversation.offer.departure} →{' '}
                           {activeConversation.offer.destination} ·{' '}
@@ -470,54 +753,90 @@ export function MessagesView() {
                             locale
                           )}
                         </span>
-                        <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        <ExternalLink
+                          className="h-2.5 w-2.5 shrink-0"
+                          aria-hidden="true"
+                        />
                       </Link>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  {/* Action Toolbar with Tooltips */}
+                  <div className="flex shrink-0 items-center gap-1.5">
                     {activeIsDriverThread &&
                       activeOfferObj &&
                       activeAcceptedPassengers.length > 0 && (
-                        <Button
-                          variant="outline"
-                          size="compact"
-                          onClick={() => setBroadcastOpen(true)}
+                        <Tooltip
+                          content={t.driver.commandCenter.broadcastCta}
+                          side="bottom"
                         >
-                          <Megaphone className="h-3.5 w-3.5 text-brand" aria-hidden="true" />
-                          <span className="hidden sm:inline">
-                            {t.driver.commandCenter.broadcastCta}
-                          </span>
-                        </Button>
+                          <Button
+                            variant="outline"
+                            size="compact"
+                            onClick={() => setBroadcastOpen(true)}
+                          >
+                            <Megaphone
+                              className="h-3.5 w-3.5 text-brand"
+                              aria-hidden="true"
+                            />
+                            <span className="hidden sm:inline">
+                              {t.driver.commandCenter.broadcastCta}
+                            </span>
+                          </Button>
+                        </Tooltip>
                       )}
-                    <Link
-                      href={`/report?type=message&targetId=${messages[messages.length - 1]?.id ?? activeConversation.id}&authorId=${activeConversation.peer.id}&authorName=${encodeURIComponent(activeConversation.peer.firstName)}&next=${encodeURIComponent(`/messages?c=${activeConversation.id}`)}`}
-                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[var(--radius-control)] border border-border px-3 text-xs font-medium text-ink-soft hover:bg-surface-muted hover:text-ink"
+
+                    <Tooltip
+                      content={t.messages.inspectorToggleTooltip}
+                      side="bottom"
                     >
-                      <Flag className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span className="hidden sm:inline">
-                        {t.messages.reportMessage}
-                      </span>
-                    </Link>
+                      <Button
+                        variant={inspectorOpen ? 'secondary' : 'outline'}
+                        size="icon-sm"
+                        aria-pressed={inspectorOpen}
+                        aria-label={t.messages.inspectorToggleTooltip}
+                        onClick={() => setInspectorOpen((prev) => !prev)}
+                        className="hidden xl:inline-flex"
+                      >
+                        <PanelRight className="h-4 w-4" aria-hidden="true" />
+                      </Button>
+                    </Tooltip>
+
+                    <Tooltip content={t.messages.reportMessage} side="bottom">
+                      <Link
+                        href={`/report?type=message&targetId=${messages[messages.length - 1]?.id ?? activeConversation.id}&authorId=${activeConversation.peer.id}&authorName=${encodeURIComponent(activeConversation.peer.firstName)}&next=${encodeURIComponent(`/messages?c=${activeConversation.id}`)}`}
+                        aria-label={t.messages.reportMessage}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-control)] border border-border bg-bg text-ink-soft transition-colors duration-150 hover:bg-surface-muted hover:text-ink sm:w-auto sm:gap-1.5 sm:px-2.5 sm:text-xs sm:font-medium"
+                      >
+                        <Flag className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span className="hidden 2xl:inline">
+                          {t.messages.reportMessage}
+                        </span>
+                      </Link>
+                    </Tooltip>
 
                     {!isBlocked && (
-                      <Button
-                        variant="destructiveOutline"
-                        size="compact"
-                        onClick={() => setBlockOpen(true)}
-                      >
-                        <Ban className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span className="hidden sm:inline">
-                          {t.messages.blockPerson}
-                        </span>
-                      </Button>
+                      <Tooltip content={t.messages.blockPerson} side="bottom">
+                        <Button
+                          variant="destructiveOutline"
+                          size="icon-sm"
+                          aria-label={t.messages.blockPerson}
+                          onClick={() => setBlockOpen(true)}
+                          className="sm:w-auto sm:gap-1.5 sm:px-2.5"
+                        >
+                          <Ban className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span className="hidden 2xl:inline">
+                            {t.messages.blockPerson}
+                          </span>
+                        </Button>
+                      </Tooltip>
                     )}
                   </div>
                 </div>
 
                 {/* Live Contextual Booking Status Card */}
                 {activeConversation.booking && (
-                  <div className="border-b border-border px-4 py-3">
+                  <div className="shrink-0 border-b border-border bg-surface/60 px-3 py-2 sm:px-4">
                     <BookingStatusCard
                       booking={activeConversation.booking}
                       departureTime={activeConversation.offer.departureTime}
@@ -527,154 +846,221 @@ export function MessagesView() {
                   </div>
                 )}
 
-                {/* Messages Scroll Area (internal scroll only) */}
+                {/* Internal Scrollable Messages Feed */}
                 <div
                   ref={scrollContainerRef}
-                  className="flex-1 space-y-3 overflow-y-auto px-4 py-4"
+                  className="flex-1 space-y-2.5 overflow-y-auto px-3.5 py-3.5 sm:px-5"
                 >
+                  {threadError && (
+                    <ErrorBanner
+                      whatHappened={t.errors.whatHappenedDefault}
+                      whatToDo={threadError}
+                      retryLabel={t.errors.retryButton}
+                      onRetry={() => void loadThread(activeConversation.id)}
+                    />
+                  )}
+
                   {loadingThread && messages.length === 0 ? (
-                    <InboxSkeleton />
+                    <ChatThreadSkeleton />
                   ) : (
-                    messages.map((msg, idx) => {
-                      const prev = messages[idx - 1];
-                      const currentDay = formatRelativeDayLabel(
-                        msg.sentAt,
-                        locale,
-                        t.messages.todayLabel,
-                        t.messages.yesterdayLabel
-                      );
-                      const prevDay = prev
-                        ? formatRelativeDayLabel(
-                            prev.sentAt,
-                            locale,
-                            t.messages.todayLabel,
-                            t.messages.yesterdayLabel
-                          )
-                        : null;
-                      const showDivider = currentDay !== prevDay;
-                      const isMine =
-                        currentUser && msg.senderId === currentUser.id;
-                      const isSystem = msg.messageType === 'system_booking';
+                    <>
+                      {messages.map((msg, idx) => {
+                        const prev = messages[idx - 1];
+                        const currentDay = formatRelativeDayLabel(
+                          msg.sentAt,
+                          locale,
+                          t.messages.todayLabel,
+                          t.messages.yesterdayLabel
+                        );
+                        const prevDay = prev
+                          ? formatRelativeDayLabel(
+                              prev.sentAt,
+                              locale,
+                              t.messages.todayLabel,
+                              t.messages.yesterdayLabel
+                            )
+                          : null;
+                        const showDivider = currentDay !== prevDay;
+                        const isMine =
+                          currentUser && msg.senderId === currentUser.id;
+                        const isSystem = msg.messageType === 'system_booking';
 
-                      return (
-                        <React.Fragment key={msg.id}>
-                          {showDivider && (
-                            <div className="flex items-center justify-center py-2">
-                              <span className="rounded-full bg-surface-muted px-3 py-0.5 text-xs font-medium text-ink-soft">
-                                {currentDay}
-                              </span>
-                            </div>
-                          )}
+                        return (
+                          <React.Fragment key={msg.id}>
+                            {showDivider && (
+                              <div className="flex items-center justify-center py-1.5">
+                                <span className="rounded-full bg-surface-muted px-3 py-0.5 text-[11px] font-medium text-ink-soft">
+                                  {currentDay}
+                                </span>
+                              </div>
+                            )}
 
-                          {isSystem ? (
-                            <div className="flex justify-center">
-                              <p className="max-w-md rounded-[var(--radius-control)] border border-border bg-bg px-4 py-2 text-center text-xs font-medium text-ink-soft">
-                                {(() => {
-                                  const meta = msg.systemMeta;
-                                  if (!meta) return msg.body;
-                                  switch (meta.event) {
-                                    case 'booking_requested':
-                                      return t.booking.systemEvents.booking_requested(
-                                        meta.seatsRequested,
-                                        meta.meetingSpotLabel
-                                      );
-                                    case 'booking_accepted':
-                                      return t.booking.systemEvents.booking_accepted(
-                                        meta.seatsRequested
-                                      );
-                                    case 'booking_declined':
-                                      return t.booking.systemEvents.booking_declined();
-                                    case 'booking_cancelled':
-                                      return t.booking.systemEvents.booking_cancelled(
-                                        meta.cancellationKind === 'late'
-                                      );
-                                    case 'ride_completed':
-                                      return t.booking.systemEvents.ride_completed();
-                                    case 'driver_arrived':
-                                      return t.booking.systemEvents.driver_arrived(
-                                        meta.maskedPlate
-                                      );
-                                    case 'trip_started':
-                                      return t.booking.systemEvents.trip_started();
-                                    case 'trip_delayed':
-                                      return t.booking.systemEvents.trip_delayed(
-                                        meta.delayMinutes ?? 5
-                                      );
-                                    case 'passenger_boarded':
-                                      return t.booking.systemEvents.passenger_boarded(
-                                        meta.actorName
-                                      );
-                                    case 'passenger_no_show':
-                                      return t.booking.systemEvents.passenger_no_show(
-                                        meta.actorName
-                                      );
-                                    case 'waitlist_promoted':
-                                      return t.booking.systemEvents.waitlist_promoted(
-                                        meta.seatsRequested
-                                      );
-                                    case 'offer_modified':
-                                      return t.booking.systemEvents.offer_modified(
-                                        meta.broadcastText
-                                      );
-                                    case 'series_paused':
-                                      return t.booking.systemEvents.series_paused();
-                                    case 'driver_broadcast':
-                                      return t.booking.systemEvents.driver_broadcast(
-                                        meta.broadcastText || msg.body
-                                      );
-                                    default:
-                                      return msg.body;
-                                  }
-                                })()}
-                              </p>
-                            </div>
-                          ) : (
-                            <div
-                              className={cn(
-                                'flex flex-col',
-                                isMine ? 'items-end' : 'items-start'
-                              )}
-                            >
-                              <div
-                                className={cn(
-                                  'max-w-[82%] rounded-[var(--radius-container)] px-4 py-2.5 text-sm leading-relaxed',
-                                  isMine
-                                    ? 'bg-brand text-brand-fg'
-                                    : 'border border-border bg-bg text-ink'
-                                )}
-                              >
-                                <p className="whitespace-pre-wrap break-words">
-                                  {msg.body}
+                            {isSystem ? (
+                              <div className="flex justify-center py-0.5">
+                                <p className="max-w-md rounded-[var(--radius-control)] border border-border bg-surface px-3.5 py-1.5 text-center text-xs font-medium text-ink-soft">
+                                  {(() => {
+                                    const meta = msg.systemMeta;
+                                    if (!meta) return msg.body;
+                                    switch (meta.event) {
+                                      case 'booking_requested':
+                                        return t.booking.systemEvents.booking_requested(
+                                          meta.seatsRequested,
+                                          meta.meetingSpotLabel
+                                        );
+                                      case 'booking_accepted':
+                                        return t.booking.systemEvents.booking_accepted(
+                                          meta.seatsRequested
+                                        );
+                                      case 'booking_declined':
+                                        return t.booking.systemEvents.booking_declined();
+                                      case 'booking_cancelled':
+                                        return t.booking.systemEvents.booking_cancelled(
+                                          meta.cancellationKind === 'late'
+                                        );
+                                      case 'ride_completed':
+                                        return t.booking.systemEvents.ride_completed();
+                                      case 'driver_arrived':
+                                        return t.booking.systemEvents.driver_arrived(
+                                          meta.maskedPlate
+                                        );
+                                      case 'trip_started':
+                                        return t.booking.systemEvents.trip_started();
+                                      case 'trip_delayed':
+                                        return t.booking.systemEvents.trip_delayed(
+                                          meta.delayMinutes ?? 5
+                                        );
+                                      case 'passenger_boarded':
+                                        return t.booking.systemEvents.passenger_boarded(
+                                          meta.actorName
+                                        );
+                                      case 'passenger_no_show':
+                                        return t.booking.systemEvents.passenger_no_show(
+                                          meta.actorName
+                                        );
+                                      case 'waitlist_promoted':
+                                        return t.booking.systemEvents.waitlist_promoted(
+                                          meta.seatsRequested
+                                        );
+                                      case 'offer_modified':
+                                        return t.booking.systemEvents.offer_modified(
+                                          meta.broadcastText
+                                        );
+                                      case 'series_paused':
+                                        return t.booking.systemEvents.series_paused();
+                                      case 'driver_broadcast':
+                                        return t.booking.systemEvents.driver_broadcast(
+                                          meta.broadcastText || msg.body
+                                        );
+                                      default:
+                                        return msg.body;
+                                    }
+                                  })()}
                                 </p>
                               </div>
-                              <span className="mt-1 font-mono text-[11px] tabular-nums text-ink-soft">
-                                {msg.senderFirstName} ·{' '}
-                                {formatRideTime24(msg.sentAt, locale)}
+                            ) : (
+                              <motion.div
+                                initial={{ opacity: 0, y: 4 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                transition={{ duration: 0.14, ease: 'easeOut' }}
+                                className={cn(
+                                  'flex flex-col',
+                                  isMine ? 'items-end' : 'items-start'
+                                )}
+                              >
+                                <div
+                                  className={cn(
+                                    'max-w-[82%] rounded-[var(--radius-container)] px-3.5 py-2 text-sm leading-relaxed sm:max-w-[70%]',
+                                    isMine
+                                      ? 'bg-brand text-brand-fg'
+                                      : 'border border-border bg-surface text-ink'
+                                  )}
+                                >
+                                  <p className="whitespace-pre-wrap break-words">
+                                    {msg.body}
+                                  </p>
+                                </div>
+                                <span className="mt-1 inline-flex items-center gap-1 px-1 font-mono text-[11px] text-ink-soft tabular-nums">
+                                  <span>{formatRideTime24(msg.sentAt, locale)}</span>
+                                  {isMine && (
+                                    <Check
+                                      className="h-3 w-3 text-brand"
+                                      strokeWidth={2}
+                                      aria-label={t.messages.statusSent}
+                                    />
+                                  )}
+                                </span>
+                              </motion.div>
+                            )}
+                          </React.Fragment>
+                        );
+                      })}
+
+                      {/* Optimistic Outgoing / Failed Messages */}
+                      {activePendingMessages.map((pending) => (
+                        <motion.div
+                          key={pending.tempId}
+                          initial={{ opacity: 0, y: 4 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ duration: 0.14 }}
+                          className="flex flex-col items-end"
+                        >
+                          <div
+                            className={cn(
+                              'max-w-[82%] rounded-[var(--radius-container)] px-3.5 py-2 text-sm leading-relaxed sm:max-w-[70%]',
+                              pending.status === 'failed'
+                                ? 'border border-danger bg-danger/10 text-ink'
+                                : 'bg-brand/85 text-brand-fg'
+                            )}
+                          >
+                            <p className="whitespace-pre-wrap break-words">
+                              {pending.body}
+                            </p>
+                          </div>
+
+                          <div className="mt-1 flex items-center gap-2 px-1 text-[11px]">
+                            {pending.status === 'sending' ? (
+                              <span className="inline-flex items-center gap-1 text-ink-soft">
+                                <Spinner className="size-3" aria-hidden="true" />
+                                <span>{t.messages.statusSending}</span>
                               </span>
-                            </div>
-                          )}
-                        </React.Fragment>
-                      );
-                    })
+                            ) : (
+                              <>
+                                <span className="inline-flex items-center gap-1 font-medium text-danger">
+                                  <AlertCircle
+                                    className="h-3 w-3"
+                                    aria-hidden="true"
+                                  />
+                                  {t.messages.statusFailed}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void sendMessageText(
+                                      pending.body,
+                                      pending.tempId
+                                    )
+                                  }
+                                  className="inline-flex items-center gap-1 font-semibold text-brand hover:underline"
+                                >
+                                  <RotateCcw
+                                    className="h-3 w-3"
+                                    aria-hidden="true"
+                                  />
+                                  {t.messages.retrySendCta}
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </motion.div>
+                      ))}
+                    </>
                   )}
                 </div>
 
-                {/* Compose Footer */}
-                <div className="border-t border-border bg-bg px-4 py-3">
-                  {sendError && (
-                    <div className="mb-3">
-                      <ErrorBanner
-                        whatHappened={t.errors.whatHappenedDefault}
-                        whatToDo={sendError}
-                      />
-                    </div>
-                  )}
-
+                {/* Bottom Sticky Composer + Ready-to-Send Quick Templates */}
+                <div className="shrink-0 border-t border-border bg-surface p-2.5 sm:p-3">
                   {isBlocked ? (
-                    <div
-                      role="status"
-                      className="flex items-center gap-2 rounded-[var(--radius-control)] border border-danger/30 bg-danger/10 p-3 text-sm text-ink"
-                    >
+                    <div className="flex items-center gap-2 rounded-[var(--radius-control)] border border-border bg-bg p-3 text-sm text-ink-soft">
                       <ShieldAlert
                         className="h-4 w-4 shrink-0 text-danger"
                         aria-hidden="true"
@@ -682,90 +1068,283 @@ export function MessagesView() {
                       <span>{t.messages.blockedNotice}</span>
                     </div>
                   ) : (
-                    <div className="space-y-2">
-                      {/* Role-Aware Campus Quick Replies */}
-                      <div className="flex flex-wrap gap-1.5">
-                        {quickReplies.map((reply) => (
-                          <button
-                            key={reply}
-                            type="button"
-                            disabled={sending}
-                            onClick={() => void handleSend(reply)}
-                            className="min-h-[32px] rounded-full border border-border bg-surface px-3 text-xs font-medium text-ink-soft transition-colors duration-150 hover:border-brand/50 hover:text-ink"
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void sendMessageText(draft);
+                      }}
+                      className="space-y-2"
+                    >
+                      {sendError && (
+                        <p role="alert" className="text-xs font-medium text-danger">
+                          {sendError}
+                        </p>
+                      )}
+
+                      {/* 1-Line Scrollable Ready-to-Send Template Chips */}
+                      <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5">
+                        {quickChipTemplates.map((qr) => (
+                          <div
+                            key={qr}
+                            className="inline-flex shrink-0 items-center rounded-full border border-border bg-bg p-0.5 transition-colors duration-150 hover:border-brand/50"
                           >
-                            {reply}
-                          </button>
+                            <Tooltip
+                              content={t.messages.insertTemplateTooltip}
+                              side="top"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => handleInsertTemplate(qr)}
+                                className="whitespace-nowrap px-2.5 py-1 text-xs font-medium text-ink-soft transition-colors hover:text-ink"
+                              >
+                                {qr}
+                              </button>
+                            </Tooltip>
+                            <Tooltip
+                              content={t.messages.sendNowTooltip}
+                              side="top"
+                            >
+                              <button
+                                type="button"
+                                disabled={sending}
+                                aria-label={`${t.messages.sendNowTooltip}: ${qr}`}
+                                onClick={() => void sendMessageText(qr)}
+                                className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-brand/10 text-brand transition-colors hover:bg-brand hover:text-brand-fg disabled:opacity-50"
+                              >
+                                <Send
+                                  className="h-3 w-3"
+                                  strokeWidth={1.75}
+                                  aria-hidden="true"
+                                />
+                              </button>
+                            </Tooltip>
+                          </div>
                         ))}
                       </div>
 
                       <div className="flex items-end gap-2">
-                        <div className="flex-1">
-                          <label htmlFor="chat-compose" className="sr-only">
-                            {t.messages.composeLabel}
-                          </label>
-                          <textarea
-                            id="chat-compose"
-                            rows={2}
-                            maxLength={MAX_MESSAGE_LEN}
-                            value={draft}
-                            onChange={(e) => setDraft(e.target.value)}
-                            onKeyDown={handleKeyDown}
-                            placeholder={t.messages.composePlaceholder}
-                            className="w-full resize-none rounded-[var(--radius-control)] border border-border bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-soft/75 focus-visible:outline-2 focus-visible:outline-brand"
-                          />
-                        </div>
-                        <Button
-                          variant="primary"
-                          loading={sending}
-                          disabled={!draft.trim()}
-                          onClick={() => void handleSend()}
-                        >
-                          <Send className="h-4 w-4" aria-hidden="true" />
-                          <span className="hidden sm:inline">
-                            {t.messages.sendButton}
-                          </span>
-                        </Button>
-                      </div>
+                        <MessageTemplatesPopover
+                          isDriver={activeIsDriverThread}
+                          vehicleLabel={vehicleLabel}
+                          disabled={sending}
+                          onInsert={handleInsertTemplate}
+                          onSendNow={(txt) => void sendMessageText(txt)}
+                        />
 
-                      <div className="flex items-center justify-between text-xs text-ink-soft">
-                        <span>{t.messages.enterHint}</span>
-                        <span className="font-mono tabular-nums">
-                          {draft.length}/{MAX_MESSAGE_LEN}
-                        </span>
+                        <label htmlFor="chat-compose" className="sr-only">
+                          {t.messages.composeLabel}
+                        </label>
+                        <textarea
+                          ref={textareaRef}
+                          id="chat-compose"
+                          rows={1}
+                          maxLength={MAX_MESSAGE_LEN}
+                          value={draft}
+                          onChange={(e) => setDraft(e.target.value)}
+                          onKeyDown={handleKeyDown}
+                          placeholder={t.messages.composePlaceholder}
+                          className="min-h-[38px] max-h-28 flex-1 resize-none rounded-[var(--radius-control)] border border-border bg-bg px-3 py-2 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        />
+
+                        <Tooltip content={t.messages.sendButton} side="top">
+                          <Button
+                            type="submit"
+                            variant="primary"
+                            size="icon"
+                            disabled={!draft.trim() || sending}
+                            aria-label={t.messages.sendButton}
+                            className="h-[38px] w-[38px] shrink-0"
+                          >
+                            {sending ? (
+                              <Spinner className="size-4" aria-hidden="true" />
+                            ) : (
+                              <Send className="h-4 w-4" aria-hidden="true" />
+                            )}
+                          </Button>
+                        </Tooltip>
                       </div>
-                    </div>
+                    </form>
                   )}
                 </div>
-
-                <ConfirmDialog
-                  open={blockOpen}
-                  onOpenChange={setBlockOpen}
-                  title={t.offers.blockConfirmTitle(
-                    activeConversation.peer.firstName
-                  )}
-                  description={t.offers.blockConfirmBody(
-                    activeConversation.peer.firstName
-                  )}
-                  confirmLabel={t.offers.blockConfirmAction}
-                  cancelLabel={t.common.cancel}
-                  loading={blockBusy}
-                  onConfirm={handleBlockPeer}
-                />
-
-                <DriverBroadcastSheet
-                  open={broadcastOpen}
-                  onOpenChange={setBroadcastOpen}
-                  offer={activeOfferObj}
-                  acceptedBookings={activeAcceptedPassengers}
-                  onSent={async () => {
-                    await refreshAll();
-                    await loadThread(activeConversation.id);
-                  }}
-                />
               </>
             )}
           </section>
+
+          {/* Right Collapsible Ride Inspector Column (Desktop XL+) */}
+          {inspectorOpen && activeConversation && (
+            <aside
+              aria-label={t.messages.inspectorTitle}
+              className="hidden w-80 shrink-0 flex-col overflow-y-auto border-l border-border bg-surface p-4 xl:flex"
+            >
+              <div className="flex items-center justify-between gap-2 pb-3">
+                <h2 className="text-xs font-semibold tracking-[0.05em] text-ink-soft uppercase">
+                  {t.messages.inspectorTitle}
+                </h2>
+                <Tooltip content={t.messages.inspectorToggleTooltip} side="left">
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t.messages.inspectorToggleTooltip}
+                    onClick={() => setInspectorOpen(false)}
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Button>
+                </Tooltip>
+              </div>
+
+              {loadingInspectorRoute ? (
+                <MapSkeleton className="h-44" />
+              ) : (
+                <RouteStudioMap
+                  route={inspectorRouteState?.route ?? null}
+                  theme={theme}
+                  t={t}
+                  heightClass="h-44"
+                  showLiveControls={false}
+                />
+              )}
+
+              <div className="mt-4 space-y-3">
+                <div className="rounded-[var(--radius-control)] border border-border bg-bg p-3">
+                  <div className="flex items-stretch gap-2.5">
+                    <div
+                      className="flex flex-col items-center py-1"
+                      aria-hidden="true"
+                    >
+                      <span className="h-2 w-2 rounded-full border-2 border-ink bg-surface" />
+                      <span className="my-1 w-px flex-1 bg-border" />
+                      <span className="h-2 w-2 rounded-full bg-brand" />
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-1.5 text-xs">
+                      <p className="font-semibold text-ink">
+                        {activeConversation.offer.departure}
+                      </p>
+                      <p className="font-medium text-ink-soft">
+                        {activeConversation.offer.destination}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-border pt-2.5 font-mono text-[11px] text-ink-soft tabular-nums">
+                    <span className="inline-flex items-center gap-1">
+                      <Calendar className="h-3 w-3 text-brand" aria-hidden="true" />
+                      {formatRideDate(
+                        activeConversation.offer.departureTime,
+                        locale
+                      )}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <Clock className="h-3 w-3 text-brand" aria-hidden="true" />
+                      {formatRideTime24(
+                        activeConversation.offer.departureTime,
+                        locale
+                      )}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <Users className="h-3 w-3" aria-hidden="true" />
+                      {t.offers.seatsLabel(activeConversation.offer.seats)}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Peer Trust Card */}
+                <Link
+                  href={`/drivers/${activeConversation.peer.id}`}
+                  className="flex items-center gap-2.5 rounded-[var(--radius-control)] border border-border bg-bg p-3 transition-colors duration-150 hover:border-brand/50"
+                >
+                  <Avatar size="sm">
+                    {activeConversation.peer.avatarUrl && (
+                      <AvatarImage
+                        src={activeConversation.peer.avatarUrl}
+                        alt={activeConversation.peer.firstName}
+                      />
+                    )}
+                    <AvatarFallback className="bg-surface-muted font-mono text-xs font-semibold">
+                      {activeConversation.peer.firstName
+                        .slice(0, 2)
+                        .toUpperCase()}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-xs font-semibold text-ink">
+                      {activeConversation.peer.firstName}
+                    </p>
+                    <p className="truncate text-[11px] text-ink-soft">
+                      {activeConversation.peer.schoolName}
+                      {activeConversation.peer.rating != null && (
+                        <>
+                          {' · '}
+                          <Star
+                            className="mb-0.5 inline h-3 w-3 text-brand"
+                            fill="currentColor"
+                            aria-hidden="true"
+                          />{' '}
+                          {activeConversation.peer.rating.toFixed(1)}
+                        </>
+                      )}
+                    </p>
+                  </div>
+                </Link>
+
+                <div className="space-y-2 pt-1">
+                  <Link
+                    href={`/trajets/${activeConversation.offer.id}`}
+                    className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-border bg-bg px-3 text-xs font-medium text-ink transition-colors duration-150 hover:bg-surface-muted"
+                  >
+                    <span>{t.messages.openRidePageCta}</span>
+                    <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+
+                  {activeIsDriverThread && (
+                    <Link
+                      href={`/my-offers/${activeConversation.offer.id}/live`}
+                      className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-[var(--radius-control)] bg-brand/10 px-3 text-xs font-medium text-brand transition-colors duration-150 hover:bg-brand/15"
+                    >
+                      <Navigation className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{t.driver.commandCenter.nextDepartureLiveCta}</span>
+                    </Link>
+                  )}
+                </div>
+              </div>
+            </aside>
+          )}
         </div>
+      )}
+
+      <NewMessageDialog
+        open={newMessageOpen}
+        onOpenChange={setNewMessageOpen}
+        onConversationReady={async (convId) => {
+          setSelectedId(convId);
+          await loadThread(convId);
+        }}
+      />
+
+      <DriverBroadcastSheet
+        open={broadcastOpen}
+        onOpenChange={setBroadcastOpen}
+        offer={activeOfferObj}
+        acceptedBookings={activeAcceptedPassengers}
+        onSent={async () => {
+          if (activeConversation) {
+            await loadThread(activeConversation.id);
+          }
+        }}
+      />
+
+      {activeConversation && (
+        <ConfirmDialog
+          open={blockOpen}
+          onOpenChange={setBlockOpen}
+          title={t.offers.blockConfirmTitle(activeConversation.peer.firstName)}
+          description={t.offers.blockConfirmBody(
+            activeConversation.peer.firstName
+          )}
+          confirmLabel={t.offers.blockConfirmAction}
+          cancelLabel={t.common.cancel}
+          loading={blockBusy}
+          onConfirm={handleBlockPeer}
+        />
       )}
     </div>
   );

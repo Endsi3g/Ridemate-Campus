@@ -20,6 +20,7 @@ import { useAnalytics } from '@/components/providers/AnalyticsProvider';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { Tooltip } from '@/components/Tooltip';
 import { getApiClient, type ApiError } from '@/lib/api/client';
 import { classifyCancellationTiming } from '@/lib/ridemate-rules';
 
@@ -129,8 +130,8 @@ export function BookingStatusCard({
   };
 
   return (
-    <div className="rounded-[var(--radius-control)] border border-border bg-bg p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <div className="rounded-[var(--radius-control)] border border-border bg-bg p-2.5 sm:p-3">
+      <div className="flex flex-wrap items-start justify-between gap-2.5">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant={statusVariant}>
@@ -159,62 +160,72 @@ export function BookingStatusCard({
         </div>
 
         {/* Contextual Actions by Role & State */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           {isDriver && booking.status === 'pending' && (
             <>
-              <Button
-                variant="primary"
-                size="compact"
-                loading={busy}
-                onClick={() => void executeTransition('accept')}
-              >
-                <Check className="h-4 w-4" aria-hidden="true" />
-                {t.booking.acceptButton}
-              </Button>
-              <Button
-                variant="destructiveOutline"
-                size="compact"
-                disabled={busy}
-                onClick={() => setDeclineOpen(true)}
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-                {t.booking.declineButton}
-              </Button>
+              <Tooltip content={t.booking.acceptButton}>
+                <Button
+                  variant="primary"
+                  size="compact"
+                  loading={busy}
+                  onClick={() => void executeTransition('accept')}
+                >
+                  <Check className="h-4 w-4" aria-hidden="true" />
+                  {t.booking.acceptButton}
+                </Button>
+              </Tooltip>
+              <Tooltip content={t.booking.declineButton}>
+                <Button
+                  variant="destructiveOutline"
+                  size="compact"
+                  disabled={busy}
+                  onClick={() => setDeclineOpen(true)}
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                  {t.booking.declineButton}
+                </Button>
+              </Tooltip>
             </>
           )}
 
           {isDriver && booking.status === 'accepted' && (
             <>
-              <Button
-                variant="outline"
-                size="compact"
-                loading={busy}
-                onClick={() => void executeTransition('complete')}
-              >
-                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                {t.booking.completeRideButton}
-              </Button>
-              <Button
-                variant="destructiveOutline"
-                size="compact"
-                disabled={busy}
-                onClick={() => setCancelOpen(true)}
-              >
-                {t.booking.cancelButton}
-              </Button>
+              <Tooltip content={t.booking.completeRideButton}>
+                <Button
+                  variant="outline"
+                  size="compact"
+                  loading={busy}
+                  onClick={() => void executeTransition('complete')}
+                >
+                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                  {t.booking.completeRideButton}
+                </Button>
+              </Tooltip>
+              <Tooltip content={t.booking.cancelButton}>
+                <Button
+                  variant="destructiveOutline"
+                  size="compact"
+                  disabled={busy}
+                  onClick={() => setCancelOpen(true)}
+                >
+                  {t.booking.cancelButton}
+                </Button>
+              </Tooltip>
             </>
           )}
 
           {isPassenger &&
             (booking.status === 'pending' || booking.status === 'accepted') && (
-              <Button
-                variant="destructiveOutline"
-                size="compact"
-                disabled={busy}
-                onClick={() => setCancelOpen(true)}
-              >
-                {t.booking.cancelButton}
-              </Button>
+              <Tooltip content={t.booking.cancelButton}>
+                <Button
+                  variant="destructiveOutline"
+                  size="compact"
+                  disabled={busy}
+                  onClick={() => setCancelOpen(true)}
+                >
+                  {t.booking.cancelButton}
+                </Button>
+              </Tooltip>
             )}
 
           {isPassenger &&

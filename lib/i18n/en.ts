@@ -36,6 +36,7 @@ export const EN_TRANSLATIONS: Translations = {
     commandGroupSchools: 'CSSDA schools & centres',
     commandGroupActions: 'Quick actions',
     sidebarToggle: 'Toggle sidebar',
+    sidebarToggleHint: 'Toggle sidebar (⌘B)',
   },
   demo: {
     badge: 'CSSDA Demo',
@@ -240,6 +241,11 @@ export const EN_TRANSLATIONS: Translations = {
     advancedFilters: 'Filters',
     campusLabel: 'CSSDA establishment',
     allCampuses: 'All establishments',
+    allSchoolsCombobox: '20 schools',
+    searchSchoolsPlaceholder: 'Filter CSSDA school…',
+    savedOnlyToggle: 'Saved',
+    filtersPopoverLabel: 'Filters',
+    activeFiltersCount: (n) => `${n} filter${n > 1 ? 's' : ''}`,
     timeSlotLabel: 'Time of day',
     timeSlots: {
       all: 'Any time',
@@ -338,6 +344,19 @@ export const EN_TRANSLATIONS: Translations = {
     customSpotPlaceholder: 'e.g. By the main metro exit next to the drop-off zone',
     messageLabel: 'Message to the driver',
     messageHelper: 'Briefly share your pickup landmark or luggage if relevant.',
+    messagePresets: {
+      standard: 'Standard intro',
+      pickupQuestion: 'Meeting spot',
+      roundTrip: 'Round-trip',
+      pickupQuestionBody: (driverName, spotLabel, dateLabel) =>
+        dateLabel
+          ? `Hi ${driverName}, is the pickup point "${spotLabel}" convenient on ${dateLabel}?`
+          : `Hi ${driverName}, does the pickup spot "${spotLabel}" work well for you?`,
+      roundTripBody: (driverName, destination, seats) =>
+        seats
+          ? `Hi ${driverName}, I'd like ${seats} seat(s) to ${destination}. Are you also planning a return trip later today?`
+          : `Hi ${driverName}, I'm interested in your ride to ${destination}. Are you also driving back at the end of the day?`,
+    },
     cancellationRuleNote:
       'Cancel anytime. Cancelling less than 2 hours before departure is flagged as late to the driver.',
     submitButton: 'Send seat request',
@@ -556,6 +575,94 @@ export const EN_TRANSLATIONS: Translations = {
     todayLabel: 'Today',
     yesterdayLabel: 'Yesterday',
     unreadBadge: (n) => (n === 1 ? '1 unread' : `${n} unread`),
+    searchPlaceholder: 'Search member or ride…',
+    newMessageCta: 'New',
+    newMessageTitle: 'Send a message',
+    newMessageSubtitle:
+      'Pick an active CSSDA ride to start a conversation with a ready-to-send message.',
+    newMessagePickRideLabel: 'Available rides',
+    newMessageNoRides: 'No other open rides available to start a thread.',
+    templatesButton: 'Templates',
+    templatesTitle: 'Ready-to-send messages',
+    templatesHint:
+      'Click a message to insert it into the composer, or click the send icon for 1-click delivery.',
+    sendNowTooltip: 'Send in 1 click',
+    insertTemplateTooltip: 'Insert into composer',
+    statusSending: 'Sending…',
+    statusSent: 'Sent',
+    statusFailed: 'Failed',
+    retrySendCta: 'Retry',
+    inspectorToggleTooltip: 'Ride details',
+    inspectorTitle: 'Ride overview',
+    openRidePageCta: 'Open ride page',
+    templateCategories: {
+      arrival: 'Arrival',
+      delay: 'Delay',
+      pickup: 'Meeting spot',
+      wrapup: 'Return & thanks',
+    },
+    templatesByRole: (isDriver, vehicleLabel) =>
+      isDriver
+        ? [
+            {
+              category: 'arrival',
+              items: [
+                `I have arrived at the meeting spot (${vehicleLabel}).`,
+                'I am parked right by the main entrance with hazard lights on.',
+              ],
+            },
+            {
+              category: 'delay',
+              items: [
+                'Slight slowdown on the road — running about 5 minutes late.',
+                'Heavy morning traffic, I should be there within 10 minutes.',
+              ],
+            },
+            {
+              category: 'pickup',
+              items: [
+                'Could you confirm the exact pickup spot before I leave?',
+                'All set for our scheduled departure, see you soon!',
+              ],
+            },
+            {
+              category: 'wrapup',
+              items: [
+                'I am also driving back later today if you need a ride.',
+                'Thanks for sharing the ride today!',
+              ],
+            },
+          ]
+        : [
+            {
+              category: 'arrival',
+              items: [
+                'I arrived at the meeting spot!',
+                'Waiting right outside the main entrance with my backpack.',
+              ],
+            },
+            {
+              category: 'delay',
+              items: [
+                'Running about 5 minutes late, on my way right now.',
+                'My bus is delayed — I will be there in 8–10 minutes.',
+              ],
+            },
+            {
+              category: 'pickup',
+              items: [
+                'Could you confirm your vehicle model and color?',
+                'Are we still meeting right by the main entrance?',
+              ],
+            },
+            {
+              category: 'wrapup',
+              items: [
+                'Sounds great, thank you so much for the ride!',
+                'Are you also heading back later this afternoon?',
+              ],
+            },
+          ],
   },
   planner: {
     heading: 'Corridor route planner',
