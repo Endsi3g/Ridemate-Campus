@@ -43,6 +43,12 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorBanner } from '@/components/ui/error-banner';
 import { Input } from '@/components/ui/input';
 import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet';
+import {
   ChatThreadSkeleton,
   InboxSkeleton,
   MapSkeleton,
@@ -93,7 +99,8 @@ export function MessagesView() {
   const [searchQuery, setSearchQuery] = useState('');
   const [newMessageOpen, setNewMessageOpen] = useState(false);
   const [broadcastOpen, setBroadcastOpen] = useState(false);
-  const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [inspectorInlineOpen, setInspectorInlineOpen] = useState(true);
+  const [inspectorSheetOpen, setInspectorSheetOpen] = useState(false);
 
   const filterCounts = useMemo(() => {
     const counts: Record<InboxFilterKey, number> = {
@@ -327,7 +334,7 @@ export function MessagesView() {
 
   useEffect(() => {
     const offer = activeConversation?.offer;
-    if (!inspectorOpen || !offer) return;
+    if ((!inspectorInlineOpen && !inspectorSheetOpen) || !offer) return;
     let cancelled = false;
     void fetchRealRoadRoute({
       originLabel: offer.departure,
@@ -344,7 +351,7 @@ export function MessagesView() {
     return () => {
       cancelled = true;
     };
-  }, [inspectorOpen, activeConversation?.offer]);
+  }, [inspectorInlineOpen, inspectorSheetOpen, activeConversation?.offer]);
 
   // Keep internal chat panel scrolled to bottom without moving the outer page
   useEffect(() => {
@@ -463,8 +470,121 @@ export function MessagesView() {
       inspectorRouteState?.offerId !== activeConversation.offer.id
   );
 
+  const inspectorBody = activeConversation ? (
+    <>
+      <div className="shrink-0 overflow-hidden rounded-[var(--radius-container)]">
+        {loadingInspectorRoute ? (
+          <MapSkeleton className="h-44" />
+        ) : (
+          <RouteStudioMap
+            route={inspectorRouteState?.route ?? null}
+            theme={theme}
+            t={t}
+            heightClass="h-44"
+            showLiveControls={false}
+          />
+        )}
+      </div>
+
+      <div className="mt-4 space-y-3">
+        <div className="rounded-[var(--radius-control)] border border-border bg-bg p-3">
+          <div className="flex items-stretch gap-2.5">
+            <div
+              className="flex flex-col items-center py-1"
+              aria-hidden="true"
+            >
+              <span className="h-2 w-2 rounded-full border-2 border-ink bg-surface" />
+              <span className="my-1 w-px flex-1 bg-border" />
+              <span className="h-2 w-2 rounded-full bg-brand" />
+            </div>
+            <div className="min-w-0 flex-1 space-y-1.5 text-xs">
+              <p className="font-semibold text-ink">
+                {activeConversation.offer.departure}
+              </p>
+              <p className="font-medium text-ink-soft">
+                {activeConversation.offer.destination}
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-border pt-2.5 font-mono text-[11px] text-ink-soft tabular-nums">
+            <span className="inline-flex items-center gap-1">
+              <Calendar className="h-3 w-3 text-brand" aria-hidden="true" />
+              {formatRideDate(activeConversation.offer.departureTime, locale)}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <Clock className="h-3 w-3 text-brand" aria-hidden="true" />
+              {formatRideTime24(activeConversation.offer.departureTime, locale)}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <Users className="h-3 w-3" aria-hidden="true" />
+              {t.offers.seatsLabel(activeConversation.offer.seats)}
+            </span>
+          </div>
+        </div>
+
+        {/* Peer Trust Card */}
+        <Link
+          href={`/drivers/${activeConversation.peer.id}`}
+          className="flex items-center gap-2.5 rounded-[var(--radius-control)] border border-border bg-bg p-3 transition-colors duration-150 hover:border-brand/50"
+        >
+          <Avatar size="sm">
+            {activeConversation.peer.avatarUrl && (
+              <AvatarImage
+                src={activeConversation.peer.avatarUrl}
+                alt={activeConversation.peer.firstName}
+              />
+            )}
+            <AvatarFallback className="bg-surface-muted font-mono text-xs font-semibold">
+              {activeConversation.peer.firstName.slice(0, 2).toUpperCase()}
+            </AvatarFallback>
+          </Avatar>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-xs font-semibold text-ink">
+              {activeConversation.peer.firstName}
+            </p>
+            <p className="truncate text-[11px] text-ink-soft">
+              {activeConversation.peer.schoolName}
+              {activeConversation.peer.rating != null && (
+                <>
+                  {' · '}
+                  <Star
+                    className="mb-0.5 inline h-3 w-3 text-brand"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  />{' '}
+                  {activeConversation.peer.rating.toFixed(1)}
+                </>
+              )}
+            </p>
+          </div>
+        </Link>
+
+        <div className="space-y-2 pt-1">
+          <Link
+            href={`/trajets/${activeConversation.offer.id}`}
+            className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-border bg-bg px-3 text-xs font-medium text-ink transition-colors duration-150 hover:bg-surface-muted"
+          >
+            <span>{t.messages.openRidePageCta}</span>
+            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+          </Link>
+
+          {activeIsDriverThread && (
+            <Link
+              href={`/my-offers/${activeConversation.offer.id}/live`}
+              className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-[var(--radius-control)] bg-brand/10 px-3 text-xs font-medium text-brand transition-colors duration-150 hover:bg-brand/15"
+            >
+              <Navigation className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{t.driver.commandCenter.nextDepartureLiveCta}</span>
+            </Link>
+          )}
+        </div>
+      </div>
+    </>
+  ) : null;
+
   return (
-    <div className="flex h-[calc(100dvh-3rem)] w-full flex-col overflow-hidden bg-bg pb-14 md:pb-0">
+    <div className="flex h-[calc(100dvh-3rem)] w-full min-w-0 flex-col overflow-hidden bg-bg pb-14 md:pb-0 @container/messages">
       {!sessionReady ? (
         <div className="flex-1 overflow-hidden p-4">
           <div className="h-full rounded-[var(--radius-container)] border border-border bg-surface">
@@ -490,8 +610,8 @@ export function MessagesView() {
           {/* Left Inbox Column */}
           <aside
             className={cn(
-              'flex w-full shrink-0 flex-col border-r border-border bg-surface lg:w-80 xl:w-[340px]',
-              selectedId !== null && 'hidden lg:flex'
+              'flex w-full shrink-0 flex-col border-r border-border bg-surface @min-[760px]/messages:w-72 @min-[1180px]/messages:w-80',
+              selectedId !== null && 'hidden @min-[760px]/messages:flex'
             )}
           >
             {/* Inbox Header + New Message CTA */}
@@ -687,7 +807,7 @@ export function MessagesView() {
           <section
             className={cn(
               'flex min-w-0 flex-1 flex-col bg-bg',
-              selectedId === null && 'hidden lg:flex'
+              selectedId === null && 'hidden @min-[760px]/messages:flex'
             )}
           >
             {!activeConversation ? (
@@ -705,7 +825,7 @@ export function MessagesView() {
                         size="icon-sm"
                         aria-label={t.messages.backToInbox}
                         onClick={() => setSelectedId(null)}
-                        className="lg:hidden"
+                        className="@min-[760px]/messages:hidden"
                       >
                         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                       </Button>
@@ -791,12 +911,28 @@ export function MessagesView() {
                       side="bottom"
                     >
                       <Button
-                        variant={inspectorOpen ? 'secondary' : 'outline'}
+                        variant={inspectorInlineOpen ? 'secondary' : 'outline'}
                         size="icon-sm"
-                        aria-pressed={inspectorOpen}
+                        aria-pressed={inspectorInlineOpen}
                         aria-label={t.messages.inspectorToggleTooltip}
-                        onClick={() => setInspectorOpen((prev) => !prev)}
-                        className="hidden xl:inline-flex"
+                        onClick={() => setInspectorInlineOpen((prev) => !prev)}
+                        className="hidden @min-[1060px]/messages:inline-flex"
+                      >
+                        <PanelRight className="h-4 w-4" aria-hidden="true" />
+                      </Button>
+                    </Tooltip>
+
+                    <Tooltip
+                      content={t.messages.inspectorToggleTooltip}
+                      side="bottom"
+                    >
+                      <Button
+                        variant={inspectorSheetOpen ? 'secondary' : 'outline'}
+                        size="icon-sm"
+                        aria-pressed={inspectorSheetOpen}
+                        aria-label={t.messages.inspectorToggleTooltip}
+                        onClick={() => setInspectorSheetOpen(true)}
+                        className="inline-flex @min-[1060px]/messages:hidden"
                       >
                         <PanelRight className="h-4 w-4" aria-hidden="true" />
                       </Button>
@@ -1170,11 +1306,11 @@ export function MessagesView() {
             )}
           </section>
 
-          {/* Right Collapsible Ride Inspector Column (Desktop XL+) */}
-          {inspectorOpen && activeConversation && (
+          {/* Right Collapsible Ride Inspector Column (Wide container >= 1060px) */}
+          {inspectorInlineOpen && activeConversation && (
             <aside
               aria-label={t.messages.inspectorTitle}
-              className="hidden w-80 shrink-0 flex-col overflow-y-auto border-l border-border bg-surface p-4 xl:flex"
+              className="hidden w-72 shrink-0 flex-col overflow-y-auto border-l border-border bg-surface p-4 @min-[1060px]/messages:flex @min-[1260px]/messages:w-80"
             >
               <div className="flex items-center justify-between gap-2 pb-3">
                 <h2 className="text-xs font-semibold tracking-[0.05em] text-ink-soft uppercase">
@@ -1185,131 +1321,36 @@ export function MessagesView() {
                     variant="ghost"
                     size="icon-sm"
                     aria-label={t.messages.inspectorToggleTooltip}
-                    onClick={() => setInspectorOpen(false)}
+                    onClick={() => setInspectorInlineOpen(false)}
                   >
                     <X className="h-3.5 w-3.5" aria-hidden="true" />
                   </Button>
                 </Tooltip>
               </div>
 
-              {loadingInspectorRoute ? (
-                <MapSkeleton className="h-44" />
-              ) : (
-                <RouteStudioMap
-                  route={inspectorRouteState?.route ?? null}
-                  theme={theme}
-                  t={t}
-                  heightClass="h-44"
-                  showLiveControls={false}
-                />
-              )}
-
-              <div className="mt-4 space-y-3">
-                <div className="rounded-[var(--radius-control)] border border-border bg-bg p-3">
-                  <div className="flex items-stretch gap-2.5">
-                    <div
-                      className="flex flex-col items-center py-1"
-                      aria-hidden="true"
-                    >
-                      <span className="h-2 w-2 rounded-full border-2 border-ink bg-surface" />
-                      <span className="my-1 w-px flex-1 bg-border" />
-                      <span className="h-2 w-2 rounded-full bg-brand" />
-                    </div>
-                    <div className="min-w-0 flex-1 space-y-1.5 text-xs">
-                      <p className="font-semibold text-ink">
-                        {activeConversation.offer.departure}
-                      </p>
-                      <p className="font-medium text-ink-soft">
-                        {activeConversation.offer.destination}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-border pt-2.5 font-mono text-[11px] text-ink-soft tabular-nums">
-                    <span className="inline-flex items-center gap-1">
-                      <Calendar className="h-3 w-3 text-brand" aria-hidden="true" />
-                      {formatRideDate(
-                        activeConversation.offer.departureTime,
-                        locale
-                      )}
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <Clock className="h-3 w-3 text-brand" aria-hidden="true" />
-                      {formatRideTime24(
-                        activeConversation.offer.departureTime,
-                        locale
-                      )}
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <Users className="h-3 w-3" aria-hidden="true" />
-                      {t.offers.seatsLabel(activeConversation.offer.seats)}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Peer Trust Card */}
-                <Link
-                  href={`/drivers/${activeConversation.peer.id}`}
-                  className="flex items-center gap-2.5 rounded-[var(--radius-control)] border border-border bg-bg p-3 transition-colors duration-150 hover:border-brand/50"
-                >
-                  <Avatar size="sm">
-                    {activeConversation.peer.avatarUrl && (
-                      <AvatarImage
-                        src={activeConversation.peer.avatarUrl}
-                        alt={activeConversation.peer.firstName}
-                      />
-                    )}
-                    <AvatarFallback className="bg-surface-muted font-mono text-xs font-semibold">
-                      {activeConversation.peer.firstName
-                        .slice(0, 2)
-                        .toUpperCase()}
-                    </AvatarFallback>
-                  </Avatar>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-xs font-semibold text-ink">
-                      {activeConversation.peer.firstName}
-                    </p>
-                    <p className="truncate text-[11px] text-ink-soft">
-                      {activeConversation.peer.schoolName}
-                      {activeConversation.peer.rating != null && (
-                        <>
-                          {' · '}
-                          <Star
-                            className="mb-0.5 inline h-3 w-3 text-brand"
-                            fill="currentColor"
-                            aria-hidden="true"
-                          />{' '}
-                          {activeConversation.peer.rating.toFixed(1)}
-                        </>
-                      )}
-                    </p>
-                  </div>
-                </Link>
-
-                <div className="space-y-2 pt-1">
-                  <Link
-                    href={`/trajets/${activeConversation.offer.id}`}
-                    className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-border bg-bg px-3 text-xs font-medium text-ink transition-colors duration-150 hover:bg-surface-muted"
-                  >
-                    <span>{t.messages.openRidePageCta}</span>
-                    <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                  </Link>
-
-                  {activeIsDriverThread && (
-                    <Link
-                      href={`/my-offers/${activeConversation.offer.id}/live`}
-                      className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-[var(--radius-control)] bg-brand/10 px-3 text-xs font-medium text-brand transition-colors duration-150 hover:bg-brand/15"
-                    >
-                      <Navigation className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>{t.driver.commandCenter.nextDepartureLiveCta}</span>
-                    </Link>
-                  )}
-                </div>
-              </div>
+              {inspectorBody}
             </aside>
           )}
         </div>
       )}
+
+      {/* Slide-over Ride Inspector Sheet for Mobile & Compact/Sidebar-Open Viewports */}
+      <Sheet
+        open={inspectorSheetOpen && Boolean(activeConversation)}
+        onOpenChange={setInspectorSheetOpen}
+      >
+        <SheetContent
+          side="right"
+          className="w-[330px] max-w-[92vw] overflow-y-auto bg-surface p-4"
+        >
+          <SheetHeader className="p-0 pb-3">
+            <SheetTitle className="text-xs font-semibold tracking-[0.05em] text-ink-soft uppercase">
+              {t.messages.inspectorTitle}
+            </SheetTitle>
+          </SheetHeader>
+          {inspectorBody}
+        </SheetContent>
+      </Sheet>
 
       <NewMessageDialog
         open={newMessageOpen}

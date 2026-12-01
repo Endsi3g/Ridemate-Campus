@@ -454,7 +454,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </Sidebar>
 
       {/* Main Content Workspace */}
-      <SidebarInset className="flex min-h-screen flex-col bg-bg">
+      <SidebarInset className="flex min-h-screen min-w-0 flex-col overflow-x-clip bg-bg">
         <DemoPersonaBar />
 
         {/* Single sticky header — Vercel precision */}
@@ -585,7 +585,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           id="main-content"
           tabIndex={-1}
           className={cn(
-            'flex-1 transition-opacity duration-150 focus:outline-none',
+            'min-w-0 flex-1 transition-opacity duration-150 focus:outline-none',
             isNavigating && 'opacity-75',
             showMobileBar ? 'pb-20 md:pb-0' : 'pb-4 md:pb-0'
           )}
