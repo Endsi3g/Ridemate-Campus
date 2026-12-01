@@ -125,6 +125,14 @@ export const EN_TRANSLATIONS: Translations = {
     mobileBody:
       'Keep your rides, seat confirmations, and meeting points one tap away on your iOS or Android home screen.',
     mobileCta: 'Open install guide',
+    corridorOpenRides: (n) =>
+      n === 0 ? 'Plan route' : n === 1 ? '1 ride' : `${n} rides`,
+    corridorNextDeparture: (time) => `Next ${time}`,
+    corridorSeatsCount: (n) => (n === 1 ? '1 seat' : `${n} seats`),
+    corridorViewRides: 'View rides',
+    corridorOpenPlanner: 'Route',
+    corridorViewRidesTooltip: 'Filter rides on this corridor',
+    corridorOpenPlannerTooltip: 'Open route on map',
   },
   auth: {
     titleSignIn: 'CSSDA sign in',

@@ -8,12 +8,16 @@ import {
   ArrowRight,
   Building2,
   Car,
+  Clock,
   Compass,
   Map as MapIcon,
+  MapPin,
   Navigation,
   PlusCircle,
+  Route,
+  Users,
 } from 'lucide-react';
-import type { PlannedRouteSummary } from '@/components/types';
+import type { PlannedRouteSummary, PublicAuthor } from '@/components/types';
 import { useThemeLocale } from '@/components/providers/ThemeLocaleProvider';
 import { useRideMateStore } from '@/components/providers/RideMateStoreProvider';
 import { useAnalytics } from '@/components/providers/AnalyticsProvider';
@@ -24,9 +28,10 @@ import {
   RouteStudioMap,
 } from '@/components/MapsWorkspace';
 import { Tooltip } from '@/components/Tooltip';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { formatRideTime24 } from '@/lib/i18n';
 import { fetchRealRoadRoute } from '@/lib/route-client';
 
@@ -80,29 +85,49 @@ const POPULAR_CSSDA_CORRIDORS = [
     id: 'repentigny-cfpr',
     origin: 'Gare Exo Repentigny — Stationnement incitatif',
     destination: 'Centre de formation professionnelle des Riverains (CFPR)',
-    short: 'Gare Repentigny → CFP des Riverains',
-    meta: '5.4 km · 11 min',
+    originShort: 'Gare Exo Repentigny',
+    destinationShort: 'CFP des Riverains',
+    sector: 'Repentigny',
+    distanceKm: '5.4',
+    durationMin: 11,
+    campusFilter: 'Riverains',
+    matchTokens: ['riverains'],
   },
   {
     id: 'mascouche-moulins',
     origin: 'Gare Exo Mascouche — Stationnement incitatif',
     destination: 'Centre de formation professionnelle des Moulins — Terrebonne',
-    short: 'Gare Mascouche → CFP des Moulins',
-    meta: '8.6 km · 14 min',
+    originShort: 'Gare Exo Mascouche',
+    destinationShort: 'CFP des Moulins (TB)',
+    sector: 'Mascouche → Terrebonne',
+    distanceKm: '8.6',
+    durationMin: 14,
+    campusFilter: 'Moulins — Terrebonne',
+    matchTokens: ['moulins', 'terrebonne'],
   },
   {
     id: 'corbeil-felix',
     origin: 'École secondaire Armand-Corbeil',
     destination: 'École secondaire Félix-Leclerc',
-    short: 'Armand-Corbeil → Félix-Leclerc',
-    meta: '21.4 km · 25 min',
+    originShort: 'É.S. Armand-Corbeil',
+    destinationShort: 'É.S. Félix-Leclerc',
+    sector: 'Terrebonne → Repentigny',
+    distanceKm: '21.4',
+    durationMin: 25,
+    campusFilter: 'Félix-Leclerc',
+    matchTokens: ['félix-leclerc', 'armand-corbeil'],
   },
   {
     id: 'terrebonne-industries',
     origin: 'Terminus Terrebonne — Exo',
     destination: 'Centre de formation professionnelle des Moulins — Édifice des Industries',
-    short: 'Terminus Terrebonne → Mascouche',
-    meta: '9.2 km · 15 min',
+    originShort: 'Terminus Terrebonne',
+    destinationShort: 'CFP des Moulins (Masc.)',
+    sector: 'Terrebonne → Mascouche',
+    distanceKm: '9.2',
+    durationMin: 15,
+    campusFilter: 'Industries',
+    matchTokens: ['industries'],
   },
 ];
 
@@ -179,6 +204,55 @@ export function AuthPanel() {
         )[0] ?? null
     );
   }, [myOffers, currentUser, mountNowMs]);
+
+  const corridorStatsMap = useMemo(() => {
+    const map: Record<
+      string,
+      {
+        rideCount: number;
+        totalSeats: number;
+        nextDepartureTime: string | null;
+        drivers: PublicAuthor[];
+      }
+    > = {};
+
+    for (const corridor of POPULAR_CSSDA_CORRIDORS) {
+      const matching = publicOffers
+        .filter((o) => {
+          if (o.status !== 'open' || o.seats <= 0) return false;
+          const haystack = `${o.departure} ${o.destination}`.toLowerCase();
+          return corridor.matchTokens.some((tok) => haystack.includes(tok));
+        })
+        .sort(
+          (a, b) =>
+            new Date(a.departureTime).getTime() -
+            new Date(b.departureTime).getTime()
+        );
+
+      const seenDrivers = new Set<number>();
+      const drivers: PublicAuthor[] = [];
+      let totalSeats = 0;
+
+      for (const offer of matching) {
+        totalSeats += offer.seats;
+        if (!seenDrivers.has(offer.author.id) && drivers.length < 2) {
+          seenDrivers.add(offer.author.id);
+          drivers.push(offer.author);
+        }
+      }
+
+      map[corridor.id] = {
+        rideCount: matching.length,
+        totalSeats,
+        nextDepartureTime: matching[0]
+          ? formatRideTime24(matching[0].departureTime, locale)
+          : null,
+        drivers,
+      };
+    }
+
+    return map;
+  }, [publicOffers, locale]);
 
   const handleQuickSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -564,32 +638,139 @@ export function AuthPanel() {
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-          {POPULAR_CSSDA_CORRIDORS.map((corridor) => (
-            <Link
-              key={corridor.id}
-              href={`/planner?origin=${encodeURIComponent(corridor.origin)}&destination=${encodeURIComponent(corridor.destination)}`}
-              className="group block"
-            >
-              <Card className="h-full rounded-[var(--radius-container)] border border-border bg-surface shadow-none transition-colors duration-150 hover:border-brand/50">
-                <CardHeader className="p-3.5 pb-1.5">
-                  <CardTitle className="font-sans text-xs font-semibold text-ink group-hover:text-brand">
-                    {corridor.short}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="flex items-center justify-between p-3.5 pt-0">
-                  <span className="font-mono text-[11px] tabular-nums text-ink-soft">
-                    {corridor.meta}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {POPULAR_CSSDA_CORRIDORS.map((corridor) => {
+            const stats = corridorStatsMap[corridor.id] ?? {
+              rideCount: 0,
+              totalSeats: 0,
+              nextDepartureTime: null,
+              drivers: [],
+            };
+            const ridesHref = `/trajets?campus=${encodeURIComponent(corridor.campusFilter)}`;
+            const plannerHref = `/planner?origin=${encodeURIComponent(corridor.origin)}&destination=${encodeURIComponent(corridor.destination)}&autostart=1`;
+
+            return (
+              <div
+                key={corridor.id}
+                className="group flex flex-col justify-between gap-3 rounded-[var(--radius-container)] border border-border bg-surface p-3.5 transition-colors duration-150 hover:border-brand/50"
+              >
+                {/* Row 1: Sector & Live Availability */}
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex min-w-0 items-center gap-1 truncate text-[11px] font-medium text-ink-soft">
+                    <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{corridor.sector}</span>
                   </span>
-                  <ArrowRight
-                    className="h-3.5 w-3.5 text-ink-soft transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-brand"
-                    strokeWidth={1.75}
+                  <Badge
+                    variant={stats.rideCount > 0 ? 'success' : 'neutral'}
+                    className="shrink-0 gap-1 px-2 py-0 text-[10px]"
+                  >
+                    {stats.rideCount > 0 && (
+                      <span
+                        className="h-1.5 w-1.5 rounded-full bg-success"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span>{t.hero.corridorOpenRides(stats.rideCount)}</span>
+                  </Badge>
+                </div>
+
+                {/* Row 2: Connected A -> B Route Track */}
+                <Link
+                  href={stats.rideCount > 0 ? ridesHref : plannerHref}
+                  className="group/route flex items-stretch gap-2.5 focus-visible:outline-none"
+                >
+                  <div
+                    className="flex flex-col items-center py-1"
                     aria-hidden="true"
-                  />
-                </CardContent>
-              </Card>
-            </Link>
-          ))}
+                  >
+                    <span className="h-2 w-2 rounded-full border-2 border-ink bg-surface" />
+                    <span className="my-1 w-px flex-1 bg-border" />
+                    <span className="h-2 w-2 rounded-full bg-brand" />
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="truncate text-xs text-ink-soft">
+                      {corridor.originShort}
+                    </p>
+                    <p className="truncate text-[13px] font-semibold text-ink transition-colors group-hover/route:text-brand">
+                      {corridor.destinationShort}
+                    </p>
+                  </div>
+                </Link>
+
+                {/* Row 3: Telemetry (km, min, next departure, seats) */}
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-[11px] tabular-nums text-ink-soft">
+                  <span className="inline-flex items-center gap-1">
+                    <Route className="h-3 w-3" aria-hidden="true" />
+                    {corridor.distanceKm} {t.common.kmUnit}
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <Clock className="h-3 w-3" aria-hidden="true" />
+                    {corridor.durationMin} {t.common.minutesUnit}
+                  </span>
+                  {stats.rideCount > 0 && stats.nextDepartureTime && (
+                    <span className="font-medium text-ink">
+                      {t.hero.corridorNextDeparture(stats.nextDepartureTime)}
+                    </span>
+                  )}
+                  {stats.rideCount > 0 && (
+                    <span className="inline-flex items-center gap-1 text-ink-soft">
+                      <Users className="h-3 w-3" aria-hidden="true" />
+                      {t.hero.corridorSeatsCount(stats.totalSeats)}
+                    </span>
+                  )}
+                </div>
+
+                {/* Row 4: Footer (Drivers + Action Links) */}
+                <div className="flex items-center justify-between gap-2 border-t border-border pt-2.5">
+                  <div className="flex min-w-0 items-center gap-2">
+                    {stats.drivers.length > 0 && (
+                      <div className="flex -space-x-1.5">
+                        {stats.drivers.map((driver) => (
+                          <Avatar
+                            key={driver.id}
+                            size="sm"
+                            className="h-5 w-5 border border-surface"
+                          >
+                            {driver.avatarUrl && (
+                              <AvatarImage
+                                src={driver.avatarUrl}
+                                alt={driver.firstName}
+                              />
+                            )}
+                            <AvatarFallback className="bg-surface-muted font-mono text-[9px] font-semibold text-ink">
+                              {driver.firstName.slice(0, 2).toUpperCase()}
+                            </AvatarFallback>
+                          </Avatar>
+                        ))}
+                      </div>
+                    )}
+                    <Tooltip content={t.hero.corridorViewRidesTooltip} side="top">
+                      <Link
+                        href={ridesHref}
+                        className="truncate text-xs font-medium text-brand hover:underline"
+                      >
+                        {t.hero.corridorViewRides}
+                      </Link>
+                    </Tooltip>
+                  </div>
+
+                  <Tooltip content={t.hero.corridorOpenPlannerTooltip} side="top">
+                    <Link
+                      href={plannerHref}
+                      className="group/plan inline-flex shrink-0 items-center gap-1 text-xs font-medium text-ink-soft transition-colors hover:text-ink"
+                    >
+                      <span>{t.hero.corridorOpenPlanner}</span>
+                      <ArrowRight
+                        className="h-3 w-3 transition-transform duration-150 group-hover/plan:translate-x-0.5"
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                      />
+                    </Link>
+                  </Tooltip>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </section>
     </div>

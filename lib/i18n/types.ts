@@ -103,6 +103,13 @@ export interface Translations {
     mobileHeading: string;
     mobileBody: string;
     mobileCta: string;
+    corridorOpenRides: (n: number) => string;
+    corridorNextDeparture: (time: string) => string;
+    corridorSeatsCount: (n: number) => string;
+    corridorViewRides: string;
+    corridorOpenPlanner: string;
+    corridorViewRidesTooltip: string;
+    corridorOpenPlannerTooltip: string;
   };
   auth: {
     titleSignIn: string;

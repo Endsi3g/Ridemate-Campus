@@ -17,6 +17,8 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from '@/components/ui/sidebar';
+import { Spinner } from '@/components/ui/spinner';
+import { useRouteTransition } from '@/components/layout/RouteTransitionProvider';
 import { cn } from '@/lib/utils';
 
 export interface NavItem {
@@ -42,6 +44,7 @@ export function NavGroup({
   defaultOpen?: boolean;
 }) {
   const { state } = useSidebar();
+  const { isNavigating, pendingHref } = useRouteTransition();
   const [open, setOpen] = useState(defaultOpen);
   const iconMode = state === 'collapsed';
 
@@ -67,6 +70,7 @@ export function NavGroup({
               {items.map((item) => {
                 const Icon = item.icon;
                 const active = isActive(item.href);
+                const loadingThis = isNavigating && pendingHref === item.href;
                 return (
                   <SidebarMenuItem key={item.href}>
                     <SidebarMenuButton
@@ -79,7 +83,14 @@ export function NavGroup({
                           'bg-brand/10 font-medium text-brand hover:bg-brand/15 hover:text-brand'
                       )}
                     >
-                      <Icon className="size-4" strokeWidth={1.75} />
+                      {loadingThis ? (
+                        <Spinner
+                          className="size-4 text-brand"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <Icon className="size-4" strokeWidth={1.75} />
+                      )}
                       <span>{item.label}</span>
                     </SidebarMenuButton>
                     {item.badge !== undefined && item.badge > 0 && (

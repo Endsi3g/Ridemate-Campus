@@ -7,6 +7,7 @@ import { ThemeLocaleProvider } from './ThemeLocaleProvider';
 import { ToastProvider } from './ToastProvider';
 import { AnalyticsProvider } from './AnalyticsProvider';
 import { RideMateStoreProvider } from './RideMateStoreProvider';
+import { RouteTransitionProvider } from '@/components/layout/RouteTransitionProvider';
 
 export function AppProviders({ children }: { children: React.ReactNode }) {
   return (
@@ -15,7 +16,9 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         <ToastProvider>
           <AnalyticsProvider>
             <RideMateStoreProvider>
-              <TooltipProvider delay={260}>{children}</TooltipProvider>
+              <TooltipProvider delay={260}>
+                <RouteTransitionProvider>{children}</RouteTransitionProvider>
+              </TooltipProvider>
             </RideMateStoreProvider>
           </AnalyticsProvider>
         </ToastProvider>

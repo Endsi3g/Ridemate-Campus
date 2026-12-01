@@ -12,7 +12,7 @@ import type { ThemeMode } from '@/components/types';
 import type { Locale } from '@/lib/ridemate-rules';
 import { DICTIONARY, type Translations } from '@/lib/i18n';
 
-const THEME_STORAGE_KEY = 'ridemate_theme';
+const THEME_STORAGE_KEY = 'ridemate_theme_v2';
 const LOCALE_STORAGE_KEY = 'ridemate_locale';
 
 interface ThemeLocaleContextValue {
@@ -52,8 +52,9 @@ export function ThemeLocaleProvider({
       // Ignore storage access errors
     }
 
-    const resolvedTheme: ThemeMode = storedTheme ?? (domDark ? 'dark' : 'light');
+    const resolvedTheme: ThemeMode = storedTheme === 'dark' ? 'dark' : 'light';
     const resolvedLocale: Locale = storedLocale ?? 'fr';
+    document.documentElement.classList.toggle('dark', resolvedTheme === 'dark');
 
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setThemeState(resolvedTheme);

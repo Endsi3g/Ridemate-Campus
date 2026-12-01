@@ -21,10 +21,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#2563EB' },
-    { media: '(prefers-color-scheme: dark)', color: '#0B0D11' },
-  ],
+  themeColor: '#2563EB',
   width: 'device-width',
   initialScale: 1,
 };
@@ -73,9 +70,9 @@ export const metadata: Metadata = {
 };
 
 /**
- * Tiny synchronous pre-paint script preventing light/dark FOUC and honoring prefers-color-scheme.
+ * Tiny synchronous pre-paint script preventing light/dark FOUC; defaults strictly to light mode.
  */
-const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('ridemate_theme');var d=t==='dark'||(!t&&window.matchMedia('(prefers-color-scheme: dark)').matches);if(d){document.documentElement.classList.add('dark');}var l=localStorage.getItem('ridemate_locale');if(l==='en'||l==='fr'){document.documentElement.lang=l;}}catch(e){}})();`;
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('ridemate_theme_v2');if(t==='dark'){document.documentElement.classList.add('dark');}else{document.documentElement.classList.remove('dark');}var l=localStorage.getItem('ridemate_locale');if(l==='en'||l==='fr'){document.documentElement.lang=l;}}catch(e){}})();`;
 
 export default function RootLayout({
   children,

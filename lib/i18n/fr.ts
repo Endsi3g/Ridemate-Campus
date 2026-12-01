@@ -125,6 +125,14 @@ export const FR_TRANSLATIONS: Translations = {
     mobileBody:
       'Gardez vos trajets, réservations et points de rencontre à un toucher depuis votre écran d’accueil iOS ou Android.',
     mobileCta: 'Guide d’installation',
+    corridorOpenRides: (n) =>
+      n === 0 ? 'À planifier' : n === 1 ? '1 trajet' : `${n} trajets`,
+    corridorNextDeparture: (time) => `Départ ${time}`,
+    corridorSeatsCount: (n) => (n === 1 ? '1 place' : `${n} places`),
+    corridorViewRides: 'Voir les trajets',
+    corridorOpenPlanner: 'Itinéraire',
+    corridorViewRidesTooltip: 'Filtrer les trajets sur ce corridor',
+    corridorOpenPlannerTooltip: 'Ouvrir le tracé sur la carte',
   },
   auth: {
     titleSignIn: 'Connexion CSSDA',

@@ -64,6 +64,7 @@ import {
   SidebarTrigger,
 } from '@/components/ui/sidebar';
 import { Spinner } from '@/components/ui/spinner';
+import { useRouteTransition } from '@/components/layout/RouteTransitionProvider';
 import { cn } from '@/lib/utils';
 
 const PUBLIC_ROUTES = ['/auth', '/legal'];
@@ -73,6 +74,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { t, theme, toggleTheme, locale, toggleLocale } = useThemeLocale();
+  const { isNavigating, pendingHref } = useRouteTransition();
   const {
     sessionReady,
     currentUser,
@@ -494,6 +496,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </BreadcrumbItem>
               </BreadcrumbList>
             </Breadcrumb>
+
+            {isNavigating && (
+              <span
+                role="status"
+                aria-live="polite"
+                className="inline-flex items-center gap-1.5 text-xs text-ink-soft"
+              >
+                <Spinner className="size-3.5 text-brand" aria-hidden="true" />
+                <span className="hidden sm:inline">{t.common.loading}</span>
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-2">
@@ -572,7 +585,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           id="main-content"
           tabIndex={-1}
           className={cn(
-            'flex-1 focus:outline-none',
+            'flex-1 transition-opacity duration-150 focus:outline-none',
+            isNavigating && 'opacity-75',
             showMobileBar ? 'pb-20 md:pb-0' : 'pb-4 md:pb-0'
           )}
         >
@@ -590,6 +604,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {mobileLinks.map((item) => {
               const Icon = item.icon;
               const active = isActive(item.href);
+              const loadingThis = isNavigating && pendingHref === item.href;
               return (
                 <li key={item.href}>
                   <Link
@@ -601,11 +616,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     )}
                   >
                     <span className="relative">
-                      <Icon
-                        className="h-5 w-5"
-                        strokeWidth={1.75}
-                        aria-hidden="true"
-                      />
+                      {loadingThis ? (
+                        <Spinner
+                          className="h-5 w-5 text-brand"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <Icon
+                          className="h-5 w-5"
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                        />
+                      )}
                       {item.badge !== undefined && item.badge > 0 && (
                         <span className="absolute -right-2 -top-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 font-mono text-[10px] font-bold text-brand-fg">
                           {item.badge}
