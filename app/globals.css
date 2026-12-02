@@ -295,4 +295,43 @@
   .no-scrollbar::-webkit-scrollbar {
     display: none;
   }
+
+  ::selection {
+    background-color: color-mix(in srgb, var(--primary) 18%, transparent);
+    color: var(--ink);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  *::-webkit-scrollbar-thumb {
+    background-color: var(--border);
+    border-radius: 9999px;
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: var(--ink-soft);
+  }
+
+  @media print {
+    header,
+    nav,
+    aside,
+    [data-slot="sidebar"],
+    [data-demo-bar="true"],
+    button {
+      display: none !important;
+    }
+    body {
+      background: #ffffff !important;
+      color: #000000 !important;
+    }
+  }
 }

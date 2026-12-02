@@ -59,7 +59,10 @@ export function DemoPersonaBar() {
   };
 
   return (
-    <div className="border-b border-border bg-surface-muted/70 text-ink">
+    <div
+      data-demo-bar="true"
+      className="border-b border-border bg-surface-muted/70 text-ink"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-1.5 sm:px-6">
         <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.05em] text-ink">

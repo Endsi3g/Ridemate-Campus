@@ -33,7 +33,7 @@ export function LoadingStateCard({
         className="w-full max-w-md rounded-[var(--radius-container)] border border-border bg-surface px-8 py-12 text-center"
       >
         <Spinner
-          className="mx-auto size-5 text-ink-soft"
+          className="mx-auto size-5 text-brand"
           aria-hidden="true"
         />
         <p className="mt-4 text-sm font-semibold tracking-tight text-ink">

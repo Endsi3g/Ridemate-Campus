@@ -55,7 +55,7 @@ export function OffersPageSkeleton() {
 
 export function MessagesPageSkeleton() {
   return (
-    <div className="flex h-[calc(100dvh-3rem)] w-full overflow-hidden bg-bg">
+    <div className="flex min-h-0 flex-1 w-full overflow-hidden bg-bg">
       <div className="w-full shrink-0 border-r border-border bg-surface lg:w-80 xl:w-[340px]">
         <InboxSkeleton />
       </div>

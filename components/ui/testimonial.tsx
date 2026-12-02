@@ -37,7 +37,7 @@ export function TrustedByPill({
             alt={avatar.alt}
             width={24}
             height={24}
-            className="size-6 rounded-full object-cover object-top ring-2 ring-surface"
+            className="size-6 rounded-full object-cover object-top ring-2 ring-surface transition-transform duration-150 hover:z-10 hover:scale-110"
           />
         ))}
       </div>

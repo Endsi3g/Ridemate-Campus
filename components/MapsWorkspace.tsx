@@ -8,6 +8,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   Car,
   Check,
@@ -18,6 +19,7 @@ import {
   RefreshCw,
   RotateCcw,
   Users,
+  X,
 } from 'lucide-react';
 import type {
   PlannedRouteSummary,
@@ -39,6 +41,7 @@ import { Slider } from '@/components/ui/slider';
 import { Spinner } from '@/components/ui/spinner';
 import { Button } from '@/components/ui/button';
 import { OpenStreetMapLogo } from '@/components/BrandLogos';
+import { Tooltip } from '@/components/Tooltip';
 import { getMapPalette } from '@/lib/design/tokens';
 import {
   computeLiveTrackingMetrics,
@@ -482,7 +485,10 @@ export function CampusOffersMap({
                   <button
                     type="button"
                     aria-label={t.planner.hubClusterLabel(count)}
-                    className="flex min-h-[36px] min-w-[36px] items-center justify-center gap-1 rounded-full border-2 px-2.5 font-mono text-xs font-semibold shadow-[var(--shadow-elevated)] transition-colors duration-150"
+                    className={cn(
+                      'flex min-h-[36px] min-w-[36px] items-center justify-center gap-1 rounded-full border-2 px-2.5 font-mono text-xs font-semibold shadow-[var(--shadow-elevated)] transition-[transform,background-color,color,box-shadow] duration-150 hover:scale-105 active:scale-95',
+                      isHighlighted && 'scale-110'
+                    )}
                     style={{
                       backgroundColor: isHighlighted
                         ? palette.primary
@@ -510,16 +516,17 @@ export function CampusOffersMap({
                       {hub.offers.map((offer) => (
                         <li
                           key={offer.id}
-                          className="rounded-[var(--radius-control)] border border-border bg-bg p-3"
+                          className="rounded-[var(--radius-control)] border border-border bg-bg p-3 transition-colors duration-150 hover:border-brand/40"
                         >
                           <p className="truncate text-sm font-semibold text-ink">
                             → {offer.destination}
                           </p>
                           <div className="mt-1 flex items-center justify-between text-xs text-ink-soft">
-                            <span className="font-mono tabular-nums">
+                            <span className="truncate font-mono tabular-nums">
+                              {offer.author.firstName} ·{' '}
                               {formatRideTime24(offer.departureTime, locale)}
                             </span>
-                            <span className="inline-flex items-center gap-1">
+                            <span className="inline-flex shrink-0 items-center gap-1">
                               <Users className="h-3.5 w-3.5" aria-hidden="true" />
                               {t.offers.seatsLabel(offer.seats)}
                             </span>
@@ -851,36 +858,45 @@ export function RouteStudioMap({
                   </span>
                 </Button>
 
-                <Button
-                  variant="ghost"
-                  size="compact"
-                  aria-label={t.planner.liveTrackingSpeed}
-                  onClick={() => setSpeed((s) => (s === 1 ? 2 : 1))}
-                  className="font-mono text-xs"
-                >
-                  {speed}×
-                </Button>
-
-                {progress > 0 && (
+                <Tooltip content={t.planner.liveTrackingSpeed}>
                   <Button
                     variant="ghost"
                     size="compact"
-                    aria-label={t.planner.liveTrackingReset}
-                    onClick={() =>
-                      setPlayback({
-                        key: routeKey,
-                        playing: false,
-                        seedProgress: 0,
-                        hudProgress: 0,
-                      })
-                    }
+                    aria-label={t.planner.liveTrackingSpeed}
+                    onClick={() => setSpeed((s) => (s === 1 ? 2 : 1))}
+                    className="font-mono text-xs"
                   >
-                    <RotateCcw className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                    {speed}×
                   </Button>
+                </Tooltip>
+
+                {progress > 0 && (
+                  <Tooltip content={t.planner.liveTrackingReset}>
+                    <Button
+                      variant="ghost"
+                      size="compact"
+                      aria-label={t.planner.liveTrackingReset}
+                      onClick={() =>
+                        setPlayback({
+                          key: routeKey,
+                          playing: false,
+                          seedProgress: 0,
+                          hudProgress: 0,
+                        })
+                      }
+                    >
+                      <RotateCcw className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                    </Button>
+                  </Tooltip>
                 )}
               </div>
 
               <div className="flex items-center gap-2 font-mono text-xs tabular-nums text-ink-soft">
+                {progress > 0 && progress < 1 && (
+                  <span className="rounded-full bg-surface-muted px-2 py-0.5 text-[11px] font-semibold text-ink">
+                    {Math.round(progress * 100)}%
+                  </span>
+                )}
                 {metrics.status === 'arrived' ? (
                   <span className="inline-flex items-center gap-1 font-semibold text-success">
                     <Check className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1031,6 +1047,7 @@ export function LocationAutocompleteField({
     query: string;
     items: PlaceSuggestion[];
   }>({ query: '', items: [] });
+  const inputRef = useRef<HTMLInputElement>(null);
   const listboxId = `${id}-listbox`;
 
   useEffect(() => {
@@ -1150,6 +1167,7 @@ export function LocationAutocompleteField({
           aria-hidden="true"
         />
         <input
+          ref={inputRef}
           id={id}
           type="text"
           role="combobox"
@@ -1225,55 +1243,90 @@ export function LocationAutocompleteField({
             error ? 'border-danger' : 'border-border'
           )}
         />
-        {searchingRemote && (
+        {searchingRemote ? (
           <Spinner
             className="pointer-events-none absolute right-2.5 top-1/2 size-3.5 -translate-y-1/2 text-brand"
             aria-hidden="true"
           />
+        ) : (
+          value.length > 0 && (
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-label={`${label}: ×`}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                onChange('', { lat: null, lng: null });
+                setActiveIndex(-1);
+                setOpen(true);
+                inputRef.current?.focus();
+              }}
+              className="absolute right-2 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-[var(--radius-control)] text-ink-soft transition-[transform,background-color,color] duration-150 hover:bg-surface-muted hover:text-ink active:scale-90"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          )
         )}
       </div>
 
-      {open && suggestions.length > 0 && (
-        <ul
-          id={listboxId}
-          role="listbox"
-          aria-label={label}
-          className="absolute left-0 right-0 z-30 mt-1 max-h-60 overflow-y-auto rounded-[var(--radius-control)] border border-border bg-surface p-1 shadow-[var(--shadow-elevated)]"
-        >
-          {suggestions.map((item, idx) => {
-            const isHighlighted = idx === activeIndex;
-            return (
-              <li
-                key={item.key}
-                id={`${id}-option-${idx}`}
-                role="option"
-                aria-selected={isHighlighted}
-              >
-                <button
-                  type="button"
-                  tabIndex={-1}
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    onChange(item.label, { lat: item.lat, lng: item.lng });
-                    setOpen(false);
-                    setActiveIndex(-1);
-                  }}
-                  onMouseEnter={() => setActiveIndex(idx)}
-                  className={cn(
-                    'flex min-h-[40px] w-full flex-col items-start justify-center rounded-[var(--radius-control)] px-2.5 py-1.5 text-left transition-colors duration-150',
-                    isHighlighted ? 'bg-surface-muted' : 'hover:bg-surface-muted'
-                  )}
+      <AnimatePresence initial={false}>
+        {open && suggestions.length > 0 && (
+          <motion.ul
+            id={listboxId}
+            role="listbox"
+            aria-label={label}
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.14, ease: 'easeOut' }}
+            className="absolute left-0 right-0 z-30 mt-1 max-h-60 overflow-y-auto rounded-[var(--radius-control)] border border-border bg-surface p-1 shadow-[var(--shadow-elevated)]"
+          >
+            {suggestions.map((item, idx) => {
+              const isHighlighted = idx === activeIndex;
+              return (
+                <li
+                  key={item.key}
+                  id={`${id}-option-${idx}`}
+                  role="option"
+                  aria-selected={isHighlighted}
                 >
-                  <span className="text-sm font-medium text-ink">
-                    {item.label}
-                  </span>
-                  <span className="text-xs text-ink-soft">{item.subtitle}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      onChange(item.label, { lat: item.lat, lng: item.lng });
+                      setOpen(false);
+                      setActiveIndex(-1);
+                    }}
+                    onMouseEnter={() => setActiveIndex(idx)}
+                    className={cn(
+                      'flex min-h-[40px] w-full items-start gap-2.5 rounded-[var(--radius-control)] px-2.5 py-1.5 text-left transition-[transform,background-color] duration-150 active:scale-[0.99]',
+                      isHighlighted ? 'bg-brand/10' : 'hover:bg-surface-muted'
+                    )}
+                  >
+                    <MapPin
+                      className={cn(
+                        'mt-0.5 h-3.5 w-3.5 shrink-0 transition-colors duration-150',
+                        isHighlighted ? 'text-brand' : 'text-ink-soft'
+                      )}
+                      aria-hidden="true"
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-medium text-ink">
+                        {item.label}
+                      </span>
+                      <span className="block text-xs text-ink-soft">
+                        {item.subtitle}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </motion.ul>
+        )}
+      </AnimatePresence>
 
       {error && (
         <p id={`${id}-error`} role="alert" className="text-xs font-medium text-danger">
