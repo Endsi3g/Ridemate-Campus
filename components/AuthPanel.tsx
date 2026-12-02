@@ -523,7 +523,7 @@ export function AuthPanel() {
 
           <Link
             href={`/my-offers/${imminentDriverOffer.id}/live`}
-            className="inline-flex h-9 min-h-[36px] shrink-0 items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-brand bg-surface px-3 text-xs font-semibold text-brand transition-colors duration-150 hover:bg-brand hover:text-brand-fg"
+            className="inline-flex h-9 min-h-[36px] shrink-0 items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-brand bg-surface px-3 text-xs font-semibold text-brand transition-[transform,background-color,color] duration-150 hover:bg-brand hover:text-brand-fg active:scale-[0.97]"
           >
             <Car className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
             {t.hero.openDriverModeCta}
@@ -641,25 +641,31 @@ export function AuthPanel() {
             </div>
           </div>
 
-          {/* Crisp 2-Column KPI Strip (zero prices/tariff) */}
-          <dl className="grid grid-cols-2 gap-4 border-t border-border pt-3">
-            <div>
-              <dt className="text-[11px] font-medium uppercase tracking-[0.05em] text-ink-soft">
+          {/* Crisp 2-Column Interactive KPI Strip (zero prices/tariff) */}
+          <div className="grid grid-cols-2 gap-3 pt-1">
+            <Link
+              href="/trajets"
+              className="rounded-[var(--radius-container)] border border-border bg-surface p-3.5 transition-[transform,border-color,box-shadow] duration-150 hover:-translate-y-[1px] hover:border-brand/40 hover:shadow-[var(--shadow-elevated)] active:scale-[0.98]"
+            >
+              <p className="text-[11px] font-medium uppercase tracking-[0.05em] text-ink-soft">
                 {t.hero.statsRidesLabel}
-              </dt>
-              <dd className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-ink">
+              </p>
+              <p className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-ink">
                 {publicOffers.length}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[11px] font-medium uppercase tracking-[0.05em] text-ink-soft">
+              </p>
+            </Link>
+            <Link
+              href="/trajets"
+              className="rounded-[var(--radius-container)] border border-border bg-surface p-3.5 transition-[transform,border-color,box-shadow] duration-150 hover:-translate-y-[1px] hover:border-brand/40 hover:shadow-[var(--shadow-elevated)] active:scale-[0.98]"
+            >
+              <p className="text-[11px] font-medium uppercase tracking-[0.05em] text-ink-soft">
                 {t.hero.statsCampusesLabel}
-              </dt>
-              <dd className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-ink">
+              </p>
+              <p className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-ink">
                 {schools.length || 20}
-              </dd>
-            </div>
-          </dl>
+              </p>
+            </Link>
+          </div>
         </div>
 
         {/* Right: Live Interactive CSSDA Territory Map */}
@@ -702,7 +708,7 @@ export function AuthPanel() {
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {POPULAR_CSSDA_CORRIDORS.map((corridor, idx) => {
             const stats = corridorStatsMap[corridor.id] ?? {
               rideCount: 0,

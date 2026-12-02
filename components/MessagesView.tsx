@@ -361,6 +361,14 @@ export function MessagesView() {
     }
   }, [messages.length, activePendingMessages.length, selectedId]);
 
+  // Smoothly auto-resize chat composer as message grows
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 112)}px`;
+  }, [draft]);
+
   const sendMessageText = useCallback(
     async (rawText: string, retryTempId?: string) => {
       if (!activeConversation) return;
@@ -584,7 +592,7 @@ export function MessagesView() {
   ) : null;
 
   return (
-    <div className="flex h-[calc(100dvh-3rem)] w-full min-w-0 flex-col overflow-hidden bg-bg pb-14 md:pb-0 @container/messages">
+    <div className="flex min-h-0 flex-1 w-full min-w-0 flex-col overflow-hidden bg-bg @container/messages">
       {!sessionReady ? (
         <div className="flex-1 overflow-hidden p-4">
           <div className="h-full rounded-[var(--radius-container)] border border-border bg-surface">
@@ -731,8 +739,21 @@ export function MessagesView() {
             {/* Conversation List */}
             <ul className="flex-1 divide-y divide-border overflow-y-auto">
               {filteredConversations.length === 0 ? (
-                <li className="px-4 py-8 text-center text-xs text-ink-soft">
-                  {t.messages.emptyTitle}
+                <li className="space-y-2.5 px-4 py-8 text-center text-xs text-ink-soft">
+                  <p>{t.messages.emptyTitle}</p>
+                  {(inboxFilter !== 'all' || searchQuery.trim().length > 0) && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="compact"
+                      onClick={() => {
+                        setInboxFilter('all');
+                        setSearchQuery('');
+                      }}
+                    >
+                      {t.offers.clearFilters}
+                    </Button>
+                  )}
                 </li>
               ) : (
                 filteredConversations.map((conv) => {
@@ -1281,6 +1302,12 @@ export function MessagesView() {
                           </div>
                         ))}
                       </div>
+
+                      {draft.length > 700 && (
+                        <div className="flex justify-end px-1 font-mono text-[10px] tabular-nums text-ink-soft">
+                          {MAX_MESSAGE_LEN - draft.length}
+                        </div>
+                      )}
 
                       <div className="flex items-end gap-2">
                         <MessageTemplatesPopover

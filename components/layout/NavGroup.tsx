@@ -48,9 +48,10 @@ export function NavGroup({
   const { isNavigating, pendingHref } = useRouteTransition();
   const [open, setOpen] = useState(defaultOpen);
   const iconMode = state === 'collapsed';
+  const hasActiveItem = items.some((item) => isActive(item.href));
 
   return (
-    <Collapsible open={open || iconMode} onOpenChange={setOpen}>
+    <Collapsible open={open || iconMode || hasActiveItem} onOpenChange={setOpen}>
       <SidebarGroup className="px-2 py-1">
         <CollapsibleTrigger
           className={cn(

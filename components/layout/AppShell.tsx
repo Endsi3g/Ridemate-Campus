@@ -102,6 +102,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     pathname.startsWith(prefix)
   );
   const isPublicLanding = sessionReady && !currentUser && pathname === '/';
+  const isMessagesRoute = pathname.startsWith('/messages');
   const isLiveDrivingRoute =
     pathname.startsWith('/my-offers/') && pathname.endsWith('/live');
 
@@ -335,7 +336,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     type="button"
                     onClick={toggleLocale}
                     aria-label={t.nav.switchLang}
-                    className="inline-flex h-9 min-w-[40px] items-center justify-center gap-1 rounded-[var(--radius-control)] px-2 text-xs font-mono font-semibold uppercase text-ink-soft transition-colors duration-150 hover:bg-surface-muted hover:text-ink"
+                    className="inline-flex h-9 min-w-[40px] items-center justify-center gap-1 rounded-[var(--radius-control)] px-2 text-xs font-mono font-semibold uppercase text-ink-soft transition-[transform,background-color,color] duration-150 hover:bg-surface-muted hover:text-ink active:scale-[0.97]"
                   >
                     <Globe className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                     <span>{locale === 'fr' ? 'EN' : 'FR'}</span>
@@ -352,7 +353,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     aria-label={
                       theme === 'dark' ? t.nav.themeLight : t.nav.themeDark
                     }
-                    className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-control)] text-ink-soft transition-colors duration-150 hover:bg-surface-muted hover:text-ink"
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-control)] text-ink-soft transition-[transform,background-color,color] duration-150 hover:bg-surface-muted hover:text-ink active:scale-[0.97]"
                   >
                     <AnimatePresence mode="wait" initial={false}>
                       <motion.span
@@ -377,13 +378,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <>
                     <Link
                       href="/auth"
-                      className="inline-flex h-8 items-center rounded-[var(--radius-control)] px-2.5 text-xs font-medium text-ink-soft transition-colors duration-150 hover:bg-surface-muted hover:text-ink"
+                      className="inline-flex h-8 items-center rounded-[var(--radius-control)] px-2.5 text-xs font-medium text-ink-soft transition-[transform,background-color,color] duration-150 hover:bg-surface-muted hover:text-ink active:scale-[0.97]"
                     >
                       {t.nav.signIn}
                     </Link>
                     <Link
                       href="/auth?mode=signup"
-                      className="inline-flex h-8 items-center rounded-[var(--radius-control)] bg-brand px-3 text-xs font-medium text-brand-fg transition-colors duration-150 hover:bg-brand-hover"
+                      className="inline-flex h-8 items-center rounded-[var(--radius-control)] bg-brand px-3 text-xs font-medium text-brand-fg transition-[transform,background-color] duration-150 hover:bg-brand-hover active:scale-[0.97]"
                     >
                       {t.nav.signUp}
                     </Link>
@@ -431,6 +432,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const exploreLinks = [
     { href: '/', label: t.nav.home, icon: Home },
     { href: '/trajets', label: t.nav.offers, icon: Compass },
+    {
+      href: '/messages',
+      label: t.nav.messages,
+      icon: MessageSquare,
+      badge: unreadMessagesCount,
+    },
     { href: '/planner', label: t.nav.planner, icon: MapIcon },
     { href: '/favorites', label: t.nav.favorites, icon: Bookmark },
   ];
@@ -447,12 +454,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   ];
 
   const networkLinks = [
-    {
-      href: '/messages',
-      label: t.nav.messages,
-      icon: MessageSquare,
-      badge: unreadMessagesCount,
-    },
     { href: '/install', label: t.nav.installApp, icon: Smartphone },
     { href: '/report', label: t.nav.report, icon: ShieldAlert },
   ];
@@ -613,7 +614,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </Sidebar>
 
       {/* Main Content Workspace */}
-      <SidebarInset className="flex min-h-screen min-w-0 flex-col overflow-x-clip bg-bg">
+      <SidebarInset
+        className={cn(
+          'flex min-w-0 flex-col bg-bg',
+          isMessagesRoute
+            ? 'h-dvh overflow-hidden'
+            : 'min-h-screen overflow-x-clip'
+        )}
+      >
         {/* Single sticky header — Vercel precision */}
         <header className="sticky top-0 z-40 flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border bg-bg/95 px-4 backdrop-blur-sm sm:px-6">
           <div className="flex min-w-0 items-center gap-2">
@@ -690,7 +698,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 href="/publish"
                 aria-current={isActive('/publish') ? 'page' : undefined}
                 className={cn(
-                  'hidden h-9 min-h-[36px] items-center gap-1.5 rounded-[var(--radius-control)] border px-3 text-xs font-medium transition-colors duration-150 lg:inline-flex',
+                  'hidden h-9 min-h-[36px] items-center gap-1.5 rounded-[var(--radius-control)] border px-3 text-xs font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.97] lg:inline-flex',
                   isActive('/publish')
                     ? 'border-brand bg-brand/10 text-brand'
                     : 'border-border bg-surface text-ink hover:bg-surface-muted'
@@ -746,7 +754,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           className={cn(
             'min-w-0 flex-1 transition-opacity duration-150 focus:outline-none',
             isNavigating && 'opacity-75',
-            showMobileBar ? 'pb-20 md:pb-0' : 'pb-4 md:pb-0'
+            isMessagesRoute
+              ? cn(
+                  'flex min-h-0 flex-col overflow-hidden',
+                  showMobileBar && 'pb-14 md:pb-0'
+                )
+              : showMobileBar
+                ? 'pb-20 md:pb-0'
+                : 'pb-4 md:pb-0'
           )}
         >
           {children}

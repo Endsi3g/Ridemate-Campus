@@ -347,9 +347,9 @@ export function ContactBookingFlow({ offerId }: { offerId: number }) {
       <div className="mt-6 rounded-[var(--radius-container)] border border-border bg-surface p-5">
         <div className="flex items-stretch gap-3">
           <div className="flex flex-col items-center py-1" aria-hidden="true">
-            <span className="h-2 w-2 rounded-full bg-brand" />
+            <span className="h-2 w-2 rounded-full border-2 border-ink bg-surface" />
             <span className="my-1 w-px flex-1 bg-border" />
-            <span className="h-2 w-2 rounded-full border-2 border-brand bg-surface" />
+            <span className="h-2 w-2 rounded-full bg-brand" />
           </div>
           <div className="min-w-0 flex-1 space-y-1">
             <p className="truncate text-sm font-semibold text-ink">

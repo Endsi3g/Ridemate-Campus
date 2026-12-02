@@ -222,7 +222,7 @@ export function MyOffersView() {
     bookings.filter((b) => b.offerId === offerId && b.status === 'accepted');
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:py-12">
+    <div className="w-full px-4 py-5 sm:px-6 lg:py-6">
       {/* Header with ONE primary CTA + Fuel Ledger shortcut */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="space-y-1">
@@ -297,41 +297,59 @@ export function MyOffersView() {
         </section>
       )}
 
-      {/* Compact Driver Stats Strip */}
-      <dl className="mt-8 grid grid-cols-2 gap-6 border-y border-border py-6 sm:grid-cols-4">
-        <div>
-          <dt className="text-xs uppercase tracking-[0.05em] text-ink-soft">
+      {/* Compact Interactive Driver Stats Strip */}
+      <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <button
+          type="button"
+          onClick={() => setActiveTab('upcoming')}
+          className="rounded-[var(--radius-container)] border border-border bg-surface p-4 text-left transition-[transform,border-color,box-shadow] duration-150 hover:-translate-y-[1px] hover:border-brand/40 hover:shadow-[var(--shadow-elevated)] active:scale-[0.98]"
+        >
+          <span className="block text-xs uppercase tracking-[0.05em] text-ink-soft">
             {t.myOffers.statsActive}
-          </dt>
-          <dd className="mt-1 font-mono text-2xl font-semibold tabular-nums text-ink">
+          </span>
+          <span className="mt-1 block font-mono text-2xl font-semibold tabular-nums text-ink">
             {driverStats.open}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-xs uppercase tracking-[0.05em] text-ink-soft">
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('pending')}
+          className={cn(
+            'rounded-[var(--radius-container)] border bg-surface p-4 text-left transition-[transform,border-color,box-shadow] duration-150 hover:-translate-y-[1px] hover:border-brand/50 hover:shadow-[var(--shadow-elevated)] active:scale-[0.98]',
+            driverStats.pending > 0 ? 'border-brand/40' : 'border-border'
+          )}
+        >
+          <span className="block text-xs uppercase tracking-[0.05em] text-ink-soft">
             {t.myOffers.statsPending}
-          </dt>
-          <dd className="mt-1 font-mono text-2xl font-semibold tabular-nums text-brand">
+          </span>
+          <span className="mt-1 block font-mono text-2xl font-semibold tabular-nums text-brand">
             {driverStats.pending}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-xs uppercase tracking-[0.05em] text-ink-soft">
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('past')}
+          className="rounded-[var(--radius-container)] border border-border bg-surface p-4 text-left transition-[transform,border-color,box-shadow] duration-150 hover:-translate-y-[1px] hover:border-brand/40 hover:shadow-[var(--shadow-elevated)] active:scale-[0.98]"
+        >
+          <span className="block text-xs uppercase tracking-[0.05em] text-ink-soft">
             {t.myOffers.statsCompleted}
-          </dt>
-          <dd className="mt-1 font-mono text-2xl font-semibold tabular-nums text-ink">
+          </span>
+          <span className="mt-1 block font-mono text-2xl font-semibold tabular-nums text-ink">
             {driverStats.completed}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-xs uppercase tracking-[0.05em] text-ink-soft">
+          </span>
+        </button>
+
+        <div className="rounded-[var(--radius-container)] border border-border bg-surface p-4">
+          <span className="block text-xs uppercase tracking-[0.05em] text-ink-soft">
             {t.myOffers.statsAcceptance}
-          </dt>
-          <dd className="mt-1 font-mono text-2xl font-semibold tabular-nums text-ink">
+          </span>
+          <span className="mt-1 block font-mono text-2xl font-semibold tabular-nums text-ink">
             {driverStats.acceptance}
-          </dd>
+          </span>
         </div>
-      </dl>
+      </div>
 
       {actionError && (
         <div className="mt-6">
@@ -439,8 +457,16 @@ export function MyOffersView() {
         )}
       </div>
 
-      {/* Tab Panel: Upcoming */}
-      {activeTab === 'upcoming' && (
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={activeTab}
+          initial={{ opacity: 0, y: 5 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -4 }}
+          transition={{ duration: 0.15, ease: 'easeOut' }}
+        >
+          {/* Tab Panel: Upcoming */}
+          {activeTab === 'upcoming' && (
         <div role="tabpanel" className="mt-6">
           {upcomingOffers.length === 0 ? (
             <EmptyState
@@ -461,7 +487,7 @@ export function MyOffersView() {
                     {dayOffers.map((offer) => (
                       <li
                         key={offer.id}
-                        className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-container)] border border-border bg-surface px-5 py-4"
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-container)] border border-border bg-surface px-5 py-4 transition-[transform,border-color,box-shadow] duration-150 hover:border-brand/35 hover:shadow-[var(--shadow-elevated)]"
                       >
                         <div className="space-y-1">
                           <div className="flex items-center gap-2 font-mono text-sm font-semibold tabular-nums text-ink">
@@ -517,7 +543,7 @@ export function MyOffersView() {
                 return (
                   <li
                     key={offer.id}
-                    className="rounded-[var(--radius-container)] border border-border bg-surface p-6"
+                    className="rounded-[var(--radius-container)] border border-border bg-surface p-6 transition-[transform,border-color,box-shadow] duration-150 hover:border-brand/35 hover:shadow-[var(--shadow-elevated)]"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-4">
                       <div className="space-y-1">
@@ -723,7 +749,7 @@ export function MyOffersView() {
                 return (
                   <li
                     key={booking.id}
-                    className="rounded-[var(--radius-container)] border border-border bg-surface p-6"
+                    className="rounded-[var(--radius-container)] border border-border bg-surface p-6 transition-[transform,border-color,box-shadow] duration-150 hover:border-brand/35 hover:shadow-[var(--shadow-elevated)]"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-4">
                       <div className="space-y-1.5">
@@ -854,7 +880,7 @@ export function MyOffersView() {
               {pastOffers.map((offer) => (
                 <li
                   key={offer.id}
-                  className="flex flex-wrap items-center justify-between gap-4 rounded-[var(--radius-container)] border border-border bg-surface p-6"
+                  className="flex flex-wrap items-center justify-between gap-4 rounded-[var(--radius-container)] border border-border bg-surface p-6 transition-[transform,border-color,box-shadow] duration-150 hover:border-brand/35 hover:shadow-[var(--shadow-elevated)]"
                 >
                   <div className="space-y-1">
                     <Badge variant="neutral">
@@ -906,6 +932,8 @@ export function MyOffersView() {
           )}
         </div>
       )}
+        </motion.div>
+      </AnimatePresence>
 
       {/* Uber-Style Incoming Request Drawer */}
       <DriverIncomingRequestSheet

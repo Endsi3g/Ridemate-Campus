@@ -26,6 +26,8 @@ import { useRideMateStore } from '@/components/providers/RideMateStoreProvider';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
+import { Spinner } from '@/components/ui/spinner';
+import { useRouteTransition } from '@/components/layout/RouteTransitionProvider';
 import {
   Sheet,
   SheetContent,
@@ -43,6 +45,7 @@ export interface FullScreenMenuProps {
 export function FullScreenMenu({ open, onOpenChange }: FullScreenMenuProps) {
   const pathname = usePathname();
   const { t, theme, toggleTheme, locale, toggleLocale } = useThemeLocale();
+  const { isNavigating, pendingHref } = useRouteTransition();
   const {
     currentUser,
     unreadMessagesCount,
@@ -107,6 +110,7 @@ export function FullScreenMenu({ open, onOpenChange }: FullScreenMenuProps) {
             {items.map((item) => {
               const Icon = item.icon;
               const active = isActive(item.href);
+              const loadingThis = isNavigating && pendingHref === item.href;
               return (
                 <li key={item.href}>
                   <Link
@@ -114,18 +118,25 @@ export function FullScreenMenu({ open, onOpenChange }: FullScreenMenuProps) {
                     aria-current={active ? 'page' : undefined}
                     onClick={() => onOpenChange(false)}
                     className={cn(
-                      'flex min-h-[44px] items-center justify-between gap-3 rounded-[var(--radius-control)] px-3 py-2 text-sm font-medium transition-colors duration-150',
+                      'flex min-h-[44px] items-center justify-between gap-3 rounded-[var(--radius-control)] px-3 py-2 text-sm font-medium transition-[transform,background-color,color] duration-150 active:scale-[0.98]',
                       active
                         ? 'bg-brand/10 text-brand'
                         : 'text-ink hover:bg-surface-muted'
                     )}
                   >
                     <span className="flex items-center gap-3">
-                      <Icon
-                        className="h-4 w-4 shrink-0"
-                        strokeWidth={1.75}
-                        aria-hidden="true"
-                      />
+                      {loadingThis ? (
+                        <Spinner
+                          className="h-4 w-4 shrink-0 text-brand"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <Icon
+                          className="h-4 w-4 shrink-0"
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                        />
+                      )}
                       <span>{item.label}</span>
                     </span>
                     {item.badge !== undefined && item.badge > 0 && (

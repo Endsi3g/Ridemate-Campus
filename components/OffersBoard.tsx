@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeftRight,
   Bell,
@@ -12,6 +12,7 @@ import {
   Calendar,
   Check,
   ChevronDown,
+  ChevronRight,
   Clock,
   List,
   Map as MapIcon,
@@ -187,6 +188,99 @@ export function OffersBoard() {
         : offers,
     [offers, savedOnly, favoriteIds]
   );
+
+  const placeSuggestions = useMemo(() => {
+    const hubs = [
+      'Gare Exo Repentigny — Stationnement incitatif',
+      'Terminus Terrebonne — Exo',
+      'Gare Exo Mascouche — Stationnement incitatif',
+      'Terminus Repentigny',
+    ];
+    const seen = new Set<string>(hubs);
+    for (const s of schools) {
+      if (s.name) seen.add(s.name);
+    }
+    return [...seen];
+  }, [schools]);
+
+  const activeFilterChips = useMemo(() => {
+    const chips: Array<{ id: string; label: string; onClear: () => void }> = [];
+    if (departure.trim()) {
+      chips.push({
+        id: 'from',
+        label: `${t.offers.filterDeparture}: ${departure.trim()}`,
+        onClear: () => setDeparture(''),
+      });
+    }
+    if (destination.trim()) {
+      chips.push({
+        id: 'to',
+        label: `${t.offers.filterDestination}: ${destination.trim()}`,
+        onClear: () => setDestination(''),
+      });
+    }
+    if (campus) {
+      chips.push({
+        id: 'campus',
+        label: campus,
+        onClear: () => setCampus(''),
+      });
+    }
+    if (date) {
+      chips.push({
+        id: 'date',
+        label: date,
+        onClear: () => setDate(''),
+      });
+    }
+    if (timeSlot !== 'all') {
+      chips.push({
+        id: 'slot',
+        label: t.offers.timeSlots[timeSlot],
+        onClear: () => setTimeSlot('all'),
+      });
+    }
+    if (minSeats > 1) {
+      chips.push({
+        id: 'seats',
+        label: `${t.offers.minSeatsLabel}: ${minSeats}+`,
+        onClear: () => setMinSeats(1),
+      });
+    }
+    if (savedOnly) {
+      chips.push({
+        id: 'saved',
+        label: t.offers.savedOnlyToggle,
+        onClear: () => setSavedOnly(false),
+      });
+    }
+    if (sortBy !== 'soonest') {
+      chips.push({
+        id: 'sort',
+        label: t.offers.sortOptions[sortBy],
+        onClear: () => setSortBy('soonest'),
+      });
+    }
+    for (const p of prefs) {
+      chips.push({
+        id: `pref-${p}`,
+        label: t.prefs[p as RidePreferenceKey] ?? p,
+        onClear: () => setPrefs((prev) => prev.filter((item) => item !== p)),
+      });
+    }
+    return chips;
+  }, [
+    departure,
+    destination,
+    campus,
+    date,
+    timeSlot,
+    minSeats,
+    savedOnly,
+    sortBy,
+    prefs,
+    t,
+  ]);
 
   // Sync URL cleanly (debounced 220ms) and query RideMateApiClient
   const runSearch = useCallback(
@@ -421,6 +515,7 @@ export function OffersBoard() {
               <Input
                 id="filter-departure"
                 type="text"
+                list="cssda-filter-places"
                 value={departure}
                 onChange={(e) => setDeparture(e.target.value)}
                 placeholder={t.publish.departurePlaceholder}
@@ -470,6 +565,7 @@ export function OffersBoard() {
               <Input
                 id="filter-destination"
                 type="text"
+                list="cssda-filter-places"
                 value={destination}
                 onChange={(e) => setDestination(e.target.value)}
                 placeholder={t.publish.destinationPlaceholder}
@@ -824,7 +920,48 @@ export function OffersBoard() {
             )}
           </div>
         </div>
+
+        <datalist id="cssda-filter-places">
+          {placeSuggestions.map((place) => (
+            <option key={place} value={place} />
+          ))}
+        </datalist>
       </section>
+
+      {/* Removable Active Filters Chip Strip */}
+      <AnimatePresence initial={false}>
+        {activeFilterChips.length > 0 && (
+          <motion.div
+            key="active-filter-chips"
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.16, ease: 'easeOut' }}
+            className="overflow-hidden"
+          >
+            <div className="mt-3 flex flex-wrap items-center gap-1.5">
+              {activeFilterChips.map((chip) => (
+                <button
+                  key={chip.id}
+                  type="button"
+                  onClick={chip.onClear}
+                  className="inline-flex h-7 items-center gap-1.5 rounded-full border border-brand/30 bg-brand/10 px-2.5 text-xs font-medium text-brand transition-[transform,background-color] duration-150 hover:bg-brand/15 active:scale-[0.95]"
+                >
+                  <span className="max-w-[200px] truncate">{chip.label}</span>
+                  <X className="h-3 w-3 shrink-0" aria-hidden="true" />
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={clearAllFilters}
+                className="inline-flex h-7 items-center px-2 text-xs font-medium text-ink-soft transition-colors duration-150 hover:text-ink"
+              >
+                {t.offers.clearFilters}
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Results Header + Non-Destructive Live Spinner */}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
@@ -929,7 +1066,7 @@ export function OffersBoard() {
                     }}
                     onMouseEnter={() => setHoveredOfferId(offer.id)}
                     onMouseLeave={() => setHoveredOfferId(null)}
-                    className="relative rounded-[var(--radius-container)] border border-border bg-surface p-4 transition-[transform,border-color,box-shadow] duration-150 hover:-translate-y-[1px] hover:border-brand/50 hover:shadow-[var(--shadow-elevated)] sm:p-5"
+                    className="group relative rounded-[var(--radius-container)] border border-border bg-surface p-4 transition-[transform,border-color,box-shadow] duration-150 hover:-translate-y-[1px] hover:border-brand/50 hover:shadow-[var(--shadow-elevated)] sm:p-5"
                   >
                     {/* Top meta row: Date/Time + Seats + Save button */}
                     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1100,11 +1237,16 @@ export function OffersBoard() {
                         </Link>
                       </div>
 
-                      <div className="flex items-center gap-3 font-mono text-xs tabular-nums text-ink-soft">
+                      <div className="flex items-center gap-2 font-mono text-xs tabular-nums text-ink-soft">
                         <span className="inline-flex items-center gap-1">
                           <Route className="h-3.5 w-3.5" aria-hidden="true" />
                           {km} {t.common.kmUnit}
                         </span>
+                        <ChevronRight
+                          className="h-4 w-4 text-ink-soft transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-brand"
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                        />
                       </div>
                     </div>
                   </motion.li>
