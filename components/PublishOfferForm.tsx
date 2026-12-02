@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
   ArrowLeftRight,
@@ -44,6 +45,7 @@ import { ProgressSteps } from '@/components/ui/progress-steps';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
+import { Tooltip } from '@/components/Tooltip';
 import { getApiClient, type ApiError } from '@/lib/api/client';
 import {
   buildDefaultApprovedSpots,
@@ -895,9 +897,17 @@ function PublishOfferWizard({
       )}
 
       <form onSubmit={handleSubmit} className="mt-8 space-y-8" noValidate>
-        {/* STEP 1 — Templates, Route, Demand Signal & Approved Pickup Spots */}
-        {step === 0 && (
-          <div className="space-y-6">
+        <AnimatePresence mode="wait" initial={false}>
+          {/* STEP 1 — Templates, Route, Demand Signal & Approved Pickup Spots */}
+          {step === 0 && (
+            <motion.div
+              key="step-0"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.15, ease: 'easeOut' }}
+              className="space-y-6"
+            >
             {!editingOffer && rideTemplates.length > 0 && (
               <div className="space-y-3 rounded-[var(--radius-container)] border border-border bg-surface p-4">
                 <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.05em] text-ink-soft">
@@ -1093,7 +1103,7 @@ function PublishOfferWizard({
                     aria-pressed={maxDetourMinutes === min}
                     onClick={() => setMaxDetourMinutes(min)}
                     className={cn(
-                      'min-h-[44px] rounded-[var(--radius-control)] border px-3 font-mono text-xs font-medium transition-colors duration-150',
+                      'min-h-[44px] rounded-[var(--radius-control)] border px-3 font-mono text-xs font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.96]',
                       maxDetourMinutes === min
                         ? 'border-brand bg-brand/10 text-brand'
                         : 'border-border bg-surface text-ink-soft hover:text-ink'
@@ -1104,12 +1114,19 @@ function PublishOfferWizard({
                 ))}
               </div>
             </div>
-          </div>
+          </motion.div>
         )}
 
         {/* STEP 2 — Schedule, Conflict Check, Seats, Series & Rules */}
         {step === 1 && (
-          <div className="space-y-6">
+          <motion.div
+            key="step-1"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.15, ease: 'easeOut' }}
+            className="space-y-6"
+          >
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <label
@@ -1181,27 +1198,42 @@ function PublishOfferWizard({
                 {t.publish.seatsLabel}
               </span>
               <div className="inline-flex items-center gap-4 rounded-[var(--radius-control)] border border-border bg-surface p-2">
-                <Button
-                  variant="outline"
-                  size="icon"
-                  aria-label={t.publish.decreaseSeatsAria}
-                  disabled={seats <= MIN_SEATS}
-                  onClick={() => setSeats((s) => Math.max(MIN_SEATS, s - 1))}
-                >
-                  <Minus className="h-4 w-4" aria-hidden="true" />
-                </Button>
-                <span className="min-w-[88px] text-center font-mono text-lg font-semibold tabular-nums text-ink">
-                  {t.offers.seatsLabel(seats)}
+                <Tooltip content={t.publish.decreaseSeatsAria}>
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    aria-label={t.publish.decreaseSeatsAria}
+                    disabled={seats <= MIN_SEATS}
+                    onClick={() => setSeats((s) => Math.max(MIN_SEATS, s - 1))}
+                  >
+                    <Minus className="h-4 w-4" aria-hidden="true" />
+                  </Button>
+                </Tooltip>
+                <span className="min-w-[88px] overflow-hidden text-center font-mono text-lg font-semibold tabular-nums text-ink">
+                  <AnimatePresence mode="popLayout" initial={false}>
+                    <motion.span
+                      key={seats}
+                      initial={{ opacity: 0, y: -5 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: 5 }}
+                      transition={{ duration: 0.14 }}
+                      className="inline-block"
+                    >
+                      {t.offers.seatsLabel(seats)}
+                    </motion.span>
+                  </AnimatePresence>
                 </span>
-                <Button
-                  variant="outline"
-                  size="icon"
-                  aria-label={t.publish.increaseSeatsAria}
-                  disabled={seats >= MAX_SEATS}
-                  onClick={() => setSeats((s) => Math.min(MAX_SEATS, s + 1))}
-                >
-                  <Plus className="h-4 w-4" aria-hidden="true" />
-                </Button>
+                <Tooltip content={t.publish.increaseSeatsAria}>
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    aria-label={t.publish.increaseSeatsAria}
+                    disabled={seats >= MAX_SEATS}
+                    onClick={() => setSeats((s) => Math.min(MAX_SEATS, s + 1))}
+                  >
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                  </Button>
+                </Tooltip>
               </div>
             </div>
 
@@ -1275,7 +1307,7 @@ function PublishOfferWizard({
                           aria-pressed={active}
                           onClick={() => toggleWeekday(day)}
                           className={cn(
-                            'min-h-[44px] min-w-[56px] rounded-[var(--radius-control)] border px-3 text-sm font-medium transition-colors duration-150',
+                            'min-h-[44px] min-w-[56px] rounded-[var(--radius-control)] border px-3 text-sm font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.96]',
                             active
                               ? 'border-brand bg-brand/10 text-brand'
                               : 'border-border bg-surface text-ink-soft hover:text-ink'
@@ -1395,12 +1427,19 @@ function PublishOfferWizard({
                 />
               </div>
             </div>
-          </div>
+          </motion.div>
         )}
 
         {/* STEP 3 — Vehicle, Comfort, Community Guardrail & Optional Photo */}
         {step === 2 && (
-          <div className="space-y-6">
+          <motion.div
+            key="step-2"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.15, ease: 'easeOut' }}
+            className="space-y-6"
+          >
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label
@@ -1458,7 +1497,7 @@ function PublishOfferWizard({
                       aria-pressed={active}
                       onClick={() => togglePref(prefKey)}
                       className={cn(
-                        'min-h-[44px] rounded-[var(--radius-control)] border px-3 text-sm font-medium transition-colors duration-150',
+                        'min-h-[44px] rounded-[var(--radius-control)] border px-3 text-sm font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.96]',
                         active
                           ? 'border-brand bg-brand/10 text-brand'
                           : 'border-border bg-surface text-ink-soft hover:text-ink'
@@ -1566,12 +1605,19 @@ function PublishOfferWizard({
                 </div>
               )}
             </div>
-          </div>
+          </motion.div>
         )}
 
         {/* STEP 4 — Passenger Preview, Save Template & Submit */}
         {step === 3 && (
-          <div className="space-y-6">
+          <motion.div
+            key="step-3"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.15, ease: 'easeOut' }}
+            className="space-y-6"
+          >
             <h2 className="font-display text-xl font-semibold text-ink">
               {t.publish.previewHeading}
             </h2>
@@ -1676,8 +1722,9 @@ function PublishOfferWizard({
                 )}
               </div>
             )}
-          </div>
+          </motion.div>
         )}
+        </AnimatePresence>
 
         {/* Footer Controls */}
         <div className="flex flex-wrap items-center gap-3 border-t border-border pt-6">

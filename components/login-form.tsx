@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
   Check,
@@ -32,6 +33,7 @@ import {
   InputOTPSlot,
 } from '@/components/ui/input-otp';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tooltip } from '@/components/Tooltip';
 import {
   DEFAULT_CSSDA_TEAMS_SIGNUP_URL,
   isCssdaEmail,
@@ -166,8 +168,17 @@ export function LoginForm({
 
         {/* TAB 1: CSSDA Email + 6-Digit InputOTP */}
         <TabsContent value="signin" className="mt-6">
-          {!codeStep ? (
-            <form onSubmit={onRequestCode} noValidate>
+          <AnimatePresence mode="wait" initial={false}>
+            {!codeStep ? (
+              <motion.form
+                key="signin-email"
+                initial={{ opacity: 0, y: 5 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.15, ease: 'easeOut' }}
+                onSubmit={onRequestCode}
+                noValidate
+              >
               <FieldGroup className="gap-5">
                 <Field data-invalid={Boolean(inlineEmailError) || undefined}>
                   <FieldLabel htmlFor="cssda-email">
@@ -242,9 +253,17 @@ export function LoginForm({
                   </>
                 )}
               </FieldGroup>
-            </form>
-          ) : (
-            <form onSubmit={onConfirmCode} noValidate>
+              </motion.form>
+            ) : (
+              <motion.form
+                key="signin-otp"
+                initial={{ opacity: 0, y: 5 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.15, ease: 'easeOut' }}
+                onSubmit={onConfirmCode}
+                noValidate
+              >
               <FieldGroup className="gap-5">
                 {previewCode && (
                   <Alert className="rounded-[var(--radius-control)] border-border bg-surface-muted p-3.5 text-ink">
@@ -327,9 +346,10 @@ export function LoginForm({
                     {t.auth.backButton}
                   </Button>
                 </Field>
-              </FieldGroup>
-            </form>
-          )}
+                </FieldGroup>
+              </motion.form>
+            )}
+          </AnimatePresence>
         </TabsContent>
 
         {/* TAB 2: Sign Up via Microsoft Teams (CSSDA) */}
@@ -372,20 +392,38 @@ export function LoginForm({
                 <ExternalLink className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
               </a>
 
-              <Button
-                type="button"
-                variant="outline"
-                size="default"
-                onClick={() => void handleCopyTeamsLink()}
-                className="w-full"
-              >
-                {copiedTeams ? (
-                  <Check className="h-4 w-4 text-success" strokeWidth={1.75} aria-hidden="true" />
-                ) : (
-                  <Copy className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                )}
-                <span>{t.auth.teamsCopyLink}</span>
-              </Button>
+              <Tooltip content={t.auth.teamsCopyLink}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="default"
+                  onClick={() => void handleCopyTeamsLink()}
+                  className="w-full"
+                >
+                  <motion.span
+                    key={copiedTeams ? 'copied' : 'copy'}
+                    initial={{ scale: 0.72 }}
+                    animate={{ scale: 1 }}
+                    transition={{ type: 'spring', stiffness: 520, damping: 24 }}
+                    className="inline-flex"
+                  >
+                    {copiedTeams ? (
+                      <Check
+                        className="h-4 w-4 text-success"
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <Copy
+                        className="h-4 w-4"
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                      />
+                    )}
+                  </motion.span>
+                  <span>{t.auth.teamsCopyLink}</span>
+                </Button>
+              </Tooltip>
             </div>
 
             <p className="text-center text-xs text-ink-soft">

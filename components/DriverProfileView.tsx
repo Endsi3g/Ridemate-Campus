@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { motion } from 'motion/react';
 import {
   ArrowLeft,
   Award,
@@ -28,6 +29,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorBanner } from '@/components/ui/error-banner';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Tooltip } from '@/components/Tooltip';
 import { getApiClient, type ApiError } from '@/lib/api/client';
 import { formatRideDate, formatRideTime24 } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
@@ -55,6 +57,7 @@ export function DriverProfileView({ driverId }: { driverId: number }) {
   const loading = loadedProfile?.key !== profileKey;
 
   const [rating, setRating] = useState(5);
+  const [hoverRating, setHoverRating] = useState(0);
   const [comment, setComment] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [reviewError, setReviewError] = useState<string | null>(null);
@@ -393,11 +396,20 @@ export function DriverProfileView({ driverId }: { driverId: number }) {
           </p>
         ) : (
           <ul className="space-y-3">
-            {upcomingRides.map((offer) => (
-              <li key={offer.id}>
+            {upcomingRides.map((offer, idx) => (
+              <motion.li
+                key={offer.id}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{
+                  duration: 0.16,
+                  delay: Math.min(idx * 0.03, 0.12),
+                  ease: 'easeOut',
+                }}
+              >
                 <Link
                   href={`/trajets/${offer.id}`}
-                  className="flex flex-wrap items-center justify-between gap-4 rounded-[var(--radius-container)] border border-border bg-surface p-5 transition-colors duration-150 hover:border-brand/50"
+                  className="flex flex-wrap items-center justify-between gap-4 rounded-[var(--radius-container)] border border-border bg-surface p-5 transition-[transform,border-color,box-shadow] duration-150 hover:-translate-y-[1px] hover:border-brand/50 hover:shadow-[var(--shadow-elevated)]"
                 >
                   <div>
                     <p className="font-semibold text-ink">
@@ -418,7 +430,7 @@ export function DriverProfileView({ driverId }: { driverId: number }) {
                     {t.offers.seatsLabel(offer.seats)}
                   </Badge>
                 </Link>
-              </li>
+              </motion.li>
             ))}
           </ul>
         )}
@@ -486,28 +498,42 @@ export function DriverProfileView({ driverId }: { driverId: number }) {
                 className="flex items-center gap-1"
               >
                 {[1, 2, 3, 4, 5].map((starVal) => {
-                  const active = starVal <= rating;
+                  const active = starVal <= (hoverRating || rating);
                   return (
-                    <button
-                      key={starVal}
-                      type="button"
-                      role="radio"
-                      tabIndex={rating === starVal ? 0 : -1}
-                      aria-checked={rating === starVal}
-                      aria-label={`${starVal} / 5`}
-                      onClick={() => setRating(starVal)}
-                      onKeyDown={(e) => handleStarKeyDown(e, starVal)}
-                      className="inline-flex h-11 w-11 items-center justify-center rounded-[var(--radius-control)] transition-colors duration-150 hover:bg-surface-muted"
-                    >
-                      <Star
-                        className={cn(
-                          'h-6 w-6',
-                          active ? 'text-brand' : 'text-border'
-                        )}
-                        fill={active ? 'currentColor' : 'none'}
-                        aria-hidden="true"
-                      />
-                    </button>
+                    <Tooltip key={starVal} content={`${starVal} / 5`}>
+                      <button
+                        type="button"
+                        role="radio"
+                        tabIndex={rating === starVal ? 0 : -1}
+                        aria-checked={rating === starVal}
+                        aria-label={`${starVal} / 5`}
+                        onClick={() => setRating(starVal)}
+                        onMouseEnter={() => setHoverRating(starVal)}
+                        onMouseLeave={() => setHoverRating(0)}
+                        onKeyDown={(e) => handleStarKeyDown(e, starVal)}
+                        className="inline-flex h-11 w-11 items-center justify-center rounded-[var(--radius-control)] transition-colors duration-150 hover:bg-surface-muted active:scale-90"
+                      >
+                        <motion.span
+                          animate={{ scale: active ? 1.1 : 1 }}
+                          whileTap={{ scale: 0.88 }}
+                          transition={{
+                            type: 'spring',
+                            stiffness: 520,
+                            damping: 24,
+                          }}
+                          className="inline-flex"
+                        >
+                          <Star
+                            className={cn(
+                              'h-6 w-6',
+                              active ? 'text-brand' : 'text-border'
+                            )}
+                            fill={active ? 'currentColor' : 'none'}
+                            aria-hidden="true"
+                          />
+                        </motion.span>
+                      </button>
+                    </Tooltip>
                   );
                 })}
               </div>
@@ -559,10 +585,17 @@ export function DriverProfileView({ driverId }: { driverId: number }) {
           />
         ) : (
           <ul className="space-y-4">
-            {profile.reviews.map((rev) => (
-              <li
+            {profile.reviews.map((rev, idx) => (
+              <motion.li
                 key={rev.id}
-                className="rounded-[var(--radius-container)] border border-border bg-surface p-5"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{
+                  duration: 0.16,
+                  delay: Math.min(idx * 0.03, 0.12),
+                  ease: 'easeOut',
+                }}
+                className="rounded-[var(--radius-container)] border border-border bg-surface p-5 transition-[border-color,box-shadow] duration-150 hover:border-brand/40"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
@@ -652,7 +685,7 @@ export function DriverProfileView({ driverId }: { driverId: number }) {
                     </div>
                   )
                 )}
-              </li>
+              </motion.li>
             ))}
           </ul>
         )}

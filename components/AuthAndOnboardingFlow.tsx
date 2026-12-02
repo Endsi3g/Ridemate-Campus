@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { AnimatePresence, motion } from 'motion/react';
 import { CheckCircle2, Search } from 'lucide-react';
 import type {
   VehiclePowertrain,
@@ -498,46 +499,61 @@ export function OnboardingFlowView() {
       )}
 
       <div className="mt-8 space-y-6">
-        {currentStepId === 'role' && (
-          <div className="space-y-4">
-            <h2 className="font-display text-2xl font-semibold text-ink">
-              {t.onboarding.roleTitle}
-            </h2>
-            <p className="text-sm text-ink-soft">{t.onboarding.roleBody}</p>
-            <div role="radiogroup" className="space-y-3">
-              {(['both', 'passenger', 'driver'] as const).map((r) => (
-                <button
-                  key={r}
-                  type="button"
-                  role="radio"
-                  aria-checked={commuteRole === r}
-                  onClick={() => setCommuteRole(r)}
-                  className={cn(
-                    'flex min-h-[72px] w-full flex-col items-start justify-center rounded-[var(--radius-container)] border p-4 text-left transition-colors duration-150',
-                    commuteRole === r
-                      ? 'border-brand bg-brand/10'
-                      : 'border-border bg-surface hover:bg-surface-muted/50'
-                  )}
-                >
-                  <span className="flex items-center gap-2 font-semibold text-ink">
-                    {t.onboarding.roles[r].title}
-                    {r === 'both' && (
-                      <Badge variant="brand">
-                        {t.onboarding.roles.both.recommended}
-                      </Badge>
+        <AnimatePresence mode="wait" initial={false}>
+          {currentStepId === 'role' && (
+            <motion.div
+              key="ob-role"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.15, ease: 'easeOut' }}
+              className="space-y-4"
+            >
+              <h2 className="font-display text-2xl font-semibold text-ink">
+                {t.onboarding.roleTitle}
+              </h2>
+              <p className="text-sm text-ink-soft">{t.onboarding.roleBody}</p>
+              <div role="radiogroup" className="space-y-3">
+                {(['both', 'passenger', 'driver'] as const).map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    role="radio"
+                    aria-checked={commuteRole === r}
+                    onClick={() => setCommuteRole(r)}
+                    className={cn(
+                      'flex min-h-[72px] w-full flex-col items-start justify-center rounded-[var(--radius-container)] border p-4 text-left transition-[transform,border-color,background-color] duration-150 active:scale-[0.98]',
+                      commuteRole === r
+                        ? 'border-brand bg-brand/10'
+                        : 'border-border bg-surface hover:bg-surface-muted/50'
                     )}
-                  </span>
-                  <span className="mt-1 text-sm text-ink-soft">
-                    {t.onboarding.roles[r].desc}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
+                  >
+                    <span className="flex items-center gap-2 font-semibold text-ink">
+                      {t.onboarding.roles[r].title}
+                      {r === 'both' && (
+                        <Badge variant="brand">
+                          {t.onboarding.roles.both.recommended}
+                        </Badge>
+                      )}
+                    </span>
+                    <span className="mt-1 text-sm text-ink-soft">
+                      {t.onboarding.roles[r].desc}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </motion.div>
+          )}
 
-        {currentStepId === 'school' && (
-          <div className="space-y-4">
+          {currentStepId === 'school' && (
+            <motion.div
+              key="ob-school"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.15, ease: 'easeOut' }}
+              className="space-y-4"
+            >
             <h2 className="font-display text-2xl font-semibold text-ink">
               {t.onboarding.schoolTitle}
             </h2>
@@ -614,11 +630,18 @@ export function OnboardingFlowView() {
                 </ul>
               )}
             </div>
-          </div>
+          </motion.div>
         )}
 
         {currentStepId === 'vehicle' && (
-          <div className="space-y-5">
+          <motion.div
+            key="ob-vehicle"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.15, ease: 'easeOut' }}
+            className="space-y-5"
+          >
             <h2 className="font-display text-2xl font-semibold text-ink">
               {t.onboarding.vehicleTitle}
             </h2>
@@ -749,7 +772,7 @@ export function OnboardingFlowView() {
                         )
                       }
                       className={cn(
-                        'min-h-[40px] rounded-[var(--radius-control)] border px-3 text-sm font-medium transition-colors duration-150',
+                        'min-h-[40px] rounded-[var(--radius-control)] border px-3 text-sm font-medium transition-[transform,border-color,background-color,color] duration-150 active:scale-[0.96]',
                         active
                           ? 'border-brand bg-brand/10 text-brand'
                           : 'border-border bg-surface text-ink-soft hover:text-ink'
@@ -761,11 +784,18 @@ export function OnboardingFlowView() {
                 })}
               </div>
             </div>
-          </div>
+          </motion.div>
         )}
 
         {currentStepId === 'profile' && (
-          <div className="space-y-5">
+          <motion.div
+            key="ob-profile"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.15, ease: 'easeOut' }}
+            className="space-y-5"
+          >
             <h2 className="font-display text-2xl font-semibold text-ink">
               {t.onboarding.profileTitle}
             </h2>
@@ -800,8 +830,9 @@ export function OnboardingFlowView() {
                 {t.onboarding.nurturingOptIn}
               </span>
             </label>
-          </div>
+          </motion.div>
         )}
+        </AnimatePresence>
 
         <div className="flex flex-wrap items-center gap-3 border-t border-border pt-6">
           {stepIdx < steps.length - 1 ? (

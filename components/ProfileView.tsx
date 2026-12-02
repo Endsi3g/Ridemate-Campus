@@ -41,6 +41,7 @@ import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
+import { Tooltip } from '@/components/Tooltip';
 import { getApiClient, type ApiError } from '@/lib/api/client';
 import {
   findMatchingSpotCoords,
@@ -359,13 +360,15 @@ function ProfileViewContent({ currentUser }: { currentUser: UserProfile }) {
             </Badge>
           </div>
           {commuteRole !== 'passenger' && (
-            <Link
-              href={`/drivers/${currentUser.id}`}
-              className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-medium text-brand hover:underline"
-            >
-              <span>{t.driver.vehicle.viewPublicDriverProfile}</span>
-              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-            </Link>
+            <Tooltip content={t.driver.vehicle.viewPublicDriverProfile}>
+              <Link
+                href={`/drivers/${currentUser.id}`}
+                className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-medium text-brand hover:underline"
+              >
+                <span>{t.driver.vehicle.viewPublicDriverProfile}</span>
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            </Tooltip>
           )}
         </div>
         <p className="text-base text-ink-soft">{t.profile.subheading}</p>
@@ -487,7 +490,7 @@ function ProfileViewContent({ currentUser }: { currentUser: UserProfile }) {
                   aria-pressed={commuteRole === r}
                   onClick={() => setCommuteRole(r)}
                   className={cn(
-                    'min-h-[44px] rounded-[var(--radius-control)] border px-3 text-sm font-medium transition-colors duration-150',
+                    'min-h-[44px] rounded-[var(--radius-control)] border px-3 text-sm font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.97]',
                     commuteRole === r
                       ? 'border-brand bg-brand/10 text-brand'
                       : 'border-border bg-surface text-ink-soft hover:text-ink'
@@ -512,7 +515,7 @@ function ProfileViewContent({ currentUser }: { currentUser: UserProfile }) {
                     aria-pressed={locale === lang}
                     onClick={() => setLocale(lang)}
                     className={cn(
-                      'min-h-[44px] flex-1 rounded-[var(--radius-control)] border px-3 text-sm font-medium transition-colors duration-150',
+                      'min-h-[44px] flex-1 rounded-[var(--radius-control)] border px-3 text-sm font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.97]',
                       locale === lang
                         ? 'border-brand bg-brand/10 text-brand'
                         : 'border-border bg-surface text-ink-soft hover:text-ink'
@@ -536,7 +539,7 @@ function ProfileViewContent({ currentUser }: { currentUser: UserProfile }) {
                     aria-pressed={theme === mode}
                     onClick={() => setTheme(mode)}
                     className={cn(
-                      'min-h-[44px] flex-1 rounded-[var(--radius-control)] border px-3 text-sm font-medium transition-colors duration-150',
+                      'min-h-[44px] flex-1 rounded-[var(--radius-control)] border px-3 text-sm font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.97]',
                       theme === mode
                         ? 'border-brand bg-brand/10 text-brand'
                         : 'border-border bg-surface text-ink-soft hover:text-ink'
@@ -866,8 +869,8 @@ function ProfileViewContent({ currentUser }: { currentUser: UserProfile }) {
                     aria-pressed={active}
                     onClick={() => toggleAmenity(prefKey)}
                     className={cn(
-                      'min-h-[40px] rounded-[var(--radius-control)] border px-3 text-sm font-medium transition-colors duration-150',
-                      active
+                      'min-h-[40px] rounded-[var(--radius-control)] border px-3 text-sm font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.97]',
+                      preferredAmenities.includes(prefKey)
                         ? 'border-brand bg-brand/10 text-brand'
                         : 'border-border bg-surface text-ink-soft hover:text-ink'
                     )}
@@ -1087,14 +1090,16 @@ function ProfileViewContent({ currentUser }: { currentUser: UserProfile }) {
             {t.profile.exportDataTitle}
           </h3>
           <p className="text-sm text-ink-soft">{t.profile.exportDataDesc}</p>
-          <Button
-            variant="outline"
-            loading={exporting}
-            onClick={() => void handleExportLaw25()}
-          >
-            <Download className="h-4 w-4" aria-hidden="true" />
-            {t.profile.exportDataButton}
-          </Button>
+          <Tooltip content={t.profile.exportDataDesc}>
+            <Button
+              variant="outline"
+              loading={exporting}
+              onClick={() => void handleExportLaw25()}
+            >
+              <Download className="h-4 w-4" aria-hidden="true" />
+              {t.profile.exportDataButton}
+            </Button>
+          </Tooltip>
         </div>
 
         <div className="space-y-3 rounded-[var(--radius-container)] border border-danger/30 bg-surface p-6">
