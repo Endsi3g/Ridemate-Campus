@@ -7,6 +7,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
   Calendar,
+  Check,
   CheckCircle2,
   Clock,
   Info,
@@ -23,6 +24,7 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorBanner } from '@/components/ui/error-banner';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Tooltip } from '@/components/Tooltip';
 import { getApiClient, type ApiError } from '@/lib/api/client';
 import {
   buildDefaultApprovedSpots,
@@ -223,10 +225,20 @@ export function ContactBookingFlow({ offerId }: { offerId: number }) {
   if (createdConversationId !== null) {
     return (
       <div className="mx-auto max-w-[720px] px-4 py-16 sm:px-6">
-        <div className="rounded-[var(--radius-container)] border border-border bg-surface p-8">
-          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-success/15 text-success">
+        <motion.div
+          initial={{ opacity: 0, y: 10, scale: 0.98 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.2, ease: 'easeOut' }}
+          className="rounded-[var(--radius-container)] border border-border bg-surface p-8"
+        >
+          <motion.div
+            initial={{ scale: 0.65 }}
+            animate={{ scale: 1 }}
+            transition={{ type: 'spring', stiffness: 500, damping: 24 }}
+            className="flex h-12 w-12 items-center justify-center rounded-full bg-success/15 text-success"
+          >
             <CheckCircle2 className="h-6 w-6" strokeWidth={1.75} aria-hidden="true" />
-          </div>
+          </motion.div>
           <h1 className="mt-4 font-display text-3xl font-bold text-ink">
             {t.booking.doneTitle}
           </h1>
@@ -252,7 +264,7 @@ export function ContactBookingFlow({ offerId }: { offerId: number }) {
               {t.booking.backToOffersCta}
             </Button>
           </div>
-        </div>
+        </motion.div>
       </div>
     );
   }
@@ -333,10 +345,22 @@ export function ContactBookingFlow({ offerId }: { offerId: number }) {
 
       {/* Compact Ride Summary Context */}
       <div className="mt-6 rounded-[var(--radius-container)] border border-border bg-surface p-5">
-        <p className="text-base font-semibold text-ink">
-          {offer.departure} → {offer.destination}
-        </p>
-        <div className="mt-2 flex flex-wrap items-center gap-4 font-mono text-xs tabular-nums text-ink-soft">
+        <div className="flex items-stretch gap-3">
+          <div className="flex flex-col items-center py-1" aria-hidden="true">
+            <span className="h-2 w-2 rounded-full bg-brand" />
+            <span className="my-1 w-px flex-1 bg-border" />
+            <span className="h-2 w-2 rounded-full border-2 border-brand bg-surface" />
+          </div>
+          <div className="min-w-0 flex-1 space-y-1">
+            <p className="truncate text-sm font-semibold text-ink">
+              {offer.departure}
+            </p>
+            <p className="truncate text-sm font-semibold text-ink">
+              {offer.destination}
+            </p>
+          </div>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-4 border-t border-border pt-3 font-mono text-xs tabular-nums text-ink-soft">
           <span className="inline-flex items-center gap-1">
             <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
             {formatRideDate(offer.departureTime, locale)}
@@ -384,15 +408,17 @@ export function ContactBookingFlow({ offerId }: { offerId: number }) {
               {t.booking.seatsLabel}
             </span>
             <div className="inline-flex items-center gap-4 rounded-[var(--radius-control)] border border-border bg-surface p-2">
-              <Button
-                variant="outline"
-                size="icon"
-                disabled={seatsRequested <= 1}
-                aria-label={t.publish.decreaseSeatsAria}
-                onClick={() => setSeatsRequested((s) => Math.max(1, s - 1))}
-              >
-                <Minus className="h-4 w-4" aria-hidden="true" />
-              </Button>
+              <Tooltip content={t.publish.decreaseSeatsAria}>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  disabled={seatsRequested <= 1}
+                  aria-label={t.publish.decreaseSeatsAria}
+                  onClick={() => setSeatsRequested((s) => Math.max(1, s - 1))}
+                >
+                  <Minus className="h-4 w-4" aria-hidden="true" />
+                </Button>
+              </Tooltip>
               <span className="min-w-[84px] overflow-hidden text-center font-mono text-base font-semibold tabular-nums text-ink">
                 <AnimatePresence mode="popLayout" initial={false}>
                   <motion.span
@@ -407,17 +433,19 @@ export function ContactBookingFlow({ offerId }: { offerId: number }) {
                   </motion.span>
                 </AnimatePresence>
               </span>
-              <Button
-                variant="outline"
-                size="icon"
-                disabled={seatsRequested >= maxSeats}
-                aria-label={t.publish.increaseSeatsAria}
-                onClick={() =>
-                  setSeatsRequested((s) => Math.min(maxSeats, s + 1))
-                }
-              >
-                <Plus className="h-4 w-4" aria-hidden="true" />
-              </Button>
+              <Tooltip content={t.publish.increaseSeatsAria}>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  disabled={seatsRequested >= maxSeats}
+                  aria-label={t.publish.increaseSeatsAria}
+                  onClick={() =>
+                    setSeatsRequested((s) => Math.min(maxSeats, s + 1))
+                  }
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                </Button>
+              </Tooltip>
             </div>
           </div>
 
@@ -450,36 +478,53 @@ export function ContactBookingFlow({ offerId }: { offerId: number }) {
                       )}
                       aria-hidden="true"
                     />
-                    <span>{opt.label}</span>
+                    <span className="min-w-0 flex-1">{opt.label}</span>
+                    {checked && (
+                      <Check
+                        className="ml-auto h-4 w-4 shrink-0 text-brand"
+                        aria-hidden="true"
+                      />
+                    )}
                   </button>
                 );
               })}
             </div>
 
-            {spotId === 'custom' && (
-              <div className="space-y-2 pt-2">
-                <label
-                  htmlFor="booking-custom-spot"
-                  className="block text-sm font-medium text-ink"
+            <AnimatePresence initial={false}>
+              {spotId === 'custom' && (
+                <motion.div
+                  key="custom-spot-input"
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 0, height: 0 }}
+                  transition={{ duration: 0.16, ease: 'easeOut' }}
+                  className="overflow-hidden"
                 >
-                  {t.booking.customSpotLabel}
-                </label>
-                <input
-                  id="booking-custom-spot"
-                  type="text"
-                  value={customSpot}
-                  onChange={(e) => setCustomSpot(e.target.value)}
-                  onBlur={() => setCustomSpotTouched(true)}
-                  placeholder={t.booking.customSpotPlaceholder}
-                  className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-surface px-4 text-sm text-ink"
-                />
-                {customSpotTouched && customSpot.trim().length < 3 && (
-                  <p role="alert" className="text-xs font-medium text-danger">
-                    {t.publish.errors.departure_required}
-                  </p>
-                )}
-              </div>
-            )}
+                  <div className="space-y-2 pt-2">
+                    <label
+                      htmlFor="booking-custom-spot"
+                      className="block text-sm font-medium text-ink"
+                    >
+                      {t.booking.customSpotLabel}
+                    </label>
+                    <input
+                      id="booking-custom-spot"
+                      type="text"
+                      value={customSpot}
+                      onChange={(e) => setCustomSpot(e.target.value)}
+                      onBlur={() => setCustomSpotTouched(true)}
+                      placeholder={t.booking.customSpotPlaceholder}
+                      className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-surface px-4 text-sm text-ink"
+                    />
+                    {customSpotTouched && customSpot.trim().length < 3 && (
+                      <p role="alert" className="text-xs font-medium text-danger">
+                        {t.publish.errors.departure_required}
+                      </p>
+                    )}
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </fieldset>
 
           {/* Message to Driver */}

@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import Markdown from 'react-markdown';
 import {
   ArrowLeft,
@@ -12,6 +12,7 @@ import {
   Calendar,
   CalendarPlus,
   Car,
+  ChevronRight,
   Clock,
   ExternalLink,
   Flag,
@@ -484,9 +485,11 @@ export function OfferDetail({ offerId }: { offerId: number }) {
             </Badge>
           )}
           {offer.returnOfferId && (
-            <Link href={`/trajets/${offer.returnOfferId}`}>
-              <Badge variant="brand">{t.offers.roundTripBadge}</Badge>
-            </Link>
+            <Tooltip content={t.offers.roundTripBadge}>
+              <Link href={`/trajets/${offer.returnOfferId}`}>
+                <Badge variant="brand">{t.offers.roundTripBadge}</Badge>
+              </Link>
+            </Tooltip>
           )}
         </div>
 
@@ -527,13 +530,15 @@ export function OfferDetail({ offerId }: { offerId: number }) {
 
           {isOwnOffer && offer.status !== 'expired' && (
             <>
-              <Button
-                variant="outline"
-                onClick={() => router.push(`/my-offers/${offer.id}/live`)}
-              >
-                <Navigation className="h-4 w-4 text-brand" strokeWidth={1.75} aria-hidden="true" />
-                {t.driver.commandCenter.nextDepartureLiveCta}
-              </Button>
+              <Tooltip content={t.driver.commandCenter.nextDepartureLiveCta}>
+                <Button
+                  variant="outline"
+                  onClick={() => router.push(`/my-offers/${offer.id}/live`)}
+                >
+                  <Navigation className="h-4 w-4 text-brand" strokeWidth={1.75} aria-hidden="true" />
+                  {t.driver.commandCenter.nextDepartureLiveCta}
+                </Button>
+              </Tooltip>
               <Button
                 variant="outline"
                 loading={statusBusy}
@@ -674,7 +679,7 @@ export function OfferDetail({ offerId }: { offerId: number }) {
           </h2>
           <Link
             href={`/drivers/${offer.author.id}`}
-            className="flex items-center gap-4 rounded-[var(--radius-container)] border border-border bg-surface p-4 transition-colors duration-150 hover:border-brand/50"
+            className="group flex items-center gap-4 rounded-[var(--radius-container)] border border-border bg-surface p-4 transition-[transform,border-color,box-shadow] duration-150 hover:-translate-y-[1px] hover:border-brand/40 hover:shadow-[var(--shadow-elevated)] active:scale-[0.99]"
           >
             <span
               className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-surface-muted font-display text-lg font-bold text-ink"
@@ -707,6 +712,11 @@ export function OfferDetail({ offerId }: { offerId: number }) {
                 </p>
               )}
             </div>
+            <ChevronRight
+              className="h-4 w-4 shrink-0 text-ink-soft transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-brand"
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
           </Link>
 
           <div className="space-y-2 pt-2">
@@ -798,35 +808,51 @@ export function OfferDetail({ offerId }: { offerId: number }) {
             />
           )}
 
-          {spotsResult && (
-            <div className="space-y-3 rounded-[var(--radius-container)] border border-border bg-surface p-4">
-              <div className="prose prose-sm max-w-none text-ink dark:prose-invert">
-                <Markdown>{spotsResult.text}</Markdown>
-              </div>
-              {spotsResult.places.length > 0 && (
-                <div className="border-t border-border pt-3">
-                  <p className="text-xs font-semibold uppercase tracking-[0.05em] text-ink-soft">
-                    {t.grounding.mapsLinksLabel}
-                  </p>
-                  <ul className="mt-2 space-y-1">
-                    {spotsResult.places.map((p) => (
-                      <li key={p.uri}>
-                        <a
-                          href={p.uri}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 text-sm text-brand hover:underline"
-                        >
-                          {p.title}
-                          <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                        </a>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
+          {spotsLoading && !spotsResult && (
+            <div className="space-y-2.5 rounded-[var(--radius-container)] border border-border bg-surface p-4">
+              <Skeleton className="h-4 w-3/4" />
+              <Skeleton className="h-4 w-1/2" />
             </div>
           )}
+
+          <AnimatePresence mode="wait" initial={false}>
+            {spotsResult && (
+              <motion.div
+                key={`spots-${offer.id}`}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.18, ease: 'easeOut' }}
+                className="space-y-3 rounded-[var(--radius-container)] border border-border bg-surface p-4"
+              >
+                <div className="prose prose-sm max-w-none text-ink dark:prose-invert">
+                  <Markdown>{spotsResult.text}</Markdown>
+                </div>
+                {spotsResult.places.length > 0 && (
+                  <div className="border-t border-border pt-3">
+                    <p className="text-xs font-semibold uppercase tracking-[0.05em] text-ink-soft">
+                      {t.grounding.mapsLinksLabel}
+                    </p>
+                    <ul className="mt-2 space-y-1">
+                      {spotsResult.places.map((p) => (
+                        <li key={p.uri}>
+                          <a
+                            href={p.uri}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 text-sm text-brand hover:underline"
+                          >
+                            {p.title}
+                            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
 
         {/* Transit & Quebec SAAQ Rules */}
@@ -875,35 +901,51 @@ export function OfferDetail({ offerId }: { offerId: number }) {
             />
           )}
 
-          {infoResult && (
-            <div className="space-y-3 rounded-[var(--radius-container)] border border-border bg-surface p-4">
-              <div className="prose prose-sm max-w-none text-ink dark:prose-invert">
-                <Markdown>{infoResult.text}</Markdown>
-              </div>
-              {infoResult.sources.length > 0 && (
-                <div className="border-t border-border pt-3">
-                  <p className="text-xs font-semibold uppercase tracking-[0.05em] text-ink-soft">
-                    {t.grounding.sourcesLabel}
-                  </p>
-                  <ul className="mt-2 space-y-1">
-                    {infoResult.sources.map((src) => (
-                      <li key={src.uri}>
-                        <a
-                          href={src.uri}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 text-sm text-brand hover:underline"
-                        >
-                          {src.title}
-                          <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                        </a>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
+          {infoLoading && !infoResult && (
+            <div className="space-y-2.5 rounded-[var(--radius-container)] border border-border bg-surface p-4">
+              <Skeleton className="h-4 w-4/5" />
+              <Skeleton className="h-4 w-2/3" />
             </div>
           )}
+
+          <AnimatePresence mode="wait" initial={false}>
+            {infoResult && (
+              <motion.div
+                key={`info-${infoMode ?? 'none'}`}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.18, ease: 'easeOut' }}
+                className="space-y-3 rounded-[var(--radius-container)] border border-border bg-surface p-4"
+              >
+                <div className="prose prose-sm max-w-none text-ink dark:prose-invert">
+                  <Markdown>{infoResult.text}</Markdown>
+                </div>
+                {infoResult.sources.length > 0 && (
+                  <div className="border-t border-border pt-3">
+                    <p className="text-xs font-semibold uppercase tracking-[0.05em] text-ink-soft">
+                      {t.grounding.sourcesLabel}
+                    </p>
+                    <ul className="mt-2 space-y-1">
+                      {infoResult.sources.map((src) => (
+                        <li key={src.uri}>
+                          <a
+                            href={src.uri}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 text-sm text-brand hover:underline"
+                          >
+                            {src.title}
+                            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       </section>
 
@@ -914,7 +956,7 @@ export function OfferDetail({ offerId }: { offerId: number }) {
           <div className="flex flex-wrap items-center gap-3">
             <Link
               href={`/report?type=offer&targetId=${offer.id}&authorId=${offer.authorId}&authorName=${encodeURIComponent(offer.author.firstName)}&next=${encodeURIComponent(`/trajets/${offer.id}`)}`}
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-[var(--radius-control)] border border-border px-3 text-sm font-medium text-ink-soft transition-colors duration-150 hover:bg-surface-muted hover:text-ink"
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-[var(--radius-control)] border border-border px-3 text-sm font-medium text-ink-soft transition-[transform,background-color,color] duration-150 hover:bg-surface-muted hover:text-ink active:scale-[0.98]"
             >
               <Flag className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
               {t.offers.reportOffer}

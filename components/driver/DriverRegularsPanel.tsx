@@ -6,6 +6,7 @@ import { useThemeLocale } from '@/components/providers/ThemeLocaleProvider';
 import { useRideMateStore } from '@/components/providers/RideMateStoreProvider';
 import { useToast } from '@/components/providers/ToastProvider';
 import { Button } from '@/components/ui/button';
+import { Tooltip } from '@/components/Tooltip';
 import { getApiClient, type ApiError } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 
@@ -103,7 +104,7 @@ export function DriverRegularsPanel() {
                     void handleToggleAuto(reg.passengerId, reg.autoAccept)
                   }
                   className={cn(
-                    'inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-control)] border px-3 text-xs font-medium transition-colors duration-150',
+                    'inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-control)] border px-3 text-xs font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.96]',
                     reg.autoAccept
                       ? 'border-brand bg-brand/10 text-brand'
                       : 'border-border bg-surface text-ink-soft hover:text-ink'
@@ -113,16 +114,18 @@ export function DriverRegularsPanel() {
                   {t.driver.reputation.autoAcceptLabel}
                 </button>
 
-                <Button
-                  variant="ghost"
-                  size="compact"
-                  loading={busyKey === `del-${reg.passengerId}`}
-                  disabled={busyKey !== null}
-                  onClick={() => void handleRemove(reg.passengerId)}
-                >
-                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  {t.driver.reputation.removeRegularCta}
-                </Button>
+                <Tooltip content={t.driver.reputation.removeRegularCta}>
+                  <Button
+                    variant="ghost"
+                    size="compact"
+                    loading={busyKey === `del-${reg.passengerId}`}
+                    disabled={busyKey !== null}
+                    onClick={() => void handleRemove(reg.passengerId)}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    {t.driver.reputation.removeRegularCta}
+                  </Button>
+                </Tooltip>
               </div>
             </li>
           ))}

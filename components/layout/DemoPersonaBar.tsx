@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   Activity,
   ChevronDown,
@@ -25,6 +26,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
+import { Tooltip } from '@/components/Tooltip';
 import { cn } from '@/lib/utils';
 
 const PERSONAS: DemoPersonaId[] = ['alex', 'camille', 'nadia', 'admin', 'guest'];
@@ -95,77 +97,89 @@ export function DemoPersonaBar() {
         </div>
 
         <div className="flex items-center gap-1.5">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setDrawerOpen((prev) => !prev)}
-            aria-expanded={drawerOpen}
-            className="text-xs"
-          >
-            <SlidersHorizontal
-              className="h-3.5 w-3.5"
-              strokeWidth={1.75}
-              aria-hidden="true"
-            />
-            <span className="hidden sm:inline">{t.demo.resilienceToggle}</span>
-            {(resilience.offlineMode ||
-              resilience.failNextRequest ||
-              resilience.latencyMs > 0) && (
-              <span
-                className="h-2 w-2 rounded-full bg-warning"
+          <Tooltip content={t.demo.resilienceToggle}>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setDrawerOpen((prev) => !prev)}
+              aria-expanded={drawerOpen}
+              className="text-xs"
+            >
+              <SlidersHorizontal
+                className="h-3.5 w-3.5"
+                strokeWidth={1.75}
                 aria-hidden="true"
               />
-            )}
-            {drawerOpen ? (
-              <ChevronUp className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-            ) : (
-              <ChevronDown className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-            )}
-          </Button>
+              <span className="hidden sm:inline">{t.demo.resilienceToggle}</span>
+              {(resilience.offlineMode ||
+                resilience.failNextRequest ||
+                resilience.latencyMs > 0) && (
+                <span
+                  className="h-2 w-2 rounded-full bg-warning"
+                  aria-hidden="true"
+                />
+              )}
+              {drawerOpen ? (
+                <ChevronUp className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+              )}
+            </Button>
+          </Tooltip>
 
           <Separator orientation="vertical" className="h-4" />
 
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => void resetDemoData()}
-            className="text-xs"
-          >
-            <RotateCcw
-              className="h-3.5 w-3.5"
-              strokeWidth={1.75}
-              aria-hidden="true"
-            />
-            <span className="hidden sm:inline">{t.demo.resetData}</span>
-          </Button>
+          <Tooltip content={t.demo.resetData}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void resetDemoData()}
+              className="text-xs"
+            >
+              <RotateCcw
+                className="h-3.5 w-3.5"
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+              <span className="hidden sm:inline">{t.demo.resetData}</span>
+            </Button>
+          </Tooltip>
         </div>
       </div>
 
-      {drawerOpen && (
-        <div className="border-t border-border bg-surface">
-          <div className="grid grid-cols-1 gap-6 px-4 py-4 sm:px-6 lg:grid-cols-2">
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-semibold uppercase tracking-[0.05em] text-ink-soft">
-                  {t.demo.latencyLabel}
-                </span>
-                {([0, 300, 1200] as const).map((ms) => (
-                  <button
-                    key={ms}
-                    type="button"
-                    aria-pressed={resilience.latencyMs === ms}
-                    onClick={() => updateResilience({ latencyMs: ms })}
-                    className={cn(
-                      'min-h-[32px] rounded-[var(--radius-control)] border px-2.5 text-xs font-mono font-medium transition-colors duration-150',
-                      resilience.latencyMs === ms
-                        ? 'border-brand bg-brand/10 text-brand'
-                        : 'border-border bg-surface text-ink-soft hover:text-ink'
-                    )}
-                  >
-                    {ms} ms
-                  </button>
-                ))}
-              </div>
+      <AnimatePresence initial={false}>
+        {drawerOpen && (
+          <motion.div
+            key="resilience-drawer"
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.18, ease: 'easeOut' }}
+            className="overflow-hidden border-t border-border bg-surface"
+          >
+            <div className="grid grid-cols-1 gap-6 px-4 py-4 sm:px-6 lg:grid-cols-2">
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-semibold uppercase tracking-[0.05em] text-ink-soft">
+                    {t.demo.latencyLabel}
+                  </span>
+                  {([0, 300, 1200] as const).map((ms) => (
+                    <button
+                      key={ms}
+                      type="button"
+                      aria-pressed={resilience.latencyMs === ms}
+                      onClick={() => updateResilience({ latencyMs: ms })}
+                      className={cn(
+                        'min-h-[32px] rounded-[var(--radius-control)] border px-2.5 text-xs font-mono font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.96]',
+                        resilience.latencyMs === ms
+                          ? 'border-brand bg-brand/10 text-brand'
+                          : 'border-border bg-surface text-ink-soft hover:text-ink'
+                      )}
+                    >
+                      {ms} ms
+                    </button>
+                  ))}
+                </div>
 
               <div className="flex flex-wrap items-center gap-4">
                 <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-ink">
@@ -224,10 +238,11 @@ export function DemoPersonaBar() {
                   </ul>
                 )}
               </div>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
   Check,
@@ -47,6 +48,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Tooltip } from '@/components/Tooltip';
 import { getApiClient, type ApiError } from '@/lib/api/client';
 import { fetchRealRoadRoute } from '@/lib/route-client';
 import {
@@ -515,13 +517,15 @@ export function DriverLiveCockpit({ offerId }: { offerId: number }) {
         {/* Floating Top Guidance Bar + Exit + 1-Tap Security Shield */}
         <div className="pointer-events-none absolute inset-x-3 top-3 z-20 mx-auto max-w-2xl space-y-2">
           <div className="pointer-events-auto flex items-center gap-2 rounded-[var(--radius-container)] border border-border bg-surface/95 px-3 py-2.5 shadow-[var(--shadow-elevated)] backdrop-blur-sm">
-            <Link
-              href="/my-offers"
-              aria-label={t.driver.live.exitLiveCta}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-border bg-bg text-ink hover:bg-surface-muted"
-            >
-              <ArrowLeft className="h-5 w-5" aria-hidden="true" />
-            </Link>
+            <Tooltip content={t.driver.live.exitLiveCta}>
+              <Link
+                href="/my-offers"
+                aria-label={t.driver.live.exitLiveCta}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-border bg-bg text-ink transition-[transform,background-color] duration-150 hover:bg-surface-muted active:scale-[0.97]"
+              >
+                <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+              </Link>
+            </Tooltip>
 
             <div className="min-w-0 flex-1">
               <p className="text-xs font-semibold uppercase tracking-[0.05em] text-brand">
@@ -529,9 +533,18 @@ export function DriverLiveCockpit({ offerId }: { offerId: number }) {
                   ? t.driver.live.headToCampusLabel
                   : t.driver.live.nextStopLabel}
               </p>
-              <p className="truncate text-sm font-semibold text-ink">
-                {headingTargetLabel}
-              </p>
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.p
+                  key={headingTargetLabel}
+                  initial={{ opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.15 }}
+                  className="truncate text-sm font-semibold text-ink"
+                >
+                  {headingTargetLabel}
+                </motion.p>
+              </AnimatePresence>
               <p className="font-mono text-xs tabular-nums text-ink-soft">
                 {formatRideTime24(offer.departureTime, locale)}
                 {route
@@ -541,26 +554,35 @@ export function DriverLiveCockpit({ offerId }: { offerId: number }) {
             </div>
 
             {/* 44px Security Shield Button */}
-            <button
-              type="button"
-              aria-label={t.driver.live.shieldAria}
-              onClick={() => setShieldOpen(true)}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border bg-surface-muted text-ink transition-colors duration-150 hover:border-brand hover:text-brand focus-visible:outline-2 focus-visible:outline-brand"
-            >
-              <Shield className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
-            </button>
+            <Tooltip content={t.driver.live.shieldAria}>
+              <button
+                type="button"
+                aria-label={t.driver.live.shieldAria}
+                onClick={() => setShieldOpen(true)}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border bg-surface-muted text-ink transition-[transform,background-color,border-color,color] duration-150 hover:border-brand hover:text-brand active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-brand"
+              >
+                <Shield className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+              </button>
+            </Tooltip>
           </div>
 
           {/* Honest Offline Queue Banner */}
-          {(isOffline || queuedCount > 0) && (
-            <div
-              role="status"
-              className="pointer-events-auto flex items-center gap-2 rounded-[var(--radius-control)] border border-warning/50 bg-surface/95 px-3.5 py-2 text-xs font-medium text-ink shadow-[var(--shadow-elevated)]"
-            >
-              <WifiOff className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
-              <span>{t.driver.live.offlineBanner(queuedCount)}</span>
-            </div>
-          )}
+          <AnimatePresence initial={false}>
+            {(isOffline || queuedCount > 0) && (
+              <motion.div
+                key="offline-queue-banner"
+                initial={{ opacity: 0, y: -4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.16, ease: 'easeOut' }}
+                role="status"
+                className="pointer-events-auto flex items-center gap-2 rounded-[var(--radius-control)] border border-warning/50 bg-surface/95 px-3.5 py-2 text-xs font-medium text-ink shadow-[var(--shadow-elevated)]"
+              >
+                <WifiOff className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+                <span>{t.driver.live.offlineBanner(queuedCount)}</span>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           {conflicts.length > 0 && (
             <div className="pointer-events-auto">
@@ -595,17 +617,28 @@ export function DriverLiveCockpit({ offerId }: { offerId: number }) {
         {/* Sheet Header / Detent Switcher */}
         <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
           <div className="flex items-center gap-2">
-            <Badge
-              variant={
-                currentPhase === 'completed'
-                  ? 'success'
-                  : currentPhase === 'scheduled'
-                    ? 'neutral'
-                    : 'brand'
-              }
-            >
-              {t.driver.live.phaseLabels[currentPhase]}
-            </Badge>
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.span
+                key={currentPhase}
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.9 }}
+                transition={{ duration: 0.15 }}
+                className="inline-flex"
+              >
+                <Badge
+                  variant={
+                    currentPhase === 'completed'
+                      ? 'success'
+                      : currentPhase === 'scheduled'
+                        ? 'neutral'
+                        : 'brand'
+                  }
+                >
+                  {t.driver.live.phaseLabels[currentPhase]}
+                </Badge>
+              </motion.span>
+            </AnimatePresence>
             {currentPhase === 'boarding' && (
               <span className="inline-flex items-center gap-1 font-mono text-xs font-semibold tabular-nums text-ink-soft">
                 <Clock className="h-3.5 w-3.5 text-brand" aria-hidden="true" />
@@ -617,30 +650,38 @@ export function DriverLiveCockpit({ offerId }: { offerId: number }) {
           </div>
 
           <div className="flex items-center gap-1">
-            <button
-              type="button"
-              aria-label={
+            <Tooltip
+              content={
                 detent === 'expanded'
                   ? t.driver.live.sheetCollapseAria
                   : t.driver.live.sheetExpandAria
               }
-              onClick={() =>
-                setDetent((d) =>
-                  d === 'collapsed'
-                    ? 'half'
-                    : d === 'half'
-                      ? 'expanded'
-                      : 'collapsed'
-                )
-              }
-              className="flex h-11 w-11 items-center justify-center rounded-[var(--radius-control)] text-ink-soft hover:bg-surface-muted hover:text-ink"
             >
-              {detent === 'expanded' ? (
-                <ChevronDown className="h-5 w-5" aria-hidden="true" />
-              ) : (
-                <ChevronUp className="h-5 w-5" aria-hidden="true" />
-              )}
-            </button>
+              <button
+                type="button"
+                aria-label={
+                  detent === 'expanded'
+                    ? t.driver.live.sheetCollapseAria
+                    : t.driver.live.sheetExpandAria
+                }
+                onClick={() =>
+                  setDetent((d) =>
+                    d === 'collapsed'
+                      ? 'half'
+                      : d === 'half'
+                        ? 'expanded'
+                        : 'collapsed'
+                  )
+                }
+                className="flex h-11 w-11 items-center justify-center rounded-[var(--radius-control)] text-ink-soft transition-[transform,background-color,color] duration-150 hover:bg-surface-muted hover:text-ink active:scale-[0.95]"
+              >
+                {detent === 'expanded' ? (
+                  <ChevronDown className="h-5 w-5" aria-hidden="true" />
+                ) : (
+                  <ChevronUp className="h-5 w-5" aria-hidden="true" />
+                )}
+              </button>
+            </Tooltip>
           </div>
         </div>
 
@@ -662,7 +703,7 @@ export function DriverLiveCockpit({ offerId }: { offerId: number }) {
                   )}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-control)] border border-border bg-surface-muted px-3 text-sm font-semibold text-ink transition-colors duration-150 hover:border-brand/50 hover:bg-bg"
+                  className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-control)] border border-border bg-surface-muted px-3 text-sm font-semibold text-ink transition-[transform,background-color,border-color] duration-150 hover:border-brand/50 hover:bg-bg active:scale-[0.97]"
                 >
                   <WazeLogo className="h-4 w-4 shrink-0" />
                   <span className="truncate">{t.driver.live.openWaze}</span>
@@ -677,7 +718,7 @@ export function DriverLiveCockpit({ offerId }: { offerId: number }) {
                   )}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-control)] border border-border bg-surface-muted px-3 text-sm font-semibold text-ink transition-colors duration-150 hover:border-brand/50 hover:bg-bg"
+                  className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-control)] border border-border bg-surface-muted px-3 text-sm font-semibold text-ink transition-[transform,background-color,border-color] duration-150 hover:border-brand/50 hover:bg-bg active:scale-[0.97]"
                 >
                   <GoogleMapsLogo className="h-4 w-4 shrink-0" />
                   <span className="truncate">{t.driver.live.openGoogleMaps}</span>

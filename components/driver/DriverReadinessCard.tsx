@@ -2,6 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
+import { motion } from 'motion/react';
 import {
   CheckCircle2,
   Circle,
@@ -14,7 +15,6 @@ import { computeDriverReadiness } from '@/lib/ridemate-rules';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Progress } from '@/components/ui/progress';
 import { cn } from '@/lib/utils';
 
 export function DriverReadinessCard({
@@ -64,7 +64,20 @@ export function DriverReadinessCard({
       </CardHeader>
 
       <CardContent className="space-y-4">
-        <Progress value={Math.min(100, Math.max(0, report.score))} />
+        <div
+          role="progressbar"
+          aria-valuenow={report.score}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          className="h-2 w-full overflow-hidden rounded-full bg-surface-muted"
+        >
+          <motion.div
+            className="h-full rounded-full bg-brand"
+            initial={false}
+            animate={{ width: `${Math.min(100, Math.max(0, report.score))}%` }}
+            transition={{ duration: 0.24, ease: 'easeOut' }}
+          />
+        </div>
 
         {needsWinterNotice && (
           <Alert className="rounded-[var(--radius-control)] border-warning/35 bg-warning/10 p-3 text-ink">
@@ -86,11 +99,18 @@ export function DriverReadinessCard({
               <div className="flex min-h-[44px] items-center justify-between gap-3 py-2">
                 <span className="flex items-center gap-2.5 text-sm text-ink">
                   {item.done ? (
-                    <CheckCircle2
-                      className="h-4 w-4 shrink-0 text-success"
-                      strokeWidth={1.75}
-                      aria-hidden="true"
-                    />
+                    <motion.span
+                      initial={{ scale: 0.7 }}
+                      animate={{ scale: 1 }}
+                      transition={{ type: 'spring', stiffness: 520, damping: 24 }}
+                      className="inline-flex shrink-0"
+                    >
+                      <CheckCircle2
+                        className="h-4 w-4 shrink-0 text-success"
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                      />
+                    </motion.span>
                   ) : (
                     <Circle
                       className="h-4 w-4 shrink-0 text-ink-soft"
@@ -120,7 +140,7 @@ export function DriverReadinessCard({
                   <button
                     type="button"
                     onClick={() => onSelectItem(item.key)}
-                    className="w-full rounded-[var(--radius-control)] px-1 text-left transition-colors duration-150 hover:bg-surface-muted/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                    className="w-full rounded-[var(--radius-control)] px-1 text-left transition-[transform,background-color] duration-150 hover:bg-surface-muted/60 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
                   >
                     {content}
                   </button>

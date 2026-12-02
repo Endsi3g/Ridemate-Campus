@@ -127,7 +127,7 @@ export function DriverBroadcastSheet({
               key={chip}
               type="button"
               onClick={() => setMessage(chip)}
-              className="min-h-[40px] rounded-[var(--radius-control)] border border-border bg-surface px-3 py-1.5 text-left text-xs font-medium text-ink transition-colors duration-150 hover:border-brand/50 hover:bg-surface-muted"
+              className="min-h-[40px] rounded-[var(--radius-control)] border border-border bg-surface px-3 py-1.5 text-left text-xs font-medium text-ink transition-[transform,background-color,border-color] duration-150 hover:border-brand/50 hover:bg-surface-muted active:scale-[0.96]"
             >
               {chip}
             </button>

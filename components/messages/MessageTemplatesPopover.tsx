@@ -85,7 +85,7 @@ export function MessageTemplatesPopover({
                             onInsert(item);
                             setOpen(false);
                           }}
-                          className="min-w-0 flex-1 rounded px-2 py-1.5 text-left text-xs leading-snug text-ink hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          className="min-w-0 flex-1 rounded px-2 py-1.5 text-left text-xs leading-snug text-ink transition-[transform,color] duration-150 hover:text-brand active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                           {item}
                         </button>
@@ -99,7 +99,7 @@ export function MessageTemplatesPopover({
                             onSendNow(item);
                             setOpen(false);
                           }}
-                          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[calc(var(--radius-control)-4px)] bg-brand/10 text-brand transition-colors duration-150 hover:bg-brand hover:text-brand-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[calc(var(--radius-control)-4px)] bg-brand/10 text-brand transition-[transform,background-color,color] duration-150 hover:bg-brand hover:text-brand-fg active:scale-[0.92] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                           <Send
                             className="h-3.5 w-3.5"

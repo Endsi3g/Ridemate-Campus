@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { Calendar, Clock, Search, Send, Users } from 'lucide-react';
+import { Calendar, Check, Clock, Search, Send, Users } from 'lucide-react';
 import type { RideOffer } from '@/components/types';
 import { useThemeLocale } from '@/components/providers/ThemeLocaleProvider';
 import { useRideMateStore } from '@/components/providers/RideMateStoreProvider';
@@ -246,7 +246,7 @@ export function NewMessageDialog({
                         type="button"
                         onClick={() => handleSelectOffer(offer)}
                         className={cn(
-                          'flex w-full items-start gap-2.5 rounded-[calc(var(--radius-control)-4px)] px-2.5 py-2 text-left transition-colors duration-150',
+                          'flex w-full items-start gap-2.5 rounded-[calc(var(--radius-control)-4px)] px-2.5 py-2 text-left transition-[transform,background-color] duration-150 active:scale-[0.98]',
                           active
                             ? 'bg-brand/10 text-ink'
                             : 'hover:bg-surface-muted'
@@ -268,10 +268,18 @@ export function NewMessageDialog({
                             <span className="truncate text-xs font-semibold text-ink">
                               {offer.author.firstName} · {offer.author.schoolName}
                             </span>
-                            <Badge variant="neutral" className="shrink-0">
-                              <Users className="h-3 w-3" aria-hidden="true" />
-                              {offer.seats}
-                            </Badge>
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              {active && (
+                                <Check
+                                  className="h-3.5 w-3.5 shrink-0 text-brand"
+                                  aria-hidden="true"
+                                />
+                              )}
+                              <Badge variant="neutral" className="shrink-0">
+                                <Users className="h-3 w-3" aria-hidden="true" />
+                                {offer.seats}
+                              </Badge>
+                            </div>
                           </div>
                           <p className="mt-0.5 truncate text-xs text-ink-soft">
                             {offer.departure} → {offer.destination}
@@ -318,7 +326,7 @@ export function NewMessageDialog({
                     key={preset.key}
                     type="button"
                     onClick={() => applyOfferPreset(selectedOffer, preset.key)}
-                    className="h-7 rounded-full border border-border bg-bg px-2.5 text-[11px] font-medium text-ink-soft transition-colors duration-150 hover:border-brand/50 hover:text-ink"
+                    className="h-7 rounded-full border border-border bg-bg px-2.5 text-[11px] font-medium text-ink-soft transition-[transform,border-color,color] duration-150 hover:border-brand/50 hover:text-ink active:scale-[0.96]"
                   >
                     {preset.label}
                   </button>

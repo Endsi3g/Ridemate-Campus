@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -75,10 +76,20 @@ export function SafetyReportFlow() {
   if (caseRef) {
     return (
       <div className="mx-auto max-w-[720px] px-4 py-16 sm:px-6">
-        <div className="rounded-[var(--radius-container)] border border-border bg-surface p-8">
-          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-success/15 text-success">
+        <motion.div
+          initial={{ opacity: 0, y: 10, scale: 0.98 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.2, ease: 'easeOut' }}
+          className="rounded-[var(--radius-container)] border border-border bg-surface p-8"
+        >
+          <motion.div
+            initial={{ scale: 0.65 }}
+            animate={{ scale: 1 }}
+            transition={{ type: 'spring', stiffness: 500, damping: 24 }}
+            className="flex h-12 w-12 items-center justify-center rounded-full bg-success/15 text-success"
+          >
             <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
-          </div>
+          </motion.div>
           <h1 className="mt-4 font-display text-3xl font-bold text-ink">
             {t.report.doneTitle}
           </h1>
@@ -96,7 +107,7 @@ export function SafetyReportFlow() {
               {t.report.backToAppCta}
             </Button>
           </div>
-        </div>
+        </motion.div>
       </div>
     );
   }
@@ -186,7 +197,7 @@ export function SafetyReportFlow() {
                   aria-checked={checked}
                   onClick={() => setReason(r)}
                   className={cn(
-                    'flex min-h-[48px] w-full items-center gap-3 rounded-[var(--radius-control)] border px-4 py-3 text-left text-sm transition-colors duration-150',
+                    'flex min-h-[48px] w-full items-center gap-3 rounded-[var(--radius-control)] border px-4 py-3 text-left text-sm transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.99]',
                     checked
                       ? 'border-brand bg-brand/10 font-medium text-ink'
                       : 'border-border bg-surface text-ink-soft hover:text-ink'
@@ -206,21 +217,32 @@ export function SafetyReportFlow() {
           </div>
         </fieldset>
 
-        {isUrgent && (
-          <div
-            role="note"
-            className="flex items-start gap-3 rounded-[var(--radius-container)] border border-danger/35 bg-danger/8 p-4 text-sm text-ink"
-          >
-            <PhoneCall
-              className="mt-0.5 h-5 w-5 shrink-0 text-danger"
-              aria-hidden="true"
-            />
-            <div>
-              <p className="font-semibold">{t.report.emergencyTitle}</p>
-              <p className="mt-1 text-ink-soft">{t.report.emergencyBody}</p>
-            </div>
-          </div>
-        )}
+        <AnimatePresence initial={false}>
+          {isUrgent && (
+            <motion.div
+              key="urgent-callout"
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: 0.18, ease: 'easeOut' }}
+              className="overflow-hidden"
+            >
+              <div
+                role="note"
+                className="flex items-start gap-3 rounded-[var(--radius-container)] border border-danger/35 bg-danger/8 p-4 text-sm text-ink"
+              >
+                <PhoneCall
+                  className="mt-0.5 h-5 w-5 shrink-0 text-danger"
+                  aria-hidden="true"
+                />
+                <div>
+                  <p className="font-semibold">{t.report.emergencyTitle}</p>
+                  <p className="mt-1 text-ink-soft">{t.report.emergencyBody}</p>
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         <div className="space-y-2">
           <div className="flex items-baseline justify-between">
@@ -230,8 +252,8 @@ export function SafetyReportFlow() {
             >
               {t.report.detailsLabel}
             </label>
-            <span className="text-xs text-ink-soft">
-              {t.common.optionalTag}
+            <span className="font-mono text-xs tabular-nums text-ink-soft">
+              {t.common.optionalTag} · {500 - details.length}
             </span>
           </div>
           <textarea

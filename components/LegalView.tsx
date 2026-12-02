@@ -3,11 +3,13 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, Printer } from 'lucide-react';
 import { useThemeLocale } from '@/components/providers/ThemeLocaleProvider';
 import { useRideMateStore } from '@/components/providers/RideMateStoreProvider';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tooltip } from '@/components/Tooltip';
 
 export function LegalView() {
   const searchParams = useSearchParams();
@@ -34,14 +36,16 @@ export function LegalView() {
           {t.legal.backToApp}
         </Link>
 
-        <Button
-          variant="outline"
-          size="compact"
-          onClick={() => typeof window !== 'undefined' && window.print()}
-        >
-          <Printer className="h-4 w-4" aria-hidden="true" />
-          {t.legal.printButton}
-        </Button>
+        <Tooltip content={t.legal.printButton}>
+          <Button
+            variant="outline"
+            size="compact"
+            onClick={() => typeof window !== 'undefined' && window.print()}
+          >
+            <Printer className="h-4 w-4" aria-hidden="true" />
+            {t.legal.printButton}
+          </Button>
+        </Tooltip>
       </div>
 
       <Tabs
@@ -61,7 +65,16 @@ export function LegalView() {
         </TabsList>
       </Tabs>
 
-      <article role="tabpanel" className="mt-8 space-y-6">
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.article
+          key={tab}
+          role="tabpanel"
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -4 }}
+          transition={{ duration: 0.15, ease: 'easeOut' }}
+          className="mt-8 space-y-6"
+        >
         <header className="space-y-2 border-b border-border pb-6">
           <h1 className="font-display text-3xl font-bold text-ink">
             {tab === 'terms' ? t.legal.termsTitle : t.legal.privacyTitle}
@@ -183,7 +196,8 @@ export function LegalView() {
             </p>
           </div>
         )}
-      </article>
+        </motion.article>
+      </AnimatePresence>
     </div>
   );
 }

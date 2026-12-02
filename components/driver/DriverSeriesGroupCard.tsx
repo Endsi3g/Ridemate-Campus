@@ -9,6 +9,7 @@ import { useAnalytics } from '@/components/providers/AnalyticsProvider';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { Tooltip } from '@/components/Tooltip';
 import { getApiClient, type ApiError } from '@/lib/api/client';
 import { formatRideDate, formatRideTime24 } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
@@ -80,7 +81,7 @@ export function DriverSeriesGroupCard({
   };
 
   return (
-    <li className="space-y-4 rounded-[var(--radius-container)] border border-border bg-surface p-6">
+    <li className="space-y-4 rounded-[var(--radius-container)] border border-border bg-surface p-6 transition-[transform,border-color,box-shadow] duration-150 hover:border-brand/30 hover:shadow-[var(--shadow-elevated)]">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -133,7 +134,7 @@ export function DriverSeriesGroupCard({
                 aria-pressed={scope === s}
                 onClick={() => setScope(s)}
                 className={cn(
-                  'min-h-[44px] rounded-[var(--radius-control)] border px-3 text-xs font-medium transition-colors duration-150',
+                  'min-h-[44px] rounded-[var(--radius-control)] border px-3 text-xs font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.96]',
                   scope === s
                     ? 'border-brand bg-brand/10 text-brand'
                     : 'border-border bg-surface text-ink-soft hover:text-ink'
@@ -147,37 +148,43 @@ export function DriverSeriesGroupCard({
 
         <div className="flex flex-wrap items-center gap-2">
           {!isAnyPaused ? (
-            <Button
-              variant="outline"
-              size="compact"
-              loading={busyAction === 'pause'}
-              disabled={busyAction !== null}
-              onClick={() => void runSeriesAction('pause')}
-            >
-              <Pause className="h-3.5 w-3.5" aria-hidden="true" />
-              {t.driver.commandCenter.seriesPauseCta}
-            </Button>
+            <Tooltip content={t.driver.commandCenter.seriesPauseCta}>
+              <Button
+                variant="outline"
+                size="compact"
+                loading={busyAction === 'pause'}
+                disabled={busyAction !== null}
+                onClick={() => void runSeriesAction('pause')}
+              >
+                <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+                {t.driver.commandCenter.seriesPauseCta}
+              </Button>
+            </Tooltip>
           ) : (
-            <Button
-              variant="outline"
-              size="compact"
-              loading={busyAction === 'resume'}
-              disabled={busyAction !== null}
-              onClick={() => void runSeriesAction('resume')}
-            >
-              <Play className="h-3.5 w-3.5" aria-hidden="true" />
-              {t.driver.commandCenter.seriesResumeCta}
-            </Button>
+            <Tooltip content={t.driver.commandCenter.seriesResumeCta}>
+              <Button
+                variant="outline"
+                size="compact"
+                loading={busyAction === 'resume'}
+                disabled={busyAction !== null}
+                onClick={() => void runSeriesAction('resume')}
+              >
+                <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                {t.driver.commandCenter.seriesResumeCta}
+              </Button>
+            </Tooltip>
           )}
-          <Button
-            variant="destructiveOutline"
-            size="compact"
-            disabled={busyAction !== null}
-            onClick={() => setCancelConfirmOpen(true)}
-          >
-            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-            {t.driver.commandCenter.seriesCancelCta}
-          </Button>
+          <Tooltip content={t.driver.commandCenter.seriesCancelCta}>
+            <Button
+              variant="destructiveOutline"
+              size="compact"
+              disabled={busyAction !== null}
+              onClick={() => setCancelConfirmOpen(true)}
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              {t.driver.commandCenter.seriesCancelCta}
+            </Button>
+          </Tooltip>
         </div>
       </div>
 

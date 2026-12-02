@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   Check,
   Leaf,
@@ -23,6 +24,7 @@ import {
 import { ErrorBanner } from '@/components/ui/error-banner';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
+import { Tooltip } from '@/components/Tooltip';
 import { getApiClient, type ApiError } from '@/lib/api/client';
 import {
   computeCo2SavedKg,
@@ -85,6 +87,9 @@ export function DriverRideClosureModal({
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [hoverRatingByBooking, setHoverRatingByBooking] = useState<
+    Record<number, number>
+  >({});
 
   const onboardBookings = useMemo(
     () => acceptedBookings.filter((b) => onboardIds.includes(b.id)),
@@ -200,6 +205,14 @@ export function DriverRideClosureModal({
           <DialogTitle className="font-display text-2xl font-bold text-ink">
             {t.driver.closure.title}
           </DialogTitle>
+          <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-surface-muted">
+            <motion.div
+              className="h-full rounded-full bg-brand"
+              initial={false}
+              animate={{ width: `${(step / 3) * 100}%` }}
+              transition={{ duration: 0.22, ease: 'easeOut' }}
+            />
+          </div>
         </DialogHeader>
 
         {errorMsg && (
@@ -209,83 +222,105 @@ export function DriverRideClosureModal({
           />
         )}
 
-        {/* STEP 1 — Confirm Presence */}
-        {step === 1 && (
-          <div className="space-y-4">
-            <div className="space-y-1">
-              <h3 className="text-base font-semibold text-ink">
-                {t.driver.closure.step1Title}
-              </h3>
-              <p className="text-sm text-ink-soft">
-                {t.driver.closure.step1Body}
-              </p>
-            </div>
+        <AnimatePresence mode="wait" initial={false}>
+          {/* STEP 1 — Confirm Presence */}
+          {step === 1 && (
+            <motion.div
+              key="closure-step-1"
+              initial={{ opacity: 0, x: 10 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -10 }}
+              transition={{ duration: 0.15, ease: 'easeOut' }}
+              className="space-y-4"
+            >
+              <div className="space-y-1">
+                <h3 className="text-base font-semibold text-ink">
+                  {t.driver.closure.step1Title}
+                </h3>
+                <p className="text-sm text-ink-soft">
+                  {t.driver.closure.step1Body}
+                </p>
+              </div>
 
-            {acceptedBookings.length === 0 ? (
-              <p className="rounded-[var(--radius-control)] bg-surface-muted p-4 text-sm text-ink-soft">
-                {t.driver.commandCenter.manifestEmpty}
-              </p>
-            ) : (
-              <ul className="space-y-2">
-                {acceptedBookings.map((b) => {
-                  const checked = onboardIds.includes(b.id);
-                  return (
-                    <li key={b.id}>
-                      <button
-                        type="button"
-                        aria-pressed={checked}
-                        onClick={() => toggleOnboard(b.id)}
-                        className={cn(
-                          'flex min-h-[52px] w-full items-center justify-between gap-3 rounded-[var(--radius-control)] border px-4 py-3 text-left transition-colors duration-150',
-                          checked
-                            ? 'border-brand bg-brand/10 text-ink'
-                            : 'border-border bg-surface text-ink-soft'
-                        )}
-                      >
-                        <div>
-                          <p className="text-sm font-semibold text-ink">
-                            {b.passenger.firstName}
-                          </p>
-                          <p className="text-xs text-ink-soft">
-                            {t.driver.incomingSheet.seatsLabel(
-                              b.seatsRequested
-                            )}{' '}
-                            · {b.meetingSpotLabel}
-                          </p>
-                        </div>
-                        <span
+              {acceptedBookings.length === 0 ? (
+                <p className="rounded-[var(--radius-control)] bg-surface-muted p-4 text-sm text-ink-soft">
+                  {t.driver.commandCenter.manifestEmpty}
+                </p>
+              ) : (
+                <ul className="space-y-2">
+                  {acceptedBookings.map((b) => {
+                    const checked = onboardIds.includes(b.id);
+                    return (
+                      <li key={b.id}>
+                        <button
+                          type="button"
+                          aria-pressed={checked}
+                          onClick={() => toggleOnboard(b.id)}
                           className={cn(
-                            'flex h-6 w-6 items-center justify-center rounded-full border',
+                            'flex min-h-[52px] w-full items-center justify-between gap-3 rounded-[var(--radius-control)] border px-4 py-3 text-left transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.98]',
                             checked
-                              ? 'border-brand bg-brand text-brand-fg'
-                              : 'border-border bg-surface'
+                              ? 'border-brand bg-brand/10 text-ink'
+                              : 'border-border bg-surface text-ink-soft'
                           )}
                         >
-                          {checked && (
-                            <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                          )}
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
+                          <div>
+                            <p className="text-sm font-semibold text-ink">
+                              {b.passenger.firstName}
+                            </p>
+                            <p className="text-xs text-ink-soft">
+                              {t.driver.incomingSheet.seatsLabel(
+                                b.seatsRequested
+                              )}{' '}
+                              · {b.meetingSpotLabel}
+                            </p>
+                          </div>
+                          <span
+                            className={cn(
+                              'flex h-6 w-6 items-center justify-center rounded-full border transition-colors duration-150',
+                              checked
+                                ? 'border-brand bg-brand text-brand-fg'
+                                : 'border-border bg-surface'
+                            )}
+                          >
+                            {checked && (
+                              <motion.span
+                                initial={{ scale: 0.6 }}
+                                animate={{ scale: 1 }}
+                                transition={{ type: 'spring', stiffness: 540, damping: 24 }}
+                                className="inline-flex"
+                              >
+                                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                              </motion.span>
+                            )}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
 
-            <Button
-              variant="primary"
-              size="touch"
-              className="min-h-[52px] w-full"
-              onClick={() => setStep(2)}
+              <Button
+                variant="primary"
+                size="touch"
+                className="min-h-[52px] w-full"
+                onClick={() => setStep(2)}
+              >
+                {t.publish.nextButton}
+              </Button>
+            </motion.div>
+          )}
+
+          {/* STEP 2 — Impact Summary (0 $) */}
+          {step === 2 && (
+            <motion.div
+              key="closure-step-2"
+              initial={{ opacity: 0, x: 10 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -10 }}
+              transition={{ duration: 0.15, ease: 'easeOut' }}
+              className="space-y-5"
             >
-              {t.publish.nextButton}
-            </Button>
-          </div>
-        )}
-
-        {/* STEP 2 — Impact Summary (0 $) */}
-        {step === 2 && (
-          <div className="space-y-5">
             <div className="space-y-1">
               <h3 className="text-base font-semibold text-ink">
                 {t.driver.closure.step2Title}
@@ -349,12 +384,19 @@ export function DriverRideClosureModal({
                 {t.common.back}
               </Button>
             </div>
-          </div>
+          </motion.div>
         )}
 
         {/* STEP 3 — Quick 1-Tap Passenger Ratings & Regulars */}
         {step === 3 && (
-          <div className="space-y-5">
+          <motion.div
+            key="closure-step-3"
+            initial={{ opacity: 0, x: 10 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -10 }}
+            transition={{ duration: 0.15, ease: 'easeOut' }}
+            className="space-y-5"
+          >
             <div className="space-y-1">
               <h3 className="text-base font-semibold text-ink">
                 {t.driver.closure.step3Title}
@@ -372,6 +414,7 @@ export function DriverRideClosureModal({
                   comment: '',
                   addAsRegular: false,
                 };
+                const hoveredStar = hoverRatingByBooking[b.id] ?? 0;
                 return (
                   <div
                     key={b.id}
@@ -383,28 +426,55 @@ export function DriverRideClosureModal({
                       )}
                     </p>
 
-                    <div className="flex items-center gap-1">
-                      {[1, 2, 3, 4, 5].map((star) => (
-                        <button
-                          key={star}
-                          type="button"
-                          aria-label={`${star} / 5`}
-                          aria-pressed={fb.rating === star}
-                          onClick={() => updateFeedback(b.id, { rating: star })}
-                          className="flex h-11 w-11 items-center justify-center rounded-[var(--radius-control)] transition-colors duration-150 hover:bg-surface-muted"
-                        >
-                          <Star
-                            className={cn(
-                              'h-6 w-6',
-                              star <= fb.rating
-                                ? 'text-brand'
-                                : 'text-ink-soft/40'
-                            )}
-                            fill={star <= fb.rating ? 'currentColor' : 'none'}
-                            aria-hidden="true"
-                          />
-                        </button>
-                      ))}
+                    <div
+                      className="flex items-center gap-1"
+                      onMouseLeave={() =>
+                        setHoverRatingByBooking((prev) => ({
+                          ...prev,
+                          [b.id]: 0,
+                        }))
+                      }
+                    >
+                      {[1, 2, 3, 4, 5].map((star) => {
+                        const activeStar = star <= (hoveredStar || fb.rating);
+                        return (
+                          <Tooltip key={star} content={`${star} / 5`}>
+                            <motion.button
+                              type="button"
+                              aria-label={`${star} / 5`}
+                              aria-pressed={fb.rating === star}
+                              whileTap={{ scale: 0.88 }}
+                              onMouseEnter={() =>
+                                setHoverRatingByBooking((prev) => ({
+                                  ...prev,
+                                  [b.id]: star,
+                                }))
+                              }
+                              onClick={() => updateFeedback(b.id, { rating: star })}
+                              className="flex h-11 w-11 items-center justify-center rounded-[var(--radius-control)] transition-colors duration-150 hover:bg-surface-muted"
+                            >
+                              <motion.span
+                                animate={{ scale: activeStar ? 1.1 : 1 }}
+                                transition={{
+                                  type: 'spring',
+                                  stiffness: 500,
+                                  damping: 22,
+                                }}
+                                className="inline-flex"
+                              >
+                                <Star
+                                  className={cn(
+                                    'h-6 w-6 transition-colors duration-150',
+                                    activeStar ? 'text-brand' : 'text-ink-soft/40'
+                                  )}
+                                  fill={activeStar ? 'currentColor' : 'none'}
+                                  aria-hidden="true"
+                                />
+                              </motion.span>
+                            </motion.button>
+                          </Tooltip>
+                        );
+                      })}
                     </div>
 
                     <div className="flex flex-wrap gap-2">
@@ -417,7 +487,7 @@ export function DriverRideClosureModal({
                             aria-pressed={selected}
                             onClick={() => toggleTag(b.id, tag)}
                             className={cn(
-                              'min-h-[40px] rounded-[var(--radius-control)] border px-3 text-xs font-medium transition-colors duration-150',
+                              'min-h-[40px] rounded-[var(--radius-control)] border px-3 text-xs font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.96]',
                               selected
                                 ? 'border-brand bg-brand/10 text-brand'
                                 : 'border-border bg-surface text-ink-soft hover:text-ink'
@@ -491,8 +561,9 @@ export function DriverRideClosureModal({
                 </Button>
               </div>
             </div>
-          </div>
+          </motion.div>
         )}
+        </AnimatePresence>
       </DialogContent>
     </Dialog>
   );

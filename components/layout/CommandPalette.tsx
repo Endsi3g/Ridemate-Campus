@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   BarChart3,
@@ -42,18 +42,80 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   const router = useRouter();
   const { t, theme, toggleTheme, toggleLocale, locale } = useThemeLocale();
   const { schools, currentUser } = useRideMateStore();
+  const gChordTimerRef = useRef<number | null>(null);
+  const waitingForGRef = useRef(false);
 
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        if (!currentUser) return;
-        e.preventDefault();
-        onOpenChange(!open);
+    const clearChord = () => {
+      waitingForGRef.current = false;
+      if (gChordTimerRef.current !== null) {
+        window.clearTimeout(gChordTimerRef.current);
+        gChordTimerRef.current = null;
       }
     };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const lower = e.key.toLowerCase();
+      if ((e.metaKey || e.ctrlKey) && lower === 'k') {
+        if (!currentUser) return;
+        e.preventDefault();
+        clearChord();
+        onOpenChange(!open);
+        return;
+      }
+
+      if (!currentUser || open || e.metaKey || e.ctrlKey || e.altKey) return;
+
+      const target = e.target as HTMLElement | null;
+      const activeEl = document.activeElement as HTMLElement | null;
+      const isEditable = (el: HTMLElement | null) =>
+        Boolean(
+          el &&
+            (el.tagName === 'INPUT' ||
+              el.tagName === 'TEXTAREA' ||
+              el.tagName === 'SELECT' ||
+              el.isContentEditable)
+        );
+      if (isEditable(target) || isEditable(activeEl)) return;
+
+      if (waitingForGRef.current) {
+        clearChord();
+        const routeMap: Record<string, string> = {
+          h: '/',
+          r: '/trajets',
+          m: '/messages',
+          f: '/favorites',
+          p: '/planner',
+        };
+        const dest = routeMap[lower];
+        if (dest) {
+          e.preventDefault();
+          router.push(dest);
+        }
+        return;
+      }
+
+      if (lower === 'g') {
+        waitingForGRef.current = true;
+        if (gChordTimerRef.current !== null) {
+          window.clearTimeout(gChordTimerRef.current);
+        }
+        gChordTimerRef.current = window.setTimeout(() => {
+          waitingForGRef.current = false;
+          gChordTimerRef.current = null;
+        }, 700);
+      } else if (lower === 'n') {
+        e.preventDefault();
+        router.push('/publish');
+      }
+    };
+
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onOpenChange, currentUser]);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      clearChord();
+    };
+  }, [open, onOpenChange, currentUser, router]);
 
   const go = (href: string) => {
     onOpenChange(false);
@@ -86,6 +148,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
             <CommandItem onSelect={() => go('/planner')}>
               <MapIcon className="h-4 w-4" strokeWidth={1.75} />
               <span>{t.nav.planner}</span>
+              <CommandShortcut>G P</CommandShortcut>
             </CommandItem>
             <CommandItem onSelect={() => go('/publish')}>
               <PlusCircle className="h-4 w-4" strokeWidth={1.75} />
@@ -103,10 +166,12 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
             <CommandItem onSelect={() => go('/favorites')}>
               <Bookmark className="h-4 w-4" strokeWidth={1.75} />
               <span>{t.nav.favorites}</span>
+              <CommandShortcut>G F</CommandShortcut>
             </CommandItem>
             <CommandItem onSelect={() => go('/messages')}>
               <MessageSquare className="h-4 w-4" strokeWidth={1.75} />
               <span>{t.nav.messages}</span>
+              <CommandShortcut>G M</CommandShortcut>
             </CommandItem>
             <CommandItem onSelect={() => go('/profile')}>
               <User className="h-4 w-4" strokeWidth={1.75} />

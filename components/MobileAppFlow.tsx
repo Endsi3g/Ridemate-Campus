@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useSyncExternalStore } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Check, Copy, Download, Info } from 'lucide-react';
 import { useThemeLocale } from '@/components/providers/ThemeLocaleProvider';
 import { useToast } from '@/components/providers/ToastProvider';
@@ -12,6 +13,7 @@ import {
   SafariLogo,
 } from '@/components/BrandLogos';
 import { Button } from '@/components/ui/button';
+import { Tooltip } from '@/components/Tooltip';
 import { cn } from '@/lib/utils';
 
 const subscribeNoop = () => () => {};
@@ -72,19 +74,41 @@ export function MobileAppFlow() {
           </h2>
           <p className="mt-1 text-sm text-ink-soft">{t.install.qrSubtitle}</p>
           <p className="mt-2 font-mono text-xs text-ink-soft">{shareUrl}</p>
-          <Button
-            variant="outline"
-            size="compact"
-            onClick={() => void handleCopy()}
-            className="mt-4"
-          >
-            {copied ? (
-              <Check className="h-4 w-4 text-success" aria-hidden="true" />
-            ) : (
-              <Copy className="h-4 w-4" aria-hidden="true" />
-            )}
-            {t.install.copyLinkButton}
-          </Button>
+          <Tooltip content={t.install.copyLinkButton}>
+            <Button
+              variant="outline"
+              size="compact"
+              onClick={() => void handleCopy()}
+              className="mt-4"
+            >
+              <AnimatePresence mode="wait" initial={false}>
+                {copied ? (
+                  <motion.span
+                    key="copied-icon"
+                    initial={{ scale: 0.7 }}
+                    animate={{ scale: 1 }}
+                    exit={{ scale: 0.7 }}
+                    transition={{ type: 'spring', stiffness: 520, damping: 24 }}
+                    className="inline-flex"
+                  >
+                    <Check className="h-4 w-4 text-success" aria-hidden="true" />
+                  </motion.span>
+                ) : (
+                  <motion.span
+                    key="copy-icon"
+                    initial={{ scale: 0.85 }}
+                    animate={{ scale: 1 }}
+                    exit={{ scale: 0.85 }}
+                    transition={{ duration: 0.12 }}
+                    className="inline-flex"
+                  >
+                    <Copy className="h-4 w-4" aria-hidden="true" />
+                  </motion.span>
+                )}
+              </AnimatePresence>
+              {t.install.copyLinkButton}
+            </Button>
+          </Tooltip>
         </div>
 
         {/* Platform Guide (Accessible Tablist) */}
@@ -118,7 +142,7 @@ export function MobileAppFlow() {
               aria-selected={tab === 'ios'}
               onClick={() => setManualTab('ios')}
               className={cn(
-                'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[var(--radius-control)] px-3 text-sm font-medium transition-colors duration-150',
+                'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[var(--radius-control)] px-3 text-sm font-medium transition-[transform,background-color,color] duration-150 active:scale-[0.97]',
                 tab === 'ios'
                   ? 'bg-brand text-brand-fg'
                   : 'text-ink-soft hover:bg-surface-muted hover:text-ink'
@@ -133,7 +157,7 @@ export function MobileAppFlow() {
               aria-selected={tab === 'android'}
               onClick={() => setManualTab('android')}
               className={cn(
-                'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[var(--radius-control)] px-3 text-sm font-medium transition-colors duration-150',
+                'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[var(--radius-control)] px-3 text-sm font-medium transition-[transform,background-color,color] duration-150 active:scale-[0.97]',
                 tab === 'android'
                   ? 'bg-brand text-brand-fg'
                   : 'text-ink-soft hover:bg-surface-muted hover:text-ink'
@@ -145,18 +169,28 @@ export function MobileAppFlow() {
             </button>
           </div>
 
-          <ol role="tabpanel" className="space-y-4">
-            {steps.map((stepText, idx) => (
-              <li key={idx} className="flex items-start gap-3">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-surface-muted font-mono text-xs font-semibold text-ink">
-                  {idx + 1}
-                </span>
-                <p className="pt-0.5 text-base leading-relaxed text-ink">
-                  {stepText}
-                </p>
-              </li>
-            ))}
-          </ol>
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.ol
+              key={tab}
+              role="tabpanel"
+              initial={{ opacity: 0, y: 5 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.15, ease: 'easeOut' }}
+              className="space-y-4"
+            >
+              {steps.map((stepText, idx) => (
+                <li key={idx} className="flex items-start gap-3">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-surface-muted font-mono text-xs font-semibold text-ink">
+                    {idx + 1}
+                  </span>
+                  <p className="pt-0.5 text-base leading-relaxed text-ink">
+                    {stepText}
+                  </p>
+                </li>
+              ))}
+            </motion.ol>
+          </AnimatePresence>
 
           <div className="flex items-start gap-3 rounded-[var(--radius-control)] border border-border bg-surface-muted p-4 text-sm text-ink-soft">
             <Info className="mt-0.5 h-4 w-4 shrink-0 text-ink" aria-hidden="true" />

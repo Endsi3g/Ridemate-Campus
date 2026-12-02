@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   Check,
   CheckCircle2,
@@ -134,16 +135,27 @@ export function BookingStatusCard({
       <div className="flex flex-wrap items-start justify-between gap-2.5">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant={statusVariant}>
-              {booking.status === 'pending' && (
-                <Clock className="h-3 w-3" aria-hidden="true" />
-              )}
-              {(booking.status === 'accepted' ||
-                booking.status === 'completed') && (
-                <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-              )}
-              {t.booking.statusBadge[booking.status]}
-            </Badge>
+            <AnimatePresence mode="popLayout" initial={false}>
+              <motion.span
+                key={booking.status}
+                initial={{ opacity: 0, scale: 0.88 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.88 }}
+                transition={{ duration: 0.16, ease: 'easeOut' }}
+                className="inline-flex"
+              >
+                <Badge variant={statusVariant}>
+                  {booking.status === 'pending' && (
+                    <Clock className="h-3 w-3" aria-hidden="true" />
+                  )}
+                  {(booking.status === 'accepted' ||
+                    booking.status === 'completed') && (
+                    <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                  )}
+                  {t.booking.statusBadge[booking.status]}
+                </Badge>
+              </motion.span>
+            </AnimatePresence>
             <span className="inline-flex items-center gap-1 font-mono text-xs text-ink-soft">
               <Users className="h-3.5 w-3.5" aria-hidden="true" />
               {t.booking.seatsRequestedLabel(booking.seatsRequested)}
@@ -233,7 +245,7 @@ export function BookingStatusCard({
             !booking.reviewedByPassenger && (
               <Link
                 href={`/drivers/${booking.driverId}?bookingId=${booking.id}`}
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[var(--radius-control)] bg-brand px-3 text-xs font-medium text-brand-fg transition-colors duration-150 hover:bg-brand-hover"
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[var(--radius-control)] bg-brand px-3 text-xs font-medium text-brand-fg transition-[transform,background-color] duration-150 hover:bg-brand-hover active:scale-[0.97]"
               >
                 <Star className="h-3.5 w-3.5" aria-hidden="true" />
                 {t.booking.leaveReviewButton}

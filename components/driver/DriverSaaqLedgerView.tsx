@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
   Car,
@@ -34,6 +35,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tooltip } from '@/components/Tooltip';
 import { getApiClient, type ApiError } from '@/lib/api/client';
 import {
   buildDriverLedgerCsv,
@@ -181,7 +183,7 @@ export function DriverSaaqLedgerView() {
   };
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:py-8">
+    <div className="w-full px-4 py-6 sm:px-6 lg:py-8">
       <Link
         href="/my-offers"
         className="inline-flex min-h-[40px] items-center gap-2 text-sm font-medium text-ink-soft hover:text-ink"
@@ -199,24 +201,28 @@ export function DriverSaaqLedgerView() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="primary"
-            size="default"
-            disabled={entries.length === 0}
-            onClick={handleExportCsv}
-          >
-            <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
-            {t.driver.ledger.exportCsvCta}
-          </Button>
-          <Button
-            variant="outline"
-            size="default"
-            disabled={entries.length === 0}
-            onClick={handleExportJson}
-          >
-            <Download className="h-4 w-4" aria-hidden="true" />
-            {t.driver.ledger.exportJsonCta}
-          </Button>
+          <Tooltip content={t.driver.ledger.exportCsvCta}>
+            <Button
+              variant="primary"
+              size="default"
+              disabled={entries.length === 0}
+              onClick={handleExportCsv}
+            >
+              <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
+              {t.driver.ledger.exportCsvCta}
+            </Button>
+          </Tooltip>
+          <Tooltip content={t.driver.ledger.exportJsonCta}>
+            <Button
+              variant="outline"
+              size="default"
+              disabled={entries.length === 0}
+              onClick={handleExportJson}
+            >
+              <Download className="h-4 w-4" aria-hidden="true" />
+              {t.driver.ledger.exportJsonCta}
+            </Button>
+          </Tooltip>
         </div>
       </header>
 
@@ -243,50 +249,94 @@ export function DriverSaaqLedgerView() {
 
       {/* 4 Zero-Dollar Tabular KPIs (Linear/Vercel precision) */}
       <dl className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <Card className="rounded-[var(--radius-container)] border border-border bg-surface shadow-none">
+        <Card className="rounded-[var(--radius-container)] border border-border bg-surface shadow-none transition-[transform,border-color,box-shadow] duration-150 hover:-translate-y-[1px] hover:border-brand/30 hover:shadow-[var(--shadow-elevated)]">
           <CardContent className="p-4">
             <dt className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.05em] text-ink-soft">
               <Car className="h-3.5 w-3.5 text-brand" aria-hidden="true" />
               {t.driver.ledger.kpiRides}
             </dt>
             <dd className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-ink">
-              {summary.totalRides}
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.span
+                  key={period}
+                  initial={{ opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.14 }}
+                  className="inline-block"
+                >
+                  {summary.totalRides}
+                </motion.span>
+              </AnimatePresence>
             </dd>
           </CardContent>
         </Card>
 
-        <Card className="rounded-[var(--radius-container)] border border-border bg-surface shadow-none">
+        <Card className="rounded-[var(--radius-container)] border border-border bg-surface shadow-none transition-[transform,border-color,box-shadow] duration-150 hover:-translate-y-[1px] hover:border-brand/30 hover:shadow-[var(--shadow-elevated)]">
           <CardContent className="p-4">
             <dt className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.05em] text-ink-soft">
               <Route className="h-3.5 w-3.5 text-brand" aria-hidden="true" />
               {t.driver.ledger.kpiKm}
             </dt>
             <dd className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-ink">
-              {summary.totalKm} {t.common.kmUnit}
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.span
+                  key={period}
+                  initial={{ opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.14 }}
+                  className="inline-block"
+                >
+                  {summary.totalKm} {t.common.kmUnit}
+                </motion.span>
+              </AnimatePresence>
             </dd>
           </CardContent>
         </Card>
 
-        <Card className="rounded-[var(--radius-container)] border border-border bg-surface shadow-none">
+        <Card className="rounded-[var(--radius-container)] border border-border bg-surface shadow-none transition-[transform,border-color,box-shadow] duration-150 hover:-translate-y-[1px] hover:border-brand/30 hover:shadow-[var(--shadow-elevated)]">
           <CardContent className="p-4">
             <dt className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.05em] text-ink-soft">
               <Leaf className="h-3.5 w-3.5 text-success" aria-hidden="true" />
               {t.driver.ledger.kpiCo2}
             </dt>
             <dd className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-ink">
-              {summary.totalCo2Kg} kg
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.span
+                  key={period}
+                  initial={{ opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.14 }}
+                  className="inline-block"
+                >
+                  {summary.totalCo2Kg} kg
+                </motion.span>
+              </AnimatePresence>
             </dd>
           </CardContent>
         </Card>
 
-        <Card className="rounded-[var(--radius-container)] border border-border bg-surface shadow-none">
+        <Card className="rounded-[var(--radius-container)] border border-border bg-surface shadow-none transition-[transform,border-color,box-shadow] duration-150 hover:-translate-y-[1px] hover:border-brand/30 hover:shadow-[var(--shadow-elevated)]">
           <CardContent className="p-4">
             <dt className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.05em] text-ink-soft">
               <Users className="h-3.5 w-3.5 text-brand" aria-hidden="true" />
               {t.driver.ledger.kpiOccupancy}
             </dt>
             <dd className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-ink">
-              {summary.avgOccupancyPct}%
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.span
+                  key={period}
+                  initial={{ opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.14 }}
+                  className="inline-block"
+                >
+                  {summary.avgOccupancyPct}%
+                </motion.span>
+              </AnimatePresence>
             </dd>
           </CardContent>
         </Card>
@@ -303,7 +353,15 @@ export function DriverSaaqLedgerView() {
 
       {/* Completed Rides Impact Table (Desktop) + Cards (Mobile) */}
       <div className="mt-6">
-        {loading ? (
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={`${period}-${loading ? 'loading' : entries.length}`}
+            initial={{ opacity: 0, y: 5 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.16, ease: 'easeOut' }}
+          >
+            {loading ? (
           <div className="space-y-3">
             <Skeleton className="h-16 w-full" />
             <Skeleton className="h-16 w-full" />
@@ -407,6 +465,8 @@ export function DriverSaaqLedgerView() {
             </ul>
           </>
         )}
+          </motion.div>
+        </AnimatePresence>
       </div>
     </div>
   );

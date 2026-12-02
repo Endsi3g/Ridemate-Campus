@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   Check,
   Clock,
@@ -212,112 +213,128 @@ export function DriverIncomingRequestSheet({
           />
         )}
 
-        {!decliningStep ? (
-          <div className="space-y-3 pt-2">
-            {/* Primary 52px Thumb-Zone Accept Action */}
-            <Button
-              variant="primary"
-              size="touch"
-              className="min-h-[52px] w-full text-base"
-              loading={busyAction === 'accept'}
-              disabled={busyAction !== null}
-              onClick={() => void handleAccept()}
+        <AnimatePresence mode="wait" initial={false}>
+          {!decliningStep ? (
+            <motion.div
+              key="accept-actions"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.15, ease: 'easeOut' }}
+              className="space-y-3 pt-2"
             >
-              <Check className="h-5 w-5" aria-hidden="true" />
-              {t.driver.incomingSheet.acceptCta}
-            </Button>
+              {/* Primary 52px Thumb-Zone Accept Action */}
+              <Button
+                variant="primary"
+                size="touch"
+                className="min-h-[52px] w-full text-base"
+                loading={busyAction === 'accept'}
+                disabled={busyAction !== null}
+                onClick={() => void handleAccept()}
+              >
+                <Check className="h-5 w-5" aria-hidden="true" />
+                {t.driver.incomingSheet.acceptCta}
+              </Button>
 
-            <div className="grid grid-cols-2 gap-3">
-              <Button
-                variant="destructiveOutline"
-                size="touch"
-                className="min-h-[52px] w-full"
-                disabled={busyAction !== null}
-                onClick={() => setDecliningStep(true)}
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-                {t.driver.incomingSheet.declineCta}
-              </Button>
-              <Button
-                variant="outline"
-                size="touch"
-                className="min-h-[52px] w-full"
-                disabled={busyAction !== null}
-                onClick={() => {
-                  handleClose(false);
-                  onOpenChat(booking.conversationId);
-                }}
-              >
-                <MessageSquare className="h-4 w-4" aria-hidden="true" />
-                {t.nav.messages}
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-4 border-t border-border pt-4">
-            <div className="space-y-2">
-              <span className="block text-sm font-medium text-ink">
-                {t.driver.incomingSheet.declineReasonLabel}
-              </span>
-              <div className="grid grid-cols-1 gap-2">
-                {DECLINE_REASONS.map((reason) => (
-                  <button
-                    key={reason}
-                    type="button"
-                    aria-pressed={declineReason === reason}
-                    onClick={() => setDeclineReason(reason)}
-                    className={cn(
-                      'min-h-[44px] rounded-[var(--radius-control)] border px-3.5 text-left text-sm font-medium transition-colors duration-150',
-                      declineReason === reason
-                        ? 'border-brand bg-brand/10 text-brand'
-                        : 'border-border bg-surface text-ink-soft hover:text-ink'
-                    )}
-                  >
-                    {t.driver.incomingSheet.declineReasons[reason]}
-                  </button>
-                ))}
+              <div className="grid grid-cols-2 gap-3">
+                <Button
+                  variant="destructiveOutline"
+                  size="touch"
+                  className="min-h-[52px] w-full"
+                  disabled={busyAction !== null}
+                  onClick={() => setDecliningStep(true)}
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                  {t.driver.incomingSheet.declineCta}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="touch"
+                  className="min-h-[52px] w-full"
+                  disabled={busyAction !== null}
+                  onClick={() => {
+                    handleClose(false);
+                    onOpenChat(booking.conversationId);
+                  }}
+                >
+                  <MessageSquare className="h-4 w-4" aria-hidden="true" />
+                  {t.nav.messages}
+                </Button>
               </div>
-            </div>
+            </motion.div>
+          ) : (
+            <motion.div
+              key="decline-form"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.15, ease: 'easeOut' }}
+              className="space-y-4 border-t border-border pt-4"
+            >
+              <div className="space-y-2">
+                <span className="block text-sm font-medium text-ink">
+                  {t.driver.incomingSheet.declineReasonLabel}
+                </span>
+                <div className="grid grid-cols-1 gap-2">
+                  {DECLINE_REASONS.map((reason) => (
+                    <button
+                      key={reason}
+                      type="button"
+                      aria-pressed={declineReason === reason}
+                      onClick={() => setDeclineReason(reason)}
+                      className={cn(
+                        'min-h-[44px] rounded-[var(--radius-control)] border px-3.5 text-left text-sm font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.98]',
+                        declineReason === reason
+                          ? 'border-brand bg-brand/10 text-brand'
+                          : 'border-border bg-surface text-ink-soft hover:text-ink'
+                      )}
+                    >
+                      {t.driver.incomingSheet.declineReasons[reason]}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
-            <div className="space-y-1.5">
-              <Label
-                htmlFor="decline-counter-spot"
-                className="text-xs font-medium text-ink-soft"
-              >
-                {t.driver.incomingSheet.counterSpotLabel}
-              </Label>
-              <Input
-                id="decline-counter-spot"
-                type="text"
-                maxLength={140}
-                value={counterSpot}
-                onChange={(e) => setCounterSpot(e.target.value)}
-                placeholder={t.driver.incomingSheet.counterSpotPlaceholder}
-                className="h-11 border-border bg-surface text-sm text-ink"
-              />
-            </div>
+              <div className="space-y-1.5">
+                <Label
+                  htmlFor="decline-counter-spot"
+                  className="text-xs font-medium text-ink-soft"
+                >
+                  {t.driver.incomingSheet.counterSpotLabel}
+                </Label>
+                <Input
+                  id="decline-counter-spot"
+                  type="text"
+                  maxLength={140}
+                  value={counterSpot}
+                  onChange={(e) => setCounterSpot(e.target.value)}
+                  placeholder={t.driver.incomingSheet.counterSpotPlaceholder}
+                  className="h-11 border-border bg-surface text-sm text-ink"
+                />
+              </div>
 
-            <div className="flex flex-wrap items-center gap-3">
-              <Button
-                variant="destructive"
-                size="touch"
-                className="flex-1"
-                loading={busyAction === 'decline'}
-                onClick={() => void handleConfirmDecline()}
-              >
-                {t.driver.incomingSheet.confirmDeclineCta}
-              </Button>
-              <Button
-                variant="outline"
-                size="touch"
-                disabled={busyAction !== null}
-                onClick={() => setDecliningStep(false)}
-              >
-                {t.common.back}
-              </Button>
-            </div>
-          </div>
-        )}
+              <div className="flex flex-wrap items-center gap-3">
+                <Button
+                  variant="destructive"
+                  size="touch"
+                  className="flex-1"
+                  loading={busyAction === 'decline'}
+                  onClick={() => void handleConfirmDecline()}
+                >
+                  {t.driver.incomingSheet.confirmDeclineCta}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="touch"
+                  disabled={busyAction !== null}
+                  onClick={() => setDecliningStep(false)}
+                >
+                  {t.common.back}
+                </Button>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </DialogContent>
     </Dialog>
   );
