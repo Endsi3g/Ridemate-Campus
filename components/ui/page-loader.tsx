@@ -1,4 +1,5 @@
 import React from 'react';
+import { LoadingStateCard } from '@/components/ui/loading-state-card';
 import {
   ChatThreadSkeleton,
   InboxSkeleton,
@@ -9,23 +10,7 @@ import {
 import { Spinner } from '@/components/ui/spinner';
 
 export function PageLoader() {
-  return (
-    <div className="w-full space-y-5 px-4 py-6 sm:px-6">
-      <div className="flex items-center justify-between gap-4">
-        <div className="space-y-2">
-          <Skeleton className="h-7 w-56" />
-          <Skeleton className="h-4 w-80 max-w-full" />
-        </div>
-        <Spinner className="size-5 text-brand" aria-hidden="true" />
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-        <Skeleton className="h-36 w-full rounded-[var(--radius-container)]" />
-        <Skeleton className="h-36 w-full rounded-[var(--radius-container)]" />
-        <Skeleton className="h-36 w-full rounded-[var(--radius-container)]" />
-      </div>
-    </div>
-  );
+  return <LoadingStateCard />;
 }
 
 export function OffersPageSkeleton() {

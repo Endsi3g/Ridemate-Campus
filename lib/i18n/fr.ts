@@ -37,6 +37,20 @@ export const FR_TRANSLATIONS: Translations = {
     commandGroupActions: 'Actions rapides',
     sidebarToggle: 'Afficher ou réduire la barre latérale',
     sidebarToggleHint: 'Plier / déplier le menu (⌘B)',
+    publicMenu: {
+      network: 'Réseau CSSDA',
+      schools: 'Établissements',
+      howItWorks: 'Fonctionnement',
+      app: 'Application',
+      networkDesc:
+        'Covoiturage privé entre élèves et personnel vérifiés de Lanaudière-Sud.',
+      howItWorksDesc: 'Corridors quotidiens, points de rencontre publics et suivi clair.',
+      testimonialsLabel: 'Témoignages',
+      testimonialsDesc: 'Retours d’élèves et membres des centres CSSDA.',
+      privacyLabel: 'Confidentialité & Loi 25',
+      privacyDesc: 'Protection des coordonnées et cadre non lucratif SAAQ.',
+      schoolsFooter: 'Accéder aux 20 établissements CSSDA après connexion',
+    },
   },
   demo: {
     badge: 'Démo CSSDA',
@@ -133,6 +147,33 @@ export const FR_TRANSLATIONS: Translations = {
     corridorOpenPlanner: 'Itinéraire',
     corridorViewRidesTooltip: 'Filtrer les trajets sur ce corridor',
     corridorOpenPlannerTooltip: 'Ouvrir le tracé sur la carte',
+    trustedByLabel: 'Utilisé dans 20 établissements du CSSDA',
+    testimonialsHeading: 'Adopté dans nos centres et écoles',
+    testimonialsSubheading:
+      'Des départs simples et fiables entre collègues et élèves sur le territoire du CSSDA.',
+    testimonials: [
+      {
+        quote:
+          'Je pars de la gare de Repentigny tous les matins à 7 h 45 : deux collègues du CFP partagent le même trajet en trois clics.',
+        author: 'Camille B.',
+        role: 'Élève en comptabilité',
+        school: 'CFP des Riverains',
+      },
+      {
+        quote:
+          'La messagerie intégrée et les points de rencontre devant l’entrée principale évitent d’échanger nos numéros personnels.',
+        author: 'Marc-Antoine L.',
+        role: 'Enseignant',
+        school: 'CFP des Moulins — Terrebonne',
+      },
+      {
+        quote:
+          'Quand mon autobus est annulé l’hiver, je trouve un départ vérifié CSSDA vers Félix-Leclerc en moins de deux minutes.',
+        author: 'Nadia T.',
+        role: 'Élève de 5e secondaire',
+        school: 'É.S. Félix-Leclerc',
+      },
+    ],
   },
   auth: {
     titleSignIn: 'Connexion CSSDA',
@@ -891,6 +932,8 @@ export const FR_TRANSLATIONS: Translations = {
   },
   common: {
     loading: 'Chargement…',
+    loadingWorkspaceTitle: 'Préparation de votre espace',
+    loadingWorkspaceSubtitle: 'Cela peut prendre quelques secondes…',
     optionalTag: 'optionnel',
     close: 'Fermer',
     cancel: 'Annuler',

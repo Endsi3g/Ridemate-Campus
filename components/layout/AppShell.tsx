@@ -32,6 +32,16 @@ import { CommandPalette } from './CommandPalette';
 import { NavGroup } from './NavGroup';
 import { FullScreenMenu } from '@/components/FullScreenMenu';
 import { Tooltip } from '@/components/Tooltip';
+import { LoadingStateCard } from '@/components/ui/loading-state-card';
+import {
+  NavigationMenu,
+  NavigationMenuContent,
+  NavigationMenuItem,
+  NavigationMenuLink,
+  NavigationMenuList,
+  NavigationMenuTrigger,
+  navigationMenuTriggerStyle,
+} from '@/components/ui/navigation-menu';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
   Breadcrumb,
@@ -145,9 +155,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return (
       <div className="flex min-h-screen flex-col bg-bg text-ink">
         <DemoPersonaBar />
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6">
-          <Spinner className="size-6 text-brand" />
-          <p className="text-sm text-ink-soft">{t.common.loading}</p>
+        <div className="flex flex-1 items-center justify-center p-6">
+          <LoadingStateCard
+            title={t.common.loadingWorkspaceTitle}
+            description={t.common.loadingWorkspaceSubtitle}
+            fullHeight={false}
+          />
         </div>
       </div>
     );
@@ -181,6 +194,140 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </span>
                 <span>{t.brand}</span>
               </Link>
+
+              <NavigationMenu className="hidden md:flex">
+                <NavigationMenuList>
+                  <NavigationMenuItem>
+                    <NavigationMenuTrigger>
+                      {t.nav.publicMenu.network}
+                    </NavigationMenuTrigger>
+                    <NavigationMenuContent>
+                      <ul className="grid gap-2 md:w-[420px] lg:w-[480px] lg:grid-cols-[0.85fr_1fr]">
+                        <li className="row-span-3">
+                          <NavigationMenuLink
+                            render={
+                              <Link
+                                href="/"
+                                className="flex h-full w-full flex-col justify-end rounded-[var(--radius-control)] border border-border bg-surface-muted/60 p-4 no-underline"
+                              />
+                            }
+                          >
+                            <span className="inline-flex size-7 items-center justify-center rounded-[var(--radius-control)] bg-brand font-mono text-[11px] font-bold text-brand-fg">
+                              RM
+                            </span>
+                            <div className="mt-3 mb-1 text-sm font-semibold text-ink">
+                              {t.brand}
+                            </div>
+                            <p className="text-xs leading-relaxed text-ink-soft">
+                              {t.nav.publicMenu.networkDesc}
+                            </p>
+                          </NavigationMenuLink>
+                        </li>
+                        <li>
+                          <NavigationMenuLink
+                            render={<Link href="/#how-it-works" />}
+                          >
+                            <div className="text-xs font-semibold text-ink">
+                              {t.nav.publicMenu.howItWorks}
+                            </div>
+                            <p className="line-clamp-2 text-xs leading-snug text-ink-soft">
+                              {t.nav.publicMenu.howItWorksDesc}
+                            </p>
+                          </NavigationMenuLink>
+                        </li>
+                        <li>
+                          <NavigationMenuLink
+                            render={<Link href="/#testimonials" />}
+                          >
+                            <div className="text-xs font-semibold text-ink">
+                              {t.nav.publicMenu.testimonialsLabel}
+                            </div>
+                            <p className="line-clamp-2 text-xs leading-snug text-ink-soft">
+                              {t.nav.publicMenu.testimonialsDesc}
+                            </p>
+                          </NavigationMenuLink>
+                        </li>
+                        <li>
+                          <NavigationMenuLink
+                            render={<Link href="/legal?tab=privacy" />}
+                          >
+                            <div className="text-xs font-semibold text-ink">
+                              {t.nav.publicMenu.privacyLabel}
+                            </div>
+                            <p className="line-clamp-2 text-xs leading-snug text-ink-soft">
+                              {t.nav.publicMenu.privacyDesc}
+                            </p>
+                          </NavigationMenuLink>
+                        </li>
+                      </ul>
+                    </NavigationMenuContent>
+                  </NavigationMenuItem>
+
+                  <NavigationMenuItem>
+                    <NavigationMenuTrigger>
+                      {t.nav.publicMenu.schools}
+                    </NavigationMenuTrigger>
+                    <NavigationMenuContent>
+                      <div className="w-[380px] space-y-2 p-1 md:w-[440px]">
+                        <ul className="grid grid-cols-2 gap-1.5">
+                          {[
+                            {
+                              title: 'CFP des Riverains',
+                              sub: 'Repentigny',
+                            },
+                            {
+                              title: 'CFP des Moulins',
+                              sub: 'Terrebonne & Mascouche',
+                            },
+                            {
+                              title: 'É.S. Félix-Leclerc',
+                              sub: 'Repentigny',
+                            },
+                            {
+                              title: 'É.S. Armand-Corbeil',
+                              sub: 'Terrebonne',
+                            },
+                            {
+                              title: 'É.S. Jean-Baptiste-Meilleur',
+                              sub: 'Repentigny',
+                            },
+                            {
+                              title: "Centre L'Avenir",
+                              sub: 'Terrebonne',
+                            },
+                          ].map((school) => (
+                            <li key={school.title}>
+                              <NavigationMenuLink
+                                render={<Link href="/auth" />}
+                                className="p-2"
+                              >
+                                <span className="text-xs font-semibold text-ink">
+                                  {school.title}
+                                </span>
+                                <span className="text-[11px] text-ink-soft">
+                                  {school.sub}
+                                </span>
+                              </NavigationMenuLink>
+                            </li>
+                          ))}
+                        </ul>
+                        <p className="border-t border-border px-2 pt-2 text-[11px] text-ink-soft">
+                          {t.nav.publicMenu.schoolsFooter}
+                        </p>
+                      </div>
+                    </NavigationMenuContent>
+                  </NavigationMenuItem>
+
+                  <NavigationMenuItem>
+                    <NavigationMenuLink
+                      render={<Link href="/install" />}
+                      className={navigationMenuTriggerStyle()}
+                    >
+                      {t.nav.publicMenu.app}
+                    </NavigationMenuLink>
+                  </NavigationMenuItem>
+                </NavigationMenuList>
+              </NavigationMenu>
 
               <div className="flex items-center gap-1.5">
                 <Tooltip content={t.nav.switchLang} side="bottom">
@@ -340,17 +487,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </a>
 
       {/* Desktop Linear-style collapsible Sidebar */}
-      <Sidebar collapsible="icon" variant="inset" className="border-r border-border">
-        <SidebarHeader className="px-3 py-3">
+      <Sidebar collapsible="icon" variant="sidebar" className="border-r border-border">
+        <SidebarHeader className="h-12 shrink-0 justify-center border-b border-border px-2 py-0">
           <SidebarMenu>
             <SidebarMenuItem>
               <SidebarMenuButton
-                size="lg"
                 render={<Link href="/" />}
                 tooltip={t.brand}
+                className="h-9 px-1.5 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-0!"
               >
                 <span
-                  className="flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] bg-brand font-mono text-xs font-bold text-brand-fg"
+                  className="flex size-7 shrink-0 items-center justify-center rounded-[var(--radius-control)] bg-brand font-mono text-xs font-bold text-brand-fg"
                   aria-hidden="true"
                 >
                   RM
@@ -467,8 +614,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Main Content Workspace */}
       <SidebarInset className="flex min-h-screen min-w-0 flex-col overflow-x-clip bg-bg">
-        <DemoPersonaBar />
-
         {/* Single sticky header — Vercel precision */}
         <header className="sticky top-0 z-40 flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border bg-bg/95 px-4 backdrop-blur-sm sm:px-6">
           <div className="flex min-w-0 items-center gap-2">
@@ -567,6 +712,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </button>
           </div>
         </header>
+
+        <DemoPersonaBar />
 
         {/* Real / Simulated Offline Banner */}
         {isOffline && (

@@ -31,10 +31,10 @@
   --danger: #B3261E;
   --danger-foreground: #FFFFFF;
 
-  /* Corner Radii (2 tokens max: controls + containers) */
-  --radius: 0.5rem;
-  --radius-control: 0.5rem;
-  --radius-container: 0.75rem;
+  /* Corner Radii (crisp 0.375rem precision from design system) */
+  --radius: 0.375rem;
+  --radius-control: 0.375rem;
+  --radius-container: 0.5rem;
 
   /* Single Elevation Shadow Token (popovers, modals, menus, toasts only) */
   --shadow-elevated: 0 10px 28px -6px rgba(26, 29, 33, 0.12), 0 2px 8px -2px rgba(26, 29, 33, 0.06);
@@ -54,11 +54,11 @@
   --input: #E2E5EB;
   --ring: #2563EB;
 
-  --chart-1: #2563EB;
-  --chart-2: #5B6577;
-  --chart-3: #1F7A4D;
-  --chart-4: #B26A00;
-  --chart-5: #0F172A;
+  --chart-1: #60a5fa;
+  --chart-2: #3b82f6;
+  --chart-3: #2563eb;
+  --chart-4: #1d4ed8;
+  --chart-5: #1e40af;
 
   --sidebar: #F7F8FA;
   --sidebar-foreground: #0F172A;
@@ -71,56 +71,62 @@
 }
 
 .dark {
-  /* Section 0 — RideMate Campus Editorial Dark Theme Tokens */
-  --bg: #0B0D11;
-  --surface: #12151B;
-  --surface-muted: #1A1E26;
-  --ink: #ECEFF4;
-  --ink-soft: #9AA4B5;
-  --border: #232833;
+  /* Section 0 — RideMate Campus Dark Theme Tokens (aligned to blueprint) */
+  --bg: #171717;
+  --surface: #262626;
+  --surface-muted: #1f1f1f;
+  --ink: #F5F5F5;
+  --ink-soft: #A3A3A3;
+  --border: #404040;
 
   /* Single Accent Color (dark mode WCAG AA compliant) */
-  --primary: #6B9BFF;
-  --primary-hover: #8DB1FF;
-  --primary-foreground: #0B0D11;
+  --primary: #3b82f6;
+  --primary-hover: #60a5fa;
+  --primary-foreground: #FFFFFF;
 
   /* Neutral interactive hover accent */
-  --accent: #1A1E26;
-  --accent-foreground: #ECEFF4;
+  --accent: #1e3a8a;
+  --accent-foreground: #EFF6FF;
 
-  /* Semantic Status Tokens (dark mode WCAG AA >= 4.5:1) */
+  /* Semantic Status Tokens */
   --success: #4AC285;
-  --success-foreground: #0B0D11;
+  --success-foreground: #171717;
   --warning: #E8A63C;
-  --warning-foreground: #0B0D11;
-  --danger: #F06D65;
-  --danger-foreground: #0B0D11;
+  --warning-foreground: #171717;
+  --danger: #ef4444;
+  --danger-foreground: #FFFFFF;
 
-  --shadow-elevated: 0 12px 32px -6px rgba(0, 0, 0, 0.48), 0 4px 12px -2px rgba(0, 0, 0, 0.32);
+  --shadow-elevated: 0 12px 32px -6px rgba(0, 0, 0, 0.56), 0 4px 12px -2px rgba(0, 0, 0, 0.36);
 
   /* Mapped shadcn / Base UI tokens */
-  --background: #0B0D11;
-  --foreground: #ECEFF4;
-  --card: #12151B;
-  --card-foreground: #ECEFF4;
-  --popover: #12151B;
-  --popover-foreground: #ECEFF4;
-  --secondary: #1A1E26;
-  --secondary-foreground: #ECEFF4;
-  --muted: #1A1E26;
-  --muted-foreground: #9AA4B5;
-  --destructive: #F06D65;
-  --input: #232833;
-  --ring: #6B9BFF;
+  --background: #171717;
+  --foreground: #F5F5F5;
+  --card: #262626;
+  --card-foreground: #F5F5F5;
+  --popover: #262626;
+  --popover-foreground: #F5F5F5;
+  --secondary: #262626;
+  --secondary-foreground: #F5F5F5;
+  --muted: #1f1f1f;
+  --muted-foreground: #A3A3A3;
+  --destructive: #ef4444;
+  --input: #404040;
+  --ring: #3b82f6;
 
-  --sidebar: #0B0D11;
-  --sidebar-foreground: #ECEFF4;
-  --sidebar-primary: #6B9BFF;
-  --sidebar-primary-foreground: #0B0D11;
-  --sidebar-accent: #1A1E26;
-  --sidebar-accent-foreground: #ECEFF4;
-  --sidebar-border: #232833;
-  --sidebar-ring: #6B9BFF;
+  --chart-1: #60a5fa;
+  --chart-2: #3b82f6;
+  --chart-3: #2563eb;
+  --chart-4: #1d4ed8;
+  --chart-5: #1e40af;
+
+  --sidebar: #171717;
+  --sidebar-foreground: #F5F5F5;
+  --sidebar-primary: #3b82f6;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #1e3a8a;
+  --sidebar-accent-foreground: #EFF6FF;
+  --sidebar-border: #404040;
+  --sidebar-ring: #3b82f6;
 }
 
 @media (prefers-contrast: more) {
@@ -138,6 +144,7 @@
   --font-display: var(--font-sans), "Inter", system-ui, sans-serif;
   --font-sans: var(--font-sans), "Inter", system-ui, sans-serif;
   --font-body: var(--font-sans), "Inter", system-ui, sans-serif;
+  --font-serif: var(--font-serif), "Source Serif 4", Georgia, serif;
   --font-mono: var(--font-mono), "JetBrains Mono", ui-monospace, monospace;
   --font-heading: var(--font-sans), "Inter", system-ui, sans-serif;
 

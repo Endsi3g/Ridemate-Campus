@@ -37,6 +37,20 @@ export const EN_TRANSLATIONS: Translations = {
     commandGroupActions: 'Quick actions',
     sidebarToggle: 'Toggle sidebar',
     sidebarToggleHint: 'Toggle sidebar (⌘B)',
+    publicMenu: {
+      network: 'CSSDA Network',
+      schools: 'Schools',
+      howItWorks: 'How it works',
+      app: 'Mobile App',
+      networkDesc:
+        'Private carpooling among verified CSSDA students and staff across Lanaudière-Sud.',
+      howItWorksDesc: 'Daily corridors, public pickup points, and live ride tracking.',
+      testimonialsLabel: 'Testimonials',
+      testimonialsDesc: 'Stories from CSSDA students and staff.',
+      privacyLabel: 'Privacy & Law 25',
+      privacyDesc: 'Contact privacy protection and Quebec SAAQ guidelines.',
+      schoolsFooter: 'Browse all 20 CSSDA establishments after sign-in',
+    },
   },
   demo: {
     badge: 'CSSDA Demo',
@@ -133,6 +147,33 @@ export const EN_TRANSLATIONS: Translations = {
     corridorOpenPlanner: 'Route',
     corridorViewRidesTooltip: 'Filter rides on this corridor',
     corridorOpenPlannerTooltip: 'Open route on map',
+    trustedByLabel: 'Trusted across 20 CSSDA establishments',
+    testimonialsHeading: 'Trusted across CSSDA centres',
+    testimonialsSubheading:
+      'Reliable daily rides between verified classmates and staff members across the territory.',
+    testimonials: [
+      {
+        quote:
+          'I commute from Repentigny station every morning at 7:45 AM — two classmates at CFP des Riverains join in three taps.',
+        author: 'Camille B.',
+        role: 'Accounting student',
+        school: 'CFP des Riverains',
+      },
+      {
+        quote:
+          'Built-in messaging and public school-entrance meeting spots let us coordinate cleanly without sharing personal phone numbers.',
+        author: 'Marc-Antoine L.',
+        role: 'Instructor',
+        school: 'CFP des Moulins — Terrebonne',
+      },
+      {
+        quote:
+          'When winter transit gets delayed, I find a verified CSSDA ride heading to Félix-Leclerc in under two minutes.',
+        author: 'Nadia T.',
+        role: 'Secondary V student',
+        school: 'É.S. Félix-Leclerc',
+      },
+    ],
   },
   auth: {
     titleSignIn: 'CSSDA sign in',
@@ -882,6 +923,8 @@ export const EN_TRANSLATIONS: Translations = {
   },
   common: {
     loading: 'Loading…',
+    loadingWorkspaceTitle: 'Setting up your workspace',
+    loadingWorkspaceSubtitle: 'This may take a few seconds…',
     optionalTag: 'optional',
     close: 'Close',
     cancel: 'Cancel',

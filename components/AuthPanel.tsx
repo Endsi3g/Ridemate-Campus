@@ -30,6 +30,10 @@ import {
 } from '@/components/MapsWorkspace';
 import { Tooltip } from '@/components/Tooltip';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import {
+  TestimonialGrid,
+  TrustedByPill,
+} from '@/components/ui/testimonial';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -129,6 +133,27 @@ const POPULAR_CSSDA_CORRIDORS = [
     durationMin: 15,
     campusFilter: 'Industries',
     matchTokens: ['industries'],
+  },
+];
+
+const TESTIMONIAL_PORTRAITS = [
+  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=640&auto=format&fit=crop&q=80',
+  'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=640&auto=format&fit=crop&q=80',
+  'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=640&auto=format&fit=crop&q=80',
+];
+
+const TRUSTED_AVATARS = [
+  {
+    src: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=96&h=96&fit=crop&crop=faces&q=80',
+    alt: 'Camille B.',
+  },
+  {
+    src: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=96&h=96&fit=crop&crop=faces&q=80',
+    alt: 'Marc-Antoine L.',
+  },
+  {
+    src: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=96&h=96&fit=crop&crop=faces&q=80',
+    alt: 'Nadia T.',
   },
 ];
 
@@ -349,6 +374,11 @@ export function AuthPanel() {
               )}
             </div>
 
+            <TrustedByPill
+              label={t.hero.trustedByLabel}
+              avatars={TRUSTED_AVATARS}
+            />
+
             <dl className="flex flex-wrap gap-8 border-t border-border pt-4">
               <div>
                 <dt className="text-[11px] font-medium uppercase tracking-[0.05em] text-ink-soft">
@@ -381,7 +411,10 @@ export function AuthPanel() {
         </section>
 
         {/* 3-Step Minimalist Bento Grid */}
-        <section className="space-y-4 border-t border-border py-10">
+        <section
+          id="how-it-works"
+          className="scroll-mt-16 space-y-4 border-t border-border py-10"
+        >
           <h2 className="text-lg font-semibold tracking-tight text-ink">
             {t.hero.howHeading}
           </h2>
@@ -405,6 +438,28 @@ export function AuthPanel() {
               </Card>
             ))}
           </div>
+        </section>
+
+        {/* CSSDA Community Testimonials */}
+        <section
+          id="testimonials"
+          className="scroll-mt-16 space-y-4 border-t border-border py-10"
+        >
+          <div className="space-y-1">
+            <h2 className="text-lg font-semibold tracking-tight text-ink">
+              {t.hero.testimonialsHeading}
+            </h2>
+            <p className="text-sm text-ink-soft">
+              {t.hero.testimonialsSubheading}
+            </p>
+          </div>
+          <TestimonialGrid
+            items={t.hero.testimonials.map((item, idx) => ({
+              ...item,
+              imageUrl:
+                TESTIMONIAL_PORTRAITS[idx % TESTIMONIAL_PORTRAITS.length],
+            }))}
+          />
         </section>
 
         {/* Territory & Establishments Strip */}

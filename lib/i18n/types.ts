@@ -44,6 +44,19 @@ export interface Translations {
     commandGroupActions: string;
     sidebarToggle: string;
     sidebarToggleHint: string;
+    publicMenu: {
+      network: string;
+      schools: string;
+      howItWorks: string;
+      app: string;
+      networkDesc: string;
+      howItWorksDesc: string;
+      testimonialsLabel: string;
+      testimonialsDesc: string;
+      privacyLabel: string;
+      privacyDesc: string;
+      schoolsFooter: string;
+    };
   };
   demo: {
     badge: string;
@@ -110,6 +123,15 @@ export interface Translations {
     corridorOpenPlanner: string;
     corridorViewRidesTooltip: string;
     corridorOpenPlannerTooltip: string;
+    trustedByLabel: string;
+    testimonialsHeading: string;
+    testimonialsSubheading: string;
+    testimonials: Array<{
+      quote: string;
+      author: string;
+      role: string;
+      school: string;
+    }>;
   };
   auth: {
     titleSignIn: string;
@@ -670,6 +692,8 @@ export interface Translations {
   };
   common: {
     loading: string;
+    loadingWorkspaceTitle: string;
+    loadingWorkspaceSubtitle: string;
     optionalTag: string;
     close: string;
     cancel: string;

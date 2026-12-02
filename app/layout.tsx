@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Inter, JetBrains_Mono } from 'next/font/google';
+import { Inter, JetBrains_Mono, Source_Serif_4 } from 'next/font/google';
 import './globals.css';
 import { cn } from '@/lib/utils';
 import { AppProviders } from '@/components/providers/AppProviders';
@@ -17,6 +17,13 @@ const jetbrainsMono = JetBrains_Mono({
   subsets: ['latin'],
   weight: ['400', '500', '600'],
   variable: '--font-mono',
+  display: 'swap',
+});
+
+const sourceSerif4 = Source_Serif_4({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-serif',
   display: 'swap',
 });
 
@@ -86,6 +93,7 @@ export default function RootLayout({
       className={cn(
         inter.variable,
         jetbrainsMono.variable,
+        sourceSerif4.variable,
         'font-sans'
       )}
     >

@@ -37,6 +37,12 @@ export default function createNextConfig(phase: string): NextConfig {
     },
     images: {
       unoptimized: false,
+      remotePatterns: [
+        {
+          protocol: 'https',
+          hostname: 'images.unsplash.com',
+        },
+      ],
     },
     output: 'standalone',
     serverExternalPackages: ['firebase-admin', 'pg'],
