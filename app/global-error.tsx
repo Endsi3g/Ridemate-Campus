@@ -36,7 +36,7 @@ export default function GlobalError({
             width: '100%',
             backgroundColor: '#FFFFFF',
             border: '1px solid #E2E5EB',
-            borderRadius: '16px',
+            borderRadius: '8px',
             padding: '32px',
           }}
         >
@@ -50,7 +50,7 @@ export default function GlobalError({
               color: '#2563EB',
             }}
           >
-            RideMate Campus
+            RideMate CSSDA
           </p>
           <h1
             style={{
@@ -92,7 +92,7 @@ export default function GlobalError({
               style={{
                 minHeight: '44px',
                 padding: '0 20px',
-                borderRadius: '12px',
+                borderRadius: '6px',
                 border: 'none',
                 backgroundColor: '#2563EB',
                 color: '#FFFFFF',
@@ -111,7 +111,7 @@ export default function GlobalError({
               style={{
                 minHeight: '44px',
                 padding: '0 20px',
-                borderRadius: '12px',
+                borderRadius: '6px',
                 border: '1px solid #E2E5EB',
                 backgroundColor: '#FFFFFF',
                 color: '#0F172A',

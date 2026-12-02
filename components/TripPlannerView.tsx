@@ -6,6 +6,8 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { motion } from 'motion/react';
 import {
   ArrowLeftRight,
+  Check,
+  ChevronRight,
   Clock,
   Maximize2,
   Minimize2,
@@ -358,16 +360,26 @@ function TripPlannerInner({
                 {t.planner.quickCorridorsLabel}
               </p>
               <div className="flex flex-wrap gap-2">
-                {QUICK_CORRIDORS.map((cor) => (
-                  <button
-                    key={cor.id}
-                    type="button"
-                    onClick={() => handleQuickCorridor(cor)}
-                    className="min-h-[36px] rounded-full border border-border bg-bg px-3 text-xs font-medium text-ink-soft transition-[transform,border-color,color] duration-150 hover:border-brand/50 hover:text-ink active:scale-[0.96]"
-                  >
-                    {cor.label}
-                  </button>
-                ))}
+                {QUICK_CORRIDORS.map((cor) => {
+                  const isActive =
+                    origin === cor.origin && destination === cor.destination;
+                  return (
+                    <button
+                      key={cor.id}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => handleQuickCorridor(cor)}
+                      className={cn(
+                        'min-h-[36px] rounded-full border px-3 text-xs font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.96]',
+                        isActive
+                          ? 'border-brand bg-brand/10 text-brand'
+                          : 'border-border bg-bg text-ink-soft hover:text-ink'
+                      )}
+                    >
+                      {cor.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </form>
@@ -402,6 +414,23 @@ function TripPlannerInner({
                     {activeOption.distanceKm} {t.common.kmUnit}
                   </dd>
                 </div>
+                <div>
+                  <dt className="text-xs uppercase tracking-[0.05em] text-ink-soft">
+                    {t.nav.offers}
+                  </dt>
+                  <dd className="mt-1 font-mono text-xl font-semibold tabular-nums text-ink">
+                    {matchingOffers.length > 0 ? (
+                      <a
+                        href="#matching-rides"
+                        className="transition-colors duration-150 hover:text-brand"
+                      >
+                        {matchingOffers.length}
+                      </a>
+                    ) : (
+                      <span>{matchingOffers.length}</span>
+                    )}
+                  </dd>
+                </div>
               </dl>
 
               {route.alternatives && route.alternatives.length > 1 && (
@@ -419,13 +448,21 @@ function TripPlannerInner({
                           aria-pressed={selected}
                           onClick={() => setSelectedRouteIndex(idx)}
                           className={cn(
-                            'flex min-h-[44px] w-full items-center justify-between rounded-[var(--radius-control)] border px-4 py-2 text-sm transition-colors duration-150',
+                            'flex min-h-[44px] w-full items-center justify-between rounded-[var(--radius-control)] border px-4 py-2 text-sm transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.98]',
                             selected
                               ? 'border-brand bg-brand/10 font-semibold text-ink'
                               : 'border-border bg-bg text-ink-soft hover:text-ink'
                           )}
                         >
-                          <span>{t.planner.routeOptionLabel(idx)}</span>
+                          <span className="inline-flex items-center gap-1.5">
+                            {selected && (
+                              <Check
+                                className="h-3.5 w-3.5 text-brand"
+                                aria-hidden="true"
+                              />
+                            )}
+                            {t.planner.routeOptionLabel(idx)}
+                          </span>
                           <span className="font-mono text-xs tabular-nums">
                             {opt.durationMinutes} {t.common.minutesUnit} ·{' '}
                             {opt.distanceKm} {t.common.kmUnit}
@@ -443,7 +480,7 @@ function TripPlannerInner({
         {/* Interactive Map Column */}
         <div className={cn('relative', !expanded && 'lg:col-span-7')}>
           {computing && (
-            <div className="pointer-events-none absolute top-3 left-3 z-20 inline-flex items-center gap-2 rounded-full border border-border bg-surface/95 px-3 py-1.5 text-xs font-medium text-ink shadow-sm backdrop-blur-sm">
+            <div className="pointer-events-none absolute top-3 right-3 z-20 inline-flex items-center gap-2 rounded-full border border-border bg-surface/95 px-3 py-1.5 text-xs font-medium text-ink shadow-sm backdrop-blur-sm">
               <Spinner className="size-3.5 text-brand" aria-hidden="true" />
               <span>{t.planner.computeButton}</span>
             </div>
@@ -460,7 +497,10 @@ function TripPlannerInner({
       </div>
 
       {/* Geographically Matched Student Rides (Haversine) */}
-      <section className="mt-12 space-y-6 border-t border-border pt-10">
+      <section
+        id="matching-rides"
+        className="mt-12 scroll-mt-16 space-y-6 border-t border-border pt-10"
+      >
         <div className="flex flex-wrap items-center justify-between gap-4">
           <h2 className="font-display text-2xl font-semibold text-ink">
             {t.planner.matchingTitle(matchingOffers.length)}
@@ -495,7 +535,7 @@ function TripPlannerInner({
               <Link
                 key={offer.id}
                 href={`/trajets/${offer.id}`}
-                className="flex flex-col justify-between rounded-[var(--radius-container)] border border-border bg-surface p-5 transition-colors duration-150 hover:border-brand/50"
+                className="group flex flex-col justify-between rounded-[var(--radius-container)] border border-border bg-surface p-5 transition-[transform,border-color,box-shadow] duration-150 hover:-translate-y-[1px] hover:border-brand/50 hover:shadow-[var(--shadow-elevated)] active:scale-[0.99]"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
@@ -511,17 +551,37 @@ function TripPlannerInner({
                       {t.offers.seatsLabel(offer.seats)}
                     </Badge>
                   </div>
-                  <p className="mt-3 text-base font-semibold text-ink">
-                    {offer.departure} → {offer.destination}
-                  </p>
+                  <div className="mt-3 flex items-stretch gap-3">
+                    <div
+                      className="flex flex-col items-center py-1"
+                      aria-hidden="true"
+                    >
+                      <span className="h-2.5 w-2.5 rounded-full border-2 border-ink bg-surface" />
+                      <span className="my-1 w-px flex-1 bg-border" />
+                      <span className="h-2.5 w-2.5 rounded-full bg-brand" />
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <p className="truncate text-sm font-semibold text-ink">
+                        {offer.departure}
+                      </p>
+                      <p className="truncate text-sm font-medium text-ink-soft">
+                        {offer.destination}
+                      </p>
+                    </div>
+                  </div>
                 </div>
                 <div className="mt-4 flex items-center justify-between border-t border-border pt-3 text-xs text-ink-soft">
-                  <span>
+                  <span className="truncate">
                     {offer.author.firstName} · {offer.author.schoolName}
                   </span>
-                  <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                  <span className="inline-flex shrink-0 items-center gap-1.5 font-mono tabular-nums">
                     <Route className="h-3.5 w-3.5" aria-hidden="true" />
                     {offer.estimatedKm ?? 10} {t.common.kmUnit}
+                    <ChevronRight
+                      className="h-4 w-4 text-ink-soft transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-brand"
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                    />
                   </span>
                 </div>
               </Link>

@@ -25,6 +25,10 @@ export default function GlobalError({
         body={t.errors.boundaryBody}
         actionLabel={t.errors.boundaryReset}
         onAction={reset}
+        secondaryActionLabel={t.nav.home}
+        onSecondaryAction={() => {
+          if (typeof window !== 'undefined') window.location.href = '/';
+        }}
       />
     </div>
   );

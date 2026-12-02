@@ -109,3 +109,46 @@ export function DetailPageSkeleton() {
     </div>
   );
 }
+
+export function GridPageSkeleton() {
+  return (
+    <div className="w-full space-y-5 px-4 py-5 sm:px-6">
+      <div className="flex items-center justify-between gap-3">
+        <div className="space-y-1.5">
+          <Skeleton className="h-8 w-52" />
+          <Skeleton className="h-4 w-72 max-w-full" />
+        </div>
+        <Spinner className="size-5 text-brand" aria-hidden="true" />
+      </div>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <Skeleton className="h-20 rounded-[var(--radius-container)]" />
+        <Skeleton className="h-20 rounded-[var(--radius-container)]" />
+        <Skeleton className="h-20 rounded-[var(--radius-container)]" />
+        <Skeleton className="h-20 rounded-[var(--radius-container)]" />
+      </div>
+      <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
+        <RideCardSkeleton />
+        <RideCardSkeleton />
+        <RideCardSkeleton />
+        <RideCardSkeleton />
+      </div>
+    </div>
+  );
+}
+
+export function FormPageSkeleton() {
+  return (
+    <div className="mx-auto max-w-[720px] space-y-6 px-4 py-10 sm:px-6">
+      <div className="flex items-center justify-between gap-3">
+        <div className="space-y-1.5">
+          <Skeleton className="h-8 w-56" />
+          <Skeleton className="h-4 w-72 max-w-full" />
+        </div>
+        <Spinner className="size-5 text-brand" aria-hidden="true" />
+      </div>
+      <Skeleton className="h-28 w-full rounded-[var(--radius-container)]" />
+      <Skeleton className="h-44 w-full rounded-[var(--radius-container)]" />
+      <Skeleton className="h-12 w-40 rounded-[var(--radius-control)]" />
+    </div>
+  );
+}

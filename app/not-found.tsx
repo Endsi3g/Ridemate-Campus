@@ -17,6 +17,8 @@ export default function NotFound() {
         body={t.errors.notFoundBody}
         actionLabel={t.errors.notFoundCta}
         onAction={() => router.push('/trajets')}
+        secondaryActionLabel={t.nav.home}
+        onSecondaryAction={() => router.push('/')}
       />
     </div>
   );
