@@ -8,6 +8,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -87,64 +88,78 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         aria-label="Notifications"
         className="pointer-events-none fixed bottom-20 right-4 z-50 flex w-[calc(100vw-2rem)] max-w-sm flex-col gap-2 md:bottom-6"
       >
-        {toasts.map((toast) => {
-          const Icon =
-            toast.variant === 'success'
-              ? CheckCircle2
-              : toast.variant === 'error'
-                ? AlertCircle
-                : toast.variant === 'warning'
-                  ? AlertTriangle
-                  : Info;
+        <AnimatePresence initial={false} mode="popLayout">
+          {toasts.map((toast) => {
+            const Icon =
+              toast.variant === 'success'
+                ? CheckCircle2
+                : toast.variant === 'error'
+                  ? AlertCircle
+                  : toast.variant === 'warning'
+                    ? AlertTriangle
+                    : Info;
 
-          const accentIconClass =
-            toast.variant === 'success'
-              ? 'text-success'
-              : toast.variant === 'error'
-                ? 'text-danger'
-                : toast.variant === 'warning'
-                  ? 'text-warning'
-                  : 'text-brand';
+            const accentIconClass =
+              toast.variant === 'success'
+                ? 'text-success'
+                : toast.variant === 'error'
+                  ? 'text-danger'
+                  : toast.variant === 'warning'
+                    ? 'text-warning'
+                    : 'text-brand';
 
-          return (
-            <div
-              key={toast.id}
-              role={toast.variant === 'error' ? 'alert' : 'status'}
-              className={cn(
-                'pointer-events-auto flex items-center gap-3 rounded-[var(--radius-container)] border border-border bg-surface px-4 py-3 text-sm text-ink shadow-[var(--shadow-elevated)] transition-opacity duration-200'
-              )}
-            >
-              <Icon
-                className={cn('h-5 w-5 shrink-0', accentIconClass)}
-                strokeWidth={1.75}
-                aria-hidden="true"
-              />
-              <p className="min-w-0 flex-1 leading-snug text-ink">
-                {toast.message}
-              </p>
-              {toast.actionLabel && toast.onAction && (
+            return (
+              <motion.div
+                key={toast.id}
+                layout
+                initial={{ opacity: 0, y: 12, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 8, scale: 0.96 }}
+                transition={{ duration: 0.18, ease: 'easeOut' }}
+                role={toast.variant === 'error' ? 'alert' : 'status'}
+                className={cn(
+                  'pointer-events-auto flex items-center gap-3 rounded-[var(--radius-container)] border border-border bg-surface px-4 py-3 text-sm text-ink shadow-[var(--shadow-elevated)]'
+                )}
+              >
+                <motion.span
+                  initial={{ scale: 0.7 }}
+                  animate={{ scale: 1 }}
+                  transition={{ type: 'spring', stiffness: 520, damping: 26 }}
+                  className="inline-flex shrink-0"
+                >
+                  <Icon
+                    className={cn('h-5 w-5 shrink-0', accentIconClass)}
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
+                </motion.span>
+                <p className="min-w-0 flex-1 leading-snug text-ink">
+                  {toast.message}
+                </p>
+                {toast.actionLabel && toast.onAction && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      toast.onAction?.();
+                      dismissToast(toast.id);
+                    }}
+                    className="shrink-0 rounded-[var(--radius-control)] px-2 py-1 text-sm font-semibold text-brand transition-colors duration-150 hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-brand"
+                  >
+                    {toast.actionLabel}
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={() => {
-                    toast.onAction?.();
-                    dismissToast(toast.id);
-                  }}
-                  className="shrink-0 rounded-[var(--radius-control)] px-2 py-1 text-sm font-semibold text-brand transition-colors duration-150 hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-brand"
+                  onClick={() => dismissToast(toast.id)}
+                  aria-label="Close notification"
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-ink-soft transition-colors duration-150 hover:bg-surface-muted hover:text-ink"
                 >
-                  {toast.actionLabel}
+                  <X className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                 </button>
-              )}
-              <button
-                type="button"
-                onClick={() => dismissToast(toast.id)}
-                aria-label="Close notification"
-                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-ink-soft transition-colors duration-150 hover:bg-surface-muted hover:text-ink"
-              >
-                <X className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-              </button>
-            </div>
-          );
-        })}
+              </motion.div>
+            );
+          })}
+        </AnimatePresence>
       </div>
     </ToastContext.Provider>
   );

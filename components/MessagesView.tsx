@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -692,25 +692,37 @@ export function MessagesView() {
                     aria-pressed={active}
                     onClick={() => setInboxFilter(tab.id)}
                     className={cn(
-                      'inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-xs font-medium transition-colors duration-150',
-                      active
-                        ? 'bg-brand text-brand-fg'
-                        : 'bg-bg text-ink-soft hover:text-ink'
+                      'relative inline-flex h-7 shrink-0 items-center overflow-hidden whitespace-nowrap rounded-full px-2.5 text-xs font-medium transition-[transform,color] duration-150 active:scale-[0.96]',
+                      active ? 'text-brand-fg' : 'bg-bg text-ink-soft hover:text-ink'
                     )}
                   >
-                    <span>{tab.label}</span>
-                    {count > 0 && tab.id !== 'all' && (
-                      <span
-                        className={cn(
-                          'rounded-full px-1 font-mono text-[10px] tabular-nums',
-                          active
-                            ? 'bg-brand-fg/20 text-brand-fg'
-                            : 'bg-surface-muted text-ink'
-                        )}
-                      >
-                        {count}
-                      </span>
+                    {active && (
+                      <motion.span
+                        layoutId="messages-filter-pill"
+                        transition={{
+                          type: 'spring',
+                          stiffness: 520,
+                          damping: 36,
+                        }}
+                        className="absolute inset-0 rounded-full bg-brand"
+                        aria-hidden="true"
+                      />
                     )}
+                    <span className="relative z-10 inline-flex items-center gap-1.5">
+                      <span>{tab.label}</span>
+                      {count > 0 && tab.id !== 'all' && (
+                        <span
+                          className={cn(
+                            'rounded-full px-1 font-mono text-[10px] tabular-nums',
+                            active
+                              ? 'bg-brand-fg/20 text-brand-fg'
+                              : 'bg-surface-muted text-ink'
+                          )}
+                        >
+                          {count}
+                        </span>
+                      )}
+                    </span>
                   </button>
                 );
               })}
@@ -734,10 +746,22 @@ export function MessagesView() {
                         type="button"
                         onClick={() => setSelectedId(conv.id)}
                         className={cn(
-                          'flex w-full items-start gap-2.5 px-3.5 py-2.5 text-left transition-colors duration-150',
+                          'relative flex w-full items-start gap-2.5 px-3.5 py-2.5 text-left transition-[transform,background-color] duration-150 active:scale-[0.99]',
                           active ? 'bg-brand/8' : 'hover:bg-surface-muted/60'
                         )}
                       >
+                        {active && (
+                          <motion.span
+                            layoutId="messages-active-conv"
+                            transition={{
+                              type: 'spring',
+                              stiffness: 520,
+                              damping: 36,
+                            }}
+                            className="pointer-events-none absolute top-1.5 bottom-1.5 left-0 w-[2.5px] rounded-full bg-brand"
+                            aria-hidden="true"
+                          />
+                        )}
                         <Avatar size="sm" className="mt-0.5 shrink-0">
                           {conv.peer.avatarUrl && (
                             <AvatarImage
@@ -999,7 +1023,7 @@ export function MessagesView() {
                   {loadingThread && messages.length === 0 ? (
                     <ChatThreadSkeleton />
                   ) : (
-                    <>
+                    <AnimatePresence initial={false}>
                       {messages.map((msg, idx) => {
                         const prev = messages[idx - 1];
                         const currentDay = formatRelativeDayLabel(
@@ -1095,9 +1119,9 @@ export function MessagesView() {
                               </div>
                             ) : (
                               <motion.div
-                                initial={{ opacity: 0, y: 4 }}
-                                animate={{ opacity: 1, y: 0 }}
-                                transition={{ duration: 0.14, ease: 'easeOut' }}
+                                initial={{ opacity: 0, y: 6, scale: 0.97 }}
+                                animate={{ opacity: 1, y: 0, scale: 1 }}
+                                transition={{ duration: 0.16, ease: 'easeOut' }}
                                 className={cn(
                                   'flex flex-col',
                                   isMine ? 'items-end' : 'items-start'
@@ -1135,9 +1159,9 @@ export function MessagesView() {
                       {activePendingMessages.map((pending) => (
                         <motion.div
                           key={pending.tempId}
-                          initial={{ opacity: 0, y: 4 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          transition={{ duration: 0.14 }}
+                          initial={{ opacity: 0, y: 6, scale: 0.97 }}
+                          animate={{ opacity: 1, y: 0, scale: 1 }}
+                          transition={{ duration: 0.16, ease: 'easeOut' }}
                           className="flex flex-col items-end"
                         >
                           <div
@@ -1189,7 +1213,7 @@ export function MessagesView() {
                           </div>
                         </motion.div>
                       ))}
-                    </>
+                    </AnimatePresence>
                   )}
                 </div>
 
@@ -1231,7 +1255,7 @@ export function MessagesView() {
                               <button
                                 type="button"
                                 onClick={() => handleInsertTemplate(qr)}
-                                className="whitespace-nowrap px-2.5 py-1 text-xs font-medium text-ink-soft transition-colors hover:text-ink"
+                                className="whitespace-nowrap px-2.5 py-1 text-xs font-medium text-ink-soft transition-[transform,color] duration-150 hover:text-ink active:scale-[0.96]"
                               >
                                 {qr}
                               </button>
@@ -1245,10 +1269,10 @@ export function MessagesView() {
                                 disabled={sending}
                                 aria-label={`${t.messages.sendNowTooltip}: ${qr}`}
                                 onClick={() => void sendMessageText(qr)}
-                                className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-brand/10 text-brand transition-colors hover:bg-brand hover:text-brand-fg disabled:opacity-50"
+                                className="group/send inline-flex h-6 w-6 items-center justify-center rounded-full bg-brand/10 text-brand transition-[transform,background-color,color] duration-150 hover:bg-brand hover:text-brand-fg active:scale-90 disabled:opacity-50"
                               >
                                 <Send
-                                  className="h-3 w-3"
+                                  className="h-3 w-3 transition-transform duration-150 group-hover/send:translate-x-[1px] group-hover/send:-translate-y-[1px]"
                                   strokeWidth={1.75}
                                   aria-hidden="true"
                                 />

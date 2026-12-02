@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
   Calendar,
@@ -392,8 +393,19 @@ export function ContactBookingFlow({ offerId }: { offerId: number }) {
               >
                 <Minus className="h-4 w-4" aria-hidden="true" />
               </Button>
-              <span className="min-w-[84px] text-center font-mono text-base font-semibold tabular-nums text-ink">
-                {t.booking.seatsRequestedLabel(seatsRequested)}
+              <span className="min-w-[84px] overflow-hidden text-center font-mono text-base font-semibold tabular-nums text-ink">
+                <AnimatePresence mode="popLayout" initial={false}>
+                  <motion.span
+                    key={seatsRequested}
+                    initial={{ opacity: 0, y: -5 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: 5 }}
+                    transition={{ duration: 0.14 }}
+                    className="inline-block"
+                  >
+                    {t.booking.seatsRequestedLabel(seatsRequested)}
+                  </motion.span>
+                </AnimatePresence>
               </span>
               <Button
                 variant="outline"
@@ -425,7 +437,7 @@ export function ContactBookingFlow({ offerId }: { offerId: number }) {
                     aria-checked={checked}
                     onClick={() => setSpotId(opt.id)}
                     className={cn(
-                      'flex min-h-[48px] w-full items-center gap-3 rounded-[var(--radius-control)] border px-4 py-3 text-left text-sm transition-colors duration-150',
+                      'flex min-h-[48px] w-full items-center gap-3 rounded-[var(--radius-control)] border px-4 py-3 text-left text-sm transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.99]',
                       checked
                         ? 'border-brand bg-brand/10 font-medium text-ink'
                         : 'border-border bg-surface text-ink-soft hover:text-ink'
@@ -520,7 +532,7 @@ export function ContactBookingFlow({ offerId }: { offerId: number }) {
                   key={preset.key}
                   type="button"
                   onClick={() => setCustomMessage(preset.build())}
-                  className="h-7 rounded-full border border-border bg-surface px-2.5 text-xs font-medium text-ink-soft transition-colors duration-150 hover:border-brand/50 hover:text-ink"
+                  className="h-7 rounded-full border border-border bg-surface px-2.5 text-xs font-medium text-ink-soft transition-[transform,border-color,color] duration-150 hover:border-brand/50 hover:text-ink active:scale-[0.96]"
                 >
                   {preset.label}
                 </button>

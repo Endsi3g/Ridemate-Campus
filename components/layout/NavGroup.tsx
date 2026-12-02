@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import { motion } from 'motion/react';
 import { ChevronRight, type LucideIcon } from 'lucide-react';
 import {
   Collapsible,
@@ -72,13 +73,25 @@ export function NavGroup({
                 const active = isActive(item.href);
                 const loadingThis = isNavigating && pendingHref === item.href;
                 return (
-                  <SidebarMenuItem key={item.href}>
+                  <SidebarMenuItem key={item.href} className="relative">
+                    {active && (
+                      <motion.span
+                        layoutId="sidebar-active-bar"
+                        transition={{
+                          type: 'spring',
+                          stiffness: 520,
+                          damping: 36,
+                        }}
+                        className="pointer-events-none absolute top-1.5 bottom-1.5 left-0 z-10 w-[2.5px] rounded-full bg-brand"
+                        aria-hidden="true"
+                      />
+                    )}
                     <SidebarMenuButton
                       render={<Link href={item.href} />}
                       isActive={active}
                       tooltip={item.label}
                       className={cn(
-                        'h-8 text-[13px]',
+                        'h-8 text-[13px] transition-[transform,background-color,color] duration-150 active:scale-[0.98]',
                         active &&
                           'bg-brand/10 font-medium text-brand hover:bg-brand/15 hover:text-brand'
                       )}
@@ -95,7 +108,14 @@ export function NavGroup({
                     </SidebarMenuButton>
                     {item.badge !== undefined && item.badge > 0 && (
                       <SidebarMenuBadge className="rounded-full bg-brand px-1.5 font-mono text-[10px] font-semibold text-brand-fg">
-                        {item.badge}
+                        <motion.span
+                          key={item.badge}
+                          initial={{ scale: 0.78, opacity: 0 }}
+                          animate={{ scale: 1, opacity: 1 }}
+                          transition={{ duration: 0.15 }}
+                        >
+                          {item.badge}
+                        </motion.span>
                       </SidebarMenuBadge>
                     )}
                   </SidebarMenuItem>

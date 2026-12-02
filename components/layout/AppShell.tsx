@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   BarChart3,
   Bookmark,
@@ -206,11 +207,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     }
                     className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-control)] text-ink-soft transition-colors duration-150 hover:bg-surface-muted hover:text-ink"
                   >
-                    {theme === 'dark' ? (
-                      <Sun className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                    ) : (
-                      <Moon className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                    )}
+                    <AnimatePresence mode="wait" initial={false}>
+                      <motion.span
+                        key={theme}
+                        initial={{ rotate: -45, opacity: 0, scale: 0.8 }}
+                        animate={{ rotate: 0, opacity: 1, scale: 1 }}
+                        exit={{ rotate: 45, opacity: 0, scale: 0.8 }}
+                        transition={{ duration: 0.15 }}
+                        className="inline-flex"
+                      >
+                        {theme === 'dark' ? (
+                          <Sun className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                        ) : (
+                          <Moon className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                        )}
+                      </motion.span>
+                    </AnimatePresence>
                   </button>
                 </Tooltip>
 
@@ -516,7 +528,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 type="button"
                 onClick={() => setCommandOpen(true)}
                 aria-label={t.nav.commandTrigger}
-                className="inline-flex h-9 min-h-[36px] items-center gap-2 rounded-[var(--radius-control)] border border-border bg-surface px-2.5 text-xs text-ink-soft transition-colors duration-150 hover:bg-surface-muted hover:text-ink sm:min-w-[210px] sm:justify-between sm:px-3"
+                className="inline-flex h-9 min-h-[36px] items-center gap-2 rounded-[var(--radius-control)] border border-border bg-surface px-2.5 text-xs text-ink-soft transition-[transform,background-color,color] duration-150 hover:bg-surface-muted hover:text-ink active:scale-[0.98] sm:min-w-[210px] sm:justify-between sm:px-3"
               >
                 <span className="flex items-center gap-2 truncate">
                   <Search className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
@@ -611,10 +623,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     href={item.href}
                     aria-current={active ? 'page' : undefined}
                     className={cn(
-                      'relative flex min-h-[56px] flex-col items-center justify-center gap-1 px-1 py-2 text-[11px] font-medium transition-colors duration-150',
+                      'relative flex min-h-[56px] flex-col items-center justify-center gap-1 px-1 py-2 text-[11px] font-medium transition-[transform,color] duration-150 active:scale-95',
                       active ? 'text-brand' : 'text-ink-soft hover:text-ink'
                     )}
                   >
+                    {active && (
+                      <motion.span
+                        layoutId="mobile-tab-indicator"
+                        transition={{
+                          type: 'spring',
+                          stiffness: 520,
+                          damping: 36,
+                        }}
+                        className="absolute inset-x-3 top-0 h-[2px] rounded-full bg-brand"
+                        aria-hidden="true"
+                      />
+                    )}
                     <span className="relative">
                       {loadingThis ? (
                         <Spinner

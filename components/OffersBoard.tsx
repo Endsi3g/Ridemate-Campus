@@ -128,6 +128,7 @@ export function OffersBoard() {
   const [schoolComboboxOpen, setSchoolComboboxOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [favBusyId, setFavBusyId] = useState<number | null>(null);
+  const [swapSpin, setSwapSpin] = useState(0);
   const [displayMode, setDisplayMode] = useState<'list' | 'split' | 'map'>(
     'split'
   );
@@ -274,6 +275,7 @@ export function OffersBoard() {
   };
 
   const handleSwap = () => {
+    setSwapSpin((n) => n + 1);
     setDeparture(destination);
     setDestination(departure);
   };
@@ -338,13 +340,25 @@ export function OffersBoard() {
                   aria-pressed={displayMode === mode.id}
                   onClick={() => setDisplayMode(mode.id)}
                   className={cn(
-                    'min-h-[34px] rounded-[calc(var(--radius-control)-4px)] px-3 text-xs font-medium transition-colors duration-150',
+                    'relative min-h-[34px] rounded-[calc(var(--radius-control)-4px)] px-3 text-xs font-medium transition-[transform,color] duration-150 active:scale-[0.97]',
                     displayMode === mode.id
-                      ? 'bg-brand text-brand-fg'
+                      ? 'text-brand-fg'
                       : 'text-ink-soft hover:bg-surface-muted hover:text-ink'
                   )}
                 >
-                  {mode.label}
+                  {displayMode === mode.id && (
+                    <motion.span
+                      layoutId="offers-view-pill"
+                      transition={{
+                        type: 'spring',
+                        stiffness: 520,
+                        damping: 36,
+                      }}
+                      className="absolute inset-0 rounded-[calc(var(--radius-control)-4px)] bg-brand"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="relative z-10">{mode.label}</span>
                 </button>
               </Tooltip>
             ))}
@@ -368,13 +382,25 @@ export function OffersBoard() {
                 aria-pressed={mobileMode === mode.id}
                 onClick={() => setMobileMode(mode.id)}
                 className={cn(
-                  'min-h-[34px] rounded-[calc(var(--radius-control)-4px)] px-3 text-xs font-medium transition-colors duration-150',
+                  'relative min-h-[34px] rounded-[calc(var(--radius-control)-4px)] px-3 text-xs font-medium transition-[transform,color] duration-150 active:scale-[0.97]',
                   mobileMode === mode.id
-                    ? 'bg-brand text-brand-fg'
+                    ? 'text-brand-fg'
                     : 'text-ink-soft hover:bg-surface-muted hover:text-ink'
                 )}
               >
-                {mode.label}
+                {mobileMode === mode.id && (
+                  <motion.span
+                    layoutId="offers-mobile-view-pill"
+                    transition={{
+                      type: 'spring',
+                      stiffness: 520,
+                      damping: 36,
+                    }}
+                    className="absolute inset-0 rounded-[calc(var(--radius-control)-4px)] bg-brand"
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="relative z-10">{mode.label}</span>
               </button>
             ))}
           </div>
@@ -421,11 +447,17 @@ export function OffersBoard() {
                 aria-label={t.offers.swapAria}
                 onClick={handleSwap}
               >
-                <ArrowLeftRight
-                  className="h-4 w-4"
-                  strokeWidth={1.75}
-                  aria-hidden="true"
-                />
+                <motion.span
+                  animate={{ rotate: swapSpin * 180 }}
+                  transition={{ duration: 0.2, ease: 'easeOut' }}
+                  className="inline-flex"
+                >
+                  <ArrowLeftRight
+                    className="h-4 w-4"
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
+                </motion.span>
               </Button>
             </Tooltip>
           </div>
@@ -483,7 +515,7 @@ export function OffersBoard() {
                   aria-pressed={active}
                   onClick={() => setCampus(c.key)}
                   className={cn(
-                    'h-8 shrink-0 whitespace-nowrap rounded-full border px-3 text-xs font-medium transition-colors duration-150',
+                    'h-8 shrink-0 whitespace-nowrap rounded-full border px-3 text-xs font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.96]',
                     active
                       ? 'border-brand bg-brand/10 text-brand'
                       : 'border-border bg-bg text-ink-soft hover:text-ink'
@@ -580,7 +612,7 @@ export function OffersBoard() {
                 aria-pressed={savedOnly}
                 onClick={() => setSavedOnly((prev) => !prev)}
                 className={cn(
-                  'inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] border px-2.5 text-xs font-medium transition-colors duration-150',
+                  'inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] border px-2.5 text-xs font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.96]',
                   savedOnly
                     ? 'border-brand bg-brand/10 text-brand'
                     : 'border-border bg-bg text-ink-soft hover:text-ink'
@@ -607,7 +639,7 @@ export function OffersBoard() {
               aria-pressed={date === todayIso}
               onClick={() => setDate(date === todayIso ? '' : todayIso)}
               className={cn(
-                'hidden h-8 shrink-0 items-center rounded-[var(--radius-control)] border px-2.5 text-xs font-medium transition-colors duration-150 sm:inline-flex',
+                'hidden h-8 shrink-0 items-center rounded-[var(--radius-control)] border px-2.5 text-xs font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.96] sm:inline-flex',
                 date === todayIso
                   ? 'border-brand bg-brand/10 text-brand'
                   : 'border-border bg-bg text-ink-soft hover:text-ink'
@@ -620,7 +652,7 @@ export function OffersBoard() {
               aria-pressed={date === tomorrowIso}
               onClick={() => setDate(date === tomorrowIso ? '' : tomorrowIso)}
               className={cn(
-                'hidden h-8 shrink-0 items-center rounded-[var(--radius-control)] border px-2.5 text-xs font-medium transition-colors duration-150 sm:inline-flex',
+                'hidden h-8 shrink-0 items-center rounded-[var(--radius-control)] border px-2.5 text-xs font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.96] sm:inline-flex',
                 date === tomorrowIso
                   ? 'border-brand bg-brand/10 text-brand'
                   : 'border-border bg-bg text-ink-soft hover:text-ink'
@@ -880,7 +912,7 @@ export function OffersBoard() {
             />
           ) : (
             <ul className="space-y-3">
-              {displayedOffers.map((offer) => {
+              {displayedOffers.map((offer, idx) => {
                 const isSaved = favoriteIds.includes(offer.id);
                 const isFavBusy = favBusyId === offer.id;
                 const km = offer.estimatedKm ?? estimateOfferDistanceKm(offer);
@@ -890,10 +922,14 @@ export function OffersBoard() {
                     key={offer.id}
                     initial={{ opacity: 0, y: 6 }}
                     animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.16, ease: 'easeOut' }}
+                    transition={{
+                      duration: 0.16,
+                      delay: Math.min(idx * 0.025, 0.12),
+                      ease: 'easeOut',
+                    }}
                     onMouseEnter={() => setHoveredOfferId(offer.id)}
                     onMouseLeave={() => setHoveredOfferId(null)}
-                    className="relative rounded-[var(--radius-container)] border border-border bg-surface p-4 transition-colors duration-150 hover:border-brand/50 sm:p-5"
+                    className="relative rounded-[var(--radius-container)] border border-border bg-surface p-4 transition-[transform,border-color,box-shadow] duration-150 hover:-translate-y-[1px] hover:border-brand/50 hover:shadow-[var(--shadow-elevated)] sm:p-5"
                   >
                     {/* Top meta row: Date/Time + Seats + Save button */}
                     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -955,7 +991,7 @@ export function OffersBoard() {
                             }
                             onClick={() => void handleToggleFavorite(offer.id)}
                             className={cn(
-                              'inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-control)] border transition-colors duration-150 disabled:opacity-60',
+                              'inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-control)] border transition-[transform,background-color,border-color,color] duration-150 active:scale-90 disabled:opacity-60',
                               isSaved
                                 ? 'border-brand bg-brand/10 text-brand'
                                 : 'border-border bg-bg text-ink-soft hover:text-ink'
@@ -964,12 +1000,24 @@ export function OffersBoard() {
                             {isFavBusy ? (
                               <Spinner className="size-4" aria-hidden="true" />
                             ) : (
-                              <Bookmark
-                                className="h-4 w-4"
-                                fill={isSaved ? 'currentColor' : 'none'}
-                                strokeWidth={1.75}
-                                aria-hidden="true"
-                              />
+                              <motion.span
+                                key={isSaved ? 'saved' : 'unsaved'}
+                                initial={{ scale: 0.72 }}
+                                animate={{ scale: 1 }}
+                                transition={{
+                                  type: 'spring',
+                                  stiffness: 560,
+                                  damping: 22,
+                                }}
+                                className="inline-flex"
+                              >
+                                <Bookmark
+                                  className="h-4 w-4"
+                                  fill={isSaved ? 'currentColor' : 'none'}
+                                  strokeWidth={1.75}
+                                  aria-hidden="true"
+                                />
+                              </motion.span>
                             )}
                           </button>
                         </Tooltip>

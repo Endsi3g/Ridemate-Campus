@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { motion } from 'motion/react';
 import Markdown from 'react-markdown';
 import {
   ArrowLeft,
@@ -574,12 +575,20 @@ export function OfferDetail({ offerId }: { offerId: number }) {
                 onClick={() => void toggleFavorite(offer.id)}
                 aria-pressed={isSaved}
               >
-                <Bookmark
-                  className="h-4 w-4"
-                  fill={isSaved ? 'currentColor' : 'none'}
-                  strokeWidth={1.75}
-                  aria-hidden="true"
-                />
+                <motion.span
+                  key={isSaved ? 'saved' : 'unsaved'}
+                  initial={{ scale: 0.72 }}
+                  animate={{ scale: 1 }}
+                  transition={{ type: 'spring', stiffness: 560, damping: 22 }}
+                  className="inline-flex"
+                >
+                  <Bookmark
+                    className="h-4 w-4"
+                    fill={isSaved ? 'currentColor' : 'none'}
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
+                </motion.span>
                 {isSaved ? t.offers.savedLabel : t.offers.saveFavorite}
               </Button>
             </Tooltip>

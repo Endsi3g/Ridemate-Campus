@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   BarChart3,
   Calendar,
@@ -383,14 +384,26 @@ export function MyOffersView() {
                 onClick={() => setActiveTab(tab.id)}
                 onKeyDown={(e) => handleTabKeyDown(e, idx)}
                 className={cn(
-                  'inline-flex min-h-[44px] items-center gap-2 rounded-[var(--radius-control)] border px-4 text-sm font-medium transition-colors duration-150',
+                  'relative inline-flex min-h-[44px] items-center gap-2 rounded-[var(--radius-control)] border px-4 text-sm font-medium transition-[transform,border-color,color] duration-150 active:scale-[0.97]',
                   selected
-                    ? 'border-brand bg-brand/10 text-brand'
+                    ? 'border-transparent text-brand'
                     : 'border-border bg-surface text-ink-soft hover:text-ink'
                 )}
               >
-                <span>{tab.label}</span>
-                <span className="rounded-full bg-surface-muted px-2 py-0.5 font-mono text-xs text-ink">
+                {selected && (
+                  <motion.span
+                    layoutId="my-offers-tab-pill"
+                    transition={{
+                      type: 'spring',
+                      stiffness: 520,
+                      damping: 36,
+                    }}
+                    className="absolute inset-0 rounded-[var(--radius-control)] border border-brand bg-brand/10"
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="relative z-10">{tab.label}</span>
+                <span className="relative z-10 rounded-full bg-surface-muted px-2 py-0.5 font-mono text-xs text-ink">
                   {tab.count}
                 </span>
               </button>
@@ -567,8 +580,19 @@ export function MyOffersView() {
                             <Minus className="h-4 w-4" aria-hidden="true" />
                           </Button>
                         </Tooltip>
-                        <span className="min-w-[84px] text-center font-mono text-sm font-semibold tabular-nums text-ink">
-                          {t.offers.seatsLabel(offer.seats)}
+                        <span className="min-w-[84px] overflow-hidden text-center font-mono text-sm font-semibold tabular-nums text-ink">
+                          <AnimatePresence mode="popLayout" initial={false}>
+                            <motion.span
+                              key={offer.seats}
+                              initial={{ opacity: 0, y: -5 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              exit={{ opacity: 0, y: 5 }}
+                              transition={{ duration: 0.14 }}
+                              className="inline-block"
+                            >
+                              {t.offers.seatsLabel(offer.seats)}
+                            </motion.span>
+                          </AnimatePresence>
                         </span>
                         <Tooltip content={t.myOffers.seatsAdjustPlusAria}>
                           <Button

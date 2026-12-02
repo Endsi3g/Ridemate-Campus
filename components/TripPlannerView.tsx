@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { motion } from 'motion/react';
 import {
   ArrowLeftRight,
   Clock,
@@ -128,6 +129,7 @@ function TripPlannerInner({
   const [selectedRouteIndex, setSelectedRouteIndex] = useState(0);
   const [computing, setComputing] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [swapSpin, setSwapSpin] = useState(0);
 
   const reqSeqRef = useRef(0);
 
@@ -213,6 +215,7 @@ function TripPlannerInner({
   };
 
   const handleSwap = () => {
+    setSwapSpin((n) => n + 1);
     const nextO = destination;
     const nextD = origin;
     const nextOC = destCoords;
@@ -313,7 +316,13 @@ function TripPlannerInner({
                   onClick={handleSwap}
                   aria-label={t.offers.swapAria}
                 >
-                  <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />
+                  <motion.span
+                    animate={{ rotate: swapSpin * 180 }}
+                    transition={{ duration: 0.2, ease: 'easeOut' }}
+                    className="inline-flex"
+                  >
+                    <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />
+                  </motion.span>
                   {t.offers.swapAria}
                 </Button>
               </Tooltip>
@@ -354,7 +363,7 @@ function TripPlannerInner({
                     key={cor.id}
                     type="button"
                     onClick={() => handleQuickCorridor(cor)}
-                    className="min-h-[36px] rounded-full border border-border bg-bg px-3 text-xs font-medium text-ink-soft transition-colors duration-150 hover:border-brand/50 hover:text-ink"
+                    className="min-h-[36px] rounded-full border border-border bg-bg px-3 text-xs font-medium text-ink-soft transition-[transform,border-color,color] duration-150 hover:border-brand/50 hover:text-ink active:scale-[0.96]"
                   >
                     {cor.label}
                   </button>
@@ -365,7 +374,13 @@ function TripPlannerInner({
 
           {/* Synchronized Route Summary + Alternatives Selector */}
           {route && activeOption && (
-            <div className="space-y-4 rounded-[var(--radius-container)] border border-border bg-surface p-6">
+            <motion.div
+              key={`${route.distanceKm}-${route.durationMinutes}-${selectedRouteIndex}`}
+              initial={{ opacity: 0, y: 5 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.16, ease: 'easeOut' }}
+              className="space-y-4 rounded-[var(--radius-container)] border border-border bg-surface p-6"
+            >
               <h2 className="font-display text-xl font-semibold text-ink">
                 {t.planner.routeSummaryTitle}
               </h2>
@@ -421,7 +436,7 @@ function TripPlannerInner({
                   </div>
                 </div>
               )}
-            </div>
+            </motion.div>
           )}
         </div>
 

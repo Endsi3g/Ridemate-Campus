@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { motion } from 'motion/react';
 import {
   ArrowLeftRight,
   ArrowRight,
@@ -160,6 +161,7 @@ export function AuthPanel() {
     lng: number | null;
   }>({ lat: null, lng: null });
   const [mountNowMs] = useState(() => Date.now());
+  const [swapSpin, setSwapSpin] = useState(0);
   const [landingRoute, setLandingRoute] = useState<PlannedRouteSummary | null>(
     null
   );
@@ -283,6 +285,7 @@ export function AuthPanel() {
   };
 
   const handleSwap = () => {
+    setSwapSpin((n) => n + 1);
     setOrigin(destination);
     setDestination(origin);
     setOriginCoords(destCoords);
@@ -511,7 +514,13 @@ export function AuthPanel() {
                       aria-label={t.offers.swapAria}
                       className="h-7 px-2 text-xs"
                     >
-                      <ArrowLeftRight className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                      <motion.span
+                        animate={{ rotate: swapSpin * 180 }}
+                        transition={{ duration: 0.2, ease: 'easeOut' }}
+                        className="inline-flex"
+                      >
+                        <ArrowLeftRight className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                      </motion.span>
                       <span>{t.offers.swapAria}</span>
                     </Button>
                   </Tooltip>
@@ -564,7 +573,7 @@ export function AuthPanel() {
                 <Link
                   key={spot.id}
                   href={`/trajets?campus=${encodeURIComponent(spot.query)}`}
-                  className="inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 text-xs font-medium text-ink transition-colors duration-150 hover:border-brand/60 hover:text-brand"
+                  className="inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 text-xs font-medium text-ink transition-[transform,border-color,color] duration-150 hover:-translate-y-[1px] hover:border-brand/60 hover:text-brand active:scale-[0.96]"
                 >
                   <Building2
                     className="h-3 w-3 text-ink-soft"
@@ -639,7 +648,7 @@ export function AuthPanel() {
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {POPULAR_CSSDA_CORRIDORS.map((corridor) => {
+          {POPULAR_CSSDA_CORRIDORS.map((corridor, idx) => {
             const stats = corridorStatsMap[corridor.id] ?? {
               rideCount: 0,
               totalSeats: 0,
@@ -650,9 +659,16 @@ export function AuthPanel() {
             const plannerHref = `/planner?origin=${encodeURIComponent(corridor.origin)}&destination=${encodeURIComponent(corridor.destination)}&autostart=1`;
 
             return (
-              <div
+              <motion.div
                 key={corridor.id}
-                className="group flex flex-col justify-between gap-3 rounded-[var(--radius-container)] border border-border bg-surface p-3.5 transition-colors duration-150 hover:border-brand/50"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{
+                  duration: 0.16,
+                  delay: idx * 0.03,
+                  ease: 'easeOut',
+                }}
+                className="group flex flex-col justify-between gap-3 rounded-[var(--radius-container)] border border-border bg-surface p-3.5 transition-[transform,border-color,box-shadow] duration-150 hover:-translate-y-0.5 hover:border-brand/50 hover:shadow-[var(--shadow-elevated)]"
               >
                 {/* Row 1: Sector & Live Availability */}
                 <div className="flex items-center justify-between gap-2">
@@ -768,7 +784,7 @@ export function AuthPanel() {
                     </Link>
                   </Tooltip>
                 </div>
-              </div>
+              </motion.div>
             );
           })}
         </div>
