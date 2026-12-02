@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useAppRouter } from '@/components/layout/RouteTransitionProvider';
 import { motion } from 'motion/react';
 import {
   ArrowLeftRight,
@@ -163,7 +163,7 @@ const TRUSTED_AVATARS = [
  * - Authenticated CSSDA member: dense Uber × Linear "Where to?" home hub + live map + popular corridors.
  */
 export function AuthPanel() {
-  const router = useRouter();
+  const router = useAppRouter();
   const { t, locale, theme } = useThemeLocale();
   const {
     schools,

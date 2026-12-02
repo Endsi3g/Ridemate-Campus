@@ -2,7 +2,8 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
+import { useAppRouter } from '@/components/layout/RouteTransitionProvider';
 import { motion } from 'motion/react';
 import {
   ArrowLeftRight,
@@ -112,7 +113,7 @@ function TripPlannerInner({
   initialOriginCoords: { lat: number | null; lng: number | null };
   initialDestCoords: { lat: number | null; lng: number | null };
 }) {
-  const router = useRouter();
+  const router = useAppRouter();
   const { t, locale, theme } = useThemeLocale();
   const { schools, publicOffers } = useRideMateStore();
 

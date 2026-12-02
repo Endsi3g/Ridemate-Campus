@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef } from 'react';
-import { useRouter } from 'next/navigation';
+import { useAppRouter } from '@/components/layout/RouteTransitionProvider';
 import {
   BarChart3,
   Bookmark,
@@ -39,7 +39,7 @@ export interface CommandPaletteProps {
 }
 
 export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
-  const router = useRouter();
+  const router = useAppRouter();
   const { t, theme, toggleTheme, toggleLocale, locale } = useThemeLocale();
   const { schools, currentUser } = useRideMateStore();
   const gChordTimerRef = useRef<number | null>(null);

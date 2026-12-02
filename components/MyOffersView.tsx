@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useAppRouter } from '@/components/layout/RouteTransitionProvider';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   BarChart3,
@@ -46,7 +46,7 @@ type TabKey = 'upcoming' | 'pending' | 'series' | 'past';
 const TAB_ORDER: TabKey[] = ['upcoming', 'pending', 'series', 'past'];
 
 export function MyOffersView() {
-  const router = useRouter();
+  const router = useAppRouter();
   const { t, locale } = useThemeLocale();
   const { currentUser, sessionReady, myOffers, bookings, refreshAll } =
     useRideMateStore();

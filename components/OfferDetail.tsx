@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useAppRouter } from '@/components/layout/RouteTransitionProvider';
 import { AnimatePresence, motion } from 'motion/react';
 import Markdown from 'react-markdown';
 import {
@@ -61,7 +61,7 @@ import { formatRideDate, formatRideTime24 } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 export function OfferDetail({ offerId }: { offerId: number }) {
-  const router = useRouter();
+  const router = useAppRouter();
   const { t, locale, theme } = useThemeLocale();
   const {
     currentUser,

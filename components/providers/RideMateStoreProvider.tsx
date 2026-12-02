@@ -263,15 +263,22 @@ export function RideMateStoreProvider({
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const syncOnline = () => setBrowserOffline(!window.navigator.onLine);
-    syncOnline();
-    window.addEventListener('online', syncOnline);
-    window.addEventListener('offline', syncOnline);
-    return () => {
-      window.removeEventListener('online', syncOnline);
-      window.removeEventListener('offline', syncOnline);
+    const syncInitial = () => setBrowserOffline(!window.navigator.onLine);
+    const handleOnline = () => {
+      setBrowserOffline(false);
+      void refreshAll();
     };
-  }, []);
+    const handleOffline = () => {
+      setBrowserOffline(true);
+    };
+    syncInitial();
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [refreshAll]);
 
   const switchDemoPersona = useCallback(
     async (persona: DemoPersonaId) => {
@@ -306,7 +313,8 @@ export function RideMateStoreProvider({
   const signOut = useCallback(async () => {
     await api.signOut();
     await refreshAll();
-  }, [api, refreshAll]);
+    pushToast({ message: t.auth.signOut, variant: 'info' });
+  }, [api, pushToast, refreshAll, t]);
 
   const signInPilot = useCallback(async () => {
     const res = await api.signInPilot();
@@ -336,7 +344,21 @@ export function RideMateStoreProvider({
             variant: 'info',
             actionLabel: t.favorites.undoAction,
             onAction: () => {
-              void api.addFavorite(offerId).then(() => refreshAll());
+              setFavoriteIds((prev) =>
+                prev.includes(offerId) ? prev : [...prev, offerId]
+              );
+              void api
+                .addFavorite(offerId)
+                .then(() => refreshAll())
+                .catch((undoErr: ApiError) => {
+                  setFavoriteIds((prev) => prev.filter((id) => id !== offerId));
+                  pushToast({
+                    message: undoErr?.isOffline
+                      ? t.errors.offlineAction
+                      : t.errors.networkAction,
+                    variant: 'error',
+                  });
+                });
             },
           });
         } else {
@@ -371,12 +393,22 @@ export function RideMateStoreProvider({
       .filter((o) => o.status === 'expired')
       .map((o) => o.id);
     if (expiredIds.length === 0) return;
-    await Promise.all(expiredIds.map((id) => api.removeFavorite(id)));
-    await refreshAll();
-    pushToast({
-      message: t.favorites.cleanedExpiredToast(expiredIds.length),
-      variant: 'success',
-    });
+    try {
+      await Promise.all(expiredIds.map((id) => api.removeFavorite(id)));
+      await refreshAll();
+      pushToast({
+        message: t.favorites.cleanedExpiredToast(expiredIds.length),
+        variant: 'success',
+      });
+    } catch (err) {
+      const apiErr = err as ApiError;
+      pushToast({
+        message: apiErr?.isOffline
+          ? t.errors.offlineAction
+          : t.errors.networkAction,
+        variant: 'error',
+      });
+    }
   }, [api, favorites, pushToast, refreshAll, t]);
 
   const unreadMessagesCount = useMemo(

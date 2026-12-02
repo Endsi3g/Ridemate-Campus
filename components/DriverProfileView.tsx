@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { motion } from 'motion/react';
@@ -66,6 +66,8 @@ export function DriverProfileView({ driverId }: { driverId: number }) {
   const [replyBusy, setReplyBusy] = useState(false);
   const [blockOpen, setBlockOpen] = useState(false);
   const [blockBusy, setBlockBusy] = useState(false);
+  const reviewFormRef = useRef<HTMLFormElement>(null);
+  const scrolledBookingRef = useRef<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -102,9 +104,9 @@ export function DriverProfileView({ driverId }: { driverId: number }) {
   );
 
   // Check if currentUser has an unreviewed completed booking with this driver
+  const requestedBookingId = Number(searchParams.get('bookingId') ?? '0') || null;
   const eligibleBooking = useMemo(() => {
     if (!currentUser || currentUser.id === driverId) return null;
-    const requestedId = Number(searchParams.get('bookingId') ?? '0') || null;
     return (
       bookings.find(
         (b) =>
@@ -112,10 +114,29 @@ export function DriverProfileView({ driverId }: { driverId: number }) {
           b.passengerId === currentUser.id &&
           b.status === 'completed' &&
           !b.reviewedByPassenger &&
-          (!requestedId || b.id === requestedId)
+          (!requestedBookingId || b.id === requestedBookingId)
       ) ?? null
     );
-  }, [bookings, currentUser, driverId, searchParams]);
+  }, [bookings, currentUser, driverId, requestedBookingId]);
+
+  useEffect(() => {
+    if (
+      !requestedBookingId ||
+      !eligibleBooking ||
+      eligibleBooking.id !== requestedBookingId ||
+      scrolledBookingRef.current === eligibleBooking.id
+    ) {
+      return;
+    }
+    scrolledBookingRef.current = eligibleBooking.id;
+    const raf = window.requestAnimationFrame(() => {
+      reviewFormRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      });
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [requestedBookingId, eligibleBooking]);
 
   const handleReviewSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -474,8 +495,14 @@ export function DriverProfileView({ driverId }: { driverId: number }) {
         {/* Gated Verified Review Composer */}
         {eligibleBooking ? (
           <form
+            ref={reviewFormRef}
             onSubmit={handleReviewSubmit}
-            className="max-w-[720px] space-y-4 rounded-[var(--radius-container)] border border-border bg-surface p-6"
+            className={cn(
+              'max-w-[720px] scroll-mt-20 space-y-4 rounded-[var(--radius-container)] border bg-surface p-6 transition-colors duration-150',
+              requestedBookingId === eligibleBooking.id
+                ? 'border-brand/50'
+                : 'border-border'
+            )}
           >
             <h3 className="font-display text-lg font-semibold text-ink">
               {t.driverProfile.leaveReviewTitle}

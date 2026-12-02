@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   BarChart3,
@@ -75,7 +75,10 @@ import {
   SidebarTrigger,
 } from '@/components/ui/sidebar';
 import { Spinner } from '@/components/ui/spinner';
-import { useRouteTransition } from '@/components/layout/RouteTransitionProvider';
+import {
+  useAppRouter,
+  useRouteTransition,
+} from '@/components/layout/RouteTransitionProvider';
 import { cn } from '@/lib/utils';
 
 const PUBLIC_ROUTES = ['/auth', '/legal'];
@@ -83,7 +86,7 @@ const FOCUSED_MOBILE_PREFIXES = ['/auth', '/legal', '/onboarding', '/report'];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const router = useRouter();
+  const router = useAppRouter();
   const { t, theme, toggleTheme, locale, toggleLocale } = useThemeLocale();
   const { isNavigating, pendingHref } = useRouteTransition();
   const {

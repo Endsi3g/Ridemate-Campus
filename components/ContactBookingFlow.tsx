@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useAppRouter } from '@/components/layout/RouteTransitionProvider';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
@@ -36,7 +36,7 @@ import { cn } from '@/lib/utils';
 const MAX_MSG_LENGTH = 1000;
 
 export function ContactBookingFlow({ offerId }: { offerId: number }) {
-  const router = useRouter();
+  const router = useAppRouter();
   const { t, locale } = useThemeLocale();
   const { currentUser, sessionReady, bookings, refreshAll } = useRideMateStore();
   const { track } = useAnalytics();

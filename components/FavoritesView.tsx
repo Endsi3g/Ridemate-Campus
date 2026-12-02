@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useAppRouter } from '@/components/layout/RouteTransitionProvider';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Bookmark,
@@ -26,7 +26,7 @@ import { estimateOfferDistanceKm } from '@/lib/ridemate-rules';
 import { formatRideDate, formatRideTime24 } from '@/lib/i18n';
 
 export function FavoritesView() {
-  const router = useRouter();
+  const router = useAppRouter();
   const { t, locale } = useThemeLocale();
   const {
     currentUser,

@@ -10,7 +10,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { usePathname, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { motion } from 'motion/react';
 
 type TransitionPhase = 'idle' | 'loading' | 'completing';
@@ -187,4 +187,44 @@ export function RouteTransitionProvider({
 
 export function useRouteTransition() {
   return useContext(RouteTransitionContext);
+}
+
+function notifyNavigationIfChanged(
+  href: string,
+  startNavigation: (path?: string) => void
+) {
+  if (typeof window === 'undefined' || !href.startsWith('/') || href.startsWith('//')) {
+    return;
+  }
+  try {
+    const nextUrl = new URL(href, window.location.origin);
+    if (nextUrl.origin !== window.location.origin) return;
+    const currentKey = `${window.location.pathname}${window.location.search}`;
+    const nextKey = `${nextUrl.pathname}${nextUrl.search}`;
+    if (currentKey !== nextKey) {
+      startNavigation(nextUrl.pathname);
+    }
+  } catch {
+    // Ignore malformed URLs
+  }
+}
+
+export function useAppRouter() {
+  const router = useRouter();
+  const { startNavigation } = useRouteTransition();
+
+  return useMemo(
+    () => ({
+      ...router,
+      push: (href: string, options?: Parameters<typeof router.push>[1]) => {
+        notifyNavigationIfChanged(href, startNavigation);
+        router.push(href, options);
+      },
+      replace: (href: string, options?: Parameters<typeof router.replace>[1]) => {
+        notifyNavigationIfChanged(href, startNavigation);
+        router.replace(href, options);
+      },
+    }),
+    [router, startNavigation]
+  );
 }
