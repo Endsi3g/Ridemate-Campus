@@ -69,3 +69,14 @@ Avant de déclarer toute tâche terminée :
    npm run build
    ```
 3. Mettre à jour [HANDOFF.md](HANDOFF.md) si l'architecture, les routes, le modèle mock ou les étapes terminées évoluent.
+
+---
+
+## 6. Collaboration Git & Partage (`dev/shared`)
+
+Consulter [docs/GIT-WORKFLOW.md](docs/GIT-WORKFLOW.md) avant toute opération Git multi-développeurs :
+
+1. **Branches officielles** : `dev/frontend` (Kael) et `dev/reda` (Reda) s'intègrent dans **`dev/shared`** avant toute PR vers **`main`**. Ne jamais créer une branche nommée `dev` (conflit Git `refs/heads/dev`).
+2. **Sécurité des pushes** : un agent ne pousse jamais sur `main` sans validation explicite, ni sur la branche personnelle de l'autre développeur, ni avec `--force` sur `dev/shared`.
+3. **Hygiène Next.js** : toujours exécuter `git checkout -- next-env.d.ts tsconfig.json` avant commit et après démarrage de `bun run dev`.
+4. **Avant de pousser sur `dev/shared`** : toujours valider `bun run typecheck`, `bun run lint`, `bun test` et `bun run build`.

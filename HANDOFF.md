@@ -1,8 +1,9 @@
 # HANDOFF.md — État du Projet, Journal des Décisions & Guide de Reconnexion Backend
 
-**Branche active :** `dev/frontend`  
+**Branche active :** `dev/frontend` · **Branche commune (Kael & Reda) :** `dev/shared` · **Production :** `main`  
 **Mode par défaut :** Frontend 100 % autonome en Mock Data (`NEXT_PUBLIC_USE_MOCK_DATA !== 'false'`)  
-**Périmètre produit :** **RideMate CSSDA** — covoiturage **100 % gratuit (0 \$)** réservé exclusivement aux élèves (`@ele.cssda.gouv.qc.ca`) et au personnel (`@cssda.gouv.qc.ca`) du Centre de services scolaire des Affluents (20 établissements).
+**Périmètre produit :** **RideMate CSSDA** — covoiturage **100 % gratuit (0 \$)** réservé exclusivement aux élèves (`@ele.cssda.gouv.qc.ca`) et au personnel (`@cssda.gouv.qc.ca`) du Centre de services scolaire des Affluents (20 établissements).  
+**Workflow Git multi-agents :** [docs/GIT-WORKFLOW.md](docs/GIT-WORKFLOW.md)
 
 ---
 
@@ -72,6 +73,8 @@ GEMINI_API_KEY=...
 bun run dev          # Démarre en mode Mock autonome sur http://localhost:3000
 bun run typecheck    # TypeScript strict (tsc --noEmit)
 bun run lint         # ESLint flat config
-bun test             # 40 tests unitaires + intégration + résilience
+bun test             # 44 tests unitaires + intégration + E2E + résilience
 bun run build        # Build production Next.js App Router (sans backend)
 ```
+
+Voir [docs/GIT-WORKFLOW.md](docs/GIT-WORKFLOW.md) pour synchroniser `dev/frontend` et `dev/reda` via `dev/shared` avant de créer une PR vers `main`.

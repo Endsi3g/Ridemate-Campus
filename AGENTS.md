@@ -20,7 +20,7 @@ lib/
   ├── ridemate-rules.ts   Règles métier pures 100 % testées (offres, réservations, SAAQ, sécurité, Loi 25)
   └── route-client.ts     Planification d'itinéraires & télémétrie suivi live
 src/                 Couche serveur PostgreSQL/Drizzle & Firebase Admin (utilisée uniquement en mode HTTP)
-docs/                ARCHITECTURE.md, FRONTEND.md, BACKEND.md, PRODUCT.md, UX-SYSTEM.md, DATA-MODEL.md, TEST-PLAN.md
+docs/                ARCHITECTURE.md, FRONTEND.md, BACKEND.md, PRODUCT.md, UX-SYSTEM.md, DATA-MODEL.md, TEST-PLAN.md, GIT-WORKFLOW.md
 tests/               Tests unitaires, intégration contrat API et résilience
 ```
 
@@ -103,3 +103,14 @@ Avant de clore toute PR / étape :
 - [ ] **15 UX Quality Gates** vérifiés (clavier, lecteur d'écran, clair & sombre, FR & EN, mode hors ligne / erreur simulés)
 - [ ] Aucun secret / PII exposé côté client
 - [ ] `HANDOFF.md` et `docs/` mis à jour si nécessaire
+
+---
+
+## 6. Workflow Git Multi-Développeurs (`dev/frontend`, `dev/reda` → `dev/shared` → `main`)
+
+Pour toute synchronisation ou publication de code entre Kael et Reda, suivre impérativement [docs/GIT-WORKFLOW.md](docs/GIT-WORKFLOW.md) :
+
+- **Branches** : `dev/frontend` (Kael) et `dev/reda` (Reda) → branche commune **`dev/shared`** → **`main`** (via PR validée uniquement). Ne jamais créer de branche nommée `dev` (`refs/heads/dev` collision).
+- **Sécurité** : ne jamais pousser directement sur `main`, sur la branche personnelle de l'autre développeur, ni forcer (`--force`) sur `dev/shared`.
+- **Hygiène Next.js** : exécuter `git checkout -- next-env.d.ts tsconfig.json` avant commit et après `bun run dev`.
+- **Validation préalable** : exécuter `bun run typecheck`, `bun run lint`, `bun test` et `bun run build` avant tout push vers `dev/shared`.
