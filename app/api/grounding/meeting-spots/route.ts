@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import {
   DEFAULT_GEMINI_MODEL,
+  generateNeonGatewayText,
   getGeminiClient,
   isGeminiConfigured,
+  isNeonAiGatewayConfigured,
 } from '../../../../src/lib/gemini.ts';
 import {
   apiError,
@@ -71,17 +73,40 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    if (!isGeminiConfigured()) {
-      return NextResponse.json(
-        buildFallbackMeetingSpots(location, destination, locale)
-      );
-    }
-
-    const ai = getGeminiClient();
     const prompt =
       locale === 'en'
         ? `Suggest 3 safe, well-lit, busy public meeting spots (such as metro entrances, university pavilions, libraries, or transit drop-off zones) near "${location}" for a student carpool pickup heading to "${destination || 'campus'}". Keep it concise (3 short bullet points in English) with practical student safety tips.`
         : `Suggère 3 points de rencontre publics sécuritaires, bien éclairés et achalandés (entrées de métro, pavillons universitaires, bibliothèques ou dépose-minute) près de « ${location} » pour un covoiturage étudiant vers « ${destination || 'le campus'} ». Réponds de façon concise en français (3 courts points).`;
+
+    let fallbackReason: string | undefined;
+
+    if (isNeonAiGatewayConfigured()) {
+      const gatewayResult = await generateNeonGatewayText(prompt);
+      if (gatewayResult.ok) {
+        return NextResponse.json({
+          text: gatewayResult.text,
+          places: [] as MapPlaceLink[],
+          provider: 'neon-ai-gateway',
+          model: gatewayResult.model,
+        });
+      }
+      fallbackReason = gatewayResult.reason;
+      logger.warn('Neon AI Gateway fallback triggered for meeting-spots', {
+        requestId,
+        status: gatewayResult.status,
+        reason: gatewayResult.reason,
+      });
+    }
+
+    if (!isGeminiConfigured()) {
+      return NextResponse.json({
+        ...buildFallbackMeetingSpots(location, destination, locale),
+        provider: 'fallback',
+        ...(fallbackReason ? { fallbackReason } : {}),
+      });
+    }
+
+    const ai = getGeminiClient();
 
     const response = await ai.models.generateContent({
       model: DEFAULT_GEMINI_MODEL,
@@ -138,6 +163,8 @@ export async function POST(req: NextRequest) {
         response.text ||
         buildFallbackMeetingSpots(location, destination, locale).text,
       places,
+      provider: 'gemini',
+      model: DEFAULT_GEMINI_MODEL,
     });
   } catch (error) {
     logger.error('POST /api/grounding/meeting-spots error', {

@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
 import { checkDbHealth } from '../../../src/db/index.ts';
 import { isDatabaseConfigured, isMockModeServer } from '../../../src/lib/env.ts';
+import { isNeonAiGatewayConfigured } from '../../../src/lib/gemini.ts';
+import { isNeonStorageConfigured } from '../../../src/lib/neon-storage.ts';
+import { isNeonFunctionConfigured } from '../../../src/lib/neon-functions.ts';
+import { isNeonRealtimeConfigured } from '../../../src/lib/neon-realtime.ts';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,6 +13,14 @@ export async function GET() {
   const dbConfigured = isDatabaseConfigured();
   const timestamp = new Date().toISOString();
   const uptimeSeconds = Math.round(process.uptime());
+
+  const neonCapabilities = {
+    postgres: dbConfigured,
+    aiGateway: isNeonAiGatewayConfigured(),
+    objectStorage: isNeonStorageConfigured(),
+    functions: isNeonFunctionConfigured(),
+    realtime: isNeonRealtimeConfigured(),
+  };
 
   if (mockMode || !dbConfigured) {
     return NextResponse.json(
@@ -19,6 +31,10 @@ export async function GET() {
         mode: mockMode ? 'mock' : 'http_unconfigured',
         database: mockMode ? 'bypassed_mock' : 'unconfigured',
         db: mockMode ? 'bypassed_mock' : 'unconfigured',
+        neon: {
+          ...neonCapabilities,
+          postgres: false,
+        },
         uptimeSeconds,
         timestamp,
       },
@@ -38,6 +54,10 @@ export async function GET() {
       mode: 'http',
       database: dbCheck.ok ? 'connected' : 'unreachable',
       db: dbCheck.ok ? 'connected' : 'unavailable',
+      neon: {
+        ...neonCapabilities,
+        postgres: dbCheck.ok,
+      },
       latencyMs: dbCheck.latencyMs,
       dbLatencyMs: dbCheck.latencyMs,
       uptimeSeconds,

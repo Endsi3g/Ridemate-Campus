@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import {
   DEFAULT_GEMINI_MODEL,
+  generateNeonGatewayText,
   getGeminiClient,
   isGeminiConfigured,
+  isNeonAiGatewayConfigured,
 } from '../../../../src/lib/gemini.ts';
 import {
   apiError,
@@ -97,13 +99,6 @@ export async function POST(req: NextRequest) {
       sanitizePromptInput(parsed.data.destination, 140) || 'CFP des Riverains';
     const locale = parsed.data.locale;
 
-    if (!isGeminiConfigured()) {
-      return NextResponse.json(
-        buildFallbackResponse(mode, departure, destination, locale)
-      );
-    }
-
-    const ai = getGeminiClient();
     const prompt =
       mode === 'rules'
         ? locale === 'en'
@@ -112,6 +107,36 @@ export async function POST(req: NextRequest) {
         : locale === 'en'
           ? `Provide a brief, practical commuter summary for a CSSDA carpool between "${departure}" and "${destination}" in Lanaudière-Sud (Repentigny, Terrebonne, Mascouche, L'Assomption): typical bottlenecks on A-40/A-25/A-640 and practical pickup tips. Keep it concise (3–4 short bullet points in English).`
           : `Fournis un bref résumé pratique pour un trajet de covoiturage du CSSDA entre « ${departure} » et « ${destination} » dans Lanaudière-Sud (Repentigny, Terrebonne, Mascouche, L’Assomption) : axes fréquentés (A-40, A-25, A-640) et astuce de point de rencontre. Réponds de façon concise en français (3 à 4 courts points).`;
+
+    let fallbackReason: string | undefined;
+
+    if (isNeonAiGatewayConfigured()) {
+      const gatewayResult = await generateNeonGatewayText(prompt);
+      if (gatewayResult.ok) {
+        return NextResponse.json({
+          text: gatewayResult.text,
+          sources: [] as WebSourceLink[],
+          provider: 'neon-ai-gateway',
+          model: gatewayResult.model,
+        });
+      }
+      fallbackReason = gatewayResult.reason;
+      logger.warn('Neon AI Gateway fallback triggered for campus-info', {
+        requestId,
+        status: gatewayResult.status,
+        reason: gatewayResult.reason,
+      });
+    }
+
+    if (!isGeminiConfigured()) {
+      return NextResponse.json({
+        ...buildFallbackResponse(mode, departure, destination, locale),
+        provider: 'fallback',
+        ...(fallbackReason ? { fallbackReason } : {}),
+      });
+    }
+
+    const ai = getGeminiClient();
 
     const response = await ai.models.generateContent({
       model: DEFAULT_GEMINI_MODEL,
@@ -142,6 +167,8 @@ export async function POST(req: NextRequest) {
         response.text ||
         buildFallbackResponse(mode, departure, destination, locale).text,
       sources,
+      provider: 'gemini',
+      model: DEFAULT_GEMINI_MODEL,
     });
   } catch (error) {
     logger.error('POST /api/grounding/campus-info error', { requestId, error });

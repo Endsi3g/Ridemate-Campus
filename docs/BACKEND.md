@@ -64,4 +64,7 @@ Ce guide reflète l'architecture serveur unifiée (`dev/frontend` + apports back
 - **`GET / POST / PATCH /api/reports`** : modération admin, vérification cible (`404`), retourne `caseRef` + `caseReference`.
 - **`GET /api/routes`** & **`POST /api/routes/plan`** *(auth `401`)* : itinéraires OSRM + fallback CSSDA via `routing-service.ts`.
 - **`GET / POST /api/nurturing`** : exige `isCssdaEmail()` (`403 cssda_domain_required`).
-- **`POST /api/grounding/campus-info`** & **`POST /api/grounding/meeting-spots`** : aide contextuelle Gemini + repli déterministe CSSDA.
+- **`POST /api/grounding/campus-info`** & **`POST /api/grounding/meeting-spots`** : aide contextuelle via Neon AI Gateway (`NEON_AI_GATEWAY_BASE_URL`), `GEMINI_API_KEY` ou repli déterministe CSSDA.
+- **`POST / GET / DELETE /api/storage/uploads`** : téléversement JPEG/PNG/WebP authentifié vers Neon Object Storage (`uploads`, URLs présignées S3 `forcePathStyle: true`).
+- **`POST /api/realtime/offers`** : scellement de requête Drizzle (`@neon/realtime` + `@neon/realtime-drizzle`) pour flux d'offres en direct.
+- **Neon Function `hello.ts`** : endpoint santé connecté à PostgreSQL (`attachDatabasePool`) géré via `neon.ts`.

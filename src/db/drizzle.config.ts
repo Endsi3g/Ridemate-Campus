@@ -4,7 +4,8 @@ import * as dotenv from 'dotenv';
 dotenv.config({ path: '.env.local' });
 dotenv.config();
 
-const databaseUrl = process.env.DATABASE_URL?.trim();
+const databaseUrl =
+  process.env.DATABASE_URL_UNPOOLED?.trim() || process.env.DATABASE_URL?.trim();
 const sqlHost = process.env.SQL_HOST?.trim();
 const sqlPort = process.env.SQL_PORT ? Number(process.env.SQL_PORT) : 5432;
 const sqlDbName = process.env.SQL_DB_NAME?.trim();
