@@ -76,12 +76,20 @@ GEMINI_API_KEY=...
 
 ---
 
-## 4. Déploiement Cloudflare Workers (`vinext` + Wrangler)
+## 4. Déploiement Cloudflare Workers & Infrastructure Neon (`vinext` + Wrangler)
 
-- **Configuration** : `vite.config.ts` (`vinext` + `@cloudflare/vite-plugin`) et `wrangler.jsonc` (`name: "ridemate-campus"`, `compatibility_flags: ["nodejs_compat"]`, `NEXT_PUBLIC_USE_MOCK_DATA: "true"` par défaut).
-- **URL Cloudflare Workers** : `https://ridemate-campus.theminervabrand.workers.dev`
+- **Configuration Cloudflare** : `vite.config.ts` (`vinext` + `@cloudflare/vite-plugin`) et `wrangler.jsonc` (`name: "ridemate-campus"`, `compatibility_flags: ["nodejs_compat"]`, `NEXT_PUBLIC_USE_MOCK_DATA: "false"` connecté à Neon en ligne).
+- **URL Cloudflare Workers (Live Neon)** : `https://ridemate-campus.theminervabrand.workers.dev`
+- **Services Neon (`neon.ts`, projet `Ridemates` / `sparkling-smoke-72804395`, branche `production`)** :
+  - **Lakebase Postgres (`DATABASE_URL` / `DATABASE_URL_UNPOOLED`)** : schéma Drizzle poussé via connexion directe (`src/db/drizzle.config.ts`), pool isolé par requête dans Workers (`src/db/index.ts`), 20 établissements CSSDA + comptes pilotes.
+  - **Object Storage (`uploads`, `src/lib/neon-storage.ts`, `app/api/storage/uploads/route.ts`)** : stockage S3 compatible (`forcePathStyle: true`) avec URLs présignées et contrôle d'appartenance.
+  - **Neon Functions (`hello.ts`, `src/lib/neon-functions.ts`)** : fonction santé Postgres déployée sur `https://br-restless-credit-bel6g3x3-hello.compute.c-9.us-east-2.aws.neon.tech/`.
+  - **Neon Realtime (`src/lib/neon-realtime.ts`, `app/api/realtime/offers/route.ts`)** : scellement de requêtes Drizzle (`@neon/realtime` + `@neon/realtime-drizzle`) et push WebSocket en direct.
+  - **Neon AI Gateway (`src/lib/gemini.ts`, `app/api/grounding/*`)** : priorité à `NEON_AI_GATEWAY_BASE_URL` / `NEON_AI_GATEWAY_TOKEN` avec repli déterministe CSSDA automatique (crédits IA prépayés requis côté Neon Billing pour activer les modèles).
 
 ```bash
+neon deploy            # Déploie hello.ts et synchronise .env.local
+bun run db:push        # Pousse le schéma Drizzle via DATABASE_URL_UNPOOLED
 bun run build:vinext   # Compile l'app complète pour Cloudflare Workers dans dist/
 bun run deploy:vinext  # Déploie sur Cloudflare Workers (via dist/server/wrangler.json)
 ```
@@ -94,7 +102,7 @@ bun run deploy:vinext  # Déploie sur Cloudflare Workers (via dist/server/wrangl
 bun run dev          # Démarre en mode Mock autonome sur http://localhost:3000
 bun run typecheck    # TypeScript strict (tsc --noEmit)
 bun run lint         # ESLint flat config
-bun test             # 53 tests unitaires + intégration + E2E + résilience
+bun test             # 57 tests unitaires + intégration + E2E + résilience + Neon helpers
 bun run build        # Build production Next.js App Router (sans backend)
 bun run build:vinext # Build production Cloudflare Workers (vinext)
 ```
