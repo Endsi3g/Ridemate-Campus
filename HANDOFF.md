@@ -76,14 +76,27 @@ GEMINI_API_KEY=...
 
 ---
 
-## 4. Commandes Rapides
+## 4. Déploiement Cloudflare Workers (`vinext` + Wrangler)
+
+- **Configuration** : `vite.config.ts` (`vinext` + `@cloudflare/vite-plugin`) et `wrangler.jsonc` (`name: "ridemate-campus"`, `compatibility_flags: ["nodejs_compat"]`, `NEXT_PUBLIC_USE_MOCK_DATA: "true"` par défaut).
+- **URL Cloudflare Workers** : `https://ridemate-campus.theminervabrand.workers.dev`
+
+```bash
+bun run build:vinext   # Compile l'app complète pour Cloudflare Workers dans dist/
+bun run deploy:vinext  # Déploie sur Cloudflare Workers (via dist/server/wrangler.json)
+```
+
+---
+
+## 5. Commandes Rapides
 
 ```bash
 bun run dev          # Démarre en mode Mock autonome sur http://localhost:3000
 bun run typecheck    # TypeScript strict (tsc --noEmit)
 bun run lint         # ESLint flat config
-bun test             # 44 tests unitaires + intégration + E2E + résilience
+bun test             # 53 tests unitaires + intégration + E2E + résilience
 bun run build        # Build production Next.js App Router (sans backend)
+bun run build:vinext # Build production Cloudflare Workers (vinext)
 ```
 
 Voir [docs/GIT-WORKFLOW.md](docs/GIT-WORKFLOW.md) pour synchroniser `dev/frontend` et `dev/reda` via `dev/shared` avant de créer une PR vers `main`.
