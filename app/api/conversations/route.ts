@@ -14,6 +14,8 @@ import { resolveAuthFromRequest } from '../../../src/lib/auth-server.ts';
 import {
   countRecentConversations,
   getBlockedUserIdsFor,
+  paginateByCursor,
+  resolvePublicAuthorSchoolName,
   serializeBookingRow,
 } from '../../../src/db/repository.ts';
 import {
@@ -154,10 +156,15 @@ export async function GET(req: NextRequest) {
                 ...sanitizePublicUser({
                   id: peer.user.id,
                   firstName: peer.user.firstName,
-                  schoolName: peer.school?.name ?? 'Campus',
+                  schoolName: resolvePublicAuthorSchoolName(
+                    peer.user,
+                    peer.school
+                  ),
                   emailVerified: peer.user.emailVerified,
                 }),
-                avatarUrl: peer.user.avatarUrl ?? null,
+                avatarUrl: peer.user.hideAvatarPublicly
+                  ? null
+                  : (peer.user.avatarUrl ?? null),
               }
             : { id: peerId, firstName: 'Étudiant', schoolName: 'Campus' },
           lastMessage: lastMsg
@@ -179,7 +186,24 @@ export async function GET(req: NextRequest) {
       return tb - ta;
     });
 
-    return NextResponse.json({ conversations: results });
+    const sp = req.nextUrl.searchParams;
+    const cursorRaw = sp.get('cursor');
+    const limitRaw = sp.get('limit');
+    const cursor =
+      cursorRaw && Number.isInteger(Number(cursorRaw))
+        ? Number(cursorRaw)
+        : undefined;
+    const limit =
+      limitRaw && Number.isFinite(Number(limitRaw))
+        ? Number(limitRaw)
+        : undefined;
+    const page = paginateByCursor(results, { cursor, limit: limit ?? 50 });
+
+    return NextResponse.json({
+      conversations: page.items,
+      nextCursor: page.nextCursor,
+      hasMore: page.hasMore,
+    });
   } catch (error) {
     logger.error('GET /api/conversations error', { requestId, error });
     return apiError('conversations_load_failed', 500, {
@@ -212,6 +236,22 @@ export async function POST(req: NextRequest) {
     }
 
     const offer = offerRows[0];
+
+    const [authorSettings] = await db
+      .select({ allowDirectMessages: users.allowDirectMessages })
+      .from(users)
+      .where(eq(users.id, offer.authorId))
+      .limit(1);
+    if (
+      authorSettings?.allowDirectMessages === false &&
+      offer.authorId !== authUser.id
+    ) {
+      return apiError('messages_disabled_by_user', 403, {
+        message: 'This member has disabled direct messages.',
+        requestId,
+      });
+    }
+
     const blockedSet = await getBlockedUserIdsFor(authUser.id);
     const existingConv = await db
       .select()

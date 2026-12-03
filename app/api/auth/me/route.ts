@@ -22,7 +22,10 @@ import {
   clearSessionCookie,
   resolveAuthFromRequest,
 } from '../../../../src/lib/auth-server.ts';
-import { listAllSchools } from '../../../../src/db/repository.ts';
+import {
+  getBlockedUsersDetails,
+  listAllSchools,
+} from '../../../../src/db/repository.ts';
 import {
   apiError,
   getRequestId,
@@ -53,6 +56,10 @@ const UpdateProfileSchema = z.object({
   schoolId: z.number().int().positive().nullable().optional(),
   commuteRole: z.enum(['driver', 'passenger', 'both']).optional(),
   nurturingOptIn: z.boolean().optional(),
+  showSchoolOnProfile: z.boolean().optional(),
+  allowDirectMessages: z.boolean().optional(),
+  sameSchoolOnly: z.boolean().optional(),
+  hideAvatarPublicly: z.boolean().optional(),
   vehicleModel: z.string().trim().max(80).optional(),
   vehicleColor: z.string().trim().max(40).optional(),
   vehicleBodyType: z
@@ -79,29 +86,15 @@ export async function GET(req: NextRequest) {
     if (!authUser) {
       return apiError('unauthorized', 401, { requestId });
     }
-    const [schoolsList, blockedRows] = await Promise.all([
+    const [schoolsList, blockedUsers] = await Promise.all([
       listAllSchools(),
-      db
-        .select({
-          blockId: blocks.id,
-          blockedId: blocks.blockedId,
-          firstName: users.firstName,
-          schoolName: schools.name,
-        })
-        .from(blocks)
-        .innerJoin(users, eq(blocks.blockedId, users.id))
-        .leftJoin(schools, eq(users.schoolId, schools.id))
-        .where(eq(blocks.authorId, authUser.id)),
+      getBlockedUsersDetails(authUser.id),
     ]);
 
     return NextResponse.json({
       user: authUser,
       schools: schoolsList,
-      blockedUsers: blockedRows.map((b) => ({
-        id: b.blockedId,
-        firstName: b.firstName,
-        schoolName: b.schoolName ?? 'Campus',
-      })),
+      blockedUsers,
     });
   } catch (error) {
     logger.error('GET /api/auth/me error', { requestId, error });
@@ -183,6 +176,13 @@ export async function PATCH(req: NextRequest) {
         schoolId,
         commuteRole: body.commuteRole ?? authUser.commuteRole,
         nurturingOptIn: body.nurturingOptIn ?? authUser.nurturingOptIn,
+        showSchoolOnProfile:
+          body.showSchoolOnProfile ?? authUser.showSchoolOnProfile,
+        allowDirectMessages:
+          body.allowDirectMessages ?? authUser.allowDirectMessages,
+        sameSchoolOnly: body.sameSchoolOnly ?? authUser.sameSchoolOnly,
+        hideAvatarPublicly:
+          body.hideAvatarPublicly ?? authUser.hideAvatarPublicly,
         vehicleModel: body.vehicleModel ?? authUser.vehicleModel,
         vehicleColor: body.vehicleColor ?? authUser.vehicleColor,
         vehicleBodyType: body.vehicleBodyType ?? authUser.vehicleBodyType,
@@ -228,6 +228,10 @@ export async function PATCH(req: NextRequest) {
         commuteRole:
           (updated.commuteRole as 'driver' | 'passenger' | 'both') || 'both',
         nurturingOptIn: updated.nurturingOptIn,
+        showSchoolOnProfile: updated.showSchoolOnProfile,
+        allowDirectMessages: updated.allowDirectMessages,
+        sameSchoolOnly: updated.sameSchoolOnly,
+        hideAvatarPublicly: updated.hideAvatarPublicly,
         vehicleModel: updated.vehicleModel || '',
         vehicleColor: updated.vehicleColor || '',
         vehicleBodyType: updated.vehicleBodyType,

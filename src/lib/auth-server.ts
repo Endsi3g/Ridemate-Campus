@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
-import { db } from '../db/index.ts';
+import { db, withDbRetry } from '../db/index.ts';
 import { schools, users } from '../db/schema.ts';
 import {
   isAuthorizedSchoolEmail,
@@ -59,6 +59,10 @@ export interface AuthenticatedUser {
   avatarUrl: string | null;
   commuteRole: 'driver' | 'passenger' | 'both';
   nurturingOptIn: boolean;
+  showSchoolOnProfile: boolean;
+  allowDirectMessages: boolean;
+  sameSchoolOnly: boolean;
+  hideAvatarPublicly: boolean;
   emailVerified: boolean;
   vehicleModel: string;
   vehicleColor: string;
@@ -201,6 +205,10 @@ function mapUserRowToAuthenticated(
     commuteRole:
       (userRow.commuteRole as AuthenticatedUser['commuteRole']) || 'both',
     nurturingOptIn: userRow.nurturingOptIn,
+    showSchoolOnProfile: userRow.showSchoolOnProfile ?? true,
+    allowDirectMessages: userRow.allowDirectMessages ?? true,
+    sameSchoolOnly: userRow.sameSchoolOnly ?? false,
+    hideAvatarPublicly: userRow.hideAvatarPublicly ?? false,
     emailVerified: userRow.emailVerified,
     vehicleModel: userRow.vehicleModel || '',
     vehicleColor: userRow.vehicleColor || '',
@@ -232,11 +240,9 @@ export async function getActiveDbUserByUid(
   uid: string,
   expectedTokenVersion?: number
 ): Promise<AuthenticatedUser | null> {
-  const existing = await db
-    .select()
-    .from(users)
-    .where(eq(users.uid, uid))
-    .limit(1);
+  const existing = await withDbRetry(() =>
+    db.select().from(users).where(eq(users.uid, uid)).limit(1)
+  );
 
   if (existing.length === 0) return null;
   const userRow = existing[0];
@@ -251,11 +257,13 @@ export async function getActiveDbUserByUid(
 
   const schoolRow = userRow.schoolId
     ? (
-        await db
-          .select()
-          .from(schools)
-          .where(eq(schools.id, userRow.schoolId))
-          .limit(1)
+        await withDbRetry(() =>
+          db
+            .select()
+            .from(schools)
+            .where(eq(schools.id, userRow.schoolId!))
+            .limit(1)
+        )
       )[0]
     : null;
 
@@ -276,27 +284,32 @@ export async function getOrCreateDbUser(params: {
   avatarUrl?: string | null;
   commuteRole?: 'driver' | 'passenger' | 'both';
   nurturingOptIn?: boolean;
+  allowReactivateDeleted?: boolean;
 }): Promise<AuthenticatedUser> {
   const normalized = normalizeEmail(params.email);
   const adminEmails = getAdminEmails();
   const isAdmin = adminEmails.includes(normalized);
   const domainCheck = isAuthorizedSchoolEmail(normalized);
 
-  const existing = await db
-    .select()
-    .from(users)
-    .where(eq(users.uid, params.uid))
-    .limit(1);
+  const existing = await withDbRetry(() =>
+    db.select().from(users).where(eq(users.uid, params.uid)).limit(1)
+  );
+
+  if (existing.length > 0 && existing[0].deletedAt && params.allowReactivateDeleted === false) {
+    throw new Error('ACCOUNT_DELETED');
+  }
 
   if (existing.length > 0 && !existing[0].deletedAt) {
     const userRow = existing[0];
     const schoolRow = userRow.schoolId
       ? (
-          await db
-            .select()
-            .from(schools)
-            .where(eq(schools.id, userRow.schoolId))
-            .limit(1)
+          await withDbRetry(() =>
+            db
+              .select()
+              .from(schools)
+              .where(eq(schools.id, userRow.schoolId!))
+              .limit(1)
+          )
         )[0]
       : null;
     return mapUserRowToAuthenticated(
@@ -308,7 +321,7 @@ export async function getOrCreateDbUser(params: {
 
   let defaultSchoolId = params.schoolId ?? null;
   if (!defaultSchoolId) {
-    const allSchools = await db.select().from(schools);
+    const allSchools = await withDbRetry(() => db.select().from(schools));
     if (allSchools.length > 0) {
       const matched = allSchools.find((s) =>
         s.emailDomains
@@ -330,41 +343,45 @@ export async function getOrCreateDbUser(params: {
   const formattedFirstName =
     fallbackFirstName.charAt(0).toUpperCase() + fallbackFirstName.slice(1);
 
-  const [upserted] = await db
-    .insert(users)
-    .values({
-      uid: params.uid,
-      schoolEmail: normalized,
-      firstName: formattedFirstName,
-      schoolId: defaultSchoolId,
-      role: isAdmin ? 'admin' : 'student',
-      authProvider: params.authProvider ?? 'email',
-      avatarUrl: params.avatarUrl ?? null,
-      commuteRole: params.commuteRole ?? 'both',
-      nurturingOptIn: params.nurturingOptIn ?? true,
-      emailVerified: params.emailVerified ?? false,
-      tokenVersion: 1,
-      deletedAt: null,
-    })
-    .onConflictDoUpdate({
-      target: users.uid,
-      set: {
+  const [upserted] = await withDbRetry(() =>
+    db
+      .insert(users)
+      .values({
+        uid: params.uid,
         schoolEmail: normalized,
         firstName: formattedFirstName,
         schoolId: defaultSchoolId,
+        role: isAdmin ? 'admin' : 'student',
+        authProvider: params.authProvider ?? 'email',
+        avatarUrl: params.avatarUrl ?? null,
+        commuteRole: params.commuteRole ?? 'both',
+        nurturingOptIn: params.nurturingOptIn ?? true,
+        emailVerified: params.emailVerified ?? false,
+        tokenVersion: 1,
         deletedAt: null,
-        updatedAt: new Date(),
-      },
-    })
-    .returning();
+      })
+      .onConflictDoUpdate({
+        target: users.uid,
+        set: {
+          schoolEmail: normalized,
+          firstName: formattedFirstName,
+          schoolId: defaultSchoolId,
+          deletedAt: null,
+          updatedAt: new Date(),
+        },
+      })
+      .returning()
+  );
 
   const schoolRow = upserted.schoolId
     ? (
-        await db
-          .select()
-          .from(schools)
-          .where(eq(schools.id, upserted.schoolId))
-          .limit(1)
+        await withDbRetry(() =>
+          db
+            .select()
+            .from(schools)
+            .where(eq(schools.id, upserted.schoolId!))
+            .limit(1)
+        )
       )[0]
     : null;
 

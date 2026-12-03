@@ -7,3 +7,6 @@ tsconfig.tsbuildinfo
 *.log
 .env*
 !.env.example
+/dist/
+.vinext/
+.wrangler/

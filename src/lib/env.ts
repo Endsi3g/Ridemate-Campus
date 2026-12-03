@@ -16,6 +16,9 @@ const ServerEnvSchema = z.object({
   SESSION_SIGNING_SECRET: z.string().optional(),
   ADMIN_EMAILS: z.string().optional(),
   ALLOW_PILOT_LOGIN: z.string().optional(),
+  ALLOW_DEV_OTP_PREVIEW: z.string().optional(),
+  CORS_ALLOWED_ORIGINS: z.string().optional(),
+  LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).optional(),
   GEMINI_API_KEY: z.string().optional(),
   GEMINI_MODEL: z.string().optional(),
   GOOGLE_MAPS_API_KEY: z.string().optional(),
@@ -52,6 +55,15 @@ export function getServerEnv(): ServerEnv {
       SESSION_SIGNING_SECRET: process.env.SESSION_SIGNING_SECRET,
       ADMIN_EMAILS: process.env.ADMIN_EMAILS,
       ALLOW_PILOT_LOGIN: process.env.ALLOW_PILOT_LOGIN,
+      ALLOW_DEV_OTP_PREVIEW: process.env.ALLOW_DEV_OTP_PREVIEW,
+      CORS_ALLOWED_ORIGINS: process.env.CORS_ALLOWED_ORIGINS,
+      LOG_LEVEL:
+        process.env.LOG_LEVEL === 'debug' ||
+        process.env.LOG_LEVEL === 'info' ||
+        process.env.LOG_LEVEL === 'warn' ||
+        process.env.LOG_LEVEL === 'error'
+          ? process.env.LOG_LEVEL
+          : undefined,
       GEMINI_API_KEY: process.env.GEMINI_API_KEY,
       GEMINI_MODEL: process.env.GEMINI_MODEL,
       GOOGLE_MAPS_API_KEY: process.env.GOOGLE_MAPS_API_KEY,
@@ -78,7 +90,7 @@ export function isPilotLoginAllowed(): boolean {
 }
 
 export function getAdminEmails(): string[] {
-  const raw = process.env.ADMIN_EMAILS || 'admin@ridemate.campus';
+  const raw = process.env.ADMIN_EMAILS || 'admin@cssda.gouv.qc.ca';
   return raw
     .split(',')
     .map((e) => e.trim().toLowerCase())

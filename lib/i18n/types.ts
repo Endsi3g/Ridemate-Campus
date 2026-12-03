@@ -609,6 +609,16 @@ export interface Translations {
     nurturingSectionTitle: string;
     nurturingOptInLabel: string;
     nurturingDisabledNote: string;
+    privacySectionTitle: string;
+    privacySectionSubtitle: string;
+    showSchoolOnProfileLabel: string;
+    showSchoolOnProfileDesc: string;
+    allowDirectMessagesLabel: string;
+    allowDirectMessagesDesc: string;
+    sameSchoolOnlyLabel: string;
+    sameSchoolOnlyDesc: string;
+    hideAvatarPubliclyLabel: string;
+    hideAvatarPubliclyDesc: string;
     blockedSectionTitle: string;
     blockedEmpty: string;
     unblockButton: string;
@@ -689,6 +699,8 @@ export interface Translations {
     boundaryTitle: string;
     boundaryBody: string;
     boundaryReset: string;
+    messagesDisabledByUser: string;
+    schoolCreationDisabled: string;
   };
   common: {
     loading: string;

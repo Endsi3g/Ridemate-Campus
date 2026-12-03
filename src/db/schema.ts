@@ -53,6 +53,16 @@ export const users = pgTable(
     avatarUrl: text('avatar_url'),
     commuteRole: text('commute_role').default('both').notNull(), // 'driver' | 'passenger' | 'both'
     nurturingOptIn: boolean('nurturing_opt_in').default(true).notNull(),
+    showSchoolOnProfile: boolean('show_school_on_profile')
+      .default(true)
+      .notNull(),
+    allowDirectMessages: boolean('allow_direct_messages')
+      .default(true)
+      .notNull(),
+    sameSchoolOnly: boolean('same_school_only').default(false).notNull(),
+    hideAvatarPublicly: boolean('hide_avatar_publicly')
+      .default(false)
+      .notNull(),
     emailVerified: boolean('email_verified').default(false).notNull(),
     vehicleModel: text('vehicle_model').default('').notNull(),
     vehicleColor: text('vehicle_color').default('').notNull(),
@@ -89,7 +99,11 @@ export const users = pgTable(
       .notNull(),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
   },
-  (table) => [index('users_school_email_idx').on(table.schoolEmail)]
+  (table) => [
+    index('users_school_email_idx').on(table.schoolEmail),
+    index('users_school_id_idx').on(table.schoolId),
+    index('users_deleted_at_idx').on(table.deletedAt),
+  ]
 );
 
 export const offers = pgTable(
@@ -118,7 +132,7 @@ export const offers = pgTable(
     seriesId: text('series_id'),
     estimatedKm: doublePrecision('estimated_km'),
     approvalMode: text('approval_mode').default('manual').notNull(),
-    costShareMode: text('cost_share_mode').default('saaq_split').notNull(),
+    costShareMode: text('cost_share_mode').default('free').notNull(),
     waitWindowMinutes: integer('wait_window_minutes').default(5).notNull(),
     maxDetourMinutes: integer('max_detour_minutes').default(5).notNull(),
     campusOnly: boolean('campus_only').default(false).notNull(),
@@ -315,7 +329,7 @@ export const rideTemplates = pgTable(
     createReturnTrip: boolean('create_return_trip').default(false).notNull(),
     returnTime: text('return_time'),
     approvalMode: text('approval_mode').default('manual').notNull(),
-    costShareMode: text('cost_share_mode').default('saaq_split').notNull(),
+    costShareMode: text('cost_share_mode').default('free').notNull(),
     waitWindowMinutes: integer('wait_window_minutes').default(5).notNull(),
     maxDetourMinutes: integer('max_detour_minutes').default(5).notNull(),
     campusOnly: boolean('campus_only').default(false).notNull(),

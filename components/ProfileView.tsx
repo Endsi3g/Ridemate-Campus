@@ -45,6 +45,8 @@ import { Tooltip } from '@/components/Tooltip';
 import { getApiClient, type ApiError } from '@/lib/api/client';
 import {
   findMatchingSpotCoords,
+  groupSchoolsByCategory,
+  localizeSchoolName,
   RIDE_PREFERENCE_KEYS,
   type ReportReason,
   type RidePreferenceKey,
@@ -102,6 +104,18 @@ function ProfileViewContent({ currentUser }: { currentUser: UserProfile }) {
   );
   const [nurturingOptIn, setNurturingOptIn] = useState(
     currentUser.nurturingOptIn ?? true
+  );
+  const [showSchoolOnProfile, setShowSchoolOnProfile] = useState(
+    currentUser.showSchoolOnProfile ?? true
+  );
+  const [allowDirectMessages, setAllowDirectMessages] = useState(
+    currentUser.allowDirectMessages ?? true
+  );
+  const [sameSchoolOnly, setSameSchoolOnly] = useState(
+    currentUser.sameSchoolOnly ?? false
+  );
+  const [hideAvatarPublicly, setHideAvatarPublicly] = useState(
+    currentUser.hideAvatarPublicly ?? false
   );
   const [vehicleModel, setVehicleModel] = useState(
     currentUser.vehicleModel ?? ''
@@ -226,6 +240,10 @@ function ProfileViewContent({ currentUser }: { currentUser: UserProfile }) {
         schoolId,
         commuteRole,
         nurturingOptIn,
+        showSchoolOnProfile,
+        allowDirectMessages,
+        sameSchoolOnly,
+        hideAvatarPublicly,
         avatarUrl,
         vehicleModel,
         vehicleColor,
@@ -470,10 +488,14 @@ function ProfileViewContent({ currentUser }: { currentUser: UserProfile }) {
               onChange={(e) => setSchoolId(Number(e.target.value))}
               className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-surface px-3 text-sm text-ink"
             >
-              {schools.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
+              {groupSchoolsByCategory(schools, locale).map((group) => (
+                <optgroup key={group.key} label={group.label}>
+                  {group.schools.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {localizeSchoolName(s.nameFr ?? s.name, locale)}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
           </div>
@@ -893,6 +915,96 @@ function ProfileViewContent({ currentUser }: { currentUser: UserProfile }) {
               {t.profile.nurturingOptInLabel}
             </span>
           </label>
+        </section>
+
+        {/* Law 25 Privacy Controls */}
+        <section className="space-y-4 rounded-[var(--radius-container)] border border-border bg-surface p-6">
+          <div className="space-y-1">
+            <h2 className="font-display text-xl font-semibold text-ink">
+              {t.profile.privacySectionTitle}
+            </h2>
+            <p className="text-sm text-ink-soft">
+              {t.profile.privacySectionSubtitle}
+            </p>
+          </div>
+
+          <div className="divide-y divide-border">
+            <div className="flex items-start justify-between gap-4 py-3 first:pt-0">
+              <div className="space-y-0.5">
+                <Label
+                  htmlFor="privacy-show-school"
+                  className="text-sm font-medium text-ink"
+                >
+                  {t.profile.showSchoolOnProfileLabel}
+                </Label>
+                <p className="text-xs text-ink-soft">
+                  {t.profile.showSchoolOnProfileDesc}
+                </p>
+              </div>
+              <Switch
+                id="privacy-show-school"
+                checked={showSchoolOnProfile}
+                onCheckedChange={setShowSchoolOnProfile}
+              />
+            </div>
+
+            <div className="flex items-start justify-between gap-4 py-3">
+              <div className="space-y-0.5">
+                <Label
+                  htmlFor="privacy-allow-dm"
+                  className="text-sm font-medium text-ink"
+                >
+                  {t.profile.allowDirectMessagesLabel}
+                </Label>
+                <p className="text-xs text-ink-soft">
+                  {t.profile.allowDirectMessagesDesc}
+                </p>
+              </div>
+              <Switch
+                id="privacy-allow-dm"
+                checked={allowDirectMessages}
+                onCheckedChange={setAllowDirectMessages}
+              />
+            </div>
+
+            <div className="flex items-start justify-between gap-4 py-3">
+              <div className="space-y-0.5">
+                <Label
+                  htmlFor="privacy-same-school"
+                  className="text-sm font-medium text-ink"
+                >
+                  {t.profile.sameSchoolOnlyLabel}
+                </Label>
+                <p className="text-xs text-ink-soft">
+                  {t.profile.sameSchoolOnlyDesc}
+                </p>
+              </div>
+              <Switch
+                id="privacy-same-school"
+                checked={sameSchoolOnly}
+                onCheckedChange={setSameSchoolOnly}
+              />
+            </div>
+
+            <div className="flex items-start justify-between gap-4 py-3 last:pb-0">
+              <div className="space-y-0.5">
+                <Label
+                  htmlFor="privacy-hide-avatar"
+                  className="text-sm font-medium text-ink"
+                >
+                  {t.profile.hideAvatarPubliclyLabel}
+                </Label>
+                <p className="text-xs text-ink-soft">
+                  {t.profile.hideAvatarPubliclyDesc}
+                </p>
+              </div>
+              <Switch
+                id="privacy-hide-avatar"
+                checked={hideAvatarPublicly}
+                onCheckedChange={setHideAvatarPublicly}
+              />
+            </div>
+          </div>
         </section>
 
         {/* Single Primary Button aligned left directly below form */}

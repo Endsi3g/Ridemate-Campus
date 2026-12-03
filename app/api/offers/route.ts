@@ -7,6 +7,7 @@ import {
   getSerializedOfferById,
   listPublicOffers,
   listUserOwnOffers,
+  paginateByCursor,
 } from '../../../src/db/repository.ts';
 import {
   computeHaversineKm,
@@ -65,18 +66,47 @@ export async function GET(req: NextRequest) {
     const departure = searchParams.get('departure') ?? undefined;
     const destination = searchParams.get('destination') ?? undefined;
     const date = searchParams.get('date') ?? undefined;
+    const sameSchoolOnly = searchParams.get('sameSchool') === '1';
+    const schoolIdParam = searchParams.get('schoolId');
+    const minSeatsParam = searchParams.get('minSeats');
+    const cursorParam = searchParams.get('cursor');
     const limitParam = searchParams.get('limit');
-    const limit = limitParam ? Number(limitParam) : undefined;
+
+    const schoolId =
+      schoolIdParam && Number.isInteger(Number(schoolIdParam))
+        ? Number(schoolIdParam)
+        : undefined;
+    const minSeats =
+      minSeatsParam && Number.isInteger(Number(minSeatsParam))
+        ? Number(minSeatsParam)
+        : undefined;
+    const cursor =
+      cursorParam && Number.isInteger(Number(cursorParam))
+        ? Number(cursorParam)
+        : undefined;
+    const limit =
+      limitParam && Number.isFinite(Number(limitParam))
+        ? Number(limitParam)
+        : undefined;
 
     const results = await listPublicOffers({
-      viewerId: authUser?.id ?? null,
+      viewerId: authUser.id,
+      viewerSchoolId: authUser.schoolId,
+      sameSchoolOnly,
+      schoolId,
+      minSeats,
       departure,
       destination,
       date,
-      limit: Number.isFinite(limit) ? limit : undefined,
     });
 
-    return NextResponse.json({ offers: results });
+    const page = paginateByCursor(results, { cursor, limit: limit ?? 50 });
+
+    return NextResponse.json({
+      offers: page.items,
+      nextCursor: page.nextCursor,
+      hasMore: page.hasMore,
+    });
   } catch (error) {
     logger.error('GET /api/offers error', { requestId, error });
     return apiError('offers_load_failed', 500, {

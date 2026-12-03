@@ -61,20 +61,25 @@ export const createPool = () => {
           keepAliveInitialDelayMillis: 10_000,
           allowExitOnIdle: true,
         }
-      : {
-          host: process.env.SQL_HOST,
-          port: process.env.SQL_PORT ? Number(process.env.SQL_PORT) : 5432,
-          user: process.env.SQL_USER,
-          password: process.env.SQL_PASSWORD,
-          database: process.env.SQL_DB_NAME,
-          ssl,
-          max: 10,
-          idleTimeoutMillis: 10_000,
-          connectionTimeoutMillis: 20_000,
-          keepAlive: true,
-          keepAliveInitialDelayMillis: 10_000,
-          allowExitOnIdle: true,
-        };
+      : (() => {
+          const parsedPort = process.env.SQL_PORT
+            ? Number(process.env.SQL_PORT)
+            : 5432;
+          return {
+            host: process.env.SQL_HOST,
+            port: Number.isFinite(parsedPort) ? parsedPort : 5432,
+            user: process.env.SQL_USER,
+            password: process.env.SQL_PASSWORD,
+            database: process.env.SQL_DB_NAME,
+            ssl,
+            max: 10,
+            idleTimeoutMillis: 10_000,
+            connectionTimeoutMillis: 20_000,
+            keepAlive: true,
+            keepAliveInitialDelayMillis: 10_000,
+            allowExitOnIdle: true,
+          };
+        })();
 
     global._postgresPool = new Pool(poolConfig);
 
@@ -128,4 +133,14 @@ export async function withDbRetry<T>(
     }
   }
   throw lastError;
+}
+
+/**
+ * Closes the shared PostgreSQL pool cleanly (used in test teardown).
+ */
+export async function closePool(): Promise<void> {
+  if (global._postgresPool) {
+    await global._postgresPool.end();
+    global._postgresPool = undefined;
+  }
 }

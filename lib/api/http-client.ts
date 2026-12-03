@@ -252,6 +252,7 @@ export class HttpApiClient implements RideMateApiClient {
     if (filters.departure) qs.set('departure', filters.departure);
     if (filters.destination) qs.set('destination', filters.destination);
     if (filters.date) qs.set('date', filters.date);
+    if (filters.sameSchoolOnly) qs.set('sameSchool', '1');
     const data = await this.request<{ offers: RideOffer[] }>(
       `/api/offers${qs.toString() ? `?${qs.toString()}` : ''}`
     );

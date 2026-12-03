@@ -6,6 +6,9 @@ export default defineConfig([
     ignores: [
       '.next/**',
       '.next-dev/**',
+      'dist/**',
+      '.vinext/**',
+      '.wrangler/**',
       'public/maplibre-gl-worker.mjs',
       'components/ui/map.tsx',
     ],

@@ -20,8 +20,10 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { getApiClient, type ApiError } from '@/lib/api/client';
 import {
   getAdaptiveOnboardingSteps,
+  groupSchoolsByCategory,
   isCssdaEmail,
   isValidEmailAddress,
+  localizeSchoolName,
   RIDE_PREFERENCE_KEYS,
   type RidePreferenceKey,
 } from '@/lib/ridemate-rules';
@@ -309,7 +311,21 @@ export function OnboardingFlowView() {
     setSaveError(null);
     try {
       const res = await api.searchSchools({ query: schoolQuery, locale });
-      setSchoolCandidates(res.candidates);
+      if (res.candidates.length > 0) {
+        setSchoolCandidates(res.candidates);
+      } else {
+        setSchoolCandidates(
+          res.existingMatches.map((s) => ({
+            name: localizeSchoolName(s.nameFr ?? s.name, locale),
+            formattedAddress: s.campusLocation,
+            placeId: s.googlePlaceId ?? `cssda-${s.id}`,
+            lat: s.lat,
+            lng: s.lng,
+            institutionType: 'training_center',
+            verifiedByGoogle: Boolean(s.verifiedByGoogle),
+          }))
+        );
+      }
     } catch (err) {
       const apiErr = err as ApiError;
       setSaveError(
@@ -325,26 +341,20 @@ export function OnboardingFlowView() {
     candidate?: VerifiedSchoolCandidate
   ) => {
     setSaveError(null);
-    try {
-      const res = await api.registerSchool({
-        name,
-        formattedAddress: candidate?.formattedAddress,
-        placeId: candidate?.placeId,
-        lat: candidate?.lat,
-        lng: candidate?.lng,
-        institutionType: candidate?.institutionType,
-        verifiedByGoogle: candidate?.verifiedByGoogle,
-      });
-      await refreshAll();
-      setSchoolId(res.school.id);
+    const localMatch = schools.find(
+      (s) =>
+        (candidate?.placeId && `cssda-${s.id}` === candidate.placeId) ||
+        localizeSchoolName(s.nameFr ?? s.name, locale).toLowerCase() ===
+          name.trim().toLowerCase() ||
+        s.name.toLowerCase() === name.trim().toLowerCase()
+    );
+    if (localMatch) {
+      setSchoolId(localMatch.id);
       setSchoolCandidates([]);
       setSchoolQuery('');
-    } catch (err) {
-      const apiErr = err as ApiError;
-      setSaveError(
-        apiErr.isOffline ? t.errors.offlineAction : t.errors.networkAction
-      );
+      return;
     }
+    setSaveError(t.errors.schoolCreationDisabled);
   };
 
   // Persist ALL fields immediately when user finishes onboarding (fixes silent data loss!)
@@ -572,10 +582,14 @@ export function OnboardingFlowView() {
                 onChange={(e) => setSchoolId(Number(e.target.value))}
                 className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-surface px-3 text-sm text-ink"
               >
-                {schools.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
+                {groupSchoolsByCategory(schools, locale).map((group) => (
+                  <optgroup key={group.key} label={group.label}>
+                    {group.schools.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {localizeSchoolName(s.nameFr ?? s.name, locale)}
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
               </select>
             </div>

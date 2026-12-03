@@ -832,6 +832,21 @@ export const FR_TRANSLATIONS: Translations = {
     nurturingSectionTitle: 'Alertes campus',
     nurturingOptInLabel: 'Recevoir les alertes de nouveaux départs sur mon campus',
     nurturingDisabledNote: 'Les alertes campus sont actuellement désactivées.',
+    privacySectionTitle: 'Contrôles de confidentialité (Loi 25)',
+    privacySectionSubtitle:
+      'Choisissez les renseignements visibles par les autres membres du CSSDA.',
+    showSchoolOnProfileLabel: 'Afficher mon établissement sur mes trajets',
+    showSchoolOnProfileDesc:
+      'Si désactivé, les autres membres verront simplement la mention « CSSDA Vérifié ».',
+    allowDirectMessagesLabel: 'Autoriser les nouveaux messages directs',
+    allowDirectMessagesDesc:
+      'Les autres membres doivent passer par une demande de place si vous désactivez la messagerie directe.',
+    sameSchoolOnlyLabel: 'Afficher et accepter uniquement mon établissement',
+    sameSchoolOnlyDesc:
+      'Restreint la visibilité de vos trajets aux membres rattachés à votre école ou centre CSSDA.',
+    hideAvatarPubliclyLabel: 'Masquer ma photo de profil publiquement',
+    hideAvatarPubliclyDesc:
+      'Remplace votre photo par vos initiales sur les fiches trajets et conversations.',
     blockedSectionTitle: 'Personnes bloquées',
     blockedEmpty: 'Vous n’avez bloqué personne.',
     unblockButton: 'Débloquer',
@@ -929,6 +944,10 @@ export const FR_TRANSLATIONS: Translations = {
     boundaryBody:
       'Vos brouillons et préférences locales restent sauvegardés. Rechargez cette section pour reprendre.',
     boundaryReset: 'Recharger cette vue',
+    messagesDisabledByUser:
+      'Ce membre a désactivé les nouveaux messages directs dans ses paramètres de confidentialité.',
+    schoolCreationDisabled:
+      'Le répertoire est limité aux 20 établissements officiels du CSSDA.',
   },
   common: {
     loading: 'Chargement…',
