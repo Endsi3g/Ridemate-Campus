@@ -36,6 +36,7 @@ import { useRideMateStore } from '@/components/providers/RideMateStoreProvider';
 import { useToast } from '@/components/providers/ToastProvider';
 import { useAnalytics } from '@/components/providers/AnalyticsProvider';
 import { CampusOffersMap } from '@/components/MapsWorkspace';
+import { CssdaPlaceCombobox } from '@/components/CssdaPlaceCombobox';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -189,20 +190,6 @@ export function OffersBoard() {
         : offers,
     [offers, savedOnly, favoriteIds]
   );
-
-  const placeSuggestions = useMemo(() => {
-    const hubs = [
-      'Gare Exo Repentigny — Stationnement incitatif',
-      'Terminus Terrebonne — Exo',
-      'Gare Exo Mascouche — Stationnement incitatif',
-      'Terminus Repentigny',
-    ];
-    const seen = new Set<string>(hubs);
-    for (const s of schools) {
-      if (s.name) seen.add(s.name);
-    }
-    return [...seen];
-  }, [schools]);
 
   const activeFilterChips = useMemo(() => {
     const chips: Array<{ id: string; label: string; onClear: () => void }> = [];
@@ -512,27 +499,14 @@ export function OffersBoard() {
             <Label htmlFor="filter-departure" className="text-xs text-ink-soft">
               {t.offers.filterDeparture}
             </Label>
-            <div className="relative">
-              <Input
-                id="filter-departure"
-                type="text"
-                list="cssda-filter-places"
-                value={departure}
-                onChange={(e) => setDeparture(e.target.value)}
-                placeholder={t.publish.departurePlaceholder}
-                className="h-10 rounded-[var(--radius-control)] border-border bg-bg pr-9 text-sm"
-              />
-              {departure && (
-                <button
-                  type="button"
-                  aria-label={t.offers.clearFilters}
-                  onClick={() => setDeparture('')}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-ink-soft hover:text-ink"
-                >
-                  <X className="h-4 w-4" aria-hidden="true" />
-                </button>
-              )}
-            </div>
+            <CssdaPlaceCombobox
+              id="filter-departure"
+              value={departure}
+              onChange={setDeparture}
+              placeholder={t.publish.departurePlaceholder}
+              schools={schools}
+              variant="departure"
+            />
           </div>
 
           <div className="flex justify-center md:col-span-1">
@@ -562,27 +536,14 @@ export function OffersBoard() {
             <Label htmlFor="filter-destination" className="text-xs text-ink-soft">
               {t.offers.filterDestination}
             </Label>
-            <div className="relative">
-              <Input
-                id="filter-destination"
-                type="text"
-                list="cssda-filter-places"
-                value={destination}
-                onChange={(e) => setDestination(e.target.value)}
-                placeholder={t.publish.destinationPlaceholder}
-                className="h-10 rounded-[var(--radius-control)] border-border bg-bg pr-9 text-sm"
-              />
-              {destination && (
-                <button
-                  type="button"
-                  aria-label={t.offers.clearFilters}
-                  onClick={() => setDestination('')}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-ink-soft hover:text-ink"
-                >
-                  <X className="h-4 w-4" aria-hidden="true" />
-                </button>
-              )}
-            </div>
+            <CssdaPlaceCombobox
+              id="filter-destination"
+              value={destination}
+              onChange={setDestination}
+              placeholder={t.publish.destinationPlaceholder}
+              schools={schools}
+              variant="destination"
+            />
           </div>
 
           <div className="space-y-1 md:col-span-3">
@@ -921,12 +882,6 @@ export function OffersBoard() {
             )}
           </div>
         </div>
-
-        <datalist id="cssda-filter-places">
-          {placeSuggestions.map((place) => (
-            <option key={place} value={place} />
-          ))}
-        </datalist>
       </section>
 
       {/* Removable Active Filters Chip Strip */}

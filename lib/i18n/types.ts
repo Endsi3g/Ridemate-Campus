@@ -230,6 +230,17 @@ export interface Translations {
     allCampuses: string;
     allSchoolsCombobox: string;
     searchSchoolsPlaceholder: string;
+    placePicker: {
+      searchPlaceholder: string;
+      allCategories: string;
+      hubsCategory: string;
+      cfpCategory: string;
+      ceaCategory: string;
+      secondaryCategory: string;
+      useCustomPlace: (query: string) => string;
+      noMatches: string;
+      clearSelection: string;
+    };
     savedOnlyToggle: string;
     filtersPopoverLabel: string;
     activeFiltersCount: (n: number) => string;

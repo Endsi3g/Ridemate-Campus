@@ -31,6 +31,7 @@ import { DemoPersonaBar } from './DemoPersonaBar';
 import { CommandPalette } from './CommandPalette';
 import { NavGroup } from './NavGroup';
 import { FullScreenMenu } from '@/components/FullScreenMenu';
+import { RideMateLogo } from '@/components/BrandLogos';
 import { Tooltip } from '@/components/Tooltip';
 import { LoadingStateCard } from '@/components/ui/loading-state-card';
 import {
@@ -190,12 +191,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 href="/"
                 className="flex min-h-[40px] items-center gap-2 text-sm font-semibold tracking-tight text-ink transition-colors duration-150 hover:text-brand"
               >
-                <span
-                  className="flex h-6 w-6 items-center justify-center rounded-[var(--radius-control)] bg-brand font-mono text-[11px] font-bold text-brand-fg"
-                  aria-hidden="true"
-                >
-                  RM
-                </span>
+                <RideMateLogo className="size-6" />
                 <span>{t.brand}</span>
               </Link>
 
@@ -216,9 +212,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                               />
                             }
                           >
-                            <span className="inline-flex size-7 items-center justify-center rounded-[var(--radius-control)] bg-brand font-mono text-[11px] font-bold text-brand-fg">
-                              RM
-                            </span>
+                            <RideMateLogo className="size-7" />
                             <div className="mt-3 mb-1 text-sm font-semibold text-ink">
                               {t.brand}
                             </div>
@@ -500,12 +494,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 tooltip={t.brand}
                 className="h-9 px-1.5 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-0!"
               >
-                <span
-                  className="flex size-7 shrink-0 items-center justify-center rounded-[var(--radius-control)] bg-brand font-mono text-xs font-bold text-brand-fg"
-                  aria-hidden="true"
-                >
-                  RM
-                </span>
+                <RideMateLogo className="size-7" />
                 <div className="grid flex-1 text-left leading-tight">
                   <span className="truncate font-display text-sm font-bold text-ink">
                     {t.brand}
@@ -638,12 +627,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               href="/"
               className="flex items-center gap-2 font-display text-base font-bold text-ink md:hidden"
             >
-              <span
-                className="flex h-7 w-7 items-center justify-center rounded-[var(--radius-control)] bg-brand font-mono text-xs font-bold text-brand-fg"
-                aria-hidden="true"
-              >
-                RM
-              </span>
+              <RideMateLogo className="size-7" />
               <span className="truncate">{t.brand}</span>
             </Link>
 
