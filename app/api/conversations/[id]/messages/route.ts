@@ -104,6 +104,8 @@ export async function GET(
         systemMeta: message.systemMeta ?? null,
         emailNotified: message.emailNotified,
         readAt: message.readAt ? message.readAt.toISOString() : null,
+        editedAt: message.editedAt ? message.editedAt.toISOString() : null,
+        deletedAt: message.deletedAt ? message.deletedAt.toISOString() : null,
         sentAt: message.sentAt.toISOString(),
       })),
     });
@@ -178,6 +180,8 @@ export async function POST(
           systemMeta: null,
           emailNotified: created.emailNotified,
           readAt: null,
+          editedAt: null,
+          deletedAt: null,
           sentAt: created.sentAt.toISOString(),
         },
       },

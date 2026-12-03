@@ -303,6 +303,20 @@ export const EN_TRANSLATIONS: Translations = {
       noMatches: 'No matching CSSDA location.',
       clearSelection: 'Clear location',
     },
+    waitlist: {
+      cardTitle: 'Ride full — Waitlist open',
+      cardBody:
+        'Join the waitlist for free: if a seat opens up, the driver can promote you in one tap.',
+      joinButton: 'Join waitlist',
+      leaveButton: 'Leave waitlist',
+      joinedBadge: 'On waitlist',
+      joinedBody: (spot) =>
+        `You are on the waitlist (preferred pickup: ${spot}).`,
+      joinedToast: 'You joined the waitlist.',
+      leftToast: 'You left the waitlist.',
+      seatsWantedLabel: 'Seats needed',
+      pickupSpotLabel: 'Preferred pickup spot',
+    },
     savedOnlyToggle: 'Saved',
     filtersPopoverLabel: 'Filters',
     activeFiltersCount: (n) => `${n} filter${n > 1 ? 's' : ''}`,
@@ -652,6 +666,19 @@ export const EN_TRANSLATIONS: Translations = {
     statusSent: 'Sent',
     statusFailed: 'Failed',
     retrySendCta: 'Retry',
+    editedBadge: 'edited',
+    deletedPlaceholder: 'Message deleted',
+    editTooltip: 'Edit message',
+    deleteTooltip: 'Delete message',
+    saveEditButton: 'Save',
+    cancelEditButton: 'Cancel',
+    deleteConfirmTitle: 'Delete this message?',
+    deleteConfirmBody:
+      'The content of this message will be removed from the conversation for both participants.',
+    deleteConfirmAction: 'Delete message',
+    messageUpdatedToast: 'Message updated.',
+    messageDeletedToast: 'Message deleted.',
+    enableNotificationsTooltip: 'Enable notifications on this device',
     inspectorToggleTooltip: 'Ride details',
     inspectorTitle: 'Ride overview',
     openRidePageCta: 'Open ride page',
@@ -835,6 +862,27 @@ export const EN_TRANSLATIONS: Translations = {
     nurturingOptInLabel: 'Receive alerts when new rides open at my campus',
     nurturingDisabledNote: 'Campus alerts are currently turned off.',
     privacySectionTitle: 'Privacy controls (Law 25)',
+    notificationsSection: {
+      title: 'Mobile & browser notifications',
+      subtitle:
+        'Get instant alerts for new messages, waitlist seat openings, and live departure updates.',
+      enableButton: 'Allow notifications',
+      disableButton: 'Pause on this device',
+      testButton: 'Send test notification',
+      statusEnabled: 'Enabled on this device',
+      statusPrompt: 'Permission required',
+      statusDenied: 'Blocked in browser',
+      statusUnsupported: 'Home Screen install needed',
+      deniedHelp:
+        'Open your mobile browser site settings to re-allow notifications for RideMate CSSDA.',
+      iosPwaHint:
+        'On iPhone / iPad (Safari), tap Share → “Add to Home Screen”, then open RideMate CSSDA to enable push notifications.',
+      enabledToast: 'Notifications enabled on this device.',
+      disabledToast: 'Notifications paused on this device.',
+      testNotifTitle: 'RideMate CSSDA — Notifications active',
+      testNotifBody:
+        'You will now receive message and waitlist alerts on this device.',
+    },
     privacySectionSubtitle:
       'Control what personal details are visible to other CSSDA members.',
     showSchoolOnProfileLabel: 'Show my school on ride listings',

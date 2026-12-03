@@ -173,6 +173,8 @@ export async function GET(req: NextRequest) {
                 body: lastMsg.body,
                 senderId: lastMsg.senderId,
                 sentAt: lastMsg.sentAt.toISOString(),
+                editedAt: lastMsg.editedAt ? lastMsg.editedAt.toISOString() : null,
+                deletedAt: lastMsg.deletedAt ? lastMsg.deletedAt.toISOString() : null,
                 messageType: lastMsg.messageType,
               }
             : null,

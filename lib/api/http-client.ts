@@ -462,6 +462,13 @@ export class HttpApiClient implements RideMateApiClient {
     );
   }
 
+  async leaveOfferWaitlist(offerId: number) {
+    return this.request<{ left: true }>(
+      `/api/driver/offers/${offerId}/waitlist`,
+      { method: 'DELETE' }
+    );
+  }
+
   async promoteWaitlistEntry(offerId: number, entryId: string) {
     return this.request<{ booking: SeatBooking; offer: RideOffer }>(
       `/api/driver/offers/${offerId}/waitlist`,
@@ -570,6 +577,20 @@ export class HttpApiClient implements RideMateApiClient {
     return this.request<{ message: ChatMessage }>(
       `/api/conversations/${conversationId}/messages`,
       { method: 'POST', body: JSON.stringify({ body }) }
+    );
+  }
+
+  async editMessage(conversationId: number, messageId: number, body: string) {
+    return this.request<{ message: ChatMessage }>(
+      `/api/conversations/${conversationId}/messages/${messageId}`,
+      { method: 'PATCH', body: JSON.stringify({ body }) }
+    );
+  }
+
+  async deleteMessage(conversationId: number, messageId: number) {
+    return this.request<{ deleted: true; message: ChatMessage }>(
+      `/api/conversations/${conversationId}/messages/${messageId}`,
+      { method: 'DELETE' }
     );
   }
 

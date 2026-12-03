@@ -27,6 +27,7 @@ import {
   ShieldCheck,
   Sparkles,
   Star,
+  UserMinus,
   UserPlus,
   Users,
 } from 'lucide-react';
@@ -35,6 +36,7 @@ import type {
   GroundingMeetingSpotsResult,
   PlannedRouteSummary,
   RideOffer,
+  WaitlistEntry,
 } from '@/components/types';
 import { useThemeLocale } from '@/components/providers/ThemeLocaleProvider';
 import { useRideMateStore } from '@/components/providers/RideMateStoreProvider';
@@ -121,7 +123,18 @@ export function OfferDetail({ offerId }: { offerId: number }) {
   const [statusBusy, setStatusBusy] = useState(false);
   const [broadcastOpen, setBroadcastOpen] = useState(false);
   const [waitlistBusy, setWaitlistBusy] = useState(false);
-  const [waitlistJoined, setWaitlistJoined] = useState(false);
+  const [waitlistState, setWaitlistState] = useState<{
+    offerId: number;
+    userId: number;
+    entry: WaitlistEntry | null;
+  } | null>(null);
+  const myWaitlistEntry =
+    waitlistState?.offerId === offerId &&
+    waitlistState?.userId === currentUser?.id
+      ? waitlistState.entry
+      : null;
+  const [waitlistSeats, setWaitlistSeats] = useState(1);
+  const [waitlistSpot, setWaitlistSpot] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
 
   const infoReqSeq = useRef(0);
@@ -182,6 +195,39 @@ export function OfferDetail({ offerId }: { offerId: number }) {
       cancelled = true;
     };
   }, [offerId, reloadKey, api, t, track]);
+
+  useEffect(() => {
+    if (!currentUser || !offer || currentUser.id === offer.authorId) {
+      return;
+    }
+    const targetOfferId = offer.id;
+    const targetUserId = currentUser.id;
+    let cancelled = false;
+    void api
+      .listOfferWaitlist(targetOfferId)
+      .then((list) => {
+        if (cancelled) return;
+        const mine =
+          list.find(
+            (e) => e.passengerId === targetUserId && e.status === 'waiting'
+          ) ?? null;
+        setWaitlistState({
+          offerId: targetOfferId,
+          userId: targetUserId,
+          entry: mine,
+        });
+        if (mine) {
+          setWaitlistSeats(mine.seatsRequested);
+          setWaitlistSpot(mine.meetingSpotLabel);
+        }
+      })
+      .catch(() => {
+        // Ignore non-critical waitlist preload error
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [api, currentUser, offer]);
 
   const isSaved = offer ? favoriteIds.includes(offer.id) : false;
   const isOwnOffer = Boolean(currentUser && offer && currentUser.id === offer.authorId);
@@ -350,16 +396,50 @@ export function OfferDetail({ offerId }: { offerId: number }) {
     if (!offer || !currentUser) return;
     setWaitlistBusy(true);
     try {
-      await api.joinOfferWaitlist({
+      const spot =
+        waitlistSpot.trim() ||
+        offer.approvedMeetingSpots?.[0]?.label ||
+        offer.departure;
+      const res = await api.joinOfferWaitlist({
         offerId: offer.id,
-        seatsRequested: 1,
-        meetingSpotLabel:
-          offer.approvedMeetingSpots?.[0]?.label ?? offer.departure,
+        seatsRequested: waitlistSeats,
+        meetingSpotLabel: spot,
       });
-      setWaitlistJoined(true);
+      setWaitlistState({
+        offerId: offer.id,
+        userId: currentUser.id,
+        entry: res.entry,
+      });
       pushToast({
-        message: t.driver.commandCenter.joinWaitlistDone,
+        message: t.offers.waitlist.joinedToast,
         variant: 'success',
+      });
+    } catch (err) {
+      const apiErr = err as ApiError;
+      pushToast({
+        message: apiErr.isOffline
+          ? t.errors.offlineAction
+          : t.errors.networkAction,
+        variant: 'error',
+      });
+    } finally {
+      setWaitlistBusy(false);
+    }
+  };
+
+  const handleLeaveWaitlist = async () => {
+    if (!offer || !currentUser) return;
+    setWaitlistBusy(true);
+    try {
+      await api.leaveOfferWaitlist(offer.id);
+      setWaitlistState({
+        offerId: offer.id,
+        userId: currentUser.id,
+        entry: null,
+      });
+      pushToast({
+        message: t.offers.waitlist.leftToast,
+        variant: 'info',
       });
     } catch (err) {
       const apiErr = err as ApiError;
@@ -422,6 +502,12 @@ export function OfferDetail({ offerId }: { offerId: number }) {
     );
   }
 
+  const isRideFullForPassenger =
+    !isOwnOffer &&
+    !existingBooking &&
+    offer.status !== 'expired' &&
+    (offer.status === 'full' || offer.seats <= 0);
+
   const canRequestSeat =
     !isOwnOffer && offer.status === 'open' && offer.seats > 0 && !existingBooking;
 
@@ -431,7 +517,11 @@ export function OfferDetail({ offerId }: { offerId: number }) {
       ? t.booking.openExistingThread
       : !currentUser
         ? t.offers.signInToContact
-        : t.offers.requestSeat;
+        : isRideFullForPassenger
+          ? myWaitlistEntry
+            ? t.offers.waitlist.leaveButton
+            : t.offers.waitlist.joinButton
+          : t.offers.requestSeat;
 
   const handlePrimaryAction = () => {
     if (isOwnOffer) {
@@ -444,6 +534,14 @@ export function OfferDetail({ offerId }: { offerId: number }) {
     }
     if (!currentUser) {
       router.push(`/auth?next=${encodeURIComponent(`/trajets/${offer.id}/contact`)}`);
+      return;
+    }
+    if (isRideFullForPassenger) {
+      if (myWaitlistEntry) {
+        void handleLeaveWaitlist();
+      } else {
+        void handleJoinWaitlist();
+      }
       return;
     }
     if (canRequestSeat) {
@@ -514,19 +612,36 @@ export function OfferDetail({ offerId }: { offerId: number }) {
 
         {/* Desktop Primary Action + Secondary Utilities */}
         <div className="flex flex-wrap items-center gap-3 pt-2">
-          <Button
-            variant="primary"
-            size="touch"
-            disabled={!isOwnOffer && !existingBooking && Boolean(currentUser) && !canRequestSeat}
-            onClick={handlePrimaryAction}
-          >
-            {isOwnOffer ? (
-              <Pencil className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-            ) : (
-              <MessageSquare className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-            )}
-            {primaryActionLabel}
-          </Button>
+          <Tooltip content={primaryActionLabel}>
+            <Button
+              variant={
+                isRideFullForPassenger && myWaitlistEntry ? 'outline' : 'primary'
+              }
+              size="touch"
+              loading={isRideFullForPassenger && waitlistBusy}
+              disabled={
+                !isOwnOffer &&
+                !existingBooking &&
+                Boolean(currentUser) &&
+                !canRequestSeat &&
+                !isRideFullForPassenger
+              }
+              onClick={handlePrimaryAction}
+            >
+              {isOwnOffer ? (
+                <Pencil className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+              ) : isRideFullForPassenger ? (
+                myWaitlistEntry ? (
+                  <UserMinus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                ) : (
+                  <UserPlus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                )
+              ) : (
+                <MessageSquare className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+              )}
+              {primaryActionLabel}
+            </Button>
+          </Tooltip>
 
           {isOwnOffer && offer.status !== 'expired' && (
             <>
@@ -539,35 +654,25 @@ export function OfferDetail({ offerId }: { offerId: number }) {
                   {t.driver.commandCenter.nextDepartureLiveCta}
                 </Button>
               </Tooltip>
-              <Button
-                variant="outline"
-                loading={statusBusy}
-                onClick={() => void handleToggleOwnStatus()}
+              <Tooltip
+                content={
+                  offer.status === 'open'
+                    ? t.myOffers.markFull
+                    : t.myOffers.reopenOffer
+                }
               >
-                {offer.status === 'open'
-                  ? t.myOffers.markFull
-                  : t.myOffers.reopenOffer}
-              </Button>
+                <Button
+                  variant="outline"
+                  loading={statusBusy}
+                  onClick={() => void handleToggleOwnStatus()}
+                >
+                  {offer.status === 'open'
+                    ? t.myOffers.markFull
+                    : t.myOffers.reopenOffer}
+                </Button>
+              </Tooltip>
             </>
           )}
-
-          {!isOwnOffer &&
-            !canRequestSeat &&
-            !existingBooking &&
-            offer.status === 'full' &&
-            currentUser && (
-              <Button
-                variant="outline"
-                disabled={waitlistJoined}
-                loading={waitlistBusy}
-                onClick={() => void handleJoinWaitlist()}
-              >
-                <UserPlus className="h-4 w-4 text-brand" strokeWidth={1.75} aria-hidden="true" />
-                {waitlistJoined
-                  ? t.driver.commandCenter.joinWaitlistDone
-                  : t.driver.commandCenter.joinWaitlistCta}
-              </Button>
-            )}
 
           {!isOwnOffer && (
             <Tooltip
@@ -613,6 +718,76 @@ export function OfferDetail({ offerId }: { offerId: number }) {
             </Button>
           </Tooltip>
         </div>
+
+        {isRideFullForPassenger && currentUser && (
+          <div className="mt-2 space-y-3 rounded-[var(--radius-container)] border border-border bg-surface p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <UserPlus
+                  className="h-4 w-4 text-brand"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+                <h2 className="text-sm font-semibold text-ink">
+                  {t.offers.waitlist.cardTitle}
+                </h2>
+              </div>
+              {myWaitlistEntry && (
+                <Badge variant="brand">{t.offers.waitlist.joinedBadge}</Badge>
+              )}
+            </div>
+
+            {myWaitlistEntry ? (
+              <p className="text-xs leading-relaxed text-ink-soft">
+                {t.offers.waitlist.joinedBody(myWaitlistEntry.meetingSpotLabel)}
+              </p>
+            ) : (
+              <>
+                <p className="text-xs leading-relaxed text-ink-soft">
+                  {t.offers.waitlist.cardBody}
+                </p>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-[140px_1fr]">
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="waitlist-seats"
+                      className="block text-xs font-medium text-ink-soft"
+                    >
+                      {t.offers.waitlist.seatsWantedLabel}
+                    </label>
+                    <select
+                      id="waitlist-seats"
+                      value={waitlistSeats}
+                      onChange={(e) => setWaitlistSeats(Number(e.target.value))}
+                      className="h-10 w-full rounded-[var(--radius-control)] border border-border bg-bg px-3 text-sm text-ink"
+                    >
+                      <option value={1}>1</option>
+                      <option value={2}>2</option>
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="waitlist-spot"
+                      className="block text-xs font-medium text-ink-soft"
+                    >
+                      {t.offers.waitlist.pickupSpotLabel}
+                    </label>
+                    <input
+                      id="waitlist-spot"
+                      type="text"
+                      maxLength={140}
+                      value={waitlistSpot}
+                      onChange={(e) => setWaitlistSpot(e.target.value)}
+                      placeholder={
+                        offer.approvedMeetingSpots?.[0]?.label ?? offer.departure
+                      }
+                      className="h-10 w-full rounded-[var(--radius-control)] border border-border bg-bg px-3 text-base text-ink sm:text-sm"
+                    />
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        )}
 
         {!isOwnOffer && offer.revealedPlate && (
           <div
@@ -954,23 +1129,27 @@ export function OfferDetail({ offerId }: { offerId: number }) {
         <section className="mt-12 flex flex-wrap items-center justify-between gap-4 border-t border-border pt-6">
           <p className="text-sm text-ink-soft">{t.offers.safetyNotice}</p>
           <div className="flex flex-wrap items-center gap-3">
-            <Link
-              href={`/report?type=offer&targetId=${offer.id}&authorId=${offer.authorId}&authorName=${encodeURIComponent(offer.author.firstName)}&next=${encodeURIComponent(`/trajets/${offer.id}`)}`}
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-[var(--radius-control)] border border-border px-3 text-sm font-medium text-ink-soft transition-[transform,background-color,color] duration-150 hover:bg-surface-muted hover:text-ink active:scale-[0.98]"
-            >
-              <Flag className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-              {t.offers.reportOffer}
-            </Link>
+            <Tooltip content={t.offers.reportOffer}>
+              <Link
+                href={`/report?type=offer&targetId=${offer.id}&authorId=${offer.authorId}&authorName=${encodeURIComponent(offer.author.firstName)}&next=${encodeURIComponent(`/trajets/${offer.id}`)}`}
+                className="inline-flex min-h-[40px] items-center gap-2 rounded-[var(--radius-control)] border border-border px-3 text-sm font-medium text-ink-soft transition-[transform,background-color,color] duration-150 hover:bg-surface-muted hover:text-ink active:scale-[0.98]"
+              >
+                <Flag className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                {t.offers.reportOffer}
+              </Link>
+            </Tooltip>
 
             {currentUser && (
-              <Button
-                variant="destructiveOutline"
-                size="compact"
-                onClick={() => setBlockDialogOpen(true)}
-              >
-                <Ban className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                {t.offers.blockDriver}
-              </Button>
+              <Tooltip content={t.offers.blockDriver}>
+                <Button
+                  variant="destructiveOutline"
+                  size="compact"
+                  onClick={() => setBlockDialogOpen(true)}
+                >
+                  <Ban className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                  {t.offers.blockDriver}
+                </Button>
+              </Tooltip>
             )}
           </div>
         </section>
@@ -988,9 +1167,18 @@ export function OfferDetail({ offerId }: { offerId: number }) {
             </p>
           </div>
           <Button
-            variant="primary"
+            variant={
+              isRideFullForPassenger && myWaitlistEntry ? 'outline' : 'primary'
+            }
             size="touch"
-            disabled={!isOwnOffer && !existingBooking && Boolean(currentUser) && !canRequestSeat}
+            loading={isRideFullForPassenger && waitlistBusy}
+            disabled={
+              !isOwnOffer &&
+              !existingBooking &&
+              Boolean(currentUser) &&
+              !canRequestSeat &&
+              !isRideFullForPassenger
+            }
             onClick={handlePrimaryAction}
           >
             {primaryActionLabel}

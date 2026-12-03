@@ -1,9 +1,11 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
+  Bell,
+  BellOff,
   Camera,
   CheckCircle2,
   Download,
@@ -12,6 +14,7 @@ import {
   Plus,
   ShieldAlert,
   ShieldCheck,
+  Smartphone,
   Snowflake,
   Trash2,
   X,
@@ -52,6 +55,15 @@ import {
   type RidePreferenceKey,
 } from '@/lib/ridemate-rules';
 import { formatRideDate } from '@/lib/i18n';
+import {
+  dispatchAppNotification,
+  getBrowserNotificationState,
+  isIosNonStandaloneSafari,
+  isLocalNotificationPreferenceOn,
+  requestDeviceNotificationPermission,
+  setLocalNotificationPreference,
+  type BrowserNotificationState,
+} from '@/lib/notifications';
 import { cn } from '@/lib/utils';
 
 export function ProfileView() {
@@ -170,6 +182,60 @@ function ProfileViewContent({ currentUser }: { currentUser: UserProfile }) {
     'all' | 'open' | 'reviewed' | 'resolved'
   >('all');
   const [reportBusyId, setReportBusyId] = useState<number | null>(null);
+  const [notifState, setNotifState] = useState<BrowserNotificationState>(() =>
+    getBrowserNotificationState()
+  );
+  const [notifEnabled, setNotifEnabled] = useState<boolean>(() =>
+    isLocalNotificationPreferenceOn()
+  );
+  const [iosNonStandalone, setIosNonStandalone] = useState(false);
+
+  useEffect(() => {
+    const sync = () => {
+      setNotifState(getBrowserNotificationState());
+      setNotifEnabled(isLocalNotificationPreferenceOn());
+      setIosNonStandalone(isIosNonStandaloneSafari());
+    };
+    sync();
+    window.addEventListener('ridemate-notif-pref-changed', sync);
+    return () =>
+      window.removeEventListener('ridemate-notif-pref-changed', sync);
+  }, []);
+
+  const handleEnableNotifications = async () => {
+    const res = await requestDeviceNotificationPermission();
+    setNotifState(res);
+    setNotifEnabled(res === 'granted');
+    if (res === 'granted') {
+      pushToast({
+        message: t.profile.notificationsSection.enabledToast,
+        variant: 'success',
+      });
+      void dispatchAppNotification({
+        title: t.profile.notificationsSection.testNotifTitle,
+        body: t.profile.notificationsSection.testNotifBody,
+      });
+    }
+  };
+
+  const handleTogglePauseNotifications = () => {
+    const next = !notifEnabled;
+    setLocalNotificationPreference(next);
+    setNotifEnabled(next);
+    pushToast({
+      message: next
+        ? t.profile.notificationsSection.enabledToast
+        : t.profile.notificationsSection.disabledToast,
+      variant: next ? 'success' : 'info',
+    });
+  };
+
+  const handleSendTestNotification = async () => {
+    await dispatchAppNotification({
+      title: t.profile.notificationsSection.testNotifTitle,
+      body: t.profile.notificationsSection.testNotifBody,
+    });
+  };
 
   const filteredReports = useMemo(() => {
     if (reportFilter === 'all') return adminReports;
@@ -915,6 +981,122 @@ function ProfileViewContent({ currentUser }: { currentUser: UserProfile }) {
               {t.profile.nurturingOptInLabel}
             </span>
           </label>
+        </section>
+
+        {/* Mobile & Browser Push Notifications */}
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-display text-2xl font-semibold text-ink">
+              {t.profile.notificationsSection.title}
+            </h2>
+            <Badge
+              variant={
+                notifState === 'granted' && notifEnabled
+                  ? 'success'
+                  : notifState === 'denied'
+                    ? 'danger'
+                    : 'neutral'
+              }
+            >
+              {notifState === 'granted' && notifEnabled
+                ? t.profile.notificationsSection.statusEnabled
+                : notifState === 'denied'
+                  ? t.profile.notificationsSection.statusDenied
+                  : notifState === 'unsupported'
+                    ? t.profile.notificationsSection.statusUnsupported
+                    : t.profile.notificationsSection.statusPrompt}
+            </Badge>
+          </div>
+          <p className="text-sm text-ink-soft">
+            {t.profile.notificationsSection.subtitle}
+          </p>
+
+          <div className="space-y-3 rounded-[var(--radius-container)] border border-border bg-surface p-4">
+            {iosNonStandalone && notifState === 'unsupported' && (
+              <div className="flex items-start gap-2.5 rounded-[var(--radius-control)] border border-border bg-bg p-3 text-xs leading-relaxed text-ink-soft">
+                <Smartphone
+                  className="mt-0.5 h-4 w-4 shrink-0 text-brand"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+                <span>{t.profile.notificationsSection.iosPwaHint}</span>
+              </div>
+            )}
+
+            {notifState === 'denied' && (
+              <p className="text-xs leading-relaxed text-danger">
+                {t.profile.notificationsSection.deniedHelp}
+              </p>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              {notifState !== 'granted' ? (
+                <Tooltip content={t.profile.notificationsSection.enableButton}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={
+                      notifState === 'denied' || notifState === 'unsupported'
+                    }
+                    onClick={() => void handleEnableNotifications()}
+                  >
+                    <Bell
+                      className="h-4 w-4 text-brand"
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                    />
+                    {t.profile.notificationsSection.enableButton}
+                  </Button>
+                </Tooltip>
+              ) : (
+                <>
+                  <Tooltip
+                    content={
+                      notifEnabled
+                        ? t.profile.notificationsSection.disableButton
+                        : t.profile.notificationsSection.enableButton
+                    }
+                  >
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={handleTogglePauseNotifications}
+                    >
+                      {notifEnabled ? (
+                        <BellOff
+                          className="h-4 w-4 text-ink-soft"
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <Bell
+                          className="h-4 w-4 text-brand"
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                        />
+                      )}
+                      {notifEnabled
+                        ? t.profile.notificationsSection.disableButton
+                        : t.profile.notificationsSection.enableButton}
+                    </Button>
+                  </Tooltip>
+
+                  {notifEnabled && (
+                    <Tooltip content={t.profile.notificationsSection.testButton}>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="compact"
+                        onClick={() => void handleSendTestNotification()}
+                      >
+                        {t.profile.notificationsSection.testButton}
+                      </Button>
+                    </Tooltip>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
         </section>
 
         {/* Law 25 Privacy Controls */}

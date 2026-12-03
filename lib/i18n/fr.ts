@@ -303,6 +303,20 @@ export const FR_TRANSLATIONS: Translations = {
       noMatches: 'Aucun lieu CSSDA ne correspond.',
       clearSelection: 'Effacer le lieu',
     },
+    waitlist: {
+      cardTitle: 'Trajet complet — Liste d’attente',
+      cardBody:
+        'Inscrivez-vous gratuitement : si une place se libère, le conducteur pourra vous attribuer la place en 1 clic.',
+      joinButton: 'Rejoindre la liste d’attente',
+      leaveButton: 'Quitter la liste d’attente',
+      joinedBadge: 'En liste d’attente',
+      joinedBody: (spot) =>
+        `Vous êtes inscrit sur la liste d’attente (point souhaité : ${spot}).`,
+      joinedToast: 'Vous avez rejoint la liste d’attente.',
+      leftToast: 'Vous avez quitté la liste d’attente.',
+      seatsWantedLabel: 'Places souhaitées',
+      pickupSpotLabel: 'Point de rencontre souhaité',
+    },
     savedOnlyToggle: 'Sauvegardés',
     filtersPopoverLabel: 'Filtres',
     activeFiltersCount: (n) => `${n} filtre${n > 1 ? 's' : ''}`,
@@ -660,6 +674,19 @@ export const FR_TRANSLATIONS: Translations = {
     statusSent: 'Envoyé',
     statusFailed: 'Non envoyé',
     retrySendCta: 'Réessayer',
+    editedBadge: 'modifié',
+    deletedPlaceholder: 'Message supprimé',
+    editTooltip: 'Modifier ce message',
+    deleteTooltip: 'Supprimer ce message',
+    saveEditButton: 'Enregistrer',
+    cancelEditButton: 'Annuler',
+    deleteConfirmTitle: 'Supprimer ce message ?',
+    deleteConfirmBody:
+      'Le contenu de ce message sera retiré de la conversation pour les deux participants.',
+    deleteConfirmAction: 'Supprimer le message',
+    messageUpdatedToast: 'Message modifié.',
+    messageDeletedToast: 'Message supprimé.',
+    enableNotificationsTooltip: 'Activer les notifications sur cet appareil',
     inspectorToggleTooltip: 'Détails du trajet',
     inspectorTitle: 'Aperçu du trajet',
     openRidePageCta: 'Ouvrir la fiche trajet',
@@ -844,6 +871,27 @@ export const FR_TRANSLATIONS: Translations = {
     nurturingOptInLabel: 'Recevoir les alertes de nouveaux départs sur mon campus',
     nurturingDisabledNote: 'Les alertes campus sont actuellement désactivées.',
     privacySectionTitle: 'Contrôles de confidentialité (Loi 25)',
+    notificationsSection: {
+      title: 'Notifications mobiles & navigateur',
+      subtitle:
+        'Recevez une alerte instantanée lors d’un nouveau message, d’une place libérée en liste d’attente ou du départ de votre conducteur.',
+      enableButton: 'Autoriser les notifications',
+      disableButton: 'Mettre en pause sur cet appareil',
+      testButton: 'Tester une notification',
+      statusEnabled: 'Activées sur cet appareil',
+      statusPrompt: 'En attente d’autorisation',
+      statusDenied: 'Bloquées dans le navigateur',
+      statusUnsupported: 'Installation requise sur mobile',
+      deniedHelp:
+        'Ouvrez les réglages du site dans votre navigateur mobile pour réautoriser les notifications.',
+      iosPwaHint:
+        'Sur iPhone / iPad (Safari), touchez Partager → « Sur l’écran d’accueil » puis rouvrez RideMate CSSDA pour activer les notifications.',
+      enabledToast: 'Notifications activées sur cet appareil.',
+      disabledToast: 'Notifications mises en pause sur cet appareil.',
+      testNotifTitle: 'RideMate CSSDA — Notifications actives',
+      testNotifBody:
+        'Vous recevrez vos alertes de messages et de liste d’attente sur cet appareil.',
+    },
     privacySectionSubtitle:
       'Choisissez les renseignements visibles par les autres membres du CSSDA.',
     showSchoolOnProfileLabel: 'Afficher mon établissement sur mes trajets',

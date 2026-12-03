@@ -458,32 +458,33 @@ export function OffersBoard() {
                 { id: 'map', label: t.offers.viewMap },
               ] as const
             ).map((mode) => (
-              <button
-                key={mode.id}
-                type="button"
-                aria-pressed={mobileMode === mode.id}
-                onClick={() => setMobileMode(mode.id)}
-                className={cn(
-                  'relative min-h-[34px] rounded-[calc(var(--radius-control)-4px)] px-3 text-xs font-medium transition-[transform,color] duration-150 active:scale-[0.97]',
-                  mobileMode === mode.id
-                    ? 'text-brand-fg'
-                    : 'text-ink-soft hover:bg-surface-muted hover:text-ink'
-                )}
-              >
-                {mobileMode === mode.id && (
-                  <motion.span
-                    layoutId="offers-mobile-view-pill"
-                    transition={{
-                      type: 'spring',
-                      stiffness: 520,
-                      damping: 36,
-                    }}
-                    className="absolute inset-0 rounded-[calc(var(--radius-control)-4px)] bg-brand"
-                    aria-hidden="true"
-                  />
-                )}
-                <span className="relative z-10">{mode.label}</span>
-              </button>
+              <Tooltip key={mode.id} content={mode.label}>
+                <button
+                  type="button"
+                  aria-pressed={mobileMode === mode.id}
+                  onClick={() => setMobileMode(mode.id)}
+                  className={cn(
+                    'relative min-h-[34px] rounded-[calc(var(--radius-control)-4px)] px-3 text-xs font-medium transition-[transform,color] duration-150 active:scale-[0.97]',
+                    mobileMode === mode.id
+                      ? 'text-brand-fg'
+                      : 'text-ink-soft hover:bg-surface-muted hover:text-ink'
+                  )}
+                >
+                  {mobileMode === mode.id && (
+                    <motion.span
+                      layoutId="offers-mobile-view-pill"
+                      transition={{
+                        type: 'spring',
+                        stiffness: 520,
+                        damping: 36,
+                      }}
+                      className="absolute inset-0 rounded-[calc(var(--radius-control)-4px)] bg-brand"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="relative z-10">{mode.label}</span>
+                </button>
+              </Tooltip>
             ))}
           </div>
         </div>
@@ -721,36 +722,38 @@ export function OffersBoard() {
 
             {/* Compact Filters Popover */}
             <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
-              <PopoverTrigger
-                render={
-                  <Button
-                    variant="outline"
-                    size="compact"
-                    aria-expanded={filtersOpen}
-                    className={cn(
-                      'gap-1.5 text-xs',
-                      activeAdvancedCount > 0 && 'border-brand bg-brand/10 text-brand'
-                    )}
-                  >
-                    <SlidersHorizontal
-                      className="h-3.5 w-3.5"
-                      strokeWidth={1.75}
-                      aria-hidden="true"
-                    />
-                    <span>{t.offers.filtersPopoverLabel}</span>
-                    {activeAdvancedCount > 0 && (
-                      <span
-                        aria-label={t.offers.activeFiltersCount(
-                          activeAdvancedCount
-                        )}
-                        className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-brand px-1 font-mono text-[10px] font-semibold text-brand-fg tabular-nums"
-                      >
-                        {activeAdvancedCount}
-                      </span>
-                    )}
-                  </Button>
-                }
-              />
+              <Tooltip content={t.offers.advancedFilters}>
+                <PopoverTrigger
+                  render={
+                    <Button
+                      variant="outline"
+                      size="compact"
+                      aria-expanded={filtersOpen}
+                      className={cn(
+                        'gap-1.5 text-xs',
+                        activeAdvancedCount > 0 && 'border-brand bg-brand/10 text-brand'
+                      )}
+                    >
+                      <SlidersHorizontal
+                        className="h-3.5 w-3.5"
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                      />
+                      <span>{t.offers.filtersPopoverLabel}</span>
+                      {activeAdvancedCount > 0 && (
+                        <span
+                          aria-label={t.offers.activeFiltersCount(
+                            activeAdvancedCount
+                          )}
+                          className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-brand px-1 font-mono text-[10px] font-semibold text-brand-fg tabular-nums"
+                        >
+                          {activeAdvancedCount}
+                        </span>
+                      )}
+                    </Button>
+                  }
+                />
+              </Tooltip>
               <PopoverContent align="end" className="w-[320px] p-4 sm:w-[360px]">
                 <div className="space-y-4">
                   <div className="space-y-1.5">

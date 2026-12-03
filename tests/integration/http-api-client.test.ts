@@ -240,3 +240,73 @@ test('HttpApiClient forwards Law 25 privacy booleans and sameSchool=1 query para
     globalThis.fetch = originalFetch;
   }
 });
+
+test('HttpApiClient wires editMessage, deleteMessage, and leaveOfferWaitlist', async () => {
+  try {
+    const calls = mockFetchQueue((call) => {
+      if (
+        call.url === '/api/conversations/42/messages/99' &&
+        call.method === 'PATCH'
+      ) {
+        return {
+          json: {
+            message: {
+              id: 99,
+              conversationId: 42,
+              senderId: 10,
+              senderFirstName: 'Alex',
+              body: 'Message corrigé',
+              emailNotified: false,
+              editedAt: '2026-12-03T18:00:00.000Z',
+              deletedAt: null,
+              sentAt: '2026-12-03T17:55:00.000Z',
+            },
+          },
+        };
+      }
+      if (
+        call.url === '/api/conversations/42/messages/99' &&
+        call.method === 'DELETE'
+      ) {
+        return {
+          json: {
+            deleted: true,
+            message: {
+              id: 99,
+              conversationId: 42,
+              senderId: 10,
+              senderFirstName: 'Alex',
+              body: '',
+              emailNotified: false,
+              editedAt: '2026-12-03T18:00:00.000Z',
+              deletedAt: '2026-12-03T18:01:00.000Z',
+              sentAt: '2026-12-03T17:55:00.000Z',
+            },
+          },
+        };
+      }
+      if (
+        call.url === '/api/driver/offers/77/waitlist' &&
+        call.method === 'DELETE'
+      ) {
+        return { json: { left: true } };
+      }
+      return { status: 404, json: { error: 'not_found' } };
+    });
+
+    const client = new HttpApiClient();
+    const edited = await client.editMessage(42, 99, 'Message corrigé');
+    assert.equal(edited.message.body, 'Message corrigé');
+    assert.ok(edited.message.editedAt);
+
+    const deleted = await client.deleteMessage(42, 99);
+    assert.equal(deleted.deleted, true);
+    assert.ok(deleted.message.deletedAt);
+
+    const left = await client.leaveOfferWaitlist(77);
+    assert.equal(left.left, true);
+    assert.equal(calls.length, 3);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

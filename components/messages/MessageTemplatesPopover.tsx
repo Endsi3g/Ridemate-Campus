@@ -34,28 +34,30 @@ export function MessageTemplatesPopover({
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        render={
-          <Button
-            type="button"
-            variant="outline"
-            size="compact"
-            disabled={disabled}
-            aria-expanded={open}
-            aria-label={t.messages.templatesButton}
-            className="h-9 shrink-0 gap-1.5 rounded-[var(--radius-control)] border-border bg-bg text-xs"
-          >
-            <MessageSquareText
-              className="h-3.5 w-3.5 text-brand"
-              strokeWidth={1.75}
-              aria-hidden="true"
-            />
-            <span>{t.messages.templatesButton}</span>
-          </Button>
-        }
-      />
+      <Tooltip content={t.messages.templatesButton} side="top">
+        <PopoverTrigger
+          render={
+            <Button
+              type="button"
+              variant="outline"
+              size="compact"
+              disabled={disabled}
+              aria-expanded={open}
+              aria-label={t.messages.templatesButton}
+              className="h-11 w-11 shrink-0 gap-1.5 rounded-[var(--radius-control)] border-border bg-bg p-0 text-xs sm:h-10 sm:w-auto sm:px-3"
+            >
+              <MessageSquareText
+                className="h-4 w-4 text-brand sm:h-3.5 sm:w-3.5"
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+              <span className="hidden sm:inline">{t.messages.templatesButton}</span>
+            </Button>
+          }
+        />
+      </Tooltip>
 
-      <PopoverContent align="start" side="top" className="w-[340px] p-0 sm:w-[390px]">
+      <PopoverContent align="start" side="top" className="w-[340px] max-w-[calc(100vw-2rem)] p-0 sm:w-[390px]">
         <div className="border-b border-border px-3.5 py-2.5">
           <p className="text-xs font-semibold text-ink">
             {t.messages.templatesTitle}

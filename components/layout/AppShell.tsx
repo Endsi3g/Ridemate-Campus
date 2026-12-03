@@ -696,15 +696,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </Link>
             </Tooltip>
 
-            <button
-              type="button"
-              onClick={() => setMenuOpen(true)}
-              aria-label={t.nav.menuOpen}
-              aria-expanded={menuOpen}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-[var(--radius-control)] text-ink transition-colors duration-150 hover:bg-surface-muted md:hidden"
-            >
-              <Menu className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
-            </button>
+            <Tooltip content={t.nav.menuOpen} side="bottom">
+              <button
+                type="button"
+                onClick={() => setMenuOpen(true)}
+                aria-label={t.nav.menuOpen}
+                aria-expanded={menuOpen}
+                className="inline-flex h-10 w-10 items-center justify-center rounded-[var(--radius-control)] text-ink transition-colors duration-150 hover:bg-surface-muted md:hidden"
+              >
+                <Menu className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+              </button>
+            </Tooltip>
           </div>
         </header>
 
@@ -744,10 +746,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             isMessagesRoute
               ? cn(
                   'flex min-h-0 flex-col overflow-hidden',
-                  showMobileBar && 'pb-14 md:pb-0'
+                  showMobileBar &&
+                    'pb-[calc(3.75rem+env(safe-area-inset-bottom))] md:pb-0'
                 )
               : showMobileBar
-                ? 'pb-20 md:pb-0'
+                ? 'pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0'
                 : 'pb-4 md:pb-0'
           )}
         >
