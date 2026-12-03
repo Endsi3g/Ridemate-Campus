@@ -9,6 +9,28 @@ import OpenStreetMapIcon from '@thesvg/react/openstreetmap';
 import SafariIcon from '@thesvg/react/safari';
 import ChromeIcon from '@thesvg/react/chrome';
 import AndroidIcon from '@thesvg/react/android';
+import { cn } from '@/lib/utils';
+
+/** Official RideMate CSSDA app logo derived directly from public/icon.svg favicon */
+export function RideMateLogo({
+  className = 'size-7',
+}: {
+  className?: string;
+}) {
+  return (
+    /* eslint-disable-next-line @next/next/no-img-element */
+    <img
+      src="/icon.svg"
+      alt=""
+      aria-hidden="true"
+      draggable={false}
+      className={cn(
+        'shrink-0 select-none rounded-[var(--radius-control)] object-contain',
+        className
+      )}
+    />
+  );
+}
 
 /** Official Microsoft Teams brand mark powered by @thesvg/react (CSSDA signup flow) */
 export function MicrosoftTeamsLogo({

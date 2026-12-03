@@ -14,7 +14,7 @@ import {
 import { cn } from '@/lib/utils';
 import { useThemeLocale } from '@/components/providers/ThemeLocaleProvider';
 import { useToast } from '@/components/providers/ToastProvider';
-import { MicrosoftTeamsLogo } from '@/components/BrandLogos';
+import { MicrosoftTeamsLogo, RideMateLogo } from '@/components/BrandLogos';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -115,12 +115,7 @@ export function LoginForm({
     <div className={cn('flex flex-col gap-6', className)}>
       {/* Centered login-05 brand header */}
       <div className="flex flex-col items-center gap-2.5 text-center">
-        <div
-          className="flex size-11 items-center justify-center rounded-[var(--radius-container)] bg-brand font-mono text-sm font-bold text-brand-fg"
-          aria-hidden="true"
-        >
-          RM
-        </div>
+        <RideMateLogo className="size-11 rounded-[var(--radius-container)]" />
         <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
           {mode === 'signin' ? t.auth.titleSignIn : t.auth.titleSignUp}
         </h1>

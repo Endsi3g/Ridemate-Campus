@@ -22,6 +22,7 @@ import {
   User,
 } from 'lucide-react';
 import { useThemeLocale } from '@/components/providers/ThemeLocaleProvider';
+import { RideMateLogo } from '@/components/BrandLogos';
 import { useRideMateStore } from '@/components/providers/RideMateStoreProvider';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -92,12 +93,7 @@ export function FullScreenMenu({ open, onOpenChange }: FullScreenMenuProps) {
       >
         <SheetHeader className="border-b border-border px-6 py-4">
           <SheetTitle className="flex items-center gap-2.5 font-display text-lg font-semibold text-ink">
-            <span
-              className="flex h-7 w-7 items-center justify-center rounded-[var(--radius-control)] bg-brand font-mono text-xs font-bold text-brand-fg"
-              aria-hidden="true"
-            >
-              RM
-            </span>
+            <RideMateLogo className="size-7" />
             <span>{t.brand}</span>
           </SheetTitle>
         </SheetHeader>
