@@ -9,6 +9,7 @@ import {
   AlertCircle,
   ArrowLeft,
   Ban,
+  Bell,
   Calendar,
   Check,
   Clock,
@@ -17,12 +18,14 @@ import {
   Megaphone,
   Navigation,
   PanelRight,
+  Pencil,
   Plus,
   RotateCcw,
   Search,
   Send,
   ShieldAlert,
   Star,
+  Trash2,
   Users,
   X,
 } from 'lucide-react';
@@ -62,6 +65,12 @@ import {
   formatRideTime24,
 } from '@/lib/i18n';
 import { fetchRealRoadRoute } from '@/lib/route-client';
+import {
+  dispatchAppNotification,
+  getBrowserNotificationState,
+  requestDeviceNotificationPermission,
+  type BrowserNotificationState,
+} from '@/lib/notifications';
 import { cn } from '@/lib/utils';
 
 const MAX_MESSAGE_LEN = 1000;
@@ -102,6 +111,15 @@ export function MessagesView() {
   const [broadcastOpen, setBroadcastOpen] = useState(false);
   const [inspectorInlineOpen, setInspectorInlineOpen] = useState(true);
   const [inspectorSheetOpen, setInspectorSheetOpen] = useState(false);
+  const [editingMessageId, setEditingMessageId] = useState<number | null>(null);
+  const [editingBody, setEditingBody] = useState('');
+  const [editBusy, setEditBusy] = useState(false);
+  const [deletingMessageId, setDeletingMessageId] = useState<number | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [notifState, setNotifState] = useState<BrowserNotificationState>(() =>
+    getBrowserNotificationState()
+  );
+  const prevUnreadRef = useRef<number | null>(null);
 
   const filterCounts = useMemo(() => {
     const counts: Record<InboxFilterKey, number> = {
@@ -134,6 +152,41 @@ export function MessagesView() {
       ),
     [conversations]
   );
+
+  useEffect(() => {
+    const syncNotif = () => setNotifState(getBrowserNotificationState());
+    syncNotif();
+    window.addEventListener('ridemate-notif-pref-changed', syncNotif);
+    return () =>
+      window.removeEventListener('ridemate-notif-pref-changed', syncNotif);
+  }, []);
+
+  useEffect(() => {
+    if (prevUnreadRef.current !== null && totalUnread > prevUnreadRef.current) {
+      const latestUnreadConv = conversations.find((c) => (c.unreadCount ?? 0) > 0);
+      if (latestUnreadConv) {
+        void dispatchAppNotification({
+          title: `${latestUnreadConv.peer.firstName} · RideMate CSSDA`,
+          body:
+            latestUnreadConv.lastMessage?.body ||
+            `${latestUnreadConv.offer.departure} → ${latestUnreadConv.offer.destination}`,
+          tag: `conv-${latestUnreadConv.id}`,
+        });
+      }
+    }
+    prevUnreadRef.current = totalUnread;
+  }, [totalUnread, conversations]);
+
+  const handleEnableDeviceNotifications = async () => {
+    const next = await requestDeviceNotificationPermission();
+    setNotifState(next);
+    if (next === 'granted') {
+      pushToast({
+        message: t.profile.notificationsSection.enabledToast,
+        variant: 'success',
+      });
+    }
+  };
 
   const filteredConversations = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -460,6 +513,64 @@ export function MessagesView() {
     }
   };
 
+  const handleSaveEditMessage = async (messageId: number) => {
+    if (!activeConversation) return;
+    const trimmed = editingBody.trim();
+    if (!trimmed || editBusy) return;
+    setEditBusy(true);
+    try {
+      const res = await api.editMessage(
+        activeConversation.id,
+        messageId,
+        trimmed
+      );
+      setThreadState((prev) =>
+        prev
+          ? {
+              ...prev,
+              messages: prev.messages.map((m) =>
+                m.id === messageId ? res.message : m
+              ),
+            }
+          : prev
+      );
+      setEditingMessageId(null);
+      setEditingBody('');
+      pushToast({ message: t.messages.messageUpdatedToast, variant: 'success' });
+      await refreshMessages();
+    } catch {
+      pushToast({ message: t.errors.networkAction, variant: 'error' });
+    } finally {
+      setEditBusy(false);
+    }
+  };
+
+  const handleConfirmDeleteMessage = async () => {
+    if (!activeConversation || deletingMessageId === null) return;
+    const targetId = deletingMessageId;
+    setDeleteBusy(true);
+    try {
+      const res = await api.deleteMessage(activeConversation.id, targetId);
+      setThreadState((prev) =>
+        prev
+          ? {
+              ...prev,
+              messages: prev.messages.map((m) =>
+                m.id === targetId ? res.message : m
+              ),
+            }
+          : prev
+      );
+      setDeletingMessageId(null);
+      pushToast({ message: t.messages.messageDeletedToast, variant: 'info' });
+      await refreshMessages();
+    } catch {
+      pushToast({ message: t.errors.networkAction, variant: 'error' });
+    } finally {
+      setDeleteBusy(false);
+    }
+  };
+
   if (!currentUser && sessionReady) {
     return (
       <div className="mx-auto max-w-[720px] px-4 py-16 sm:px-6">
@@ -636,18 +747,36 @@ export function MessagesView() {
                 )}
               </div>
 
-              <Tooltip content={t.messages.newMessageCta} side="bottom">
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="compact"
-                  onClick={() => setNewMessageOpen(true)}
-                  className="shrink-0 gap-1"
-                >
-                  <Plus className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
-                  <span>{t.messages.newMessageCta}</span>
-                </Button>
-              </Tooltip>
+              <div className="flex shrink-0 items-center gap-1.5">
+                {notifState === 'default' && (
+                  <Tooltip
+                    content={t.messages.enableNotificationsTooltip}
+                    side="bottom"
+                  >
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon-sm"
+                      aria-label={t.messages.enableNotificationsTooltip}
+                      onClick={() => void handleEnableDeviceNotifications()}
+                    >
+                      <Bell className="h-3.5 w-3.5 text-brand" strokeWidth={1.75} aria-hidden="true" />
+                    </Button>
+                  </Tooltip>
+                )}
+                <Tooltip content={t.messages.newMessageCta} side="bottom">
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="compact"
+                    onClick={() => setNewMessageOpen(true)}
+                    className="shrink-0 gap-1"
+                  >
+                    <Plus className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                    <span>{t.messages.newMessageCta}</span>
+                  </Button>
+                </Tooltip>
+              </div>
             </div>
 
             {/* Instant Search */}
@@ -822,7 +951,9 @@ export function MessagesView() {
 
                           <div className="flex items-center justify-between gap-2 pt-0.5">
                             <p className="truncate text-xs text-ink-soft">
-                              {conv.lastMessage?.body ?? ''}
+                              {conv.lastMessage?.deletedAt
+                                ? t.messages.deletedPlaceholder
+                                : (conv.lastMessage?.body ?? '')}
                             </p>
                             {conv.booking && (
                               <Badge
@@ -929,6 +1060,25 @@ export function MessagesView() {
 
                   {/* Action Toolbar with Tooltips */}
                   <div className="flex shrink-0 items-center gap-1.5">
+                    {notifState === 'default' && (
+                      <Tooltip
+                        content={t.messages.enableNotificationsTooltip}
+                        side="bottom"
+                      >
+                        <Button
+                          variant="outline"
+                          size="icon-sm"
+                          aria-label={t.messages.enableNotificationsTooltip}
+                          onClick={() => void handleEnableDeviceNotifications()}
+                        >
+                          <Bell
+                            className="h-3.5 w-3.5 text-brand"
+                            strokeWidth={1.75}
+                            aria-hidden="true"
+                          />
+                        </Button>
+                      </Tooltip>
+                    )}
                     {activeIsDriverThread &&
                       activeOfferObj &&
                       activeAcceptedPassengers.length > 0 && (
@@ -1145,32 +1295,127 @@ export function MessagesView() {
                                 animate={{ opacity: 1, y: 0, scale: 1 }}
                                 transition={{ duration: 0.16, ease: 'easeOut' }}
                                 className={cn(
-                                  'flex flex-col',
+                                  'group/msg flex flex-col',
                                   isMine ? 'items-end' : 'items-start'
                                 )}
                               >
-                                <div
-                                  className={cn(
-                                    'max-w-[82%] rounded-[var(--radius-container)] px-3.5 py-2 text-sm leading-relaxed sm:max-w-[70%]',
-                                    isMine
-                                      ? 'bg-brand text-brand-fg'
-                                      : 'border border-border bg-surface text-ink'
-                                  )}
-                                >
-                                  <p className="whitespace-pre-wrap break-words">
-                                    {msg.body}
-                                  </p>
-                                </div>
-                                <span className="mt-1 inline-flex items-center gap-1 px-1 font-mono text-[11px] text-ink-soft tabular-nums">
+                                {msg.deletedAt ? (
+                                  <div className="max-w-[82%] rounded-[var(--radius-container)] border border-dashed border-border bg-surface/60 px-3.5 py-2 text-xs italic text-ink-soft sm:max-w-[70%]">
+                                    {t.messages.deletedPlaceholder}
+                                  </div>
+                                ) : editingMessageId === msg.id ? (
+                                  <div className="w-full max-w-[88%] space-y-2 rounded-[var(--radius-container)] border border-brand/40 bg-surface p-2.5 sm:max-w-[72%]">
+                                    <textarea
+                                      rows={2}
+                                      maxLength={MAX_MESSAGE_LEN}
+                                      value={editingBody}
+                                      onChange={(e) =>
+                                        setEditingBody(e.target.value)
+                                      }
+                                      className="min-h-[56px] w-full resize-none rounded-[var(--radius-control)] border border-border bg-bg px-3 py-2 text-base text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:text-sm"
+                                    />
+                                    <div className="flex items-center justify-end gap-1.5">
+                                      <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="compact"
+                                        disabled={editBusy}
+                                        onClick={() => {
+                                          setEditingMessageId(null);
+                                          setEditingBody('');
+                                        }}
+                                      >
+                                        {t.messages.cancelEditButton}
+                                      </Button>
+                                      <Button
+                                        type="button"
+                                        variant="primary"
+                                        size="compact"
+                                        loading={editBusy}
+                                        disabled={!editingBody.trim() || editBusy}
+                                        onClick={() =>
+                                          void handleSaveEditMessage(msg.id)
+                                        }
+                                      >
+                                        {t.messages.saveEditButton}
+                                      </Button>
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <div
+                                    className={cn(
+                                      'max-w-[82%] rounded-[var(--radius-container)] px-3.5 py-2 text-sm leading-relaxed sm:max-w-[70%]',
+                                      isMine
+                                        ? 'bg-brand text-brand-fg'
+                                        : 'border border-border bg-surface text-ink'
+                                    )}
+                                  >
+                                    <p className="whitespace-pre-wrap break-words">
+                                      {msg.body}
+                                    </p>
+                                  </div>
+                                )}
+
+                                <div className="mt-1 flex items-center gap-1.5 px-1 font-mono text-[11px] text-ink-soft tabular-nums">
                                   <span>{formatRideTime24(msg.sentAt, locale)}</span>
-                                  {isMine && (
+                                  {msg.editedAt && !msg.deletedAt && (
+                                    <span className="font-sans text-[10px] italic">
+                                      · {t.messages.editedBadge}
+                                    </span>
+                                  )}
+                                  {isMine && !msg.deletedAt && (
                                     <Check
                                       className="h-3 w-3 text-brand"
                                       strokeWidth={2}
                                       aria-label={t.messages.statusSent}
                                     />
                                   )}
-                                </span>
+                                  {isMine &&
+                                    !msg.deletedAt &&
+                                    editingMessageId !== msg.id && (
+                                      <span className="ml-1 inline-flex items-center gap-0.5">
+                                        <Tooltip
+                                          content={t.messages.editTooltip}
+                                          side="top"
+                                        >
+                                          <button
+                                            type="button"
+                                            aria-label={t.messages.editTooltip}
+                                            onClick={() => {
+                                              setEditingMessageId(msg.id);
+                                              setEditingBody(msg.body);
+                                            }}
+                                            className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-soft transition-colors hover:bg-surface-muted hover:text-ink"
+                                          >
+                                            <Pencil
+                                              className="h-3 w-3"
+                                              strokeWidth={1.75}
+                                              aria-hidden="true"
+                                            />
+                                          </button>
+                                        </Tooltip>
+                                        <Tooltip
+                                          content={t.messages.deleteTooltip}
+                                          side="top"
+                                        >
+                                          <button
+                                            type="button"
+                                            aria-label={t.messages.deleteTooltip}
+                                            onClick={() =>
+                                              setDeletingMessageId(msg.id)
+                                            }
+                                            className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-soft transition-colors hover:bg-danger/10 hover:text-danger"
+                                          >
+                                            <Trash2
+                                              className="h-3 w-3"
+                                              strokeWidth={1.75}
+                                              aria-hidden="true"
+                                            />
+                                          </button>
+                                        </Tooltip>
+                                      </span>
+                                    )}
+                                </div>
                               </motion.div>
                             )}
                           </React.Fragment>
@@ -1310,7 +1555,7 @@ export function MessagesView() {
                         </div>
                       )}
 
-                      <div className="flex items-end gap-2">
+                      <div className="flex min-w-0 items-end gap-2">
                         <MessageTemplatesPopover
                           isDriver={activeIsDriverThread}
                           vehicleLabel={vehicleLabel}
@@ -1331,7 +1576,7 @@ export function MessagesView() {
                           onChange={(e) => setDraft(e.target.value)}
                           onKeyDown={handleKeyDown}
                           placeholder={t.messages.composePlaceholder}
-                          className="min-h-[38px] max-h-28 flex-1 resize-none rounded-[var(--radius-control)] border border-border bg-bg px-3 py-2 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          className="min-h-[44px] max-h-28 min-w-0 flex-1 resize-none rounded-[var(--radius-control)] border border-border bg-bg px-3 py-2.5 text-base text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-[40px] sm:py-2 sm:text-sm"
                         />
 
                         <Tooltip content={t.messages.sendButton} side="top">
@@ -1341,7 +1586,7 @@ export function MessagesView() {
                             size="icon"
                             disabled={!draft.trim() || sending}
                             aria-label={t.messages.sendButton}
-                            className="h-[38px] w-[38px] shrink-0"
+                            className="h-11 w-11 shrink-0 sm:h-10 sm:w-10"
                           >
                             {sending ? (
                               <Spinner className="size-4" aria-hidden="true" />
@@ -1423,6 +1668,19 @@ export function MessagesView() {
             await loadThread(activeConversation.id);
           }
         }}
+      />
+
+      <ConfirmDialog
+        open={deletingMessageId !== null}
+        onOpenChange={(next) => {
+          if (!next) setDeletingMessageId(null);
+        }}
+        title={t.messages.deleteConfirmTitle}
+        description={t.messages.deleteConfirmBody}
+        confirmLabel={t.messages.deleteConfirmAction}
+        cancelLabel={t.common.cancel}
+        loading={deleteBusy}
+        onConfirm={handleConfirmDeleteMessage}
       />
 
       {activeConversation && (

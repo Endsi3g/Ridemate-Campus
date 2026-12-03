@@ -2186,6 +2186,70 @@ export class MockApiClient implements RideMateApiClient {
     return { message: structuredClone(msg) };
   }
 
+  async editMessage(
+    conversationId: number,
+    messageId: number,
+    body: string
+  ): Promise<{ message: ChatMessage }> {
+    await applyResilienceGate();
+    const store = loadMockStore();
+    const user = requireActiveUser(store);
+    const trimmed = body.trim();
+    if (!trimmed || trimmed.length > 1000) {
+      throw new ApiError('Invalid message body', {
+        code: 'validation_error',
+        status: 400,
+      });
+    }
+    const msg = store.messages.find(
+      (m) => m.id === messageId && m.conversationId === conversationId
+    );
+    if (!msg) {
+      throw new ApiError('Message not found', {
+        code: 'not_found',
+        status: 404,
+      });
+    }
+    if (msg.senderId !== user.id || msg.messageType === 'system_booking') {
+      throw new ApiError('Forbidden', { code: 'forbidden', status: 403 });
+    }
+    if (msg.deletedAt) {
+      throw new ApiError('Message deleted', {
+        code: 'message_deleted',
+        status: 409,
+      });
+    }
+    msg.body = trimmed;
+    msg.editedAt = new Date().toISOString();
+    saveMockStore(store);
+    return { message: structuredClone(msg) };
+  }
+
+  async deleteMessage(
+    conversationId: number,
+    messageId: number
+  ): Promise<{ deleted: true; message: ChatMessage }> {
+    await applyResilienceGate();
+    const store = loadMockStore();
+    const user = requireActiveUser(store);
+    const msg = store.messages.find(
+      (m) => m.id === messageId && m.conversationId === conversationId
+    );
+    if (!msg) {
+      throw new ApiError('Message not found', {
+        code: 'not_found',
+        status: 404,
+      });
+    }
+    if (msg.senderId !== user.id || msg.messageType === 'system_booking') {
+      throw new ApiError('Forbidden', { code: 'forbidden', status: 403 });
+    }
+    msg.body = '';
+    msg.deletedAt = new Date().toISOString();
+    saveMockStore(store);
+    return { deleted: true, message: structuredClone(msg) };
+  }
+
   async markConversationRead(conversationId: number): Promise<void> {
     const store = loadMockStore();
     if (!store.activeUserId) return;
@@ -3394,6 +3458,17 @@ export class MockApiClient implements RideMateApiClient {
     store.waitlist.push(entry);
     saveMockStore(store);
     return { entry: structuredClone(entry) };
+  }
+
+  async leaveOfferWaitlist(offerId: number): Promise<{ left: true }> {
+    await applyResilienceGate();
+    const store = loadMockStore();
+    const user = requireActiveUser(store);
+    store.waitlist = store.waitlist.filter(
+      (w) => !(w.offerId === offerId && w.passengerId === user.id)
+    );
+    saveMockStore(store);
+    return { left: true };
   }
 
   async promoteWaitlistEntry(

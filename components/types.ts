@@ -278,6 +278,8 @@ export interface ConversationSummary {
     body: string;
     senderId: number;
     sentAt: string;
+    editedAt?: string | null;
+    deletedAt?: string | null;
   } | null;
 }
 
@@ -319,6 +321,8 @@ export interface ChatMessage {
   messageType?: 'text' | 'system_booking';
   systemMeta?: BookingSystemMeta | null;
   readAt?: string | null;
+  editedAt?: string | null;
+  deletedAt?: string | null;
 }
 
 export interface BlockedUserItem {

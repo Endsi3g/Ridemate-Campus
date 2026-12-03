@@ -319,6 +319,7 @@ export interface RideMateApiClient {
     seatsRequested: number;
     meetingSpotLabel: string;
   }): Promise<{ entry: WaitlistEntry }>;
+  leaveOfferWaitlist(offerId: number): Promise<{ left: true }>;
   promoteWaitlistEntry(
     offerId: number,
     entryId: string
@@ -366,6 +367,15 @@ export interface RideMateApiClient {
     conversationId: number,
     body: string
   ): Promise<{ message: ChatMessage }>;
+  editMessage(
+    conversationId: number,
+    messageId: number,
+    body: string
+  ): Promise<{ message: ChatMessage }>;
+  deleteMessage(
+    conversationId: number,
+    messageId: number
+  ): Promise<{ deleted: true; message: ChatMessage }>;
   markConversationRead(conversationId: number): Promise<void>;
 
   // Drivers & Verified Reviews

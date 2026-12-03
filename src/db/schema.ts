@@ -220,6 +220,8 @@ export const messages = pgTable(
     systemMeta: jsonb('system_meta').$type<BookingSystemMeta | null>(),
     emailNotified: boolean('email_notified').default(false).notNull(),
     readAt: timestamp('read_at', { withTimezone: true }),
+    editedAt: timestamp('edited_at', { withTimezone: true }),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
     sentAt: timestamp('sent_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [

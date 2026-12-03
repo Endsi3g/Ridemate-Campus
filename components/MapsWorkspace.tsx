@@ -40,7 +40,6 @@ import {
 import { Slider } from '@/components/ui/slider';
 import { Spinner } from '@/components/ui/spinner';
 import { Button } from '@/components/ui/button';
-import { OpenStreetMapLogo } from '@/components/BrandLogos';
 import { Tooltip } from '@/components/Tooltip';
 import { getMapPalette } from '@/lib/design/tokens';
 import {
@@ -548,11 +547,6 @@ export function CampusOffersMap({
             );
           })}
         </MapcnMap>
-
-        <div className="pointer-events-none absolute left-3 top-3 z-10 inline-flex items-center gap-1.5 rounded-full border border-border bg-surface/95 px-3 py-1 text-xs font-medium text-ink-soft">
-          <OpenStreetMapLogo className="h-3.5 w-3.5" />
-          <span>{t.planner.poweredByOsm}</span>
-        </div>
       </div>
     </MapErrorBoundary>
   );
@@ -827,11 +821,6 @@ export function RouteStudioMap({
               />
             )}
           </MapcnMap>
-
-          <div className="pointer-events-none absolute left-3 top-3 z-10 inline-flex items-center gap-1.5 rounded-full border border-border bg-surface/95 px-3 py-1 text-xs font-medium text-ink-soft">
-            <OpenStreetMapLogo className="h-3.5 w-3.5" />
-            <span>{t.planner.poweredByOsm}</span>
-          </div>
         </div>
 
         {/* Non-overlapping docked control bar below map (zero collision on 375px!) */}

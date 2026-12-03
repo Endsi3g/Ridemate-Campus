@@ -65,14 +65,25 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'RideMate CSSDA — Covoiturage du CSSDA',
     description:
-      'Partagez vos trajets entre les établissements du Centre de services scolaire des Affluents.',
+      'Partagez vos trajets gratuitement entre les 20 établissements du Centre de services scolaire des Affluents.',
     type: 'website',
+    locale: 'fr_CA',
+    siteName: 'RideMate CSSDA',
+    images: [
+      {
+        url: '/og-image.png',
+        width: 1200,
+        height: 630,
+        alt: 'RideMate CSSDA — Covoiturage gratuit du Centre de services scolaire des Affluents',
+      },
+    ],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'RideMate CSSDA',
+    title: 'RideMate CSSDA — Covoiturage du CSSDA',
     description:
-      'Covoiturage réservé au réseau CSSDA.',
+      'Covoiturage 100 % gratuit réservé au réseau CSSDA (Lanaudière-Sud).',
+    images: ['/og-image.png'],
   },
 };
 

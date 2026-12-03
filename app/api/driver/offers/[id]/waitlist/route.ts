@@ -312,3 +312,38 @@ export async function PATCH(
     return apiError('waitlist_promote_failed', 500, { requestId });
   }
 }
+
+export async function DELETE(
+  req: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  const requestId = getRequestId(req);
+  try {
+    const authUser = await resolveAuthFromRequest(req);
+    if (!authUser) {
+      return apiError('unauthorized', 401, { requestId });
+    }
+    const { id } = await context.params;
+    const offerId = parsePositiveIntId(id);
+    if (!offerId) {
+      return apiError('invalid_offer_id', 400, { requestId });
+    }
+
+    await db
+      .delete(offerWaitlist)
+      .where(
+        and(
+          eq(offerWaitlist.offerId, offerId),
+          eq(offerWaitlist.passengerId, authUser.id)
+        )
+      );
+
+    return NextResponse.json({ left: true });
+  } catch (error) {
+    logger.error('DELETE /api/driver/offers/[id]/waitlist error', {
+      requestId,
+      error,
+    });
+    return apiError('waitlist_leave_failed', 500, { requestId });
+  }
+}
