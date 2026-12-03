@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../../../src/db/index.ts';
-import { reports, users } from '../../../src/db/schema.ts';
+import { messages, offers, reports, users } from '../../../src/db/schema.ts';
 import { resolveAuthFromRequest } from '../../../src/lib/auth-server.ts';
 import { listReportsForAdmin } from '../../../src/db/repository.ts';
 import {
@@ -71,6 +71,36 @@ export async function POST(req: NextRequest) {
     if (!parsed.ok) return parsed.response;
     const { targetType, targetId, reason, details } = parsed.data;
 
+    let targetExists = false;
+    if (targetType === 'offer') {
+      const found = await db
+        .select({ id: offers.id })
+        .from(offers)
+        .where(eq(offers.id, targetId))
+        .limit(1);
+      targetExists = found.length > 0;
+    } else if (targetType === 'message') {
+      const found = await db
+        .select({ id: messages.id })
+        .from(messages)
+        .where(eq(messages.id, targetId))
+        .limit(1);
+      targetExists = found.length > 0;
+    } else {
+      const found = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.id, targetId))
+        .limit(1);
+      targetExists = found.length > 0;
+    }
+    if (!targetExists) {
+      return apiError('target_not_found', 404, {
+        message: 'Reported target does not exist.',
+        requestId,
+      });
+    }
+
     const [created] = await db
       .insert(reports)
       .values({
@@ -91,6 +121,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         caseRef,
+        caseReference: caseRef,
         report: {
           id: created.id,
           targetType: created.targetType,

@@ -17,6 +17,10 @@ export interface ResilienceConfig {
 export interface SchoolItem {
   id: number;
   name: string;
+  nameFr?: string;
+  nameEn?: string;
+  category?: string;
+  categoryLabel?: string;
   emailDomains: string;
   campusLocation: string;
   lat: number;
@@ -48,6 +52,10 @@ export interface UserProfile {
   avatarUrl?: string | null;
   commuteRole?: 'driver' | 'passenger' | 'both';
   nurturingOptIn?: boolean;
+  showSchoolOnProfile?: boolean;
+  allowDirectMessages?: boolean;
+  sameSchoolOnly?: boolean;
+  hideAvatarPublicly?: boolean;
   emailVerified: boolean;
   vehicleModel?: string;
   vehicleColor?: string;
@@ -211,6 +219,7 @@ export interface OfferSearchFilters {
   campus?: string;
   timeSlot?: OfferTimeSlot;
   minSeats?: number;
+  sameSchoolOnly?: boolean;
   preferences?: string[];
   sortBy?: OfferSortBy;
 }

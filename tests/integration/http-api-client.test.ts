@@ -187,3 +187,56 @@ test('HttpApiClient maps 429 responses to typed ApiError with code and status', 
     globalThis.fetch = originalFetch;
   }
 });
+
+test('HttpApiClient forwards Law 25 privacy booleans and sameSchool=1 query parameter', async () => {
+  try {
+    const calls = mockFetchQueue((call) => {
+      if (call.url === '/api/auth/me' && call.method === 'PATCH') {
+        return {
+          json: {
+            user: {
+              id: 10,
+              firstName: 'Alex',
+              showSchoolOnProfile: false,
+              allowDirectMessages: false,
+              sameSchoolOnly: true,
+              hideAvatarPublicly: true,
+            },
+          },
+        };
+      }
+      if (call.url.startsWith('/api/offers?') && call.method === 'GET') {
+        return { json: { offers: [] } };
+      }
+      return { status: 404, json: { error: 'not_found' } };
+    });
+
+    const client = new HttpApiClient();
+    const updated = await client.updateProfile({
+      showSchoolOnProfile: false,
+      allowDirectMessages: false,
+      sameSchoolOnly: true,
+      hideAvatarPublicly: true,
+    });
+    assert.equal(updated.user.showSchoolOnProfile, false);
+    assert.equal(updated.user.sameSchoolOnly, true);
+
+    const patchCall = calls.find(
+      (c) => c.url === '/api/auth/me' && c.method === 'PATCH'
+    );
+    assert.deepEqual(patchCall?.body, {
+      showSchoolOnProfile: false,
+      allowDirectMessages: false,
+      sameSchoolOnly: true,
+      hideAvatarPublicly: true,
+    });
+
+    await client.listPublicOffers({ sameSchoolOnly: true });
+    assert.equal(
+      calls.some((c) => c.url.includes('sameSchool=1')),
+      true
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

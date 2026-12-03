@@ -2035,6 +2035,245 @@ export function buildDriverLedgerCsv(
   return `\uFEFF${[headers.map(esc).join(','), ...rows].join('\r\n')}`;
 }
 
+export type SchoolCategoryKey =
+  | 'secondary'
+  | 'cfp'
+  | 'cea'
+  | 'cegep'
+  | 'university'
+  | 'training_center'
+  | 'other';
+
+export interface SchoolCategoryGroup<T> {
+  key: SchoolCategoryKey;
+  label: string;
+  labelFr: string;
+  labelEn: string;
+  schools: T[];
+}
+
+const SCHOOL_CATEGORY_ORDER: SchoolCategoryKey[] = [
+  'secondary',
+  'cfp',
+  'cea',
+  'cegep',
+  'university',
+  'training_center',
+  'other',
+];
+
+const SCHOOL_CATEGORY_LABELS: Record<
+  SchoolCategoryKey,
+  { fr: string; en: string }
+> = {
+  secondary: {
+    fr: 'Écoles secondaires',
+    en: 'High Schools',
+  },
+  cfp: {
+    fr: 'Centres de formation professionnelle (CFP)',
+    en: 'Vocational Training Centers (CFP)',
+  },
+  cea: {
+    fr: 'Centres d’éducation des adultes (CEA)',
+    en: 'Adult Education Centers (CEA)',
+  },
+  cegep: {
+    fr: 'Cégeps',
+    en: 'Cégeps',
+  },
+  university: {
+    fr: 'Universités',
+    en: 'Universities',
+  },
+  training_center: {
+    fr: 'Centres de formation',
+    en: 'Training Centers',
+  },
+  other: {
+    fr: 'Autres établissements',
+    en: 'Other Institutions',
+  },
+};
+
+export function normalizeSchoolCategory(
+  institutionType?: string | null,
+  schoolName?: string | null
+): SchoolCategoryKey {
+  const raw = (institutionType ?? '').trim().toLowerCase();
+  if (
+    raw === 'secondary' ||
+    raw === 'cfp' ||
+    raw === 'cea' ||
+    raw === 'cegep' ||
+    raw === 'university'
+  ) {
+    return raw;
+  }
+
+  const name = stripDiacritics((schoolName ?? '').toLowerCase());
+  if (
+    name.includes('cfp') ||
+    name.includes('formation professionnelle') ||
+    name.includes('service aux entreprises') ||
+    /\bsae\b/.test(name)
+  ) {
+    return 'cfp';
+  }
+  if (
+    name.includes('cea') ||
+    name.includes('adultes') ||
+    name.includes('fga') ||
+    name.includes("l'avenir") ||
+    name.includes("l’avenir") ||
+    name.includes('l avenir') ||
+    name.includes("l'envol") ||
+    name.includes("l’envol") ||
+    name.includes('croisee')
+  ) {
+    return 'cea';
+  }
+  if (raw === 'training_center') {
+    return 'training_center';
+  }
+  if (raw === 'school' || name.includes('secondaire')) {
+    return 'secondary';
+  }
+  return 'other';
+}
+
+export function getSchoolCategoryLabel(
+  category: SchoolCategoryKey,
+  locale: Locale = 'fr'
+): string {
+  return locale === 'en'
+    ? SCHOOL_CATEGORY_LABELS[category].en
+    : SCHOOL_CATEGORY_LABELS[category].fr;
+}
+
+function capitalizeLeading(value: string): string {
+  if (!value) return value;
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
+/**
+ * Formats an institution name in French or English (e.g.
+ * "École secondaire Armand-Corbeil" -> "Armand-Corbeil Secondary School").
+ */
+export function localizeSchoolName(
+  name: string,
+  locale: Locale = 'fr'
+): string {
+  const trimmed = name.trim();
+  if (!trimmed || locale === 'fr') return trimmed;
+
+  // Handle CFP with sub-building suffix, e.g. "CFP des Moulins — Édifice des Industries"
+  const cfpBuildingMatch = trimmed.match(
+    /^(?:CFP|Centre de formation professionnelle)\s+(.+?)\s+[—-]\s+Édifice\s+(.+)$/i
+  );
+  if (cfpBuildingMatch) {
+    const centerName = capitalizeLeading(cfpBuildingMatch[1].trim());
+    const buildingRaw = cfpBuildingMatch[2]
+      .trim()
+      .replace(/^des\s+/i, '')
+      .replace(/^de\s+l['’]/i, '')
+      .replace(/^de\s+/i, '');
+    const buildingEn = /industr/i.test(buildingRaw)
+      ? 'Industries Building'
+      : `${capitalizeLeading(buildingRaw)} Building`;
+    return `${centerName} Vocational Training Center (CFP) — ${buildingEn}`;
+  }
+
+  // École secondaire X -> X Secondary School
+  const secondaryMatch = trimmed.match(/^École secondaire\s+(.+)$/i);
+  if (secondaryMatch) {
+    return `${capitalizeLeading(secondaryMatch[1].trim())} Secondary School`;
+  }
+
+  // CFP X / Centre de formation professionnelle X -> X Vocational Training Center (CFP)
+  const cfpMatch = trimmed.match(
+    /^(?:CFP|Centre de formation professionnelle)\s+(.+)$/i
+  );
+  if (cfpMatch) {
+    return `${capitalizeLeading(cfpMatch[1].trim())} Vocational Training Center (CFP)`;
+  }
+
+  // Service aux entreprises des Affluents (SAE)
+  if (/^Service aux entreprises/i.test(trimmed)) {
+    return 'Affluents Business & Vocational Services (SAE)';
+  }
+
+  // Centre X (CEA/FGA) / Centre d'éducation des adultes X -> X Adult Education Center
+  const ceaSuffixMatch = trimmed.match(
+    /^Centre\s+(.+?)\s+[—-]\s+Éducation des adultes$/i
+  );
+  if (ceaSuffixMatch) {
+    return `${capitalizeLeading(ceaSuffixMatch[1].trim())} Adult Education Center`;
+  }
+  const ceaParenMatch = trimmed.match(/^Centre\s+(.+?)\s*\(CEA\)$/i);
+  if (ceaParenMatch) {
+    return `${capitalizeLeading(ceaParenMatch[1].trim())} Adult Education Center (CEA)`;
+  }
+  const ceaPrefixMatch = trimmed.match(
+    /^Centre d['’]éducation des adultes\s+(.+)$/i
+  );
+  if (ceaPrefixMatch) {
+    return `${capitalizeLeading(ceaPrefixMatch[1].trim())} Adult Education Center (CEA)`;
+  }
+
+  // Université de X -> University of X ; Université X -> X University
+  const uniOfMatch = trimmed.match(/^Université\s+(?:de|d['’])\s*(.+)$/i);
+  if (uniOfMatch) {
+    return `University of ${capitalizeLeading(uniOfMatch[1].trim())}`;
+  }
+  const uniMatch = trimmed.match(/^Université\s+(.+)$/i);
+  if (uniMatch) {
+    return `${capitalizeLeading(uniMatch[1].trim())} University`;
+  }
+
+  // Generic École X -> X School
+  const genericSchoolMatch = trimmed.match(/^École\s+(.+)$/i);
+  if (genericSchoolMatch) {
+    return `${capitalizeLeading(genericSchoolMatch[1].trim())} School`;
+  }
+
+  return trimmed;
+}
+
+export function groupSchoolsByCategory<
+  T extends { id: number; name: string; institutionType?: string | null },
+>(schoolsList: readonly T[], locale: Locale = 'fr'): SchoolCategoryGroup<T>[] {
+  const buckets = new Map<SchoolCategoryKey, T[]>();
+
+  for (const school of schoolsList) {
+    const key = normalizeSchoolCategory(school.institutionType, school.name);
+    const list = buckets.get(key) ?? [];
+    list.push(school);
+    buckets.set(key, list);
+  }
+
+  const groups: SchoolCategoryGroup<T>[] = [];
+  for (const key of SCHOOL_CATEGORY_ORDER) {
+    const list = buckets.get(key);
+    if (!list || list.length === 0) continue;
+    const sorted = [...list].sort((a, b) =>
+      a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' })
+    );
+    groups.push({
+      key,
+      label:
+        locale === 'en'
+          ? SCHOOL_CATEGORY_LABELS[key].en
+          : SCHOOL_CATEGORY_LABELS[key].fr,
+      labelFr: SCHOOL_CATEGORY_LABELS[key].fr,
+      labelEn: SCHOOL_CATEGORY_LABELS[key].en,
+      schools: sorted,
+    });
+  }
+
+  return groups;
+}
+
 export function buildDefaultApprovedSpots(
   departure: string,
   locale: Locale,

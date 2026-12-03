@@ -7,6 +7,7 @@ import {
   isNotNull,
   isNull,
   like,
+  lt,
   or,
 } from 'drizzle-orm';
 import { db, withDbRetry } from './index.ts';
@@ -25,10 +26,16 @@ import {
   computeEffectiveOfferStatus,
   computeHaversineKm,
   getMontrealDateString,
+  getSchoolCategoryLabel,
+  groupSchoolsByCategory,
+  localizeSchoolName,
+  normalizeSchoolCategory,
   OfferStatus,
   resolveVisibleLicensePlate,
   sanitizePublicUser,
   sortFavoriteOffers,
+  type Locale,
+  type SchoolCategoryKey,
   type WeekdayCode,
 } from '../../lib/ridemate-rules.ts';
 import type {
@@ -47,6 +54,58 @@ import { logger } from '../lib/logger.ts';
 import { SEED_SCHOOLS } from '../../lib/mock/seed-data.ts';
 
 let seedPromise: Promise<void> | null = null;
+
+export function resetSeedCacheForTests(): void {
+  seedPromise = null;
+}
+
+export interface CursorPage<T> {
+  items: T[];
+  nextCursor: number | null;
+  hasMore: boolean;
+}
+
+/**
+ * Slices an ordered list using a cursor (last seen item id) and a clamped limit (1..50).
+ */
+export function paginateByCursor<T extends { id: number }>(
+  allItems: T[],
+  options?: { cursor?: number | null; limit?: number | null }
+): CursorPage<T> {
+  const rawLimit = options?.limit ?? 20;
+  const limit = Number.isFinite(rawLimit)
+    ? Math.min(50, Math.max(1, Math.floor(rawLimit)))
+    : 20;
+
+  let startIndex = 0;
+  if (
+    typeof options?.cursor === 'number' &&
+    Number.isInteger(options.cursor) &&
+    options.cursor > 0
+  ) {
+    const foundIdx = allItems.findIndex((item) => item.id === options.cursor);
+    if (foundIdx >= 0) {
+      startIndex = foundIdx + 1;
+    }
+  }
+
+  const sliced = allItems.slice(startIndex, startIndex + limit);
+  const hasMore = startIndex + sliced.length < allItems.length;
+  const nextCursor =
+    hasMore && sliced.length > 0 ? sliced[sliced.length - 1].id : null;
+
+  return { items: sliced, nextCursor, hasMore };
+}
+
+export function resolvePublicAuthorSchoolName(
+  author: { showSchoolOnProfile?: boolean | null },
+  school: { name: string } | null | undefined
+): string {
+  if (author.showSchoolOnProfile === false) {
+    return 'CSSDA Vérifié';
+  }
+  return school?.name ?? 'Campus';
+}
 
 function normalizeFold(value: string): string {
   return value
@@ -240,7 +299,7 @@ export function serializeOfferRow(params: {
     estimatedKm: computedKm,
     pendingRequestsCount: pendingRequestsCount ?? 0,
     approvalMode: (offer.approvalMode as BookingApprovalMode) || 'manual',
-    costShareMode: (offer.costShareMode as CostShareMode) || 'saaq_split',
+    costShareMode: (offer.costShareMode as CostShareMode) || 'free',
     waitWindowMinutes: (offer.waitWindowMinutes === 10 ||
     offer.waitWindowMinutes === 15
       ? offer.waitWindowMinutes
@@ -267,10 +326,13 @@ export function serializeOfferRow(params: {
       ...sanitizePublicUser({
         id: author.id,
         firstName: author.firstName,
-        schoolName: schoolName ?? 'Campus',
+        schoolName: resolvePublicAuthorSchoolName(
+          author,
+          schoolName ? { name: schoolName } : null
+        ),
         emailVerified: author.emailVerified,
       }),
-      avatarUrl: author.avatarUrl ?? null,
+      avatarUrl: author.hideAvatarPublicly ? null : (author.avatarUrl ?? null),
       rating: aggregate?.rating,
       reviewCount: aggregate?.reviewCount ?? 0,
       completedRides: aggregate?.completedRides ?? 0,
@@ -341,9 +403,11 @@ export async function serializeBookingRow(
     passenger: {
       id: p?.user.id ?? bookingRow.passengerId,
       firstName: p?.user.firstName ?? 'Étudiant',
-      schoolName: p?.school?.name ?? 'Campus',
+      schoolName: p
+        ? resolvePublicAuthorSchoolName(p.user, p.school)
+        : 'Campus',
       emailVerified: p?.user.emailVerified ?? false,
-      avatarUrl: p?.user.avatarUrl ?? null,
+      avatarUrl: p?.user.hideAvatarPublicly ? null : (p?.user.avatarUrl ?? null),
     },
     driverId: bookingRow.driverId,
     seatsRequested: bookingRow.seatsRequested,
@@ -619,11 +683,60 @@ export async function getBlockedUserIdsFor(
   }
 }
 
-export async function listAllSchools() {
+export async function getBlockedUsersDetails(userId: number) {
+  try {
+    const blockedRows = await withDbRetry(() =>
+      db
+        .select({
+          blockedId: blocks.blockedId,
+          firstName: users.firstName,
+          schoolName: schools.name,
+        })
+        .from(blocks)
+        .innerJoin(users, eq(blocks.blockedId, users.id))
+        .leftJoin(schools, eq(users.schoolId, schools.id))
+        .where(eq(blocks.authorId, userId))
+    );
+
+    return blockedRows.map((b) => ({
+      id: b.blockedId,
+      firstName: b.firstName,
+      schoolName: b.schoolName ?? 'Campus',
+    }));
+  } catch (error) {
+    logger.error('Failed to load blocked users details', { error });
+    throw new Error('Unable to load blocked users.', { cause: error });
+  }
+}
+
+export async function listAllSchools(options?: {
+  category?: SchoolCategoryKey | null;
+  locale?: Locale;
+}) {
+  const locale: Locale = options?.locale === 'en' ? 'en' : 'fr';
   try {
     return await withDbRetry(async () => {
       await ensureSeedData();
-      return await db.select().from(schools);
+      const rows = await db.select().from(schools);
+      const enriched = rows.map((s) => {
+        const category = normalizeSchoolCategory(s.institutionType, s.name);
+        const localized = localizeSchoolName(s.name, locale);
+        return {
+          ...s,
+          name: localized,
+          nameFr: s.name,
+          nameEn: localizeSchoolName(s.name, 'en'),
+          category,
+          categoryLabel: getSchoolCategoryLabel(category, locale),
+        };
+      });
+      const ordered = groupSchoolsByCategory(enriched, locale).flatMap(
+        (g) => g.schools
+      );
+      if (options?.category) {
+        return ordered.filter((s) => s.category === options.category);
+      }
+      return ordered;
     });
   } catch (error) {
     logger.error('Failed to load schools', { error });
@@ -633,6 +746,10 @@ export async function listAllSchools() {
 
 export async function listPublicOffers(params: {
   viewerId?: number | null;
+  viewerSchoolId?: number | null;
+  sameSchoolOnly?: boolean;
+  schoolId?: number | null;
+  minSeats?: number | null;
   departure?: string;
   destination?: string;
   date?: string;
@@ -643,6 +760,12 @@ export async function listPublicOffers(params: {
       await ensureSeedData();
       const now = new Date();
       const cap = Math.min(Math.max(params.limit ?? 150, 1), 250);
+
+      // Auto-expire past open offers cleanly in DB
+      await db
+        .update(offers)
+        .set({ status: 'expired', updatedAt: now })
+        .where(and(eq(offers.status, 'open'), lt(offers.departureTime, now)));
 
       const upcomingRows = await db
         .select({
@@ -670,8 +793,39 @@ export async function listPublicOffers(params: {
       const destQuery = normalizeFold(params.destination ?? '');
       const dateQuery = (params.date ?? '').trim();
 
-      const filtered = upcomingRows.filter(({ offer }) => {
+      const filtered = upcomingRows.filter(({ offer, author }) => {
         if (blockedSet.has(offer.authorId)) return false;
+        if (
+          author.sameSchoolOnly &&
+          params.viewerId !== offer.authorId &&
+          params.viewerSchoolId &&
+          author.schoolId &&
+          author.schoolId !== params.viewerSchoolId
+        ) {
+          return false;
+        }
+        if (
+          params.sameSchoolOnly &&
+          params.viewerSchoolId &&
+          author.schoolId !== params.viewerSchoolId
+        ) {
+          return false;
+        }
+        if (
+          typeof params.schoolId === 'number' &&
+          Number.isInteger(params.schoolId) &&
+          params.schoolId > 0 &&
+          author.schoolId !== params.schoolId
+        ) {
+          return false;
+        }
+        if (
+          typeof params.minSeats === 'number' &&
+          Number.isInteger(params.minSeats) &&
+          offer.seats < params.minSeats
+        ) {
+          return false;
+        }
         if (depQuery && !normalizeFold(offer.departure).includes(depQuery)) {
           return false;
         }
@@ -714,36 +868,38 @@ export async function listPublicOffers(params: {
 
 export async function listUserOwnOffers(userId: number): Promise<RideOffer[]> {
   try {
-    await ensureSeedData();
-    const now = new Date();
-    const rows = await db
-      .select({
-        offer: offers,
-        author: users,
-        school: schools,
-      })
-      .from(offers)
-      .innerJoin(users, eq(offers.authorId, users.id))
-      .leftJoin(schools, eq(users.schoolId, schools.id))
-      .where(eq(offers.authorId, userId))
-      .orderBy(desc(offers.departureTime));
+    return await withDbRetry(async () => {
+      await ensureSeedData();
+      const now = new Date();
+      const rows = await db
+        .select({
+          offer: offers,
+          author: users,
+          school: schools,
+        })
+        .from(offers)
+        .innerJoin(users, eq(offers.authorId, users.id))
+        .leftJoin(schools, eq(users.schoolId, schools.id))
+        .where(eq(offers.authorId, userId))
+        .orderBy(desc(offers.departureTime));
 
-    const visible = rows.filter((r) => r.offer.status !== 'deleted');
-    const [aggregates, pendingCounts] = await Promise.all([
-      loadDriverAggregates([userId]),
-      loadPendingBookingCounts(visible.map((r) => r.offer.id)),
-    ]);
+      const visible = rows.filter((r) => r.offer.status !== 'deleted');
+      const [aggregates, pendingCounts] = await Promise.all([
+        loadDriverAggregates([userId]),
+        loadPendingBookingCounts(visible.map((r) => r.offer.id)),
+      ]);
 
-    return visible.map(({ offer, author, school }) =>
-      serializeOfferRow({
-        offer,
-        author,
-        schoolName: school?.name ?? 'Campus',
-        aggregate: aggregates.get(offer.authorId),
-        pendingRequestsCount: pendingCounts.get(offer.id) ?? 0,
-        now,
-      })
-    );
+      return visible.map(({ offer, author, school }) =>
+        serializeOfferRow({
+          offer,
+          author,
+          schoolName: school?.name ?? 'Campus',
+          aggregate: aggregates.get(offer.authorId),
+          pendingRequestsCount: pendingCounts.get(offer.id) ?? 0,
+          now,
+        })
+      );
+    });
   } catch (error) {
     logger.error('Failed to list user offers', { error });
     throw new Error('Unable to load your ride offers.', { cause: error });
@@ -752,39 +908,43 @@ export async function listUserOwnOffers(userId: number): Promise<RideOffer[]> {
 
 export async function countRecentConversations(userId: number): Promise<number> {
   const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
-  const recent = await db
-    .select({ id: conversations.id })
-    .from(conversations)
-    .where(
-      and(
-        eq(conversations.initiatorId, userId),
-        gte(conversations.createdAt, oneHourAgo)
+  const recent = await withDbRetry(() =>
+    db
+      .select({ id: conversations.id })
+      .from(conversations)
+      .where(
+        and(
+          eq(conversations.initiatorId, userId),
+          gte(conversations.createdAt, oneHourAgo)
+        )
       )
-    );
+  );
   return recent.length;
 }
 
 export async function listReportsForAdmin() {
   try {
-    const rows = await db
-      .select({
-        report: reports,
-        reporter: users,
-      })
-      .from(reports)
-      .innerJoin(users, eq(reports.authorId, users.id))
-      .orderBy(desc(reports.createdAt));
+    return await withDbRetry(async () => {
+      const rows = await db
+        .select({
+          report: reports,
+          reporter: users,
+        })
+        .from(reports)
+        .innerJoin(users, eq(reports.authorId, users.id))
+        .orderBy(desc(reports.createdAt));
 
-    return rows.map(({ report, reporter }) => ({
-      id: report.id,
-      targetType: report.targetType,
-      targetId: report.targetId,
-      reason: report.reason,
-      details: report.details,
-      status: report.status,
-      createdAt: report.createdAt.toISOString(),
-      reporterFirstName: reporter.firstName,
-    }));
+      return rows.map(({ report, reporter }) => ({
+        id: report.id,
+        targetType: report.targetType,
+        targetId: report.targetId,
+        reason: report.reason,
+        details: report.details,
+        status: report.status,
+        createdAt: report.createdAt.toISOString(),
+        reporterFirstName: reporter.firstName,
+      }));
+    });
   } catch (error) {
     logger.error('Failed to list reports', { error });
     throw new Error('Unable to load moderation reports.', { cause: error });
@@ -795,45 +955,47 @@ export async function listUserFavoriteOffers(
   userId: number
 ): Promise<RideOffer[]> {
   try {
-    await ensureSeedData();
-    const now = new Date();
-    const blockedSet = await getBlockedUserIdsFor(userId);
+    return await withDbRetry(async () => {
+      await ensureSeedData();
+      const now = new Date();
+      const blockedSet = await getBlockedUserIdsFor(userId);
 
-    const rows = await db
-      .select({
-        favorite: favorites,
-        offer: offers,
-        author: users,
-        school: schools,
-      })
-      .from(favorites)
-      .innerJoin(offers, eq(favorites.offerId, offers.id))
-      .innerJoin(users, eq(offers.authorId, users.id))
-      .leftJoin(schools, eq(users.schoolId, schools.id))
-      .where(and(eq(favorites.userId, userId), isNull(users.deletedAt)));
+      const rows = await db
+        .select({
+          favorite: favorites,
+          offer: offers,
+          author: users,
+          school: schools,
+        })
+        .from(favorites)
+        .innerJoin(offers, eq(favorites.offerId, offers.id))
+        .innerJoin(users, eq(offers.authorId, users.id))
+        .leftJoin(schools, eq(users.schoolId, schools.id))
+        .where(and(eq(favorites.userId, userId), isNull(users.deletedAt)));
 
-    const visible = rows.filter(
-      ({ offer }) =>
-        offer.status !== 'deleted' && !blockedSet.has(offer.authorId)
-    );
+      const visible = rows.filter(
+        ({ offer }) =>
+          offer.status !== 'deleted' && !blockedSet.has(offer.authorId)
+      );
 
-    const [aggregates, pendingCounts] = await Promise.all([
-      loadDriverAggregates(visible.map((r) => r.offer.authorId)),
-      loadPendingBookingCounts(visible.map((r) => r.offer.id)),
-    ]);
+      const [aggregates, pendingCounts] = await Promise.all([
+        loadDriverAggregates(visible.map((r) => r.offer.authorId)),
+        loadPendingBookingCounts(visible.map((r) => r.offer.id)),
+      ]);
 
-    const mapped = visible.map(({ offer, author, school }) =>
-      serializeOfferRow({
-        offer,
-        author,
-        schoolName: school?.name ?? 'Campus',
-        aggregate: aggregates.get(offer.authorId),
-        pendingRequestsCount: pendingCounts.get(offer.id) ?? 0,
-        now,
-      })
-    );
+      const mapped = visible.map(({ offer, author, school }) =>
+        serializeOfferRow({
+          offer,
+          author,
+          schoolName: school?.name ?? 'Campus',
+          aggregate: aggregates.get(offer.authorId),
+          pendingRequestsCount: pendingCounts.get(offer.id) ?? 0,
+          now,
+        })
+      );
 
-    return sortFavoriteOffers(mapped, now);
+      return sortFavoriteOffers(mapped, now);
+    });
   } catch (error) {
     logger.error('Failed to list favorite offers', { error });
     throw new Error('Unable to load favorite offers.', { cause: error });

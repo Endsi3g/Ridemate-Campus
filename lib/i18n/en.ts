@@ -823,6 +823,21 @@ export const EN_TRANSLATIONS: Translations = {
     nurturingSectionTitle: 'Campus alerts',
     nurturingOptInLabel: 'Receive alerts when new rides open at my campus',
     nurturingDisabledNote: 'Campus alerts are currently turned off.',
+    privacySectionTitle: 'Privacy controls (Law 25)',
+    privacySectionSubtitle:
+      'Control what personal details are visible to other CSSDA members.',
+    showSchoolOnProfileLabel: 'Show my school on ride listings',
+    showSchoolOnProfileDesc:
+      'When turned off, other members only see “CSSDA Vérifié”.',
+    allowDirectMessagesLabel: 'Allow direct messages on my rides',
+    allowDirectMessagesDesc:
+      'Other members will use structured booking requests instead if direct messages are turned off.',
+    sameSchoolOnlyLabel: 'Restrict rides to my own establishment only',
+    sameSchoolOnlyDesc:
+      'Limits your rides to verified CSSDA members belonging to the same school or training center.',
+    hideAvatarPubliclyLabel: 'Hide my profile photo publicly',
+    hideAvatarPubliclyDesc:
+      'Shows your initials instead of your photo across listings and conversations.',
     blockedSectionTitle: 'Blocked people',
     blockedEmpty: 'You have not blocked anyone.',
     unblockButton: 'Unblock',
@@ -920,6 +935,10 @@ export const EN_TRANSLATIONS: Translations = {
     boundaryBody:
       'Your local drafts and preferences are safe. Reload this section to continue.',
     boundaryReset: 'Reload view',
+    messagesDisabledByUser:
+      'This member has disabled new direct messages in their privacy settings.',
+    schoolCreationDisabled:
+      'The directory is restricted to the 20 official CSSDA establishments.',
   },
   common: {
     loading: 'Loading…',

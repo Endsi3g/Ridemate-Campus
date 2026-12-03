@@ -215,3 +215,66 @@ test('E2E-4: safety report caseRef, block filtering, zero-PII public authors & L
   );
   assert.ok(archive.exportedAt);
 });
+
+test('E2E-5: categorized CSSDA schools lockdown & Law 25 privacy toggles enforcement', async () => {
+  resetMockStore();
+  const api = new MockApiClient();
+
+  const schools = await api.listSchools();
+  assert.equal(schools.length, 20);
+  assert.ok(schools.every((s) => Boolean(s.category && s.nameFr && s.nameEn)));
+
+  await api.switchDemoPersona('alex');
+  await assert.rejects(
+    () => api.registerSchool({ name: 'Établissement Externe' }),
+    (err: unknown) => (err as { code?: string; status?: number }).code === 'school_creation_disabled'
+  );
+
+  // Alex enables strict Law 25 privacy flags and creates a ride
+  const tomorrowStr = getMontrealDateString(new Date(Date.now() + 86_400_000));
+  await api.updateProfile({
+    showSchoolOnProfile: false,
+    allowDirectMessages: false,
+    sameSchoolOnly: true,
+    hideAvatarPublicly: true,
+    avatarUrl: 'data:image/jpeg;base64,/9j/4AAQSkZJRg==',
+  });
+  const created = await api.createOffer({
+    departure: 'Gare Exo Repentigny',
+    destination: 'CFP des Riverains (CFPR)',
+    departureTime: buildMontrealIso(tomorrowStr, '08:15'),
+    seats: 2,
+    description: 'Trajet privé école uniquement.',
+  });
+  const offerId = created.offers[0].id;
+
+  // Same-school viewer sees masked school ("CSSDA Vérifié") & masked avatar
+  const selfView = await api.getOffer(offerId);
+  assert.equal(selfView?.author.schoolName, 'CSSDA Vérifié');
+  assert.equal(selfView?.author.avatarUrl, null);
+
+  // Export includes privacySettings snapshot
+  const exported = await api.exportPersonalData();
+  assert.deepEqual(exported.privacySettings, {
+    showSchoolOnProfile: false,
+    allowDirectMessages: false,
+    sameSchoolOnly: true,
+    hideAvatarPublicly: true,
+  });
+
+  // Switch to Camille (different school: CFP des Moulins)
+  await api.switchDemoPersona('camille');
+  const camilleOffers = await api.listPublicOffers();
+  assert.equal(
+    camilleOffers.some((o) => o.id === offerId),
+    false,
+    'sameSchoolOnly ride must be hidden from members of other schools'
+  );
+
+  // Direct message attempt fails with 403 messages_disabled_by_user
+  await assert.rejects(
+    () => api.startConversation({ offerId, initialMessage: 'Bonjour !' }),
+    (err: unknown) =>
+      (err as { code?: string; status?: number }).code === 'messages_disabled_by_user'
+  );
+});

@@ -5,6 +5,7 @@ import { db } from '../../../src/db/index.ts';
 import { nurturingLeads } from '../../../src/db/schema.ts';
 import { resolveAuthFromRequest } from '../../../src/lib/auth-server.ts';
 import {
+  isCssdaEmail,
   isValidEmailAddress,
   normalizeEmail,
   type Locale,
@@ -173,6 +174,13 @@ export async function POST(req: NextRequest) {
     const email = normalizeEmail(parsed.data.email);
     if (!isValidEmailAddress(email)) {
       return apiError('invalid_email', 400, { requestId });
+    }
+    if (!isCssdaEmail(email)) {
+      return apiError('cssda_domain_required', 403, {
+        message:
+          'Accès réservé aux membres du CSSDA (@ele.cssda.gouv.qc.ca ou @cssda.gouv.qc.ca).',
+        requestId,
+      });
     }
 
     const authUser = await resolveAuthFromRequest(req);

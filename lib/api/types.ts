@@ -117,6 +117,10 @@ export interface UpdateProfilePayload {
   schoolId?: number | null;
   commuteRole?: 'driver' | 'passenger' | 'both';
   nurturingOptIn?: boolean;
+  showSchoolOnProfile?: boolean;
+  allowDirectMessages?: boolean;
+  sameSchoolOnly?: boolean;
+  hideAvatarPublicly?: boolean;
   vehicleModel?: string;
   vehicleColor?: string;
   vehicleBodyType?: VehicleBodyType;

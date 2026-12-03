@@ -5,6 +5,30 @@
 
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 
+const LEVEL_WEIGHT: Record<LogLevel, number> = {
+  debug: 10,
+  info: 20,
+  warn: 30,
+  error: 40,
+};
+
+function resolveMinLevel(): LogLevel {
+  const configured = process.env.LOG_LEVEL?.toLowerCase();
+  if (
+    configured === 'debug' ||
+    configured === 'info' ||
+    configured === 'warn' ||
+    configured === 'error'
+  ) {
+    return configured;
+  }
+  return process.env.NODE_ENV === 'test' ? 'warn' : 'info';
+}
+
+function shouldEmit(level: LogLevel): boolean {
+  return LEVEL_WEIGHT[level] >= LEVEL_WEIGHT[resolveMinLevel()];
+}
+
 const REDACTED_KEYS = new Set([
   'email',
   'schoolemail',
@@ -53,6 +77,7 @@ function emit(
   message: string,
   meta?: Record<string, unknown>
 ): void {
+  if (!shouldEmit(level)) return;
   const payload = {
     ts: new Date().toISOString(),
     level,

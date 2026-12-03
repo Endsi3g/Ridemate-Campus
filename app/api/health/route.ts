@@ -8,14 +8,18 @@ export async function GET() {
   const mockMode = isMockModeServer();
   const dbConfigured = isDatabaseConfigured();
   const timestamp = new Date().toISOString();
+  const uptimeSeconds = Math.round(process.uptime());
 
   if (mockMode || !dbConfigured) {
     return NextResponse.json(
       {
+        ok: true,
         status: 'ok',
         service: 'ridemate-campus',
         mode: mockMode ? 'mock' : 'http_unconfigured',
         database: mockMode ? 'bypassed_mock' : 'unconfigured',
+        db: mockMode ? 'bypassed_mock' : 'unconfigured',
+        uptimeSeconds,
         timestamp,
       },
       {
@@ -28,11 +32,15 @@ export async function GET() {
   const dbCheck = await checkDbHealth();
   return NextResponse.json(
     {
+      ok: dbCheck.ok,
       status: dbCheck.ok ? 'ok' : 'degraded',
       service: 'ridemate-campus',
       mode: 'http',
       database: dbCheck.ok ? 'connected' : 'unreachable',
+      db: dbCheck.ok ? 'connected' : 'unavailable',
       latencyMs: dbCheck.latencyMs,
+      dbLatencyMs: dbCheck.latencyMs,
+      uptimeSeconds,
       timestamp,
     },
     {

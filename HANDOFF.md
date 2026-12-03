@@ -25,7 +25,10 @@
    - Desktop : `Sidebar` pliable (`variant="inset"`), `Breadcrumb`, palette `⌘K` (`CommandDialog`), vue scindée Liste + Carte, tableau `Table` sur le carnet d'impact.
    - Auth : `login-05` officiel avec `Tabs`, `Field`, `InputOTP` (6 cases), `MicrosoftTeamsLogo`.
    - Mobile & Conduite : accueil Uber « Où allez-vous ? », barre 5 onglets, cockpit conducteur plein écran avec **Waze** (`WazeLogo`) + **Google Maps** (`GoogleMapsLogo`) et `Sheet` sécurité 911.
-5. **Frontière API unique (`RideMateApiClient`)** :
+5. **Frontière API unique (`RideMateApiClient`) & Backend unifié** :
+   - **Docker PostgreSQL local (`docker-compose.yml`, `docker/init-db.sql`)** : PostgreSQL 16 prêt en 1 commande (`docker compose up -d`) pour `ridemate_campus` et `ridemate_campus_test`, avec schéma unifié (`showSchoolOnProfile`, `allowDirectMessages`, `sameSchoolOnly`, `hideAvatarPublicly`, `offers.costShareMode = 'free'`).
+   - **API & Sécurité unifiées (`dev/frontend` + `dev/reda`)** : `/api/openapi.json` (OpenAPI 3.1.0), `/api/auth/login` (CSSDA OTP/pilote + HttpOnly cookie, OAuth Google/Apple rejeté `403`), `/api/offers/[id]/reserve` (adaptateur canonique sur `bookings`), `/api/routes` (`GET`) & `/api/routes/plan` (`POST`) via `src/lib/routing-service.ts`, CORS configuré dans `middleware.ts`, pagination curseur (`offers`, `conversations`), `GET /api/blocks`, `POST /api/favorites` toggle.
+   - **Répertoire CSSDA fermé & Contrôles Loi 25** : `GET /api/schools` groupé (`secondary` / `cfp` / `cea` + `<optgroup>` dans `ProfileView` et `AuthAndOnboardingFlow`), `POST /api/schools` & `registerSchool` verrouillés (`403 school_creation_disabled`), 4 contrôles Loi 25 sur `/profile` en mode Mock & HTTP.
    - Aucun composant client n'appelle `fetch('/api/...')`, `pg`, `firebase` ou `@google/genai` directement.
    - Reconnexion backend en une seule variable d'environnement (`NEXT_PUBLIC_USE_MOCK_DATA=false`).
 
@@ -51,19 +54,25 @@
 ```env
 NEXT_PUBLIC_USE_MOCK_DATA=false
 NEXT_PUBLIC_CSSDA_TEAMS_SIGNUP_URL=https://teams.microsoft.com/...
-DATABASE_URL=postgres://...
+SQL_HOST=127.0.0.1
+SQL_PORT=5432
+SQL_USER=postgres
+SQL_PASSWORD=ridemate_dev_password
+SQL_DB_NAME=ridemate_campus
+PGSSLMODE=disable
 SESSION_SIGNING_SECRET=<openssl rand -hex 32>
 ADMIN_EMAILS=admin@cssda.gouv.qc.ca
 ALLOW_PILOT_LOGIN=false
+CORS_ALLOWED_ORIGINS=*
 RESEND_API_KEY=...
 # Optionnel :
 NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=...
 GEMINI_API_KEY=...
 ```
 
-1. Appliquer le schéma PostgreSQL via `bun run db:push` (ou `bun run db:generate && bun run db:migrate`).
-2. Vérifier `GET /api/health` (`status: "ok"`, `database: "connected"`).
-3. Vérifier qu'une adresse non-CSSDA (`@gmail.com`) retourne bien `403 cssda_domain_required` sur `POST /api/auth/school-verify`, et qu'une requête anonyme sur `GET /api/offers` retourne `401 unauthorized`.
+1. Démarrer PostgreSQL local (`docker compose up -d`) puis appliquer le schéma via `bun run db:push` (ou `bun run db:generate && bun run db:migrate`).
+2. Vérifier `GET /api/health` (`ok: true`, `status: "ok"`, `database: "connected"`) et `GET /api/openapi.json`.
+3. Vérifier qu'une adresse non-CSSDA (`@gmail.com`) retourne bien `403 cssda_domain_required` sur `POST /api/auth/login` et `POST /api/auth/school-verify`, et qu'une requête anonyme sur `GET /api/offers` retourne `401 unauthorized`.
 
 ---
 

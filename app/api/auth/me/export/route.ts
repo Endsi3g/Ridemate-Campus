@@ -119,8 +119,15 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(
       {
         schemaVersion: 'ridemate-law25-export-v2',
+        lawCompliance: 'Loi 25 du Québec (RLRQ, c. P-39.1)',
         exportedAt: new Date().toISOString(),
         profile: authUser,
+        privacySettings: {
+          showSchoolOnProfile: authUser.showSchoolOnProfile,
+          allowDirectMessages: authUser.allowDirectMessages,
+          sameSchoolOnly: authUser.sameSchoolOnly,
+          hideAvatarPublicly: authUser.hideAvatarPublicly,
+        },
         offers: userOffers,
         bookings: userBookings,
         favorites: userFavorites,
@@ -134,7 +141,12 @@ export async function GET(req: NextRequest) {
         regularRiders: userRegulars,
         waitlist: userWaitlist,
       },
-      { headers: { 'Cache-Control': 'no-store' } }
+      {
+        headers: {
+          'Content-Disposition': 'attachment; filename="ridemate-mes-donnees.json"',
+          'Cache-Control': 'no-store',
+        },
+      }
     );
   } catch (error) {
     logger.error('GET /api/auth/me/export error', { requestId, error });

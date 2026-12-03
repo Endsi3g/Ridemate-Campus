@@ -71,11 +71,15 @@ import {
   generateVerificationCode,
   getMontrealDateString,
   getMontrealTimeString,
+  getSchoolCategoryLabel,
+  groupSchoolsByCategory,
   isAuthorizedSchoolEmail,
   isCssdaEmail,
   isValidEmailAddress,
+  localizeSchoolName,
   MAX_SEATS,
   normalizeEmail,
+  normalizeSchoolCategory,
   resolveVisibleLicensePlate,
   sanitizePublicUser,
   sanitizeRidePreferences,
@@ -290,9 +294,12 @@ function computeAuthorStats(store: MockStoreSnapshot, user: StoredMockUser): Pub
   return sanitizePublicUser({
     id: user.id,
     firstName: user.firstName,
-    schoolName: user.schoolName,
+    schoolName:
+      user.showSchoolOnProfile === false
+        ? 'CSSDA Vérifié'
+        : user.schoolName,
     emailVerified: user.emailVerified,
-    avatarUrl: user.avatarUrl,
+    avatarUrl: user.hideAvatarPublicly ? null : user.avatarUrl,
     rating,
     reviewCount,
     completedRides: baseCompleted + completedBookings + pastOffers,
@@ -435,6 +442,10 @@ function buildSessionPayload(store: MockStoreSnapshot): SessionPayload {
         avatarUrl: user.avatarUrl ?? null,
         commuteRole: user.commuteRole ?? 'both',
         nurturingOptIn: user.nurturingOptIn ?? true,
+        showSchoolOnProfile: user.showSchoolOnProfile ?? true,
+        allowDirectMessages: user.allowDirectMessages ?? true,
+        sameSchoolOnly: user.sameSchoolOnly ?? false,
+        hideAvatarPublicly: user.hideAvatarPublicly ?? false,
         emailVerified: user.emailVerified,
         vehicleModel: user.vehicleModel ?? '',
         vehicleColor: user.vehicleColor ?? '',
@@ -747,6 +758,14 @@ export class MockApiClient implements RideMateApiClient {
     if (payload.commuteRole !== undefined) user.commuteRole = payload.commuteRole;
     if (payload.nurturingOptIn !== undefined)
       user.nurturingOptIn = payload.nurturingOptIn;
+    if (payload.showSchoolOnProfile !== undefined)
+      user.showSchoolOnProfile = payload.showSchoolOnProfile;
+    if (payload.allowDirectMessages !== undefined)
+      user.allowDirectMessages = payload.allowDirectMessages;
+    if (payload.sameSchoolOnly !== undefined)
+      user.sameSchoolOnly = payload.sameSchoolOnly;
+    if (payload.hideAvatarPublicly !== undefined)
+      user.hideAvatarPublicly = payload.hideAvatarPublicly;
     if (payload.vehicleModel !== undefined)
       user.vehicleModel = payload.vehicleModel.trim().slice(0, 80);
     if (payload.vehicleColor !== undefined)
@@ -824,9 +843,17 @@ export class MockApiClient implements RideMateApiClient {
     saveMockStore(store);
 
     return {
+      schemaVersion: 'ridemate-law25-export-v2',
+      lawCompliance: 'Loi 25 du Québec (RLRQ, c. P-39.1)',
       exportedAt: new Date().toISOString(),
       legalBasis: 'Quebec Law 25 — Right to Data Portability',
       profile: buildSessionPayload(store).user,
+      privacySettings: {
+        showSchoolOnProfile: user.showSchoolOnProfile ?? true,
+        allowDirectMessages: user.allowDirectMessages ?? true,
+        sameSchoolOnly: user.sameSchoolOnly ?? false,
+        hideAvatarPublicly: user.hideAvatarPublicly ?? false,
+      },
       offers: myOffers,
       bookings: myBookings,
       favorites: myFavorites,
@@ -897,7 +924,18 @@ export class MockApiClient implements RideMateApiClient {
 
   async listSchools(): Promise<SchoolItem[]> {
     await applyResilienceGate({ allowOffline: true });
-    return structuredClone(loadMockStore().schools);
+    const raw = structuredClone(loadMockStore().schools);
+    const enriched = raw.map((s) => {
+      const category = normalizeSchoolCategory(s.institutionType, s.name);
+      return {
+        ...s,
+        nameFr: s.name,
+        nameEn: localizeSchoolName(s.name, 'en'),
+        category,
+        categoryLabel: getSchoolCategoryLabel(category, 'fr'),
+      };
+    });
+    return groupSchoolsByCategory(enriched, 'fr').flatMap((g) => g.schools);
   }
 
   async searchSchools(params: {
@@ -942,7 +980,7 @@ export class MockApiClient implements RideMateApiClient {
     };
   }
 
-  async registerSchool(params: {
+  async registerSchool(_params: {
     name: string;
     formattedAddress?: string;
     placeId?: string;
@@ -952,49 +990,48 @@ export class MockApiClient implements RideMateApiClient {
     verifiedByGoogle?: boolean;
   }): Promise<{ school: SchoolItem; created: boolean }> {
     await applyResilienceGate();
-    const store = loadMockStore();
-    const trimmed = params.name.trim();
-    if (trimmed.length < 3) {
-      throw new ApiError('School name must be at least 3 characters', {
-        code: 'invalid_school_name',
-        status: 400,
-      });
-    }
-    const existing = store.schools.find(
-      (s) =>
-        (params.placeId && s.googlePlaceId === params.placeId) ||
-        stripDiacritics(s.name) === stripDiacritics(trimmed)
+    throw new ApiError(
+      'Le répertoire est restreint aux 20 établissements officiels du CSSDA.',
+      {
+        code: 'school_creation_disabled',
+        status: 403,
+      }
     );
-    if (existing) {
-      return { school: structuredClone(existing), created: false };
-    }
-
-    const id = ++store.nextIds.schools;
-    const school: SchoolItem = {
-      id,
-      name: trimmed,
-      emailDomains: '',
-      campusLocation: params.formattedAddress?.trim() || 'Québec, Canada',
-      lat: params.lat ?? 45.5017,
-      lng: params.lng ?? -73.5673,
-      googlePlaceId: params.placeId ?? null,
-      verifiedByGoogle: Boolean(params.verifiedByGoogle),
-      institutionType: params.institutionType ?? 'training_center',
-    };
-    store.schools.push(school);
-    saveMockStore(store);
-    return { school: structuredClone(school), created: true };
   }
 
   async listPublicOffers(filters: OfferSearchFilters = {}): Promise<RideOffer[]> {
     await applyResilienceGate({ allowOffline: true });
     const store = loadMockStore();
+    const viewer = store.activeUserId
+      ? store.users.find((u) => u.id === store.activeUserId && !u.deletedAt) ?? null
+      : null;
     const blockedSet = getBlockedSetFor(store, store.activeUserId);
-    const activeAuthorIds = new Set(
-      store.users.filter((u) => !u.deletedAt).map((u) => u.id)
+    const activeAuthors = new Map(
+      store.users.filter((u) => !u.deletedAt).map((u) => [u.id, u])
     );
     const hydrated = store.offers
-      .filter((o) => activeAuthorIds.has(o.authorId))
+      .filter((o) => {
+        const author = activeAuthors.get(o.authorId);
+        if (!author) return false;
+        if (
+          author.sameSchoolOnly &&
+          viewer &&
+          viewer.id !== author.id &&
+          viewer.schoolId &&
+          author.schoolId &&
+          author.schoolId !== viewer.schoolId
+        ) {
+          return false;
+        }
+        if (
+          filters.sameSchoolOnly &&
+          viewer?.schoolId &&
+          author.schoolId !== viewer.schoolId
+        ) {
+          return false;
+        }
+        return true;
+      })
       .map((o) => hydrateOffer(store, o));
     return filterAndSortOffersAdvanced(hydrated, filters, blockedSet);
   }
@@ -2031,6 +2068,16 @@ export class MockApiClient implements RideMateApiClient {
     );
     if (!offer) {
       throw new ApiError('Offer not found', { code: 'not_found', status: 404 });
+    }
+    const offerAuthor = store.users.find((u) => u.id === offer.authorId);
+    if (
+      offerAuthor?.allowDirectMessages === false &&
+      offer.authorId !== user.id
+    ) {
+      throw new ApiError('This member has disabled direct messages.', {
+        code: 'messages_disabled_by_user',
+        status: 403,
+      });
     }
     let conv = store.conversations.find(
       (c) => c.offerId === offer.id && c.initiatorId === user.id
@@ -3301,6 +3348,16 @@ export class MockApiClient implements RideMateApiClient {
     );
     if (!offer) {
       throw new ApiError('Offer not found', { code: 'not_found', status: 404 });
+    }
+    const offerAuthor = store.users.find((u) => u.id === offer.authorId);
+    if (
+      offerAuthor?.allowDirectMessages === false &&
+      offer.authorId !== user.id
+    ) {
+      throw new ApiError('This member has disabled direct messages.', {
+        code: 'messages_disabled_by_user',
+        status: 403,
+      });
     }
     if (offer.authorId === user.id) {
       throw new ApiError('Cannot join waitlist on own offer', {
