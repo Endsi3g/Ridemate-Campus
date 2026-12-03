@@ -203,7 +203,9 @@ export async function POST(req: NextRequest) {
       });
 
       const exposePreview =
-        process.env.NODE_ENV !== 'production' && !mailResult.delivered;
+        (process.env.NODE_ENV !== 'production' ||
+          process.env.ALLOW_DEV_OTP_PREVIEW === 'true') &&
+        !mailResult.delivered;
 
       return NextResponse.json({
         ok: true,

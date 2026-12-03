@@ -1,10 +1,13 @@
-import { drizzle } from 'drizzle-orm/node-postgres';
+import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool, type PoolConfig } from 'pg';
 import * as schema from './schema.ts';
 import { logger } from '../lib/logger.ts';
 
+type DrizzleDb = NodePgDatabase<typeof schema>;
+
 declare global {
   var _postgresPool: Pool | undefined;
+  var _drizzleDb: DrizzleDb | undefined;
 }
 
 const TRANSIENT_DB_ERROR_PATTERNS = [
@@ -37,6 +40,13 @@ export function isTransientDbError(error: unknown): boolean {
   return false;
 }
 
+export function isCloudflareWorkersRuntime(): boolean {
+  return (
+    typeof navigator !== 'undefined' &&
+    navigator.userAgent === 'Cloudflare-Workers'
+  );
+}
+
 function buildSslOption(): PoolConfig['ssl'] {
   const mode = (process.env.PGSSLMODE ?? '').toLowerCase();
   if (mode === 'disable' || mode === 'false') return false;
@@ -47,65 +57,107 @@ function buildSslOption(): PoolConfig['ssl'] {
   return undefined;
 }
 
-export const createPool = () => {
-  if (!global._postgresPool) {
-    const ssl = buildSslOption();
-    const poolConfig: PoolConfig = process.env.DATABASE_URL
-      ? {
-          connectionString: process.env.DATABASE_URL,
-          ssl,
-          max: 10,
-          idleTimeoutMillis: 10_000,
-          connectionTimeoutMillis: 20_000,
-          keepAlive: true,
-          keepAliveInitialDelayMillis: 10_000,
-          allowExitOnIdle: true,
-        }
-      : (() => {
-          const parsedPort = process.env.SQL_PORT
-            ? Number(process.env.SQL_PORT)
-            : 5432;
-          return {
-            host: process.env.SQL_HOST,
-            port: Number.isFinite(parsedPort) ? parsedPort : 5432,
-            user: process.env.SQL_USER,
-            password: process.env.SQL_PASSWORD,
-            database: process.env.SQL_DB_NAME,
-            ssl,
-            max: 10,
-            idleTimeoutMillis: 10_000,
-            connectionTimeoutMillis: 20_000,
-            keepAlive: true,
-            keepAliveInitialDelayMillis: 10_000,
-            allowExitOnIdle: true,
-          };
-        })();
-
-    global._postgresPool = new Pool(poolConfig);
-
-    global._postgresPool.on('error', (err) => {
-      if (isTransientDbError(err)) {
-        logger.warn('Idle SQL client closed; pool will reconnect on next query.');
-      } else {
-        logger.error('Unexpected SQL pool client error', { error: err });
+function buildPoolConfig(): PoolConfig {
+  const ssl = buildSslOption();
+  const inWorkers = isCloudflareWorkersRuntime();
+  const baseLimits: Partial<PoolConfig> = inWorkers
+    ? {
+        max: 5,
+        idleTimeoutMillis: 100,
+        connectionTimeoutMillis: 15_000,
+        keepAlive: false,
+        allowExitOnIdle: true,
       }
-    });
+    : {
+        max: 10,
+        idleTimeoutMillis: 10_000,
+        connectionTimeoutMillis: 20_000,
+        keepAlive: true,
+        keepAliveInitialDelayMillis: 10_000,
+        allowExitOnIdle: true,
+      };
+
+  if (process.env.DATABASE_URL) {
+    return {
+      connectionString: process.env.DATABASE_URL,
+      ssl,
+      ...baseLimits,
+    };
+  }
+
+  const parsedPort = process.env.SQL_PORT ? Number(process.env.SQL_PORT) : 5432;
+  return {
+    host: process.env.SQL_HOST,
+    port: Number.isFinite(parsedPort) ? parsedPort : 5432,
+    user: process.env.SQL_USER,
+    password: process.env.SQL_PASSWORD,
+    database: process.env.SQL_DB_NAME,
+    ssl,
+    ...baseLimits,
+  };
+}
+
+function attachPoolErrorHandler(targetPool: Pool): void {
+  targetPool.on('error', (err) => {
+    if (isTransientDbError(err)) {
+      logger.warn('Idle SQL client closed; pool will reconnect on next query.');
+    } else {
+      logger.error('Unexpected SQL pool client error', { error: err });
+    }
+  });
+}
+
+export const createPool = (): Pool => {
+  // In Cloudflare Workers, sockets cannot be shared across requests.
+  if (isCloudflareWorkersRuntime()) {
+    const workerPool = new Pool(buildPoolConfig());
+    attachPoolErrorHandler(workerPool);
+    return workerPool;
+  }
+
+  if (!global._postgresPool) {
+    global._postgresPool = new Pool(buildPoolConfig());
+    attachPoolErrorHandler(global._postgresPool);
   }
   return global._postgresPool;
 };
 
-const pool = createPool();
+function getDbInstance(): DrizzleDb {
+  if (isCloudflareWorkersRuntime()) {
+    return drizzle(createPool(), { schema });
+  }
+  if (!global._drizzleDb) {
+    global._drizzleDb = drizzle(createPool(), { schema });
+  }
+  return global._drizzleDb;
+}
 
-export const db = drizzle(pool, { schema });
+/**
+ * Lazy Drizzle client proxy: defers pool construction until an actual query
+ * runs so builds never open sockets and Cloudflare Workers read per-request env.
+ */
+export const db: DrizzleDb = new Proxy({} as DrizzleDb, {
+  get(_target, prop) {
+    const instance = getDbInstance();
+    const value = Reflect.get(instance, prop, instance);
+    return typeof value === 'function' ? value.bind(instance) : value;
+  },
+});
 
 export async function checkDbHealth(): Promise<{ ok: boolean; latencyMs: number }> {
   const started = Date.now();
+  const inWorkers = isCloudflareWorkersRuntime();
+  const healthPool = createPool();
   try {
-    await pool.query('SELECT 1');
+    await healthPool.query('SELECT 1');
     return { ok: true, latencyMs: Date.now() - started };
   } catch (error) {
     logger.warn('Database health check failed', { error });
     return { ok: false, latencyMs: Date.now() - started };
+  } finally {
+    if (inWorkers) {
+      await healthPool.end().catch(() => {});
+    }
   }
 }
 
@@ -143,4 +195,5 @@ export async function closePool(): Promise<void> {
     await global._postgresPool.end();
     global._postgresPool = undefined;
   }
+  global._drizzleDb = undefined;
 }
