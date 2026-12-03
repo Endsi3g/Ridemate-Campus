@@ -53,6 +53,7 @@ export interface CssdaLoginFormProps {
   formBusy: boolean;
   pilotBusy: boolean;
   mockMode: boolean;
+  allowPilotSignIn?: boolean;
   errorMsg: string | null;
   onRequestCode: (e: React.FormEvent) => void;
   onConfirmCode: (e: React.FormEvent) => void;
@@ -80,6 +81,7 @@ export function LoginForm({
   formBusy,
   pilotBusy,
   mockMode,
+  allowPilotSignIn = false,
   errorMsg,
   onRequestCode,
   onConfirmCode,
@@ -230,7 +232,7 @@ export function LoginForm({
                   </button>
                 </FieldDescription>
 
-                {mockMode && (
+                {(mockMode || allowPilotSignIn) && (
                   <>
                     <FieldSeparator>{t.auth.pilotQuickLabel}</FieldSeparator>
                     <Field>

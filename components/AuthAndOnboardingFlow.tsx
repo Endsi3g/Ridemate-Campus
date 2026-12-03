@@ -163,6 +163,7 @@ export function AuthFlowView() {
           formBusy={formBusy}
           pilotBusy={pilotBusy}
           mockMode={mockMode}
+          allowPilotSignIn={process.env.NEXT_PUBLIC_ALLOW_PILOT_LOGIN === 'true'}
           errorMsg={errorMsg}
           onRequestCode={handleRequestCode}
           onConfirmCode={handleConfirmCode}
