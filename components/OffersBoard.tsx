@@ -17,7 +17,7 @@ import {
   Search,
   Star,
 } from 'lucide-react';
-import type { Locale } from '../lib/ridemate-rules';
+import { localizeSchoolName, type Locale } from '../lib/ridemate-rules';
 import {
   formatRideDate,
   formatRideTime24,
@@ -190,7 +190,7 @@ export function OffersBoard({
                         </span>
                         <span className="text-ink-soft font-normal">·</span>
                         <span className="text-ink-soft font-normal truncate">
-                          {offer.author.schoolName}
+                          {localizeSchoolName(offer.author.schoolName, locale)}
                         </span>
                       </div>
                       {(offer.vehicleModel || offer.vehicleColor) && (

@@ -38,56 +38,90 @@ export const MAX_SEATS = 6;
 
 export const QUEBEC_CAMPUS_SPOTS: CampusSpot[] = [
   {
-    label: 'Pavillon Roger-Gaudry — Université de Montréal',
-    shortLabel: 'UdeM — Roger-Gaudry',
-    lat: 45.5017,
-    lng: -73.6157,
+    label: 'École secondaire Jean-Baptiste-Meilleur — Repentigny',
+    shortLabel: 'É.S. Jean-Baptiste-Meilleur',
+    lat: 45.7623,
+    lng: -73.4349,
     isCampus: true,
   },
   {
-    label: 'Pavillon Principal — Polytechnique Montréal',
-    shortLabel: 'Polytechnique Montréal',
-    lat: 45.5048,
-    lng: -73.6132,
+    label: 'École secondaire Armand-Corbeil — Terrebonne',
+    shortLabel: 'É.S. Armand-Corbeil',
+    lat: 45.7078,
+    lng: -73.6417,
     isCampus: true,
   },
   {
-    label: 'Édifice Côte-Sainte-Catherine — HEC Montréal',
-    shortLabel: 'HEC Montréal',
-    lat: 45.5032,
-    lng: -73.6203,
+    label: 'CFP des Moulins — Terrebonne',
+    shortLabel: 'CFP des Moulins',
+    lat: 45.7226,
+    lng: -73.704,
     isCampus: true,
   },
   {
-    label: 'Campus MIL — Université de Montréal',
-    shortLabel: 'Campus MIL (Outremont)',
-    lat: 45.5227,
-    lng: -73.6194,
+    label: 'CFP des Riverains — Repentigny',
+    shortLabel: 'CFP des Riverains',
+    lat: 45.7635,
+    lng: -73.4338,
     isCampus: true,
   },
   {
-    label: 'Métro Longueuil–Université-de-Sherbrooke',
-    shortLabel: 'Métro Longueuil',
-    lat: 45.5252,
-    lng: -73.5219,
+    label: 'École secondaire Le Prélude — Mascouche',
+    shortLabel: 'É.S. Le Prélude',
+    lat: 45.7457,
+    lng: -73.603,
+    isCampus: true,
   },
   {
-    label: 'Station Montmorency — Laval',
-    shortLabel: 'Métro Montmorency (Laval)',
-    lat: 45.5586,
-    lng: -73.7219,
+    label: 'École secondaire Félix-Leclerc — Repentigny',
+    shortLabel: 'É.S. Félix-Leclerc',
+    lat: 45.7923,
+    lng: -73.4122,
+    isCampus: true,
   },
   {
-    label: 'Gare de banlieue Saint-Bruno / Promenades',
-    shortLabel: 'Saint-Bruno / Rive-Sud',
-    lat: 45.5313,
-    lng: -73.3526,
+    label: 'École secondaire Paul-Arseneau — L’Assomption',
+    shortLabel: 'É.S. Paul-Arseneau',
+    lat: 45.8206,
+    lng: -73.4318,
+    isCampus: true,
   },
   {
-    label: 'Station REM Brossard — Quartier DIX30',
-    shortLabel: 'REM Brossard (DIX30)',
-    lat: 45.4422,
-    lng: -73.4437,
+    label: 'Centre l’Avenir (CEA) — Terrebonne',
+    shortLabel: 'Centre l’Avenir (CEA)',
+    lat: 45.6963,
+    lng: -73.6357,
+    isCampus: true,
+  },
+  {
+    label: 'Gare Repentigny — Exo (Ligne Mascouche)',
+    shortLabel: 'Gare Repentigny',
+    lat: 45.7545,
+    lng: -73.4694,
+  },
+  {
+    label: 'Terminus Terrebonne — Rue de la Croisée',
+    shortLabel: 'Terminus Terrebonne',
+    lat: 45.7124,
+    lng: -73.6584,
+  },
+  {
+    label: 'Gare Mascouche — Exo',
+    shortLabel: 'Gare Mascouche',
+    lat: 45.7253,
+    lng: -73.5975,
+  },
+  {
+    label: 'Centre-ville L’Assomption — Boul. de l’Ange-Gardien',
+    shortLabel: 'L’Assomption',
+    lat: 45.8271,
+    lng: -73.4227,
+  },
+  {
+    label: 'Métro Radisson — Terminus Est (Montréal)',
+    shortLabel: 'Métro Radisson',
+    lat: 45.5892,
+    lng: -73.5396,
   },
   {
     label: 'Métro Henri-Bourassa — Montréal-Nord',
@@ -95,42 +129,17 @@ export const QUEBEC_CAMPUS_SPOTS: CampusSpot[] = [
     lat: 45.5554,
     lng: -73.6681,
   },
-  {
-    label: 'Métro Angrignon — LaSalle / Sud-Ouest',
-    shortLabel: 'Métro Angrignon',
-    lat: 45.4461,
-    lng: -73.6035,
-  },
-  {
-    label: 'Gare Sainte-Thérèse — Rive-Nord',
-    shortLabel: 'Gare Sainte-Thérèse',
-    lat: 45.6401,
-    lng: -73.8355,
-  },
-  {
-    label: 'Cégep de Saint-Laurent — Entrée principale',
-    shortLabel: 'Cégep Saint-Laurent',
-    lat: 45.5142,
-    lng: -73.6754,
-    isCampus: true,
-  },
 ];
 
 export const DEFAULT_ALLOWED_DOMAINS = [
-  'umontreal.ca',
-  'polymtl.ca',
-  'hec.ca',
-  'concordia.ca',
-  'mcgill.ca',
-  'mail.mcgill.ca',
-  'uqam.ca',
-  'courrier.uqam.ca',
-  'ulaval.ca',
-  'usherbrooke.ca',
-  'etsmtl.net',
-  'cegepsl.qc.ca',
-  'ridemate.campus',
+  'ele.cssda.ca',
+  'ele.gouv.qc.ca',
+  'ele.cssda.gouv.qc.ca',
+  'cssda.gouv.qc.ca',
+  'csaffluents.qc.ca',
 ];
+
+export const CSSDA_ALLOWED_DOMAINS = DEFAULT_ALLOWED_DOMAINS;
 
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
@@ -538,4 +547,220 @@ export function sortFavoriteOffers<
       new Date(a.departureTime).getTime() - new Date(b.departureTime).getTime()
     );
   });
+}
+
+export type SchoolCategoryKey =
+  | 'secondary'
+  | 'cfp'
+  | 'cea'
+  | 'cegep'
+  | 'university'
+  | 'training_center'
+  | 'other';
+
+export interface SchoolCategoryGroup<T> {
+  key: SchoolCategoryKey;
+  label: string;
+  labelFr: string;
+  labelEn: string;
+  schools: T[];
+}
+
+const SCHOOL_CATEGORY_ORDER: SchoolCategoryKey[] = [
+  'secondary',
+  'cfp',
+  'cea',
+  'cegep',
+  'university',
+  'training_center',
+  'other',
+];
+
+const SCHOOL_CATEGORY_LABELS: Record<
+  SchoolCategoryKey,
+  { fr: string; en: string }
+> = {
+  secondary: {
+    fr: 'Écoles secondaires',
+    en: 'High Schools',
+  },
+  cfp: {
+    fr: 'Centres de formation professionnelle (CFP)',
+    en: 'Vocational Training Centers (CFP)',
+  },
+  cea: {
+    fr: 'Centres d’éducation des adultes (CEA)',
+    en: 'Adult Education Centers (CEA)',
+  },
+  cegep: {
+    fr: 'Cégeps',
+    en: 'Cégeps',
+  },
+  university: {
+    fr: 'Universités',
+    en: 'Universities',
+  },
+  training_center: {
+    fr: 'Centres de formation',
+    en: 'Training Centers',
+  },
+  other: {
+    fr: 'Autres établissements',
+    en: 'Other Institutions',
+  },
+};
+
+export function normalizeSchoolCategory(
+  institutionType?: string | null,
+  schoolName?: string | null
+): SchoolCategoryKey {
+  const raw = (institutionType ?? '').trim().toLowerCase();
+  if (
+    raw === 'secondary' ||
+    raw === 'cfp' ||
+    raw === 'cea' ||
+    raw === 'cegep' ||
+    raw === 'university' ||
+    raw === 'training_center'
+  ) {
+    return raw;
+  }
+
+  const name = (schoolName ?? '').toLowerCase();
+  if (name.includes('cfp') || name.includes('formation professionnelle')) {
+    return 'cfp';
+  }
+  if (
+    name.includes('cea') ||
+    name.includes('adultes') ||
+    name.includes("l'avenir") ||
+    name.includes('croisée')
+  ) {
+    return 'cea';
+  }
+  if (raw === 'school' || name.includes('secondaire')) {
+    return 'secondary';
+  }
+  return 'other';
+}
+
+export function getSchoolCategoryLabel(
+  category: SchoolCategoryKey,
+  locale: Locale = 'fr'
+): string {
+  return locale === 'en'
+    ? SCHOOL_CATEGORY_LABELS[category].en
+    : SCHOOL_CATEGORY_LABELS[category].fr;
+}
+
+function capitalizeLeading(value: string): string {
+  if (!value) return value;
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
+/**
+ * Formats an institution name in French or English (e.g.
+ * "École secondaire Armand-Corbeil" -> "Armand-Corbeil Secondary School").
+ */
+export function localizeSchoolName(
+  name: string,
+  locale: Locale = 'fr'
+): string {
+  const trimmed = name.trim();
+  if (!trimmed || locale === 'fr') return trimmed;
+
+  // Handle CFP with sub-building suffix, e.g. "CFP des Moulins — Édifice des Industries"
+  const cfpBuildingMatch = trimmed.match(
+    /^(?:CFP|Centre de formation professionnelle)\s+(.+?)\s+[—-]\s+Édifice\s+(.+)$/i
+  );
+  if (cfpBuildingMatch) {
+    const centerName = capitalizeLeading(cfpBuildingMatch[1].trim());
+    const buildingRaw = cfpBuildingMatch[2]
+      .trim()
+      .replace(/^des\s+/i, '')
+      .replace(/^de\s+l['’]/i, '')
+      .replace(/^de\s+/i, '');
+    const buildingEn = /industr/i.test(buildingRaw)
+      ? 'Industries Building'
+      : `${capitalizeLeading(buildingRaw)} Building`;
+    return `${centerName} Vocational Training Center (CFP) — ${buildingEn}`;
+  }
+
+  // École secondaire X -> X Secondary School
+  const secondaryMatch = trimmed.match(/^École secondaire\s+(.+)$/i);
+  if (secondaryMatch) {
+    return `${capitalizeLeading(secondaryMatch[1].trim())} Secondary School`;
+  }
+
+  // CFP X / Centre de formation professionnelle X -> X Vocational Training Center (CFP)
+  const cfpMatch = trimmed.match(
+    /^(?:CFP|Centre de formation professionnelle)\s+(.+)$/i
+  );
+  if (cfpMatch) {
+    return `${capitalizeLeading(cfpMatch[1].trim())} Vocational Training Center (CFP)`;
+  }
+
+  // Centre X (CEA) / Centre d'éducation des adultes X -> X Adult Education Center (CEA)
+  const ceaParenMatch = trimmed.match(/^Centre\s+(.+?)\s*\(CEA\)$/i);
+  if (ceaParenMatch) {
+    return `${capitalizeLeading(ceaParenMatch[1].trim())} Adult Education Center (CEA)`;
+  }
+  const ceaPrefixMatch = trimmed.match(
+    /^Centre d['’]éducation des adultes\s+(.+)$/i
+  );
+  if (ceaPrefixMatch) {
+    return `${capitalizeLeading(ceaPrefixMatch[1].trim())} Adult Education Center (CEA)`;
+  }
+
+  // Université de X -> University of X ; Université X -> X University
+  const uniOfMatch = trimmed.match(/^Université\s+(?:de|d['’])\s*(.+)$/i);
+  if (uniOfMatch) {
+    return `University of ${capitalizeLeading(uniOfMatch[1].trim())}`;
+  }
+  const uniMatch = trimmed.match(/^Université\s+(.+)$/i);
+  if (uniMatch) {
+    return `${capitalizeLeading(uniMatch[1].trim())} University`;
+  }
+
+  // Generic École X -> X School
+  const genericSchoolMatch = trimmed.match(/^École\s+(.+)$/i);
+  if (genericSchoolMatch) {
+    return `${capitalizeLeading(genericSchoolMatch[1].trim())} School`;
+  }
+
+  return trimmed;
+}
+
+export function groupSchoolsByCategory<
+  T extends { id: number; name: string; institutionType?: string | null },
+>(schoolsList: readonly T[], locale: Locale = 'fr'): SchoolCategoryGroup<T>[] {
+  const buckets = new Map<SchoolCategoryKey, T[]>();
+
+  for (const school of schoolsList) {
+    const key = normalizeSchoolCategory(school.institutionType, school.name);
+    const list = buckets.get(key) ?? [];
+    list.push(school);
+    buckets.set(key, list);
+  }
+
+  const groups: SchoolCategoryGroup<T>[] = [];
+  for (const key of SCHOOL_CATEGORY_ORDER) {
+    const list = buckets.get(key);
+    if (!list || list.length === 0) continue;
+    const sorted = [...list].sort((a, b) =>
+      a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' })
+    );
+    groups.push({
+      key,
+      label:
+        locale === 'en'
+          ? SCHOOL_CATEGORY_LABELS[key].en
+          : SCHOOL_CATEGORY_LABELS[key].fr,
+      labelFr: SCHOOL_CATEGORY_LABELS[key].fr,
+      labelEn: SCHOOL_CATEGORY_LABELS[key].en,
+      schools: sorted,
+    });
+  }
+
+  return groups;
 }

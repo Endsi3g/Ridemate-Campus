@@ -4,32 +4,20 @@ import React, { useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
-  Building2,
   Car,
-  CheckCircle2,
-  GraduationCap,
   Mail,
-  MapPin,
-  Search,
   ShieldCheck,
   Sparkles,
   Users,
   X,
 } from 'lucide-react';
-import type { Locale } from '../lib/ridemate-rules';
+import {
+  localizeSchoolName,
+  type Locale,
+} from '../lib/ridemate-rules';
 import type { Translations } from '../lib/i18n';
 import type { SchoolItem, UserProfile } from './types';
-import { AppleLogo, GoogleLogo, GoogleMapsLogo } from './BrandLogos';
-
-interface VerifiedCandidate {
-  placeId: string;
-  name: string;
-  formattedAddress: string;
-  lat: number;
-  lng: number;
-  institutionType: string;
-  verifiedByGoogle: boolean;
-}
+import { SchoolCategoryPicker } from './SchoolCategoryPicker';
 
 export function OnboardingModal({
   open,
@@ -40,11 +28,11 @@ export function OnboardingModal({
   authLoading,
   authError,
   onClose,
-  onGoogleSignIn,
-  onAppleSignIn,
+  onGoogleSignIn: _onGoogleSignIn,
+  onAppleSignIn: _onAppleSignIn,
   onSchoolAuthSuccess,
   onPilotSignIn,
-  onSchoolAdded,
+  onSchoolAdded: _onSchoolAdded,
 }: {
   open: boolean;
   initialMode: 'signin' | 'signup';
@@ -66,7 +54,7 @@ export function OnboardingModal({
   }) => Promise<void>;
   onSchoolAuthSuccess: (token: string, user: UserProfile) => void;
   onPilotSignIn: () => Promise<void>;
-  onSchoolAdded: (school: SchoolItem) => void;
+  onSchoolAdded?: (school: SchoolItem) => void;
 }) {
   const [mode, setMode] = useState<'signin' | 'signup'>(initialMode);
   const [prevOpenMode, setPrevOpenMode] = useState(`${open}:${initialMode}`);
@@ -80,23 +68,6 @@ export function OnboardingModal({
   const [selectedSchoolId, setSelectedSchoolId] = useState<number>(
     schools[0]?.id ?? 1
   );
-  const [otherSchoolMode, setOtherSchoolMode] = useState(false);
-
-  // Custom school / training center Google verification state
-  const [schoolQuery, setSchoolQuery] = useState('');
-  const [schoolCity, setSchoolCity] = useState('Montréal, QC');
-  const [searchingSchool, setSearchingSchool] = useState(false);
-  const [schoolCandidates, setSchoolCandidates] = useState<VerifiedCandidate[]>(
-    []
-  );
-  const [schoolSearchDone, setSchoolSearchDone] = useState(false);
-  const [schoolSearchError, setSchoolSearchError] = useState<string | null>(
-    null
-  );
-  const [registeringSchool, setRegisteringSchool] = useState(false);
-  const [registeredSchoolBanner, setRegisteredSchoolBanner] = useState<
-    string | null
-  >(null);
 
   // Email 6-digit verification state
   const [emailStep, setEmailStep] = useState<'request' | 'verify'>('request');
@@ -116,8 +87,6 @@ export function OnboardingModal({
       setEmailStep('request');
       setLocalError(null);
       setPreviewCode(null);
-      setRegisteredSchoolBanner(null);
-      setOtherSchoolMode(false);
     }
   }
 
@@ -125,104 +94,6 @@ export function OnboardingModal({
 
   const selectedSchoolObj =
     schools.find((s) => s.id === selectedSchoolId) ?? schools[0] ?? null;
-
-  const handleSearchSchoolOnGoogle = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (schoolQuery.trim().length < 3) {
-      setSchoolSearchError(
-        locale === 'fr'
-          ? 'Entrez au moins 3 caractères (ex. Cégep Ahuntsic, CFP Montréal, École de technologie).'
-          : 'Enter at least 3 characters (e.g. Dawson College, CFP Montreal, Trade School).'
-      );
-      return;
-    }
-    setSearchingSchool(true);
-    setSchoolSearchError(null);
-    setSchoolSearchDone(false);
-    try {
-      const res = await fetch('/api/schools/verify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'search',
-          query: schoolQuery.trim(),
-          city: schoolCity.trim() || 'Montréal, QC',
-          locale,
-        }),
-      });
-      const data = await res.json();
-      if (res.status === 429) {
-        setSchoolSearchError(
-          locale === 'fr'
-            ? 'Quota Google Maps atteint temporairement. Vous pouvez enregistrer votre établissement manuellement ci-dessous.'
-            : 'Google Maps quota temporarily reached. You can still register your school below.'
-        );
-        setSchoolCandidates([]);
-      } else {
-        setSchoolCandidates(
-          Array.isArray(data.candidates) ? data.candidates : []
-        );
-      }
-      setSchoolSearchDone(true);
-    } catch {
-      setSchoolSearchError(t.common.errorGeneric);
-    } finally {
-      setSearchingSchool(false);
-    }
-  };
-
-  const handleRegisterCustomSchool = async (
-    candidate: VerifiedCandidate | { manualName: string; address: string }
-  ) => {
-    setRegisteringSchool(true);
-    setSchoolSearchError(null);
-    try {
-      const payload =
-        'placeId' in candidate
-          ? {
-              action: 'register',
-              name: candidate.name,
-              formattedAddress: candidate.formattedAddress,
-              placeId: candidate.placeId,
-              lat: candidate.lat,
-              lng: candidate.lng,
-              institutionType: candidate.institutionType,
-              verifiedByGoogle: candidate.verifiedByGoogle,
-            }
-          : {
-              action: 'register',
-              name: candidate.manualName,
-              formattedAddress: candidate.address || 'Montréal, QC',
-              verifiedByGoogle: false,
-              institutionType: 'training_center',
-            };
-
-      const res = await fetch('/api/schools/verify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.school) {
-        setSchoolSearchError(t.common.errorGeneric);
-        return;
-      }
-
-      const added: SchoolItem = data.school;
-      onSchoolAdded(added);
-      setSelectedSchoolId(added.id);
-      setOtherSchoolMode(false);
-      setRegisteredSchoolBanner(
-        locale === 'fr'
-          ? `« ${added.name} » a été confirmé et ajouté à la base RideMate ! Les prochains étudiants de cet établissement le trouveront automatiquement.`
-          : `“${added.name}” has been confirmed and added to RideMate! Future students from this campus will find it automatically.`
-      );
-    } catch {
-      setSchoolSearchError(t.common.errorGeneric);
-    } finally {
-      setRegisteringSchool(false);
-    }
-  };
 
   const handleRequestCode = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -244,9 +115,13 @@ export function OnboardingModal({
       const data = await res.json();
       if (!res.ok) {
         setLocalError(
-          locale === 'fr'
-            ? 'Veuillez entrer une adresse courriel valide.'
-            : 'Please enter a valid email address.'
+          data.error === 'cssda_email_required'
+            ? locale === 'fr'
+              ? 'Seules les adresses courriel de la CSSDA (@ele.cssda.ca, @ele.gouv.qc.ca) sont acceptées.'
+              : 'Only CSSDA email addresses (@ele.cssda.ca, @ele.gouv.qc.ca) are accepted.'
+            : locale === 'fr'
+              ? 'Veuillez entrer une adresse courriel valide.'
+              : 'Please enter a valid email address.'
         );
         return;
       }
@@ -523,20 +398,10 @@ export function OnboardingModal({
                 </h2>
                 <p className="text-sm text-stone-600 mt-1">
                   {locale === 'fr'
-                    ? 'Sélectionnez votre université, cégep ou ajoutez votre centre de formation vérifié sur Google.'
-                    : 'Select your university, college, or register your training center verified via Google.'}
+                    ? 'Sélectionnez votre école secondaire, CFP ou CEA de la CSSDA par catégorie.'
+                    : 'Select your CSSDA high school, vocational center (CFP), or adult education center (CEA) by category.'}
                 </p>
               </div>
-
-              {registeredSchoolBanner && (
-                <div
-                  role="status"
-                  className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-start gap-2.5"
-                >
-                  <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
-                  <span>{registeredSchoolBanner}</span>
-                </div>
-              )}
 
               <div>
                 <label
@@ -545,184 +410,15 @@ export function OnboardingModal({
                 >
                   {t.auth.schoolLabel}
                 </label>
-                <select
+                <SchoolCategoryPicker
                   id="onboarding-school-select"
-                  value={otherSchoolMode ? 'other' : String(selectedSchoolId)}
-                  onChange={(e) => {
-                    if (e.target.value === 'other') {
-                      setOtherSchoolMode(true);
-                    } else {
-                      setOtherSchoolMode(false);
-                      setSelectedSchoolId(Number(e.target.value));
-                    }
-                  }}
-                  className="w-full min-h-[44px] px-3.5 py-2 text-sm rounded-xl border border-stone-300 bg-white text-stone-900"
-                >
-                  {schools.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                      {s.verifiedByGoogle ? ' ✓' : ''}
-                    </option>
-                  ))}
-                  <option value="other">
-                    {locale === 'fr'
-                      ? '➕ Autre école / Centre de formation (vérifier sur Google)'
-                      : '➕ Other school / Training center (verify via Google)'}
-                  </option>
-                </select>
+                  schools={schools}
+                  selectedSchoolId={selectedSchoolId}
+                  locale={locale}
+                  variant="stone"
+                  onSelectSchool={(id) => setSelectedSchoolId(id)}
+                />
               </div>
-
-              {!otherSchoolMode && (
-                <button
-                  type="button"
-                  onClick={() => setOtherSchoolMode(true)}
-                  className="w-full min-h-[42px] px-3.5 py-2 text-xs font-semibold text-[#C2410C] bg-[#C2410C]/5 hover:bg-[#C2410C]/10 border border-[#C2410C]/25 rounded-xl inline-flex items-center justify-center gap-2 transition-colors"
-                >
-                  <Building2 className="w-4 h-4" />
-                  <span>
-                    {locale === 'fr'
-                      ? 'Votre école ou centre de formation à Montréal n’est pas dans la liste ? Ajoutez-le'
-                      : 'School or training center not listed? Verify & add it'}
-                  </span>
-                </button>
-              )}
-
-              {/* Custom School / Training Center Google Verification Panel */}
-              {otherSchoolMode && (
-                <div className="p-4 rounded-xl border border-stone-200 bg-stone-50 space-y-3.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 text-xs font-semibold text-stone-900">
-                      <GoogleMapsLogo className="w-4 h-4" />
-                      <span>
-                        {locale === 'fr'
-                          ? 'Vérification Google Places de votre établissement'
-                          : 'Google Places School Verification'}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setOtherSchoolMode(false)}
-                      className="text-xs text-stone-500 hover:text-stone-900 underline"
-                    >
-                      {t.common.cancel}
-                    </button>
-                  </div>
-
-                  <form
-                    onSubmit={handleSearchSchoolOnGoogle}
-                    className="space-y-2.5"
-                  >
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                      <input
-                        type="text"
-                        value={schoolQuery}
-                        onChange={(e) => setSchoolQuery(e.target.value)}
-                        placeholder={
-                          locale === 'fr'
-                            ? 'Ex. Cégep du Vieux Montréal, CFP…'
-                            : 'e.g. Dawson College, Trade Center…'
-                        }
-                        className="sm:col-span-2 min-h-[42px] px-3 py-2 text-sm rounded-lg border border-stone-300 bg-white text-stone-900"
-                      />
-                      <input
-                        type="text"
-                        value={schoolCity}
-                        onChange={(e) => setSchoolCity(e.target.value)}
-                        placeholder="Montréal, QC"
-                        className="min-h-[42px] px-3 py-2 text-sm rounded-lg border border-stone-300 bg-white text-stone-900"
-                      />
-                    </div>
-                    <button
-                      type="submit"
-                      disabled={searchingSchool}
-                      className="w-full min-h-[42px] px-4 py-2 text-xs font-semibold text-white bg-stone-900 hover:bg-stone-800 disabled:opacity-60 rounded-lg inline-flex items-center justify-center gap-2 transition-colors"
-                    >
-                      <Search className="w-3.5 h-3.5" />
-                      <span>
-                        {searchingSchool
-                          ? locale === 'fr'
-                            ? 'Vérification sur Google…'
-                            : 'Verifying on Google…'
-                          : locale === 'fr'
-                            ? 'Vérifier l’existence sur Google'
-                            : 'Verify school on Google'}
-                      </span>
-                    </button>
-                  </form>
-
-                  {schoolSearchError && (
-                    <p role="alert" className="text-xs text-red-700 font-medium">
-                      {schoolSearchError}
-                    </p>
-                  )}
-
-                  {schoolSearchDone && schoolCandidates.length > 0 && (
-                    <div className="space-y-2">
-                      <p className="text-[11px] font-semibold text-emerald-800">
-                        {locale === 'fr'
-                          ? 'Établissements confirmés sur Google — cliquez pour enregistrer dans la base :'
-                          : 'Confirmed on Google — click to register into RideMate:'}
-                      </p>
-                      <ul className="space-y-2">
-                        {schoolCandidates.map((cand) => (
-                          <li
-                            key={cand.placeId}
-                            className="p-3 rounded-lg bg-white border border-stone-200 flex items-center justify-between gap-3"
-                          >
-                            <div className="min-w-0">
-                              <p className="text-xs font-semibold text-stone-900 truncate flex items-center gap-1.5">
-                                <GraduationCap className="w-3.5 h-3.5 text-[#C2410C] shrink-0" />
-                                <span className="truncate">{cand.name}</span>
-                              </p>
-                              <p className="text-[11px] text-stone-500 truncate mt-0.5 flex items-center gap-1">
-                                <MapPin className="w-3 h-3 shrink-0" />
-                                <span className="truncate">
-                                  {cand.formattedAddress}
-                                </span>
-                              </p>
-                            </div>
-                            <button
-                              type="button"
-                              disabled={registeringSchool}
-                              onClick={() =>
-                                void handleRegisterCustomSchool(cand)
-                              }
-                              className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-white bg-[#C2410C] hover:bg-[#9A3412] rounded-lg shrink-0"
-                            >
-                              {locale === 'fr' ? 'Ajouter' : 'Add'}
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-
-                  {schoolSearchDone && schoolCandidates.length === 0 && (
-                    <div className="p-3 rounded-lg bg-white border border-stone-200 space-y-2">
-                      <p className="text-xs text-stone-700">
-                        {locale === 'fr'
-                          ? `Aucun résultat Google Places automatique pour « ${schoolQuery} ». Vous pouvez tout de même enregistrer votre centre de formation pour votre cohorte :`
-                          : `No automatic Google Places match for “${schoolQuery}”. You can still register your training center for your cohort:`}
-                      </p>
-                      <button
-                        type="button"
-                        disabled={registeringSchool || schoolQuery.trim().length < 3}
-                        onClick={() =>
-                          void handleRegisterCustomSchool({
-                            manualName: schoolQuery.trim(),
-                            address: schoolCity.trim() || 'Montréal, QC',
-                          })
-                        }
-                        className="min-h-[38px] px-3.5 py-1.5 text-xs font-semibold text-white bg-[#C2410C] hover:bg-[#9A3412] rounded-lg"
-                      >
-                        {locale === 'fr'
-                          ? `Enregistrer « ${schoolQuery.trim()} »`
-                          : `Register “${schoolQuery.trim()}”`}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
 
               <div className="flex items-center justify-between gap-3 pt-2">
                 <button
@@ -766,49 +462,12 @@ export function OnboardingModal({
                 <p className="text-xs sm:text-sm text-stone-600 mt-1">
                   {mode === 'signup' && selectedSchoolObj
                     ? locale === 'fr'
-                      ? `Établissement sélectionné : ${selectedSchoolObj.name}. Connectez-vous avec Google, Apple ou n’importe quel courriel.`
-                      : `Selected school: ${selectedSchoolObj.name}. Continue with Google, Apple, or any email address.`
+                      ? `Établissement sélectionné : ${selectedSchoolObj.name}. Confirmez avec votre courriel CSSDA (@ele.cssda.ca ou @ele.gouv.qc.ca).`
+                      : `Selected school: ${localizeSchoolName(selectedSchoolObj.name, locale)}. Confirm with your CSSDA email (@ele.cssda.ca or @ele.gouv.qc.ca).`
                     : locale === 'fr'
-                      ? 'Ouvert à tous les étudiants : connectez-vous avec Google, Apple, votre courriel ou testez le compte pilote.'
-                      : 'Open to every student: sign in with Google, Apple, any email address, or try the Pilot Student Account.'}
+                      ? 'Accès réservé CSSDA : connectez-vous avec votre courriel (@ele.cssda.ca, @ele.gouv.qc.ca) ou testez le compte pilote.'
+                      : 'CSSDA access only: sign in with your CSSDA email (@ele.cssda.ca, @ele.gouv.qc.ca) or try the Pilot Student Account.'}
                 </p>
-              </div>
-
-              {/* OAuth Social Buttons with Official Brand SVGs */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  disabled={authLoading}
-                  onClick={() => void onGoogleSignIn(authMeta)}
-                  className="min-h-[46px] px-4 py-2.5 text-sm font-semibold text-stone-900 bg-white border border-stone-300 hover:border-stone-500 hover:bg-stone-50 rounded-xl flex items-center justify-center gap-2.5 transition-colors"
-                >
-                  <GoogleLogo className="w-4 h-4 shrink-0" />
-                  <span>
-                    {locale === 'fr' ? 'Continuer avec Google' : 'Continue with Google'}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  disabled={authLoading}
-                  onClick={() => void onAppleSignIn(authMeta)}
-                  className="min-h-[46px] px-4 py-2.5 text-sm font-semibold text-white bg-stone-950 hover:bg-stone-800 rounded-xl flex items-center justify-center gap-2.5 transition-colors"
-                >
-                  <AppleLogo className="w-4 h-4 shrink-0" />
-                  <span>
-                    {locale === 'fr' ? 'Continuer avec Apple' : 'Continue with Apple'}
-                  </span>
-                </button>
-              </div>
-
-              <div className="relative flex items-center justify-center py-0.5">
-                <span className="w-full border-t border-stone-200" />
-                <span className="bg-white px-3 text-xs text-stone-500 whitespace-nowrap">
-                  {locale === 'fr'
-                    ? 'ou avec votre courriel (scolaire ou personnel)'
-                    : 'or with your email (school or personal)'}
-                </span>
-                <span className="w-full border-t border-stone-200" />
               </div>
 
               {emailStep === 'request' ? (
@@ -858,20 +517,15 @@ export function OnboardingModal({
                       >
                         {t.auth.schoolLabel}
                       </label>
-                      <select
+                      <SchoolCategoryPicker
                         id="modal-signin-school"
-                        value={selectedSchoolId}
-                        onChange={(e) =>
-                          setSelectedSchoolId(Number(e.target.value))
-                        }
-                        className="w-full min-h-[44px] px-3 py-2 text-sm rounded-lg border border-stone-300 bg-white text-stone-900"
-                      >
-                        {schools.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.name}
-                          </option>
-                        ))}
-                      </select>
+                        schools={schools}
+                        selectedSchoolId={selectedSchoolId}
+                        locale={locale}
+                        variant="stone"
+                        collapsible
+                        onSelectSchool={(id) => setSelectedSchoolId(id)}
+                      />
                     </div>
                   )}
 

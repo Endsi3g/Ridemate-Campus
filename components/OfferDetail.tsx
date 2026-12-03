@@ -22,10 +22,11 @@ import {
   Star,
   Users,
 } from 'lucide-react';
-import type { Locale } from '../lib/ridemate-rules';
 import {
   computeHaversineKm,
   estimateDrivingMinutes,
+  localizeSchoolName,
+  type Locale,
 } from '../lib/ridemate-rules';
 import {
   formatRideDate,
@@ -78,6 +79,8 @@ export function OfferDetail({
   onBlockDriver,
   isFavorite = false,
   onToggleFavorite,
+  onCheckReservation,
+  onToggleReservation,
 }: {
   offer: RideOffer;
   currentUser: UserProfile | null;
@@ -94,10 +97,33 @@ export function OfferDetail({
   onBlockDriver: (driverId: number, driverFirstName: string) => Promise<void>;
   isFavorite?: boolean;
   onToggleFavorite?: (offer: RideOffer) => Promise<void>;
+  onCheckReservation?: (offerId: number) => Promise<boolean>;
+  onToggleReservation?: (offer: RideOffer, reserve: boolean) => Promise<boolean>;
 }) {
   const isOwnOffer = currentUser?.id === offer.authorId;
   const driverInitials = offer.author.firstName.slice(0, 2).toUpperCase();
   const driverStats = getQuickDriverRating(offer.author, customReviews);
+
+  const [isReserved, setIsReserved] = useState(false);
+  const [reservingSeat, setReservingSeat] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    if (!currentUser || isOwnOffer || !onCheckReservation) {
+      queueMicrotask(() => {
+        if (active) setIsReserved(false);
+      });
+      return () => {
+        active = false;
+      };
+    }
+    void onCheckReservation(offer.id).then((reserved) => {
+      if (active) setIsReserved(reserved);
+    });
+    return () => {
+      active = false;
+    };
+  }, [currentUser, isOwnOffer, offer.id, onCheckReservation]);
 
   // Real OpenStreetMap road polyline & ETA via shared route cache
   const [routePolyline, setRoutePolyline] = useState<string | null>(null);
@@ -367,7 +393,7 @@ export function OfferDetail({
                   )}
                 </div>
                 <p className="text-sm text-ink-soft truncate">
-                  {offer.author.schoolName}
+                  {localizeSchoolName(offer.author.schoolName, locale)}
                 </p>
                 <div className="flex flex-wrap items-center gap-2.5 mt-1.5">
                   <span className="inline-flex items-center gap-1 text-xs font-bold text-ink font-mono tabular-nums">
@@ -458,28 +484,68 @@ export function OfferDetail({
                 {t.offers.ownOfferNote}
               </div>
             ) : currentUser ? (
-              <Tooltip
-                className="flex-1 flex"
-                content={
-                  locale === 'fr'
-                    ? 'Ouvrir le parcours complet de demande de place et message privé'
-                    : 'Start the guided seat request & private message flow'
-                }
-              >
-                <motion.button
-                  type="button"
-                  whileHover={{ scale: 1.008 }}
-                  whileTap={{ scale: 0.985 }}
-                  onClick={() => onContact(offer)}
-                  disabled={offer.status !== 'open'}
-                  className="w-full min-h-[52px] inline-flex items-center justify-center gap-2.5 px-6 py-3 text-sm sm:text-base font-semibold text-brand-fg bg-brand hover:bg-brand-hover disabled:opacity-50 rounded-xl transition-colors whitespace-nowrap"
+              <>
+                {onToggleReservation && (
+                  <motion.button
+                    type="button"
+                    whileHover={{ scale: 1.008 }}
+                    whileTap={{ scale: 0.985 }}
+                    disabled={
+                      reservingSeat ||
+                      (!isReserved && (offer.status !== 'open' || offer.seats < 1))
+                    }
+                    onClick={async () => {
+                      setReservingSeat(true);
+                      try {
+                        const next = await onToggleReservation(offer, !isReserved);
+                        setIsReserved(next);
+                      } finally {
+                        setReservingSeat(false);
+                      }
+                    }}
+                    className={`flex-1 min-h-[52px] inline-flex items-center justify-center gap-2 px-5 py-3 text-sm sm:text-base font-semibold rounded-xl border transition-colors whitespace-nowrap disabled:opacity-50 ${
+                      isReserved
+                        ? 'bg-emerald-600/12 text-emerald-700 dark:text-emerald-300 border-emerald-600/35 hover:bg-emerald-600/20'
+                        : 'bg-ink text-bg border-ink hover:opacity-90'
+                    }`}
+                  >
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>
+                      {reservingSeat
+                        ? t.common.loading
+                        : isReserved
+                          ? locale === 'fr'
+                            ? 'Place réservée · Annuler'
+                            : 'Seat reserved · Cancel'
+                          : locale === 'fr'
+                            ? 'Réserver ma place (1 clic)'
+                            : 'Reserve 1 seat'}
+                    </span>
+                  </motion.button>
+                )}
+                <Tooltip
+                  className="flex-1 flex"
+                  content={
+                    locale === 'fr'
+                      ? 'Ouvrir le parcours complet de demande de place et message privé'
+                      : 'Start the guided seat request & private message flow'
+                  }
                 >
-                  <MessageSquare className="w-4 h-4 shrink-0" />
-                  <span>
-                    {t.offers.contactDriver} {offer.author.firstName}
-                  </span>
-                </motion.button>
-              </Tooltip>
+                  <motion.button
+                    type="button"
+                    whileHover={{ scale: 1.008 }}
+                    whileTap={{ scale: 0.985 }}
+                    onClick={() => onContact(offer)}
+                    disabled={offer.status !== 'open' && !isReserved}
+                    className="w-full min-h-[52px] inline-flex items-center justify-center gap-2.5 px-6 py-3 text-sm sm:text-base font-semibold text-brand-fg bg-brand hover:bg-brand-hover disabled:opacity-50 rounded-xl transition-colors whitespace-nowrap"
+                  >
+                    <MessageSquare className="w-4 h-4 shrink-0" />
+                    <span>
+                      {t.offers.contactDriver} {offer.author.firstName}
+                    </span>
+                  </motion.button>
+                </Tooltip>
+              </>
             ) : (
               <motion.button
                 type="button"

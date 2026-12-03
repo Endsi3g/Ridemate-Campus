@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
-import { db } from '../../../../src/db/index.ts';
+import { db, withDbRetry } from '../../../../src/db/index.ts';
 import { offers, schools, users } from '../../../../src/db/schema.ts';
 import { resolveAuthFromRequest } from '../../../../src/lib/auth-server.ts';
+import { getBlockedUserIdsFor } from '../../../../src/db/repository.ts';
 import {
   computeEffectiveOfferStatus,
   findMatchingSpotCoords,
@@ -16,26 +17,40 @@ import {
 export const dynamic = 'force-dynamic';
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const authUser = await resolveAuthFromRequest(req);
     const { id } = await context.params;
     const offerId = Number(id);
     if (!Number.isInteger(offerId) || offerId <= 0) {
       return NextResponse.json({ error: 'Invalid offer ID' }, { status: 400 });
     }
 
-    const rows = await db
-      .select({ offer: offers, author: users, school: schools })
-      .from(offers)
-      .innerJoin(users, eq(offers.authorId, users.id))
-      .leftJoin(schools, eq(users.schoolId, schools.id))
-      .where(eq(offers.id, offerId))
-      .limit(1);
+    const rows = await withDbRetry(() =>
+      db
+        .select({ offer: offers, author: users, school: schools })
+        .from(offers)
+        .innerJoin(users, eq(offers.authorId, users.id))
+        .leftJoin(schools, eq(users.schoolId, schools.id))
+        .where(eq(offers.id, offerId))
+        .limit(1)
+    );
 
-    if (rows.length === 0 || rows[0].offer.status === 'deleted') {
+    if (
+      rows.length === 0 ||
+      rows[0].offer.status === 'deleted' ||
+      rows[0].author.deletedAt
+    ) {
       return NextResponse.json({ error: 'Offer not found' }, { status: 404 });
+    }
+
+    if (authUser) {
+      const blockedSet = await getBlockedUserIdsFor(authUser.id);
+      if (blockedSet.has(rows[0].offer.authorId)) {
+        return NextResponse.json({ error: 'Offer not found' }, { status: 404 });
+      }
     }
 
     const { offer, author, school } = rows[0];
@@ -68,7 +83,10 @@ export async function GET(
         author: sanitizePublicUser({
           id: author.id,
           firstName: author.firstName,
-          schoolName: school?.name ?? 'Campus',
+          schoolName:
+            author.showSchoolOnProfile === false
+              ? 'CSSDA Vérifié'
+              : school?.name ?? 'Campus',
           emailVerified: author.emailVerified,
         }),
       },
@@ -98,11 +116,9 @@ export async function PATCH(
       return NextResponse.json({ error: 'Invalid offer ID' }, { status: 400 });
     }
 
-    const existingRows = await db
-      .select()
-      .from(offers)
-      .where(eq(offers.id, offerId))
-      .limit(1);
+    const existingRows = await withDbRetry(() =>
+      db.select().from(offers).where(eq(offers.id, offerId)).limit(1)
+    );
 
     if (existingRows.length === 0 || existingRows[0].status === 'deleted') {
       return NextResponse.json({ error: 'Offer not found' }, { status: 404 });
@@ -119,16 +135,31 @@ export async function PATCH(
     if (
       body.status &&
       (body.status === 'open' || body.status === 'full') &&
-      body.departure === undefined
+      body.departure === undefined &&
+      body.seats === undefined
     ) {
-      const [updated] = await db
-        .update(offers)
-        .set({ status: body.status })
-        .where(eq(offers.id, offerId))
-        .returning();
+      if (
+        body.status === 'open' &&
+        computeEffectiveOfferStatus('open', existing.departureTime) === 'expired'
+      ) {
+        return NextResponse.json(
+          { error: 'Cannot reopen an expired offer.' },
+          { status: 400 }
+        );
+      }
+      const [updated] = await withDbRetry(() =>
+        db
+          .update(offers)
+          .set({ status: body.status })
+          .where(eq(offers.id, offerId))
+          .returning()
+      );
       return NextResponse.json({
         offer: {
           ...updated,
+          ridePreferences: updated.ridePreferences
+            ? updated.ridePreferences.split(',').filter(Boolean)
+            : [],
           departureTime: updated.departureTime.toISOString(),
           createdAt: updated.createdAt.toISOString(),
         },
@@ -194,41 +225,43 @@ export async function PATCH(
     const fallbackDep = findMatchingSpotCoords(departure);
     const fallbackDest = findMatchingSpotCoords(destination);
 
-    const [updated] = await db
-      .update(offers)
-      .set({
-        departure,
-        destination,
-        departureLat:
-          typeof body.departureLat === 'number'
-            ? body.departureLat
-            : fallbackDep?.lat ?? existing.departureLat,
-        departureLng:
-          typeof body.departureLng === 'number'
-            ? body.departureLng
-            : fallbackDep?.lng ?? existing.departureLng,
-        destinationLat:
-          typeof body.destinationLat === 'number'
-            ? body.destinationLat
-            : fallbackDest?.lat ?? existing.destinationLat,
-        destinationLng:
-          typeof body.destinationLng === 'number'
-            ? body.destinationLng
-            : fallbackDest?.lng ?? existing.destinationLng,
-        departureTime: new Date(departureTime),
-        seats,
-        description,
-        vehicleModel,
-        vehicleColor,
-        photoUrl: photoCheck.sanitized,
-        ridePreferences,
-        status:
-          body.status === 'open' || body.status === 'full'
-            ? body.status
-            : existing.status,
-      })
-      .where(eq(offers.id, offerId))
-      .returning();
+    const [updated] = await withDbRetry(() =>
+      db
+        .update(offers)
+        .set({
+          departure,
+          destination,
+          departureLat:
+            typeof body.departureLat === 'number'
+              ? body.departureLat
+              : fallbackDep?.lat ?? existing.departureLat,
+          departureLng:
+            typeof body.departureLng === 'number'
+              ? body.departureLng
+              : fallbackDep?.lng ?? existing.departureLng,
+          destinationLat:
+            typeof body.destinationLat === 'number'
+              ? body.destinationLat
+              : fallbackDest?.lat ?? existing.destinationLat,
+          destinationLng:
+            typeof body.destinationLng === 'number'
+              ? body.destinationLng
+              : fallbackDest?.lng ?? existing.destinationLng,
+          departureTime: new Date(departureTime),
+          seats,
+          description,
+          vehicleModel,
+          vehicleColor,
+          photoUrl: photoCheck.sanitized,
+          ridePreferences,
+          status:
+            body.status === 'open' || body.status === 'full'
+              ? body.status
+              : existing.status,
+        })
+        .where(eq(offers.id, offerId))
+        .returning()
+    );
 
     return NextResponse.json({
       offer: {
@@ -265,13 +298,11 @@ export async function DELETE(
       return NextResponse.json({ error: 'Invalid offer ID' }, { status: 400 });
     }
 
-    const existingRows = await db
-      .select()
-      .from(offers)
-      .where(eq(offers.id, offerId))
-      .limit(1);
+    const existingRows = await withDbRetry(() =>
+      db.select().from(offers).where(eq(offers.id, offerId)).limit(1)
+    );
 
-    if (existingRows.length === 0) {
+    if (existingRows.length === 0 || existingRows[0].status === 'deleted') {
       return NextResponse.json({ error: 'Offer not found' }, { status: 404 });
     }
 
@@ -279,10 +310,12 @@ export async function DELETE(
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    await db
-      .update(offers)
-      .set({ status: 'deleted' })
-      .where(eq(offers.id, offerId));
+    await withDbRetry(() =>
+      db
+        .update(offers)
+        .set({ status: 'deleted' })
+        .where(eq(offers.id, offerId))
+    );
 
     return NextResponse.json({ deleted: true });
   } catch (error) {

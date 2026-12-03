@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
-import { db } from '../../../src/db/index.ts';
+import { db, withDbRetry } from '../../../src/db/index.ts';
 import { nurturingLeads } from '../../../src/db/schema.ts';
 import { resolveAuthFromRequest } from '../../../src/lib/auth-server.ts';
 import {
+  isAuthorizedSchoolEmail,
   isValidEmailAddress,
   normalizeEmail,
   type Locale,
@@ -122,11 +123,13 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    const existing = await db
-      .select()
-      .from(nurturingLeads)
-      .where(eq(nurturingLeads.email, normalizeEmail(user.schoolEmail)))
-      .limit(1);
+    const existing = await withDbRetry(() =>
+      db
+        .select()
+        .from(nurturingLeads)
+        .where(eq(nurturingLeads.email, normalizeEmail(user.schoolEmail)))
+        .limit(1)
+    );
 
     const lead = existing[0] ?? null;
     const school = lead?.schoolName || user.schoolName || '';
@@ -156,6 +159,17 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'invalid_email' }, { status: 400 });
     }
 
+    if (!isAuthorizedSchoolEmail(email).valid) {
+      return NextResponse.json(
+        {
+          error: 'cssda_email_required',
+          message:
+            'Seules les adresses courriel de la CSSDA (@ele.cssda.ca, @ele.gouv.qc.ca) sont acceptées.',
+        },
+        { status: 403 }
+      );
+    }
+
     const firstName =
       typeof body?.firstName === 'string'
         ? body.firstName.trim().slice(0, 60)
@@ -172,26 +186,28 @@ export async function POST(req: NextRequest) {
         : 'both';
     const locale: Locale = body?.locale === 'en' ? 'en' : 'fr';
 
-    const [lead] = await db
-      .insert(nurturingLeads)
-      .values({
-        email,
-        firstName,
-        schoolName,
-        commuteRole,
-        locale,
-        sequenceStep: 1,
-      })
-      .onConflictDoUpdate({
-        target: nurturingLeads.email,
-        set: {
-          firstName: firstName || undefined,
-          schoolName: schoolName || undefined,
+    const [lead] = await withDbRetry(() =>
+      db
+        .insert(nurturingLeads)
+        .values({
+          email,
+          firstName,
+          schoolName,
           commuteRole,
           locale,
-        },
-      })
-      .returning();
+          sequenceStep: 1,
+        })
+        .onConflictDoUpdate({
+          target: nurturingLeads.email,
+          set: {
+            firstName: firstName || undefined,
+            schoolName: schoolName || undefined,
+            commuteRole,
+            locale,
+          },
+        })
+        .returning()
+    );
 
     return NextResponse.json(
       {

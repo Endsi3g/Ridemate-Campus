@@ -23,7 +23,7 @@ import {
   UserPlus,
 } from 'lucide-react';
 import heroCampusImg from '../src/assets/images/campus_commute_hero_1795798770378.jpg';
-import type { Locale } from '../lib/ridemate-rules';
+import { localizeSchoolName, type Locale } from '../lib/ridemate-rules';
 import type { Translations } from '../lib/i18n';
 import { fetchRealRoadRoute } from '../lib/route-client';
 import { EDITORIAL_EASE } from '../lib/motion-presets';
@@ -965,7 +965,7 @@ export function AuthPanel({
                 />
                 <datalist id="ridemate-schools-datalist">
                   {schools.map((s) => (
-                    <option key={s.id} value={s.name} />
+                    <option key={s.id} value={localizeSchoolName(s.name, locale)} />
                   ))}
                 </datalist>
               </div>

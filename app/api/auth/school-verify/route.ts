@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
-import { db } from '../../../../src/db/index.ts';
+import { db, withDbRetry } from '../../../../src/db/index.ts';
 import { nurturingLeads, schools, users } from '../../../../src/db/schema.ts';
 import {
   getOrCreateDbUser,
@@ -8,11 +8,17 @@ import {
 } from '../../../../src/lib/auth-server.ts';
 import { ensureSeedData } from '../../../../src/db/repository.ts';
 import {
+  DEFAULT_ALLOWED_DOMAINS,
   generateVerificationCode,
   isAuthorizedSchoolEmail,
   isValidEmailAddress,
   normalizeEmail,
 } from '../../../../lib/ridemate-rules.ts';
+import {
+  rateLimitExceededResponse,
+  rateLimits,
+} from '../../../../src/lib/rate-limiter.ts';
+import { getRequestId, logger } from '../../../../src/lib/logger.ts';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,21 +29,22 @@ export async function POST(req: NextRequest) {
     const action = typeof body.action === 'string' ? body.action : '';
 
     if (action === 'pilot') {
-      const pilotEmail = 'alex.roy@umontreal.ca';
+      const pilotEmail = 'alex.roy@ele.cssda.ca';
       const pilotUid = 'pilot-student-alex';
-      const allSchools = await db.select().from(schools);
-      const udem = allSchools.find((s) =>
-        s.name.toLowerCase().includes('montréal')
-      );
+      const allSchools = await withDbRetry(() => db.select().from(schools));
+      const defaultSchool =
+        allSchools.find((s) => s.name.toLowerCase().includes('jean-baptiste')) ??
+        allSchools[0];
       const user = await getOrCreateDbUser({
         uid: pilotUid,
         email: pilotEmail,
         firstName: 'Alex',
-        schoolId: udem?.id ?? allSchools[0]?.id ?? null,
+        schoolId: defaultSchool?.id ?? null,
         authProvider: 'pilot',
         commuteRole: 'both',
         nurturingOptIn: true,
         emailVerified: true,
+        allowReactivateDeleted: true,
       });
       const token = signAppToken({ uid: user.uid, email: user.schoolEmail });
       return NextResponse.json({ token, user });
@@ -50,32 +57,32 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'invalid_email' }, { status: 400 });
     }
 
-    const allSchools = await db.select().from(schools);
-    const dynamicDomains = allSchools.flatMap((s) =>
-      s.emailDomains
-        .split(',')
-        .map((d) => d.trim().toLowerCase())
-        .filter(Boolean)
-    );
-    const domainCheck = isAuthorizedSchoolEmail(email, [
-      ...new Set([
-        ...dynamicDomains,
-        'umontreal.ca',
-        'polymtl.ca',
-        'hec.ca',
-        'concordia.ca',
-        'mcgill.ca',
-        'uqam.ca',
-        'ulaval.ca',
-        'etsmtl.net',
-        'usherbrooke.ca',
-        'cegepsl.qc.ca',
-      ]),
-    ]);
+    const domainCheck = isAuthorizedSchoolEmail(email, DEFAULT_ALLOWED_DOMAINS);
+    if (!domainCheck.valid) {
+      return NextResponse.json(
+        {
+          error: 'cssda_email_required',
+          message:
+            'Seules les adresses courriel de la CSSDA (@ele.cssda.ca, @ele.gouv.qc.ca) sont acceptées.',
+        },
+        { status: 403 }
+      );
+    }
+
+    const allSchools = await withDbRetry(() => db.select().from(schools));
 
     const uid = `school_${email}`;
 
     if (action === 'request') {
+      const otpLimit = rateLimits.otp(email);
+      if (!otpLimit.ok) {
+        logger.warn('OTP rate limit exceeded on /api/auth/school-verify', {
+          requestId: getRequestId(req),
+          email,
+        });
+        return rateLimitExceededResponse(otpLimit);
+      }
+
       const firstName =
         typeof body.firstName === 'string' ? body.firstName.trim() : '';
       const schoolId =
@@ -92,11 +99,9 @@ export async function POST(req: NextRequest) {
         typeof body.nurturingOptIn === 'boolean' ? body.nurturingOptIn : true;
       const locale = body.locale === 'en' ? 'en' : 'fr';
 
-      const existingByUid = await db
-        .select()
-        .from(users)
-        .where(eq(users.uid, uid))
-        .limit(1);
+      const existingByUid = await withDbRetry(() =>
+        db.select().from(users).where(eq(users.uid, uid)).limit(1)
+      );
 
       const resolvedFirstName =
         firstName ||
@@ -116,19 +121,22 @@ export async function POST(req: NextRequest) {
         commuteRole,
         nurturingOptIn,
         emailVerified: domainCheck.valid,
+        allowReactivateDeleted: true,
       });
 
-      await db
-        .update(users)
-        .set({
-          firstName: resolvedFirstName,
-          schoolId,
-          commuteRole,
-          nurturingOptIn,
-          verificationCode: code,
-          verificationExpiresAt: expiresAt,
-        })
-        .where(eq(users.uid, uid));
+      await withDbRetry(() =>
+        db
+          .update(users)
+          .set({
+            firstName: resolvedFirstName,
+            schoolId,
+            commuteRole,
+            nurturingOptIn,
+            verificationCode: code,
+            verificationExpiresAt: expiresAt,
+          })
+          .where(eq(users.uid, uid))
+      );
 
       if (nurturingOptIn) {
         const matchedSchool = allSchools.find((s) => s.id === schoolId);
@@ -157,17 +165,18 @@ export async function POST(req: NextRequest) {
         ok: true,
         codeSent: true,
         isCampusDomain: domainCheck.valid,
-        previewCode: code,
+        ...(process.env.NODE_ENV !== 'production' ||
+        process.env.ALLOW_DEV_OTP_PREVIEW === 'true'
+          ? { previewCode: code }
+          : {}),
       });
     }
 
-    if (action === 'confirm') {
+    if (action === 'confirm' || action === 'verify') {
       const code = typeof body.code === 'string' ? body.code.trim() : '';
-      const existing = await db
-        .select()
-        .from(users)
-        .where(eq(users.uid, uid))
-        .limit(1);
+      const existing = await withDbRetry(() =>
+        db.select().from(users).where(eq(users.uid, uid)).limit(1)
+      );
 
       if (existing.length === 0) {
         return NextResponse.json({ error: 'invalid_code' }, { status: 400 });
@@ -181,22 +190,46 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'invalid_code' }, { status: 400 });
       }
 
-      await db
-        .update(users)
-        .set({
-          emailVerified: true,
-          verificationCode: null,
-          verificationExpiresAt: null,
-        })
-        .where(eq(users.id, row.id));
+      const nextCommuteRole =
+        body.commuteRole === 'driver' ||
+        body.commuteRole === 'passenger' ||
+        body.commuteRole === 'both'
+          ? body.commuteRole
+          : row.commuteRole;
+      const nextSchoolId =
+        typeof body.schoolId === 'number' &&
+        allSchools.some((s) => s.id === body.schoolId)
+          ? body.schoolId
+          : row.schoolId;
+      const nextNurturingOptIn =
+        typeof body.nurturingOptIn === 'boolean'
+          ? body.nurturingOptIn
+          : row.nurturingOptIn;
+
+      await withDbRetry(() =>
+        db
+          .update(users)
+          .set({
+            emailVerified: true,
+            commuteRole: nextCommuteRole,
+            schoolId: nextSchoolId,
+            nurturingOptIn: nextNurturingOptIn,
+            verificationCode: null,
+            verificationExpiresAt: null,
+          })
+          .where(eq(users.id, row.id))
+      );
 
       const verifiedUser = await getOrCreateDbUser({
         uid: row.uid,
         email: row.schoolEmail,
         firstName: row.firstName,
-        schoolId: row.schoolId,
+        schoolId: nextSchoolId,
         authProvider: 'email',
+        commuteRole: nextCommuteRole as 'driver' | 'passenger' | 'both',
+        nurturingOptIn: nextNurturingOptIn,
         emailVerified: true,
+        allowReactivateDeleted: true,
       });
 
       const token = signAppToken({

@@ -1,9 +1,11 @@
 import { defineConfig } from 'drizzle-kit';
 import * as dotenv from 'dotenv';
 
+dotenv.config({ path: '.env.local' });
 dotenv.config();
 
 const sqlHost = process.env.SQL_HOST;
+const sqlPort = process.env.SQL_PORT ? Number(process.env.SQL_PORT) : 5432;
 const sqlDbName = process.env.SQL_DB_NAME;
 const user = process.env.SQL_ADMIN_USER;
 const password = process.env.SQL_ADMIN_PASSWORD;
@@ -28,6 +30,7 @@ export default defineConfig({
   schemaFilter: ['public'],
   dbCredentials: {
     host: sqlHost,
+    port: Number.isFinite(sqlPort) ? sqlPort : 5432,
     user,
     password,
     database: sqlDbName,

@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import * as schema from './schema.ts';
@@ -38,8 +39,10 @@ export function isTransientDbError(error: unknown): boolean {
 
 export const createPool = () => {
   if (!global._postgresPool) {
+    const parsedPort = process.env.SQL_PORT ? Number(process.env.SQL_PORT) : 5432;
     global._postgresPool = new Pool({
       host: process.env.SQL_HOST,
+      port: Number.isFinite(parsedPort) ? parsedPort : 5432,
       user: process.env.SQL_USER,
       password: process.env.SQL_PASSWORD,
       database: process.env.SQL_DB_NAME,
@@ -90,4 +93,22 @@ export async function withDbRetry<T>(
     }
   }
   throw lastError;
+}
+
+/**
+ * Verifies PostgreSQL readiness with retry support for scale-to-zero wakeups.
+ */
+export async function checkDbHealth(): Promise<boolean> {
+  await withDbRetry(() => db.execute(sql`SELECT 1`));
+  return true;
+}
+
+/**
+ * Closes the shared PostgreSQL pool cleanly (used in test teardown).
+ */
+export async function closePool(): Promise<void> {
+  if (global._postgresPool) {
+    await global._postgresPool.end();
+    global._postgresPool = undefined;
+  }
 }

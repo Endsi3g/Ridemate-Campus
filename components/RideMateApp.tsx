@@ -1339,6 +1339,10 @@ export function RideMateApp({
     schoolId: number;
     commuteRole: 'driver' | 'passenger' | 'both';
     nurturingOptIn: boolean;
+    showSchoolOnProfile?: boolean;
+    allowDirectMessages?: boolean;
+    sameSchoolOnly?: boolean;
+    hideAvatarPublicly?: boolean;
   }) => {
     const res = await fetch('/api/auth/me', {
       method: 'PATCH',
@@ -1348,7 +1352,72 @@ export function RideMateApp({
     if (res.ok) {
       const data = await res.json();
       setCurrentUser((prev) => ({ ...prev, ...data.user }));
+      await fetchPublicOffers();
     }
+  };
+
+  const handleExportUserData = async () => {
+    const res = await fetch('/api/auth/me/export', {
+      headers: authHeaders(),
+    });
+    if (!res.ok) return;
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'ridemate-mes-donnees.json';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleCheckReservation = async (offerId: number): Promise<boolean> => {
+    if (!currentUser) return false;
+    const res = await fetch(`/api/offers/${offerId}/reserve`, {
+      headers: authHeaders(),
+    });
+    if (!res.ok) return false;
+    const data = await res.json();
+    return Boolean(data.reserved);
+  };
+
+  const handleToggleReservation = async (
+    offer: RideOffer,
+    reserve: boolean
+  ): Promise<boolean> => {
+    if (!currentUser) return false;
+    const res = await fetch(`/api/offers/${offer.id}/reserve`, {
+      method: reserve ? 'POST' : 'DELETE',
+      headers: authHeaders(),
+      body: reserve ? JSON.stringify({ seats: 1 }) : undefined,
+    });
+    if (!res.ok) return !reserve;
+    const data = await res.json();
+    const nextSeats =
+      typeof data.seatsRemaining === 'number' ? data.seatsRemaining : offer.seats;
+    const nextStatus = (data.offerStatus as RideOffer['status']) ?? offer.status;
+
+    setSelectedOffer((prev) =>
+      prev && prev.id === offer.id
+        ? { ...prev, seats: nextSeats, status: nextStatus }
+        : prev
+    );
+    setPublicOffers((prev) =>
+      prev.map((o) =>
+        o.id === offer.id ? { ...o, seats: nextSeats, status: nextStatus } : o
+      )
+    );
+    showToast(
+      reserve
+        ? locale === 'fr'
+          ? 'Place confirmée sur ce trajet !'
+          : 'Seat confirmed on this ride!'
+        : locale === 'fr'
+          ? 'Réservation annulée et place libérée.'
+          : 'Reservation cancelled and seat released.'
+    );
+    return reserve;
   };
 
   const handleUpdateReportStatus = async (
@@ -2007,6 +2076,8 @@ export function RideMateApp({
                     onBlockDriver={handleBlockUser}
                     isFavorite={favoriteIds.includes(selectedOffer.id)}
                     onToggleFavorite={handleToggleFavorite}
+                    onCheckReservation={handleCheckReservation}
+                    onToggleReservation={handleToggleReservation}
                   />
                 )}
 
@@ -2153,6 +2224,7 @@ export function RideMateApp({
                     t={t}
                     onLocaleChange={handleLocaleChange}
                     onUpdateProfile={handleUpdateProfile}
+                    onExportData={handleExportUserData}
                     onUnblockUser={handleUnblockUser}
                     onUpdateReportStatus={handleUpdateReportStatus}
                     onDeleteAccount={handleDeleteAccount}

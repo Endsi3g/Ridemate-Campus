@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { asc, eq } from 'drizzle-orm';
-import { db } from '../../../../../src/db/index.ts';
+import { db, withDbRetry } from '../../../../../src/db/index.ts';
 import {
   conversations,
   messages,
@@ -9,6 +9,11 @@ import {
 } from '../../../../../src/db/schema.ts';
 import { resolveAuthFromRequest } from '../../../../../src/lib/auth-server.ts';
 import { getBlockedUserIdsFor } from '../../../../../src/db/repository.ts';
+import { getRequestId, logger } from '../../../../../src/lib/logger.ts';
+import {
+  createMessageSchema,
+  parseJsonBody,
+} from '../../../../../src/lib/validate.ts';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,15 +21,17 @@ async function loadConversationForParticipant(
   conversationId: number,
   userId: number
 ) {
-  const rows = await db
-    .select({
-      conversation: conversations,
-      offer: offers,
-    })
-    .from(conversations)
-    .innerJoin(offers, eq(conversations.offerId, offers.id))
-    .where(eq(conversations.id, conversationId))
-    .limit(1);
+  const rows = await withDbRetry(() =>
+    db
+      .select({
+        conversation: conversations,
+        offer: offers,
+      })
+      .from(conversations)
+      .innerJoin(offers, eq(conversations.offerId, offers.id))
+      .where(eq(conversations.id, conversationId))
+      .limit(1)
+  );
 
   if (rows.length === 0) return null;
   const { conversation, offer } = rows[0];
@@ -68,15 +75,17 @@ export async function GET(
     }
 
     const blockedSet = await getBlockedUserIdsFor(authUser.id);
-    const msgRows = await db
-      .select({
-        message: messages,
-        sender: users,
-      })
-      .from(messages)
-      .innerJoin(users, eq(messages.senderId, users.id))
-      .where(eq(messages.conversationId, conversationId))
-      .orderBy(asc(messages.sentAt));
+    const msgRows = await withDbRetry(() =>
+      db
+        .select({
+          message: messages,
+          sender: users,
+        })
+        .from(messages)
+        .innerJoin(users, eq(messages.senderId, users.id))
+        .where(eq(messages.conversationId, conversationId))
+        .orderBy(asc(messages.sentAt))
+    );
 
     return NextResponse.json({
       isBlocked: blockedSet.has(access.peerId),
@@ -91,7 +100,11 @@ export async function GET(
       })),
     });
   } catch (error) {
-    console.error('GET /api/conversations/[id]/messages error:', error);
+    logger.error('GET /api/conversations/[id]/messages error', {
+      requestId: getRequestId(req),
+      route: '/api/conversations/[id]/messages',
+      error,
+    });
     return NextResponse.json(
       { error: 'Unable to load messages.' },
       { status: 500 }
@@ -131,24 +144,21 @@ export async function POST(
       return NextResponse.json({ error: 'user_blocked' }, { status: 403 });
     }
 
-    const payload = await req.json();
-    const text = typeof payload.body === 'string' ? payload.body.trim() : '';
-    if (text.length < 1 || text.length > 1000) {
-      return NextResponse.json(
-        { error: 'Message must be between 1 and 1000 characters.' },
-        { status: 400 }
-      );
-    }
+    const parsed = await parseJsonBody(req, createMessageSchema);
+    if (!parsed.ok) return parsed.response;
+    const text = parsed.data.body;
 
-    const [created] = await db
-      .insert(messages)
-      .values({
-        conversationId,
-        senderId: authUser.id,
-        body: text,
-        emailNotified: true,
-      })
-      .returning();
+    const [created] = await withDbRetry(() =>
+      db
+        .insert(messages)
+        .values({
+          conversationId,
+          senderId: authUser.id,
+          body: text,
+          emailNotified: true,
+        })
+        .returning()
+    );
 
     return NextResponse.json(
       {
@@ -165,7 +175,11 @@ export async function POST(
       { status: 201 }
     );
   } catch (error) {
-    console.error('POST /api/conversations/[id]/messages error:', error);
+    logger.error('POST /api/conversations/[id]/messages error', {
+      requestId: getRequestId(req),
+      route: '/api/conversations/[id]/messages',
+      error,
+    });
     return NextResponse.json(
       { error: 'Unable to send message.' },
       { status: 500 }

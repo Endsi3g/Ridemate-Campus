@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { NextRequest } from 'next/server';
 import { eq } from 'drizzle-orm';
 import { getAdminAuth } from './firebase-admin.ts';
-import { db } from '../db/index.ts';
+import { db, withDbRetry } from '../db/index.ts';
 import { schools, users } from '../db/schema.ts';
 import {
   ADMIN_EMAILS,
@@ -14,7 +14,7 @@ const globalForAuth = globalThis as unknown as {
   __ridemateSessionSecret?: string;
 };
 
-function getSigningSecret(): string {
+export function getSigningSecret(): string {
   if (process.env.SESSION_SIGNING_SECRET) {
     return process.env.SESSION_SIGNING_SECRET;
   }
@@ -38,6 +38,10 @@ export interface AuthenticatedUser {
   avatarUrl: string | null;
   commuteRole: 'driver' | 'passenger' | 'both';
   nurturingOptIn: boolean;
+  showSchoolOnProfile: boolean;
+  allowDirectMessages: boolean;
+  sameSchoolOnly: boolean;
+  hideAvatarPublicly: boolean;
   emailVerified: boolean;
 }
 
@@ -94,121 +98,138 @@ export async function getOrCreateDbUser(params: {
   avatarUrl?: string | null;
   commuteRole?: 'driver' | 'passenger' | 'both';
   nurturingOptIn?: boolean;
+  allowReactivateDeleted?: boolean;
 }): Promise<AuthenticatedUser> {
-  const normalized = normalizeEmail(params.email);
-  const isAdmin = ADMIN_EMAILS.includes(normalized);
-  const domainCheck = isAuthorizedSchoolEmail(normalized);
+  return withDbRetry(async () => {
+    const normalized = normalizeEmail(params.email);
+    const isAdmin = ADMIN_EMAILS.includes(normalized);
+    const domainCheck = isAuthorizedSchoolEmail(normalized);
 
-  let defaultSchoolId = params.schoolId ?? null;
-  if (!defaultSchoolId) {
-    const allSchools = await db.select().from(schools);
-    if (allSchools.length > 0) {
-      const matched = allSchools.find((s) =>
-        s.emailDomains
-          .split(',')
-          .some(
-            (d) =>
-              d.trim() &&
-              domainCheck.domain?.endsWith(d.trim().toLowerCase())
-          )
-      );
-      defaultSchoolId = matched ? matched.id : allSchools[0].id;
+    let defaultSchoolId = params.schoolId ?? null;
+    if (!defaultSchoolId) {
+      const allSchools = await db.select().from(schools);
+      if (allSchools.length > 0) {
+        const matched = allSchools.find((s) =>
+          s.emailDomains
+            .split(',')
+            .some(
+              (d) =>
+                d.trim() &&
+                domainCheck.domain?.endsWith(d.trim().toLowerCase())
+            )
+        );
+        defaultSchoolId = matched ? matched.id : allSchools[0].id;
+      }
     }
-  }
 
-  const fallbackFirstName =
-    (params.firstName || '').trim() ||
-    normalized.split('@')[0].split('.')[0].replace(/[^a-zA-ZÀ-ÿ-]/g, '') ||
-    'Étudiant';
-  const formattedFirstName =
-    fallbackFirstName.charAt(0).toUpperCase() + fallbackFirstName.slice(1);
+    const fallbackFirstName =
+      (params.firstName || '').trim() ||
+      normalized.split('@')[0].split('.')[0].replace(/[^a-zA-ZÀ-ÿ-]/g, '') ||
+      'Étudiant';
+    const formattedFirstName =
+      fallbackFirstName.charAt(0).toUpperCase() + fallbackFirstName.slice(1);
 
-  const existing = await db
-    .select()
-    .from(users)
-    .where(eq(users.uid, params.uid))
-    .limit(1);
+    const existing = await db
+      .select()
+      .from(users)
+      .where(eq(users.uid, params.uid))
+      .limit(1);
 
-  if (existing.length > 0 && !existing[0].deletedAt) {
-    const userRow = existing[0];
-    const schoolRow = userRow.schoolId
+    if (existing.length > 0 && existing[0].deletedAt && !params.allowReactivateDeleted) {
+      throw new Error('ACCOUNT_DELETED');
+    }
+
+    if (existing.length > 0 && !existing[0].deletedAt) {
+      const userRow = existing[0];
+      const schoolRow = userRow.schoolId
+        ? (
+            await db
+              .select()
+              .from(schools)
+              .where(eq(schools.id, userRow.schoolId))
+              .limit(1)
+          )[0]
+        : null;
+
+      return {
+        id: userRow.id,
+        uid: userRow.uid,
+        schoolEmail: userRow.schoolEmail,
+        firstName: userRow.firstName,
+        schoolId: userRow.schoolId,
+        schoolName: schoolRow?.name ?? null,
+        role: userRow.role === 'admin' || isAdmin ? 'admin' : 'student',
+        authProvider:
+          (userRow.authProvider as AuthenticatedUser['authProvider']) || 'email',
+        avatarUrl: userRow.avatarUrl ?? null,
+        commuteRole:
+          (userRow.commuteRole as AuthenticatedUser['commuteRole']) || 'both',
+        nurturingOptIn: userRow.nurturingOptIn,
+        showSchoolOnProfile: userRow.showSchoolOnProfile,
+        allowDirectMessages: userRow.allowDirectMessages,
+        sameSchoolOnly: userRow.sameSchoolOnly,
+        hideAvatarPublicly: userRow.hideAvatarPublicly,
+        emailVerified: userRow.emailVerified,
+      };
+    }
+
+    const [upserted] = await db
+      .insert(users)
+      .values({
+        uid: params.uid,
+        schoolEmail: normalized,
+        firstName: formattedFirstName,
+        schoolId: defaultSchoolId,
+        role: isAdmin ? 'admin' : 'student',
+        authProvider: params.authProvider ?? 'email',
+        avatarUrl: params.avatarUrl ?? null,
+        commuteRole: params.commuteRole ?? 'both',
+        nurturingOptIn: params.nurturingOptIn ?? true,
+        emailVerified: params.emailVerified ?? domainCheck.valid,
+        deletedAt: null,
+      })
+      .onConflictDoUpdate({
+        target: users.uid,
+        set: {
+          schoolEmail: normalized,
+          firstName: formattedFirstName,
+          schoolId: defaultSchoolId,
+          deletedAt: null,
+        },
+      })
+      .returning();
+
+    const schoolRow = upserted.schoolId
       ? (
           await db
             .select()
             .from(schools)
-            .where(eq(schools.id, userRow.schoolId))
+            .where(eq(schools.id, upserted.schoolId))
             .limit(1)
         )[0]
       : null;
 
     return {
-      id: userRow.id,
-      uid: userRow.uid,
-      schoolEmail: userRow.schoolEmail,
-      firstName: userRow.firstName,
-      schoolId: userRow.schoolId,
+      id: upserted.id,
+      uid: upserted.uid,
+      schoolEmail: upserted.schoolEmail,
+      firstName: upserted.firstName,
+      schoolId: upserted.schoolId,
       schoolName: schoolRow?.name ?? null,
-      role: userRow.role === 'admin' || isAdmin ? 'admin' : 'student',
+      role: upserted.role === 'admin' || isAdmin ? 'admin' : 'student',
       authProvider:
-        (userRow.authProvider as AuthenticatedUser['authProvider']) || 'email',
-      avatarUrl: userRow.avatarUrl ?? null,
+        (upserted.authProvider as AuthenticatedUser['authProvider']) || 'email',
+      avatarUrl: upserted.avatarUrl ?? null,
       commuteRole:
-        (userRow.commuteRole as AuthenticatedUser['commuteRole']) || 'both',
-      nurturingOptIn: userRow.nurturingOptIn,
-      emailVerified: userRow.emailVerified,
+        (upserted.commuteRole as AuthenticatedUser['commuteRole']) || 'both',
+      nurturingOptIn: upserted.nurturingOptIn,
+      showSchoolOnProfile: upserted.showSchoolOnProfile,
+      allowDirectMessages: upserted.allowDirectMessages,
+      sameSchoolOnly: upserted.sameSchoolOnly,
+      hideAvatarPublicly: upserted.hideAvatarPublicly,
+      emailVerified: upserted.emailVerified,
     };
-  }
-
-  const [upserted] = await db
-    .insert(users)
-    .values({
-      uid: params.uid,
-      schoolEmail: normalized,
-      firstName: formattedFirstName,
-      schoolId: defaultSchoolId,
-      role: isAdmin ? 'admin' : 'student',
-      authProvider: params.authProvider ?? 'email',
-      avatarUrl: params.avatarUrl ?? null,
-      commuteRole: params.commuteRole ?? 'both',
-      nurturingOptIn: params.nurturingOptIn ?? true,
-      emailVerified: params.emailVerified ?? domainCheck.valid,
-      deletedAt: null,
-    })
-    .onConflictDoUpdate({
-      target: users.uid,
-      set: {
-        schoolEmail: normalized,
-        deletedAt: null,
-      },
-    })
-    .returning();
-
-  const schoolRow = upserted.schoolId
-    ? (
-        await db
-          .select()
-          .from(schools)
-          .where(eq(schools.id, upserted.schoolId))
-          .limit(1)
-      )[0]
-    : null;
-
-  return {
-    id: upserted.id,
-    uid: upserted.uid,
-    schoolEmail: upserted.schoolEmail,
-    firstName: upserted.firstName,
-    schoolId: upserted.schoolId,
-    schoolName: schoolRow?.name ?? null,
-    role: upserted.role === 'admin' || isAdmin ? 'admin' : 'student',
-    authProvider:
-      (upserted.authProvider as AuthenticatedUser['authProvider']) || 'email',
-    avatarUrl: upserted.avatarUrl ?? null,
-    commuteRole:
-      (upserted.commuteRole as AuthenticatedUser['commuteRole']) || 'both',
-    nurturingOptIn: upserted.nurturingOptIn,
-    emailVerified: upserted.emailVerified,
-  };
+  });
 }
 
 export async function resolveAuthFromRequest(
@@ -225,12 +246,17 @@ export async function resolveAuthFromRequest(
   if (token.startsWith('rm_')) {
     const verified = verifyAppToken(token);
     if (!verified) return null;
+    if (!isAuthorizedSchoolEmail(verified.email).valid) return null;
     try {
       return await getOrCreateDbUser({
         uid: verified.uid,
         email: verified.email,
+        allowReactivateDeleted: false,
       });
     } catch (err) {
+      if (err instanceof Error && err.message === 'ACCOUNT_DELETED') {
+        return null;
+      }
       console.error('Failed to resolve app session user:', err);
       return null;
     }
@@ -239,9 +265,12 @@ export async function resolveAuthFromRequest(
   // 2. Verify Firebase Auth ID Token (Google or Apple Sign-In) via Firebase Admin SDK
   try {
     const decoded = await getAdminAuth().verifyIdToken(token);
-    const email = decoded.email || `${decoded.uid}@student.ridemate.campus`;
-    const firstName = decoded.name ? decoded.name.split(' ')[0] : undefined;
+    const email = decoded.email || '';
     const domainCheck = isAuthorizedSchoolEmail(email);
+    if (!email || !domainCheck.valid) {
+      return null;
+    }
+    const firstName = decoded.name ? decoded.name.split(' ')[0] : undefined;
     const signInProvider = decoded.firebase?.sign_in_provider ?? '';
     const authProvider: AuthenticatedUser['authProvider'] =
       signInProvider.includes('apple')
@@ -256,8 +285,12 @@ export async function resolveAuthFromRequest(
       authProvider,
       avatarUrl: typeof decoded.picture === 'string' ? decoded.picture : null,
       emailVerified: domainCheck.valid || Boolean(decoded.email_verified),
+      allowReactivateDeleted: false,
     });
   } catch (err) {
+    if (err instanceof Error && err.message === 'ACCOUNT_DELETED') {
+      return null;
+    }
     console.error('Firebase token verification failed:', err);
     return null;
   }

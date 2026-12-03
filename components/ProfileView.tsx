@@ -4,6 +4,8 @@ import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import {
   CheckCircle2,
+  Download,
+  Lock,
   LogIn,
   LogOut,
   Mail,
@@ -14,7 +16,10 @@ import {
   UserCheck,
   UserPlus,
 } from 'lucide-react';
-import type { Locale } from '../lib/ridemate-rules';
+import {
+  localizeSchoolName,
+  type Locale,
+} from '../lib/ridemate-rules';
 import type { Translations } from '../lib/i18n';
 import type {
   AdminReportItem,
@@ -22,6 +27,7 @@ import type {
   SchoolItem,
   UserProfile,
 } from './types';
+import { SchoolCategoryPicker } from './SchoolCategoryPicker';
 
 export function ProfileView({
   user,
@@ -32,6 +38,7 @@ export function ProfileView({
   t,
   onLocaleChange,
   onUpdateProfile,
+  onExportData,
   onUnblockUser,
   onUpdateReportStatus,
   onDeleteAccount,
@@ -51,7 +58,12 @@ export function ProfileView({
     schoolId: number;
     commuteRole: 'driver' | 'passenger' | 'both';
     nurturingOptIn: boolean;
+    showSchoolOnProfile: boolean;
+    allowDirectMessages: boolean;
+    sameSchoolOnly: boolean;
+    hideAvatarPublicly: boolean;
   }) => Promise<void>;
+  onExportData?: () => Promise<void>;
   onUnblockUser: (blockedId: number) => Promise<void>;
   onUpdateReportStatus: (
     id: number,
@@ -76,8 +88,21 @@ export function ProfileView({
   const [nurturingOptIn, setNurturingOptIn] = useState<boolean>(
     user?.nurturingOptIn ?? true
   );
+  const [showSchoolOnProfile, setShowSchoolOnProfile] = useState<boolean>(
+    user?.showSchoolOnProfile ?? true
+  );
+  const [allowDirectMessages, setAllowDirectMessages] = useState<boolean>(
+    user?.allowDirectMessages ?? true
+  );
+  const [sameSchoolOnly, setSameSchoolOnly] = useState<boolean>(
+    user?.sameSchoolOnly ?? false
+  );
+  const [hideAvatarPublicly, setHideAvatarPublicly] = useState<boolean>(
+    user?.hideAvatarPublicly ?? false
+  );
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -96,6 +121,10 @@ export function ProfileView({
         schoolId,
         commuteRole,
         nurturingOptIn,
+        showSchoolOnProfile,
+        allowDirectMessages,
+        sameSchoolOnly,
+        hideAvatarPublicly,
       });
       setSavedNotice(true);
       setTimeout(() => setSavedNotice(false), 3000);
@@ -277,18 +306,14 @@ export function ProfileView({
             >
               {t.profile.schoolLabel}
             </label>
-            <select
+            <SchoolCategoryPicker
               id="profile-school"
-              value={schoolId}
-              onChange={(e) => setSchoolId(Number(e.target.value))}
-              className="w-full min-h-[44px] px-3.5 py-2 text-sm rounded-xl border border-border bg-bg text-ink focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
-            >
-              {schools.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
+              schools={schools}
+              selectedSchoolId={schoolId}
+              locale={locale}
+              collapsible
+              onSelectSchool={(id) => setSchoolId(id)}
+            />
           </div>
         </div>
 
@@ -304,7 +329,7 @@ export function ProfileView({
               id="profile-email"
               type="email"
               readOnly
-              value={user?.schoolEmail ?? 'alex.pilote@umontreal.ca'}
+              value={user?.schoolEmail ?? 'alex.roy@ele.cssda.ca'}
               className="w-full min-h-[44px] px-3.5 py-2 text-sm rounded-xl border border-border bg-surface-muted/70 text-ink-soft"
             />
           </div>
@@ -386,6 +411,130 @@ export function ProfileView({
           </span>
         </label>
 
+        {/* Privacy Controls (Law 25) */}
+        <div className="pt-2 space-y-3 border-t border-border">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Lock className="w-4 h-4 text-brand" />
+              <h3 className="font-display text-base font-semibold text-ink">
+                {locale === 'fr'
+                  ? 'Paramètres de confidentialité (Loi 25)'
+                  : 'Privacy Settings (Quebec Law 25)'}
+              </h3>
+            </div>
+            {onExportData && user && (
+              <button
+                type="button"
+                disabled={exporting}
+                onClick={async () => {
+                  setExporting(true);
+                  try {
+                    await onExportData();
+                  } finally {
+                    setExporting(false);
+                  }
+                }}
+                className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-ink bg-surface-muted hover:bg-border/50 border border-border rounded-lg inline-flex items-center gap-1.5 transition-colors"
+              >
+                <Download className="w-3.5 h-3.5 text-brand" />
+                <span>
+                  {exporting
+                    ? t.common.loading
+                    : locale === 'fr'
+                      ? 'Exporter mes données (JSON)'
+                      : 'Export my data (JSON)'}
+                </span>
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <label className="flex items-start gap-3 p-3 rounded-xl bg-surface-muted/50 border border-border cursor-pointer">
+              <input
+                type="checkbox"
+                checked={showSchoolOnProfile}
+                onChange={(e) => setShowSchoolOnProfile(e.target.checked)}
+                className="mt-0.5 h-4 w-4 accent-[var(--primary)]"
+              />
+              <div>
+                <p className="text-xs font-semibold text-ink">
+                  {locale === 'fr'
+                    ? 'Afficher mon établissement'
+                    : 'Show my school publicly'}
+                </p>
+                <p className="text-[11px] text-ink-soft leading-snug mt-0.5">
+                  {locale === 'fr'
+                    ? 'Sinon, seul « CSSDA Vérifié » apparaît sur vos trajets.'
+                    : 'Otherwise only “CSSDA Verified” is displayed.'}
+                </p>
+              </div>
+            </label>
+
+            <label className="flex items-start gap-3 p-3 rounded-xl bg-surface-muted/50 border border-border cursor-pointer">
+              <input
+                type="checkbox"
+                checked={allowDirectMessages}
+                onChange={(e) => setAllowDirectMessages(e.target.checked)}
+                className="mt-0.5 h-4 w-4 accent-[var(--primary)]"
+              />
+              <div>
+                <p className="text-xs font-semibold text-ink">
+                  {locale === 'fr'
+                    ? 'Autoriser les nouveaux messages'
+                    : 'Allow new direct messages'}
+                </p>
+                <p className="text-[11px] text-ink-soft leading-snug mt-0.5">
+                  {locale === 'fr'
+                    ? 'Désactivez pour suspendre toute nouvelle demande de trajet.'
+                    : 'Turn off to pause incoming ride message threads.'}
+                </p>
+              </div>
+            </label>
+
+            <label className="flex items-start gap-3 p-3 rounded-xl bg-surface-muted/50 border border-border cursor-pointer">
+              <input
+                type="checkbox"
+                checked={sameSchoolOnly}
+                onChange={(e) => setSameSchoolOnly(e.target.checked)}
+                className="mt-0.5 h-4 w-4 accent-[var(--primary)]"
+              />
+              <div>
+                <p className="text-xs font-semibold text-ink">
+                  {locale === 'fr'
+                    ? 'Mon établissement seulement'
+                    : 'Same school only'}
+                </p>
+                <p className="text-[11px] text-ink-soft leading-snug mt-0.5">
+                  {locale === 'fr'
+                    ? 'Limite la visibilité de vos offres aux membres de votre école.'
+                    : 'Restricts visibility of your offers to peers at your school.'}
+                </p>
+              </div>
+            </label>
+
+            <label className="flex items-start gap-3 p-3 rounded-xl bg-surface-muted/50 border border-border cursor-pointer">
+              <input
+                type="checkbox"
+                checked={hideAvatarPublicly}
+                onChange={(e) => setHideAvatarPublicly(e.target.checked)}
+                className="mt-0.5 h-4 w-4 accent-[var(--primary)]"
+              />
+              <div>
+                <p className="text-xs font-semibold text-ink">
+                  {locale === 'fr'
+                    ? 'Masquer ma photo publiquement'
+                    : 'Hide avatar publicly'}
+                </p>
+                <p className="text-[11px] text-ink-soft leading-snug mt-0.5">
+                  {locale === 'fr'
+                    ? 'Affiche uniquement votre initiale sur les annonces.'
+                    : 'Displays only your anonymous initial on listings.'}
+                </p>
+              </div>
+            </label>
+          </div>
+        </div>
+
         <div className="flex items-center justify-between gap-3 pt-2">
           <div>
             {savedNotice && (
@@ -466,7 +615,11 @@ export function ProfileView({
                     <p className="text-sm font-medium text-ink">
                       {b.firstName}
                     </p>
-                    <p className="text-xs text-ink-soft">{b.schoolName}</p>
+                    <p className="text-xs text-ink-soft">
+                      {b.schoolName
+                        ? localizeSchoolName(b.schoolName, locale)
+                        : b.schoolName}
+                    </p>
                   </div>
                   <button
                     type="button"

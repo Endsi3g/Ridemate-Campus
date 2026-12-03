@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { and, eq } from 'drizzle-orm';
-import { db } from '../../../src/db/index.ts';
+import { db, withDbRetry } from '../../../src/db/index.ts';
 import { favorites, offers } from '../../../src/db/schema.ts';
 import { resolveAuthFromRequest } from '../../../src/lib/auth-server.ts';
 import {
@@ -44,11 +44,17 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Invalid offerId' }, { status: 400 });
     }
 
-    const offerRows = await db
-      .select({ id: offers.id, authorId: offers.authorId, status: offers.status })
-      .from(offers)
-      .where(eq(offers.id, offerId))
-      .limit(1);
+    const offerRows = await withDbRetry(() =>
+      db
+        .select({
+          id: offers.id,
+          authorId: offers.authorId,
+          status: offers.status,
+        })
+        .from(offers)
+        .where(eq(offers.id, offerId))
+        .limit(1)
+    );
 
     if (offerRows.length === 0 || offerRows[0].status === 'deleted') {
       return NextResponse.json({ error: 'Offer not found' }, { status: 404 });
@@ -59,13 +65,43 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    await db
-      .insert(favorites)
-      .values({
-        userId: authUser.id,
-        offerId,
-      })
-      .onConflictDoNothing();
+    if (body?.action === 'toggle') {
+      const existing = await withDbRetry(() =>
+        db
+          .select({ id: favorites.id })
+          .from(favorites)
+          .where(
+            and(
+              eq(favorites.userId, authUser.id),
+              eq(favorites.offerId, offerId)
+            )
+          )
+          .limit(1)
+      );
+      if (existing.length > 0) {
+        await withDbRetry(() =>
+          db
+            .delete(favorites)
+            .where(
+              and(
+                eq(favorites.userId, authUser.id),
+                eq(favorites.offerId, offerId)
+              )
+            )
+        );
+        return NextResponse.json({ saved: false, offerId });
+      }
+    }
+
+    await withDbRetry(() =>
+      db
+        .insert(favorites)
+        .values({
+          userId: authUser.id,
+          offerId,
+        })
+        .onConflictDoNothing()
+    );
 
     return NextResponse.json({ saved: true, offerId }, { status: 201 });
   } catch (error) {
@@ -90,11 +126,13 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ error: 'Invalid offerId' }, { status: 400 });
     }
 
-    await db
-      .delete(favorites)
-      .where(
-        and(eq(favorites.userId, authUser.id), eq(favorites.offerId, offerId))
-      );
+    await withDbRetry(() =>
+      db
+        .delete(favorites)
+        .where(
+          and(eq(favorites.userId, authUser.id), eq(favorites.offerId, offerId))
+        )
+    );
 
     return NextResponse.json({ saved: false, offerId });
   } catch (error) {

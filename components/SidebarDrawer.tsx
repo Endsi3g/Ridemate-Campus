@@ -23,7 +23,7 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
-import type { Locale } from '../lib/ridemate-rules';
+import { localizeSchoolName, type Locale } from '../lib/ridemate-rules';
 import type { Translations } from '../lib/i18n';
 import type { AppView, UserProfile } from './types';
 
@@ -332,7 +332,7 @@ export function SidebarDrawer({
                       )}
                     </div>
                     <p className="text-xs text-stone-600 truncate">
-                      {currentUser.schoolName ?? 'Campus'}
+                      {localizeSchoolName(currentUser.schoolName ?? 'Campus', locale)}
                     </p>
                     <p className="text-xs text-stone-500 truncate">
                       {currentUser.schoolEmail}

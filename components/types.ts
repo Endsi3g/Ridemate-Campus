@@ -26,6 +26,10 @@ export interface UserProfile {
   avatarUrl?: string | null;
   commuteRole?: 'driver' | 'passenger' | 'both';
   nurturingOptIn?: boolean;
+  showSchoolOnProfile?: boolean;
+  allowDirectMessages?: boolean;
+  sameSchoolOnly?: boolean;
+  hideAvatarPublicly?: boolean;
   emailVerified: boolean;
   vehicleModel?: string;
   vehicleColor?: string;

@@ -8,8 +8,10 @@ import {
   computeHaversineKm,
   estimateDrivingMinutes,
   filterAndSortPublicOffers,
+  groupSchoolsByCategory,
   isAuthorizedSchoolEmail,
   isValidEmailAddress,
+  localizeSchoolName,
   sanitizePublicUser,
   sanitizeRidePreferences,
   sortFavoriteOffers,
@@ -27,10 +29,12 @@ import {
   getAdaptiveOnboardingSteps,
 } from './motion-presets';
 
-test('F1: authorizes allowed school domains and rejects public consumer domains', () => {
-  assert.equal(isAuthorizedSchoolEmail('camille.tremblay@umontreal.ca').valid, true);
-  assert.equal(isAuthorizedSchoolEmail('alex@polymtl.ca').valid, true);
-  assert.equal(isAuthorizedSchoolEmail('student@sub.mcgill.ca').valid, true);
+test('F1: authorizes allowed CSSDA domains and rejects consumer or non-CSSDA domains', () => {
+  assert.equal(isAuthorizedSchoolEmail('alex.roy@ele.cssda.ca').valid, true);
+  assert.equal(isAuthorizedSchoolEmail('nadia.bouchard@ele.gouv.qc.ca').valid, true);
+  assert.equal(isAuthorizedSchoolEmail('direction@cssda.gouv.qc.ca').valid, true);
+  assert.equal(isAuthorizedSchoolEmail('camille.tremblay@umontreal.ca').valid, false);
+  assert.equal(isAuthorizedSchoolEmail('alex@polymtl.ca').valid, false);
   assert.equal(isAuthorizedSchoolEmail('stranger@gmail.com').valid, false);
   assert.equal(isAuthorizedSchoolEmail('not-an-email').valid, false);
   assert.equal(isAuthorizedSchoolEmail('kbelceus776@gmail.com').isAdminOverride, true);
@@ -372,6 +376,49 @@ test('Safety report case reference formatter outputs deterministic monospace IDs
 
   const msgRef = formatSafetyCaseReference('message', 9, 9876543210);
   assert.equal(msgRef, 'RM-MSG-9-6543');
+});
+
+test('groupSchoolsByCategory groups CSSDA institutions into secondary, cfp, and cea categories', () => {
+  const groups = groupSchoolsByCategory(
+    [
+      { id: 1, name: "Centre l'Avenir (CEA)", institutionType: 'cea' },
+      { id: 2, name: 'CFP des Moulins', institutionType: 'cfp' },
+      { id: 3, name: 'École secondaire Armand-Corbeil', institutionType: 'secondary' },
+      { id: 4, name: 'École secondaire Jean-Baptiste-Meilleur', institutionType: 'secondary' },
+    ],
+    'fr'
+  );
+
+  assert.equal(groups.length, 3);
+  assert.equal(groups[0].key, 'secondary');
+  assert.equal(groups[0].schools.length, 2);
+  assert.equal(groups[1].key, 'cfp');
+  assert.equal(groups[1].schools.length, 1);
+  assert.equal(groups[2].key, 'cea');
+  assert.equal(groups[2].schools.length, 1);
+});
+
+test('localizeSchoolName formats secondary schools, CFP and CEA in English when locale is en', () => {
+  assert.equal(
+    localizeSchoolName('École secondaire Armand-Corbeil', 'fr'),
+    'École secondaire Armand-Corbeil'
+  );
+  assert.equal(
+    localizeSchoolName('École secondaire Armand-Corbeil', 'en'),
+    'Armand-Corbeil Secondary School'
+  );
+  assert.equal(
+    localizeSchoolName('CFP des Moulins', 'en'),
+    'Des Moulins Vocational Training Center (CFP)'
+  );
+  assert.equal(
+    localizeSchoolName('CFP des Moulins — Édifice des Industries', 'en'),
+    'Des Moulins Vocational Training Center (CFP) — Industries Building'
+  );
+  assert.equal(
+    localizeSchoolName("Centre l'Avenir (CEA)", 'en'),
+    "L'Avenir Adult Education Center (CEA)"
+  );
 });
 
 

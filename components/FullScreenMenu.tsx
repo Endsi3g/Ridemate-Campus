@@ -26,7 +26,7 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
-import type { Locale } from '../lib/ridemate-rules';
+import { localizeSchoolName, type Locale } from '../lib/ridemate-rules';
 import type { Translations } from '../lib/i18n';
 import { EDITORIAL_EASE, EDITORIAL_SPRING } from '../lib/motion-presets';
 import type { AppView, ThemeMode, UserProfile } from './types';
@@ -716,7 +716,7 @@ export function FullScreenMenu({
                     )}
                   </p>
                   <p className="text-xs text-ink-soft">
-                    {currentUser.schoolName ?? 'Campus'} · {currentUser.schoolEmail}
+                    {localizeSchoolName(currentUser.schoolName ?? 'Campus', locale)} · {currentUser.schoolEmail}
                   </p>
                 </div>
               </div>

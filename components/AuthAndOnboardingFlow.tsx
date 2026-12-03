@@ -5,26 +5,23 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
   ArrowRight,
-  Building2,
   Camera,
   Car,
   Check,
   CheckCircle2,
   Compass,
-  GraduationCap,
   Mail,
   Map as MapIcon,
-  MapPin,
   Minus,
   Plus,
   PlusCircle,
-  Search,
   ShieldCheck,
   Sparkles,
   Users,
 } from 'lucide-react';
 import {
   RIDE_PREFERENCE_KEYS,
+  localizeSchoolName,
   type Locale,
 } from '../lib/ridemate-rules';
 import type { Translations } from '../lib/i18n';
@@ -34,18 +31,8 @@ import {
   getAdaptiveOnboardingSteps,
   type OnboardingStepId,
 } from '../lib/motion-presets';
+import { SchoolCategoryPicker } from './SchoolCategoryPicker';
 import type { SchoolItem, UserProfile } from './types';
-import { AppleLogo, GoogleLogo, GoogleMapsLogo } from './BrandLogos';
-
-interface VerifiedCandidate {
-  placeId: string;
-  name: string;
-  formattedAddress: string;
-  lat: number;
-  lng: number;
-  institutionType: string;
-  verifiedByGoogle: boolean;
-}
 
 const PREF_LABELS: Record<Locale, Record<string, string>> = {
   fr: {
@@ -89,8 +76,8 @@ export function AuthFlowView({
   authLoading,
   authError,
   onBack,
-  onGoogleSignIn,
-  onAppleSignIn,
+  onGoogleSignIn: _onGoogleSignIn,
+  onAppleSignIn: _onAppleSignIn,
   onSchoolAuthSuccess,
   onPilotSignIn,
 }: {
@@ -158,9 +145,13 @@ export function AuthFlowView({
       const data = await res.json();
       if (!res.ok) {
         setLocalError(
-          locale === 'fr'
-            ? 'Veuillez entrer une adresse courriel valide.'
-            : 'Please enter a valid email address.'
+          data.error === 'cssda_email_required'
+            ? locale === 'fr'
+              ? 'Seules les adresses courriel de la CSSDA (@ele.cssda.ca, @ele.gouv.qc.ca) sont acceptées.'
+              : 'Only CSSDA email addresses (@ele.cssda.ca, @ele.gouv.qc.ca) are accepted.'
+            : locale === 'fr'
+              ? 'Veuillez entrer une adresse courriel valide.'
+              : 'Please enter a valid email address.'
         );
         return;
       }
@@ -264,27 +255,27 @@ export function AuthFlowView({
               {(isSignup
                 ? locale === 'fr'
                   ? [
-                      '1. Créez votre accès (Google, Apple, courriel ou pilote)',
+                      '1. Vérifiez votre courriel CSSDA (@ele.cssda.ca ou @ele.gouv.qc.ca)',
                       '2. Choisissez votre rôle (Passager, Conducteur ou Les deux)',
-                      '3. Sélectionnez ou ajoutez votre école vérifiée sur Google',
+                      '3. Sélectionnez votre école CSSDA (Secondaire, CFP ou CEA)',
                       '4. Personnalisez votre véhicule (si conducteur) et votre profil',
                     ]
                   : [
-                      '1. Create your access (Google, Apple, email, or pilot)',
+                      '1. Verify your CSSDA email (@ele.cssda.ca or @ele.gouv.qc.ca)',
                       '2. Pick your role (Passenger, Driver, or Both)',
-                      '3. Select or add your Google-verified school or center',
+                      '3. Select your CSSDA school (High School, CFP, or CEA)',
                       '4. Customize your vehicle (if driving) and student profile',
                     ]
                 : locale === 'fr'
                   ? [
                       '• Zéro frais et aucun paiement intégré',
                       '• Messagerie privée sans exposer votre numéro',
-                      '• Vérification instantanée pour les courriels scolaires',
+                      '• Accès réservé aux courriels CSSDA (@ele.cssda.ca, @ele.gouv.qc.ca)',
                     ]
                   : [
                       '• Zero fees and no in-app payments',
                       '• Private chat without exposing phone or email',
-                      '• Automatic campus verification for school emails',
+                      '• Restricted to CSSDA emails (@ele.cssda.ca, @ele.gouv.qc.ca)',
                     ]
               ).map((line) => (
                 <li key={line} className="leading-snug">
@@ -342,67 +333,11 @@ export function AuthFlowView({
               transition={{ duration: 0.2, ease: EDITORIAL_EASE }}
               className="space-y-5"
             >
-              {/* Google & Apple Buttons */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <motion.button
-                  type="button"
-                  whileHover={{ y: -1 }}
-                  whileTap={{ scale: 0.98 }}
-                  disabled={authLoading}
-                  onClick={() =>
-                    void onGoogleSignIn(
-                      {
-                        commuteRole: 'both',
-                        schoolId: selectedSchoolId,
-                        nurturingOptIn: true,
-                      },
-                      isSignup
-                    )
-                  }
-                  className="min-h-[48px] px-4 py-2.5 text-sm font-semibold text-ink bg-bg border border-border hover:border-brand rounded-xl flex items-center justify-center gap-2.5 transition-colors"
-                >
-                  <GoogleLogo className="w-4 h-4 shrink-0" />
-                  <span>
-                    {locale === 'fr'
-                      ? 'Continuer avec Google'
-                      : 'Continue with Google'}
-                  </span>
-                </motion.button>
-
-                <motion.button
-                  type="button"
-                  whileHover={{ y: -1 }}
-                  whileTap={{ scale: 0.98 }}
-                  disabled={authLoading}
-                  onClick={() =>
-                    void onAppleSignIn(
-                      {
-                        commuteRole: 'both',
-                        schoolId: selectedSchoolId,
-                        nurturingOptIn: true,
-                      },
-                      isSignup
-                    )
-                  }
-                  className="min-h-[48px] px-4 py-2.5 text-sm font-semibold text-bg bg-ink hover:opacity-90 rounded-xl flex items-center justify-center gap-2.5 transition-opacity"
-                >
-                  <AppleLogo className="w-4 h-4 shrink-0" />
-                  <span>
-                    {locale === 'fr'
-                      ? 'Continuer avec Apple'
-                      : 'Continue with Apple'}
-                  </span>
-                </motion.button>
-              </div>
-
-              <div className="relative flex items-center justify-center">
-                <span className="w-full border-t border-border" />
-                <span className="bg-surface px-3 text-xs text-ink-soft whitespace-nowrap">
-                  {locale === 'fr'
-                    ? 'ou avec votre adresse courriel (scolaire ou personnelle)'
-                    : 'or with your email address (school or personal)'}
-                </span>
-                <span className="w-full border-t border-border" />
+              {/* CSSDA Email Authentication */}
+              <div className="text-xs font-medium text-ink-soft">
+                {locale === 'fr'
+                  ? 'Connexion avec votre courriel CSSDA (@ele.cssda.ca ou @ele.gouv.qc.ca)'
+                  : 'Sign in with your CSSDA email (@ele.cssda.ca or @ele.gouv.qc.ca)'}
               </div>
 
               {emailStep === 'request' ? (
@@ -452,20 +387,14 @@ export function AuthFlowView({
                       >
                         {t.auth.schoolLabel}
                       </label>
-                      <select
+                      <SchoolCategoryPicker
                         id="auth-page-school"
-                        value={selectedSchoolId}
-                        onChange={(e) =>
-                          setSelectedSchoolId(Number(e.target.value))
-                        }
-                        className="w-full min-h-[46px] px-3.5 py-2 text-sm rounded-xl border border-border bg-bg text-ink focus:border-brand focus:outline-none"
-                      >
-                        {schools.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.name}
-                          </option>
-                        ))}
-                      </select>
+                        schools={schools}
+                        selectedSchoolId={selectedSchoolId}
+                        locale={locale}
+                        collapsible
+                        onSelectSchool={(id) => setSelectedSchoolId(id)}
+                      />
                     </div>
                   )}
 
@@ -606,7 +535,7 @@ export function OnboardingFlowView({
   schools,
   locale,
   t,
-  onSchoolAdded,
+  onSchoolAdded: _onSchoolAdded,
   onComplete,
   onSkipToOffers,
 }: {
@@ -614,7 +543,7 @@ export function OnboardingFlowView({
   schools: SchoolItem[];
   locale: Locale;
   t: Translations;
-  onSchoolAdded: (school: SchoolItem) => void;
+  onSchoolAdded?: (school: SchoolItem) => void;
   onComplete: (
     payload: OnboardingResultPayload,
     nextAction: 'offers' | 'planner' | 'publish'
@@ -630,23 +559,6 @@ export function OnboardingFlowView({
   const [selectedSchoolId, setSelectedSchoolId] = useState<number>(
     currentUser.schoolId ?? schools[0]?.id ?? 1
   );
-  const [otherSchoolMode, setOtherSchoolMode] = useState(false);
-
-  // Google Places verification for custom school / training center
-  const [schoolQuery, setSchoolQuery] = useState('');
-  const [schoolCity, setSchoolCity] = useState('Montréal, QC');
-  const [searchingSchool, setSearchingSchool] = useState(false);
-  const [schoolCandidates, setSchoolCandidates] = useState<VerifiedCandidate[]>(
-    []
-  );
-  const [schoolSearchDone, setSchoolSearchDone] = useState(false);
-  const [schoolSearchError, setSchoolSearchError] = useState<string | null>(
-    null
-  );
-  const [registeringSchool, setRegisteringSchool] = useState(false);
-  const [registeredSchoolBanner, setRegisteredSchoolBanner] = useState<
-    string | null
-  >(null);
 
   // Adaptive Step 3: Driver Vehicle Details
   const [vehicleModel, setVehicleModel] = useState(
@@ -710,92 +622,6 @@ export function OnboardingFlowView({
     reader.readAsDataURL(file);
   };
 
-  const handleSearchSchoolOnGoogle = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (schoolQuery.trim().length < 3) {
-      setSchoolSearchError(
-        locale === 'fr'
-          ? 'Entrez au moins 3 caractères (ex. Cégep Ahuntsic, CFP Montréal).'
-          : 'Enter at least 3 characters (e.g. Dawson College, CFP Montreal).'
-      );
-      return;
-    }
-    setSearchingSchool(true);
-    setSchoolSearchError(null);
-    setSchoolSearchDone(false);
-    try {
-      const res = await fetch('/api/schools/verify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'search',
-          query: schoolQuery.trim(),
-          city: schoolCity.trim() || 'Montréal, QC',
-          locale,
-        }),
-      });
-      const data = await res.json();
-      setSchoolCandidates(Array.isArray(data.candidates) ? data.candidates : []);
-      setSchoolSearchDone(true);
-    } catch {
-      setSchoolSearchError(t.common.errorGeneric);
-    } finally {
-      setSearchingSchool(false);
-    }
-  };
-
-  const handleRegisterCustomSchool = async (
-    candidate: VerifiedCandidate | { manualName: string; address: string }
-  ) => {
-    setRegisteringSchool(true);
-    setSchoolSearchError(null);
-    try {
-      const payload =
-        'placeId' in candidate
-          ? {
-              action: 'register',
-              name: candidate.name,
-              formattedAddress: candidate.formattedAddress,
-              placeId: candidate.placeId,
-              lat: candidate.lat,
-              lng: candidate.lng,
-              institutionType: candidate.institutionType,
-              verifiedByGoogle: candidate.verifiedByGoogle,
-            }
-          : {
-              action: 'register',
-              name: candidate.manualName,
-              formattedAddress: candidate.address || 'Montréal, QC',
-              verifiedByGoogle: false,
-              institutionType: 'training_center',
-            };
-
-      const res = await fetch('/api/schools/verify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.school) {
-        setSchoolSearchError(t.common.errorGeneric);
-        return;
-      }
-      const added: SchoolItem = data.school;
-      onSchoolAdded(added);
-      setSelectedSchoolId(added.id);
-      setOtherSchoolMode(false);
-      setRegisteredSchoolBanner(
-        locale === 'fr'
-          ? `« ${added.name} » a été ajouté à la base RideMate !`
-          : `“${added.name}” has been registered into RideMate!`
-      );
-    } catch {
-      setSchoolSearchError(t.common.errorGeneric);
-    } finally {
-      setRegisteringSchool(false);
-    }
-  };
-
   const handleFinish = async (nextAction: 'offers' | 'planner' | 'publish') => {
     setSaving(true);
     try {
@@ -823,10 +649,12 @@ export function OnboardingFlowView({
     ? 100
     : Math.round(((safeIndex + 1) / steps.length) * 100);
 
-  const selectedSchoolName =
+  const selectedSchoolName = localizeSchoolName(
     schools.find((s) => s.id === selectedSchoolId)?.name ??
-    currentUser.schoolName ??
-    'Campus';
+      currentUser.schoolName ??
+      'Campus',
+    locale
+  );
 
   return (
     <section className="max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-6">
@@ -1032,20 +860,10 @@ export function OnboardingFlowView({
               </h1>
               <p className="text-sm text-ink-soft mt-1">
                 {locale === 'fr'
-                  ? 'Sélectionnez votre université, cégep ou ajoutez votre centre de formation vérifié sur Google.'
-                  : 'Select your university, college, or register your training center verified via Google.'}
+                  ? 'Sélectionnez votre école secondaire, CFP ou CEA de la CSSDA par catégorie.'
+                  : 'Select your CSSDA high school, vocational center (CFP), or adult education center (CEA) by category.'}
               </p>
             </div>
-
-            {registeredSchoolBanner && (
-              <div
-                role="status"
-                className="p-3.5 rounded-xl bg-success/10 border border-success/30 text-xs text-success flex items-center gap-2 font-medium"
-              >
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span>{registeredSchoolBanner}</span>
-              </div>
-            )}
 
             <div>
               <label
@@ -1054,176 +872,14 @@ export function OnboardingFlowView({
               >
                 {t.auth.schoolLabel}
               </label>
-              <select
+              <SchoolCategoryPicker
                 id="onboard-school-select"
-                value={otherSchoolMode ? 'other' : String(selectedSchoolId)}
-                onChange={(e) => {
-                  if (e.target.value === 'other') {
-                    setOtherSchoolMode(true);
-                  } else {
-                    setOtherSchoolMode(false);
-                    setSelectedSchoolId(Number(e.target.value));
-                  }
-                }}
-                className="w-full min-h-[46px] px-4 py-2 text-sm rounded-xl border border-border bg-bg text-ink focus:border-brand focus:outline-none"
-              >
-                {schools.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                    {s.verifiedByGoogle ? ' ✓' : ''}
-                  </option>
-                ))}
-                <option value="other">
-                  {locale === 'fr'
-                    ? '+ Autre école / Centre de formation (vérifier sur Google)'
-                    : '+ Other school / Training center (verify via Google)'}
-                </option>
-              </select>
+                schools={schools}
+                selectedSchoolId={selectedSchoolId}
+                locale={locale}
+                onSelectSchool={(id) => setSelectedSchoolId(id)}
+              />
             </div>
-
-            {!otherSchoolMode && (
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.985 }}
-                onClick={() => setOtherSchoolMode(true)}
-                className="w-full min-h-[44px] px-4 py-2.5 text-xs font-semibold text-brand bg-brand/8 hover:bg-brand/12 border border-brand/25 rounded-xl inline-flex items-center justify-center gap-2 transition-colors"
-              >
-                <Building2 className="w-4 h-4" />
-                <span>
-                  {locale === 'fr'
-                    ? 'Votre école ou centre de formation n’est pas listé ? Ajoutez-le'
-                    : 'School or training center not listed? Verify & add it'}
-                </span>
-              </motion.button>
-            )}
-
-            {otherSchoolMode && (
-              <div className="p-5 rounded-2xl border border-border bg-bg space-y-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-xs font-semibold text-ink">
-                    <GoogleMapsLogo className="w-4 h-4" />
-                    <span>
-                      {locale === 'fr'
-                        ? 'Vérification Google Places de votre établissement'
-                        : 'Google Places School Verification'}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setOtherSchoolMode(false)}
-                    className="text-xs text-ink-soft hover:text-ink underline"
-                  >
-                    {t.common.cancel}
-                  </button>
-                </div>
-
-                <form
-                  onSubmit={handleSearchSchoolOnGoogle}
-                  className="space-y-2.5"
-                >
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    <input
-                      type="text"
-                      value={schoolQuery}
-                      onChange={(e) => setSchoolQuery(e.target.value)}
-                      placeholder={
-                        locale === 'fr'
-                          ? 'Ex. Cégep du Vieux Montréal, CFP…'
-                          : 'e.g. Dawson College, Trade Center…'
-                      }
-                      className="sm:col-span-2 min-h-[44px] px-3.5 py-2 text-sm rounded-xl border border-border bg-surface text-ink"
-                    />
-                    <input
-                      type="text"
-                      value={schoolCity}
-                      onChange={(e) => setSchoolCity(e.target.value)}
-                      placeholder="Montréal, QC"
-                      className="min-h-[44px] px-3.5 py-2 text-sm rounded-xl border border-border bg-surface text-ink"
-                    />
-                  </div>
-                  <motion.button
-                    type="submit"
-                    whileTap={{ scale: 0.985 }}
-                    disabled={searchingSchool}
-                    className="w-full min-h-[44px] px-4 py-2 text-xs font-semibold text-brand-fg bg-brand hover:bg-brand-hover disabled:opacity-60 rounded-xl inline-flex items-center justify-center gap-2 transition-colors"
-                  >
-                    <Search className="w-3.5 h-3.5" />
-                    <span>
-                      {searchingSchool
-                        ? locale === 'fr'
-                          ? 'Vérification sur Google…'
-                          : 'Verifying on Google…'
-                        : locale === 'fr'
-                          ? 'Vérifier l’existence sur Google'
-                          : 'Verify school on Google'}
-                    </span>
-                  </motion.button>
-                </form>
-
-                {schoolSearchError && (
-                  <p role="alert" className="text-xs text-danger font-medium">
-                    {schoolSearchError}
-                  </p>
-                )}
-
-                {schoolSearchDone && schoolCandidates.length > 0 && (
-                  <ul className="space-y-2">
-                    {schoolCandidates.map((cand) => (
-                      <li
-                        key={cand.placeId}
-                        className="p-3 rounded-xl bg-surface border border-border flex items-center justify-between gap-3"
-                      >
-                        <div className="min-w-0">
-                          <p className="text-xs font-semibold text-ink truncate flex items-center gap-1.5">
-                            <GraduationCap className="w-3.5 h-3.5 text-brand shrink-0" />
-                            <span className="truncate">{cand.name}</span>
-                          </p>
-                          <p className="text-[11px] text-ink-soft truncate mt-0.5 flex items-center gap-1">
-                            <MapPin className="w-3 h-3 shrink-0" />
-                            <span className="truncate">
-                              {cand.formattedAddress}
-                            </span>
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          disabled={registeringSchool}
-                          onClick={() => void handleRegisterCustomSchool(cand)}
-                          className="min-h-[36px] px-3.5 py-1.5 text-xs font-semibold text-brand-fg bg-brand hover:bg-brand-hover rounded-lg shrink-0"
-                        >
-                          {locale === 'fr' ? 'Ajouter' : 'Add'}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-
-                {schoolSearchDone && schoolCandidates.length === 0 && (
-                  <div className="p-3.5 rounded-xl bg-surface border border-border space-y-2.5">
-                    <p className="text-xs text-ink-soft">
-                      {locale === 'fr'
-                        ? `Enregistrer « ${schoolQuery.trim()} » pour votre cohorte :`
-                        : `Register “${schoolQuery.trim()}” for your cohort:`}
-                    </p>
-                    <button
-                      type="button"
-                      disabled={registeringSchool || schoolQuery.trim().length < 3}
-                      onClick={() =>
-                        void handleRegisterCustomSchool({
-                          manualName: schoolQuery.trim(),
-                          address: schoolCity.trim() || 'Montréal, QC',
-                        })
-                      }
-                      className="min-h-[38px] px-4 py-1.5 text-xs font-semibold text-brand-fg bg-brand hover:bg-brand-hover rounded-lg"
-                    >
-                      {locale === 'fr'
-                        ? `Enregistrer « ${schoolQuery.trim()} »`
-                        : `Register “${schoolQuery.trim()}”`}
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
 
             <div className="flex items-center justify-between gap-3 pt-2">
               <motion.button

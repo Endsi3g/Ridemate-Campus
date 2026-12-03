@@ -1,23 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { and, desc, eq, or } from 'drizzle-orm';
-import { db } from '../../../src/db/index.ts';
-import {
-  conversations,
-  messages,
-  offers,
-  schools,
-  users,
-} from '../../../src/db/schema.ts';
+import { and, eq } from 'drizzle-orm';
+import { db, withDbRetry } from '../../../src/db/index.ts';
+import { conversations, messages, offers, users } from '../../../src/db/schema.ts';
 import { resolveAuthFromRequest } from '../../../src/lib/auth-server.ts';
 import {
   countRecentConversations,
   getBlockedUserIdsFor,
+  listUserConversationsWithPeers,
+  paginateByCursor,
 } from '../../../src/db/repository.ts';
+import { canStartConversation, OfferStatus } from '../../../lib/ridemate-rules.ts';
 import {
-  canStartConversation,
-  OfferStatus,
-  sanitizePublicUser,
-} from '../../../lib/ridemate-rules.ts';
+  createConversationSchema,
+  parseJsonBody,
+} from '../../../src/lib/validate.ts';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,86 +24,19 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const blockedSet = await getBlockedUserIdsFor(authUser.id);
+    const { searchParams } = new URL(req.url);
+    const cursorParam = searchParams.get('cursor');
+    const limitParam = searchParams.get('limit');
+    const cursor = cursorParam ? Number(cursorParam) : null;
+    const limit = limitParam ? Number(limitParam) : 20;
 
-    const rows = await db
-      .select({
-        conversation: conversations,
-        offer: offers,
-      })
-      .from(conversations)
-      .innerJoin(offers, eq(conversations.offerId, offers.id))
-      .where(
-        or(
-          eq(conversations.initiatorId, authUser.id),
-          eq(offers.authorId, authUser.id)
-        )
-      )
-      .orderBy(desc(conversations.createdAt));
-
-    const results = [];
-    for (const row of rows) {
-      const peerId =
-        row.conversation.initiatorId === authUser.id
-          ? row.offer.authorId
-          : row.conversation.initiatorId;
-
-      const peerRows = await db
-        .select({ user: users, school: schools })
-        .from(users)
-        .leftJoin(schools, eq(users.schoolId, schools.id))
-        .where(eq(users.id, peerId))
-        .limit(1);
-
-      const peer = peerRows[0];
-      const latestMessages = await db
-        .select()
-        .from(messages)
-        .where(eq(messages.conversationId, row.conversation.id))
-        .orderBy(desc(messages.sentAt))
-        .limit(1);
-
-      const lastMsg = latestMessages[0] ?? null;
-
-      results.push({
-        id: row.conversation.id,
-        offerId: row.offer.id,
-        createdAt: row.conversation.createdAt.toISOString(),
-        isBlocked: blockedSet.has(peerId),
-        offer: {
-          id: row.offer.id,
-          departure: row.offer.departure,
-          destination: row.offer.destination,
-          departureTime: row.offer.departureTime.toISOString(),
-          seats: row.offer.seats,
-          status: row.offer.status,
-          authorId: row.offer.authorId,
-        },
-        peer: peer
-          ? sanitizePublicUser({
-              id: peer.user.id,
-              firstName: peer.user.firstName,
-              schoolName: peer.school?.name ?? 'Campus',
-            })
-          : { id: peerId, firstName: 'Étudiant', schoolName: 'Campus' },
-        lastMessage: lastMsg
-          ? {
-              id: lastMsg.id,
-              body: lastMsg.body,
-              senderId: lastMsg.senderId,
-              sentAt: lastMsg.sentAt.toISOString(),
-            }
-          : null,
-      });
-    }
-
-    results.sort((a, b) => {
-      const ta = new Date(a.lastMessage?.sentAt ?? a.createdAt).getTime();
-      const tb = new Date(b.lastMessage?.sentAt ?? b.createdAt).getTime();
-      return tb - ta;
+    const results = await listUserConversationsWithPeers(authUser.id);
+    const page = paginateByCursor(results, { cursor, limit });
+    return NextResponse.json({
+      conversations: page.items,
+      nextCursor: page.nextCursor,
+      hasMore: page.hasMore,
     });
-
-    return NextResponse.json({ conversations: results });
   } catch (error) {
     console.error('GET /api/conversations error:', error);
     return NextResponse.json(
@@ -124,39 +53,52 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const body = await req.json();
-    const offerId = Number(body.offerId);
-    const initialMessage =
-      typeof body.initialMessage === 'string' ? body.initialMessage.trim() : '';
+    const parsed = await parseJsonBody(req, createConversationSchema);
+    if (!parsed.ok) return parsed.response;
+    const { offerId, initialMessage } = parsed.data;
 
-    if (!Number.isInteger(offerId) || offerId <= 0) {
-      return NextResponse.json({ error: 'Invalid offerId' }, { status: 400 });
-    }
+    const offerRows = await withDbRetry(() =>
+      db.select().from(offers).where(eq(offers.id, offerId)).limit(1)
+    );
 
-    const offerRows = await db
-      .select()
-      .from(offers)
-      .where(eq(offers.id, offerId))
-      .limit(1);
-
-    if (offerRows.length === 0) {
+    if (offerRows.length === 0 || offerRows[0].status === 'deleted') {
       return NextResponse.json({ error: 'Offer not found' }, { status: 404 });
     }
 
     const offer = offerRows[0];
-    const blockedSet = await getBlockedUserIdsFor(authUser.id);
-    const existingConv = await db
-      .select()
-      .from(conversations)
-      .where(
-        and(
-          eq(conversations.offerId, offerId),
-          eq(conversations.initiatorId, authUser.id)
-        )
-      )
-      .limit(1);
+    const [authorRows, blockedSet, existingConv, recentCount] = await Promise.all([
+      withDbRetry(() =>
+        db
+          .select({ allowDirectMessages: users.allowDirectMessages })
+          .from(users)
+          .where(eq(users.id, offer.authorId))
+          .limit(1)
+      ),
+      getBlockedUserIdsFor(authUser.id),
+      withDbRetry(() =>
+        db
+          .select()
+          .from(conversations)
+          .where(
+            and(
+              eq(conversations.offerId, offerId),
+              eq(conversations.initiatorId, authUser.id)
+            )
+          )
+          .limit(1)
+      ),
+      countRecentConversations(authUser.id),
+    ]);
 
-    const recentCount = await countRecentConversations(authUser.id);
+    if (
+      existingConv.length === 0 &&
+      authorRows[0]?.allowDirectMessages === false
+    ) {
+      return NextResponse.json(
+        { error: 'messages_disabled_by_user' },
+        { status: 403 }
+      );
+    }
 
     const check = canStartConversation({
       offerAuthorId: offer.authorId,
@@ -180,23 +122,27 @@ export async function POST(req: NextRequest) {
 
     let conv = existingConv[0];
     if (!conv) {
-      const [created] = await db
-        .insert(conversations)
-        .values({
-          offerId,
-          initiatorId: authUser.id,
-        })
-        .returning();
+      const [created] = await withDbRetry(() =>
+        db
+          .insert(conversations)
+          .values({
+            offerId,
+            initiatorId: authUser.id,
+          })
+          .returning()
+      );
       conv = created;
     }
 
     if (initialMessage.length > 0 && initialMessage.length <= 1000) {
-      await db.insert(messages).values({
-        conversationId: conv.id,
-        senderId: authUser.id,
-        body: initialMessage,
-        emailNotified: true,
-      });
+      await withDbRetry(() =>
+        db.insert(messages).values({
+          conversationId: conv.id,
+          senderId: authUser.id,
+          body: initialMessage,
+          emailNotified: true,
+        })
+      );
     }
 
     return NextResponse.json({ conversationId: conv.id }, { status: 201 });

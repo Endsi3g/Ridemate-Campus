@@ -2,6 +2,7 @@ import { relations } from 'drizzle-orm';
 import {
   boolean,
   doublePrecision,
+  index,
   integer,
   pgTable,
   serial,
@@ -23,45 +24,63 @@ export const schools = pgTable('schools', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
-export const users = pgTable('users', {
-  id: serial('id').primaryKey(),
-  uid: text('uid').notNull().unique(), // Firebase Auth UID or verified student UID
-  schoolEmail: text('school_email').notNull(),
-  firstName: text('first_name').notNull(),
-  schoolId: integer('school_id').references(() => schools.id),
-  role: text('role').default('student').notNull(), // 'student' | 'admin'
-  authProvider: text('auth_provider').default('email').notNull(), // 'google' | 'apple' | 'email' | 'pilot'
-  avatarUrl: text('avatar_url'),
-  commuteRole: text('commute_role').default('both').notNull(), // 'driver' | 'passenger' | 'both'
-  nurturingOptIn: boolean('nurturing_opt_in').default(true).notNull(),
-  emailVerified: boolean('email_verified').default(false).notNull(),
-  verificationCode: text('verification_code'),
-  verificationExpiresAt: timestamp('verification_expires_at'),
-  createdAt: timestamp('created_at').defaultNow().notNull(),
-  deletedAt: timestamp('deleted_at'),
-});
+export const users = pgTable(
+  'users',
+  {
+    id: serial('id').primaryKey(),
+    uid: text('uid').notNull().unique(), // Firebase Auth UID or verified student UID
+    schoolEmail: text('school_email').notNull(),
+    firstName: text('first_name').notNull(),
+    schoolId: integer('school_id').references(() => schools.id),
+    role: text('role').default('student').notNull(), // 'student' | 'admin'
+    authProvider: text('auth_provider').default('email').notNull(), // 'google' | 'apple' | 'email' | 'pilot'
+    avatarUrl: text('avatar_url'),
+    commuteRole: text('commute_role').default('both').notNull(), // 'driver' | 'passenger' | 'both'
+    nurturingOptIn: boolean('nurturing_opt_in').default(true).notNull(),
+    showSchoolOnProfile: boolean('show_school_on_profile').default(true).notNull(),
+    allowDirectMessages: boolean('allow_direct_messages').default(true).notNull(),
+    sameSchoolOnly: boolean('same_school_only').default(false).notNull(),
+    hideAvatarPublicly: boolean('hide_avatar_publicly').default(false).notNull(),
+    emailVerified: boolean('email_verified').default(false).notNull(),
+    verificationCode: text('verification_code'),
+    verificationExpiresAt: timestamp('verification_expires_at'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    deletedAt: timestamp('deleted_at'),
+  },
+  (table) => [
+    index('users_school_id_idx').on(table.schoolId),
+    index('users_deleted_at_idx').on(table.deletedAt),
+  ]
+);
 
-export const offers = pgTable('offers', {
-  id: serial('id').primaryKey(),
-  authorId: integer('author_id')
-    .references(() => users.id, { onDelete: 'cascade' })
-    .notNull(),
-  departure: text('departure').notNull(),
-  destination: text('destination').notNull(),
-  departureLat: doublePrecision('departure_lat'),
-  departureLng: doublePrecision('departure_lng'),
-  destinationLat: doublePrecision('destination_lat'),
-  destinationLng: doublePrecision('destination_lng'),
-  departureTime: timestamp('departure_time').notNull(),
-  seats: integer('seats').notNull(),
-  description: text('description').default('').notNull(),
-  vehicleModel: text('vehicle_model').default('').notNull(),
-  vehicleColor: text('vehicle_color').default('').notNull(),
-  photoUrl: text('photo_url'),
-  ridePreferences: text('ride_preferences').default('').notNull(),
-  status: text('status').default('open').notNull(), // 'open' | 'full' | 'expired' | 'deleted'
-  createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+export const offers = pgTable(
+  'offers',
+  {
+    id: serial('id').primaryKey(),
+    authorId: integer('author_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+    departure: text('departure').notNull(),
+    destination: text('destination').notNull(),
+    departureLat: doublePrecision('departure_lat'),
+    departureLng: doublePrecision('departure_lng'),
+    destinationLat: doublePrecision('destination_lat'),
+    destinationLng: doublePrecision('destination_lng'),
+    departureTime: timestamp('departure_time').notNull(),
+    seats: integer('seats').notNull(),
+    description: text('description').default('').notNull(),
+    vehicleModel: text('vehicle_model').default('').notNull(),
+    vehicleColor: text('vehicle_color').default('').notNull(),
+    photoUrl: text('photo_url'),
+    ridePreferences: text('ride_preferences').default('').notNull(),
+    status: text('status').default('open').notNull(), // 'open' | 'full' | 'expired' | 'deleted'
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [
+    index('offers_status_departure_idx').on(table.status, table.departureTime),
+    index('offers_author_id_idx').on(table.authorId),
+  ]
+);
 
 export const nurturingLeads = pgTable('nurturing_leads', {
   id: serial('id').primaryKey(),
@@ -94,31 +113,44 @@ export const conversations = pgTable(
   ]
 );
 
-export const messages = pgTable('messages', {
-  id: serial('id').primaryKey(),
-  conversationId: integer('conversation_id')
-    .references(() => conversations.id, { onDelete: 'cascade' })
-    .notNull(),
-  senderId: integer('sender_id')
-    .references(() => users.id, { onDelete: 'cascade' })
-    .notNull(),
-  body: text('body').notNull(),
-  emailNotified: boolean('email_notified').default(true).notNull(),
-  sentAt: timestamp('sent_at').defaultNow().notNull(),
-});
+export const messages = pgTable(
+  'messages',
+  {
+    id: serial('id').primaryKey(),
+    conversationId: integer('conversation_id')
+      .references(() => conversations.id, { onDelete: 'cascade' })
+      .notNull(),
+    senderId: integer('sender_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+    body: text('body').notNull(),
+    emailNotified: boolean('email_notified').default(true).notNull(),
+    sentAt: timestamp('sent_at').defaultNow().notNull(),
+  },
+  (table) => [
+    index('messages_conversation_sent_idx').on(
+      table.conversationId,
+      table.sentAt
+    ),
+  ]
+);
 
-export const reports = pgTable('reports', {
-  id: serial('id').primaryKey(),
-  authorId: integer('author_id')
-    .references(() => users.id, { onDelete: 'cascade' })
-    .notNull(),
-  targetType: text('target_type').notNull(), // 'offer' | 'message'
-  targetId: integer('target_id').notNull(),
-  reason: text('reason').notNull(),
-  details: text('details').default('').notNull(),
-  status: text('status').default('open').notNull(), // 'open' | 'reviewed' | 'resolved'
-  createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+export const reports = pgTable(
+  'reports',
+  {
+    id: serial('id').primaryKey(),
+    authorId: integer('author_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+    targetType: text('target_type').notNull(), // 'offer' | 'message'
+    targetId: integer('target_id').notNull(),
+    reason: text('reason').notNull(),
+    details: text('details').default('').notNull(),
+    status: text('status').default('open').notNull(), // 'open' | 'reviewed' | 'resolved'
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [index('reports_status_created_idx').on(table.status, table.createdAt)]
+);
 
 export const blocks = pgTable(
   'blocks',
@@ -154,6 +186,29 @@ export const favorites = pgTable(
   ]
 );
 
+export const reservations = pgTable(
+  'reservations',
+  {
+    id: serial('id').primaryKey(),
+    offerId: integer('offer_id')
+      .references(() => offers.id, { onDelete: 'cascade' })
+      .notNull(),
+    passengerId: integer('passenger_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+    seatsReserved: integer('seats_reserved').default(1).notNull(),
+    status: text('status').default('confirmed').notNull(), // 'confirmed' | 'cancelled'
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('reservations_offer_passenger_idx').on(
+      table.offerId,
+      table.passengerId
+    ),
+    index('reservations_passenger_idx').on(table.passengerId),
+  ]
+);
+
 export const schoolsRelations = relations(schools, ({ many }) => ({
   users: many(users),
 }));
@@ -177,6 +232,18 @@ export const offersRelations = relations(offers, ({ one, many }) => ({
   }),
   conversations: many(conversations),
   favorites: many(favorites),
+  reservations: many(reservations),
+}));
+
+export const reservationsRelations = relations(reservations, ({ one }) => ({
+  offer: one(offers, {
+    fields: [reservations.offerId],
+    references: [offers.id],
+  }),
+  passenger: one(users, {
+    fields: [reservations.passengerId],
+    references: [users.id],
+  }),
 }));
 
 export const favoritesRelations = relations(favorites, ({ one }) => ({
