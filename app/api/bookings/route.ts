@@ -12,6 +12,7 @@ import { resolveAuthFromRequest } from '../../../src/lib/auth-server.ts';
 import {
   getBlockedUserIdsFor,
   serializeBookingRow,
+  serializeBookingRows,
 } from '../../../src/db/repository.ts';
 import {
   computeEffectiveOfferStatus,
@@ -21,6 +22,7 @@ import {
 import {
   apiError,
   getRequestId,
+  isUniqueViolationError,
   parseJsonBody,
 } from '../../../src/lib/api-utils.ts';
 import { logger } from '../../../src/lib/logger.ts';
@@ -54,7 +56,7 @@ export async function GET(req: NextRequest) {
       )
       .orderBy(desc(bookings.updatedAt));
 
-    const serialized = await Promise.all(rows.map(serializeBookingRow));
+    const serialized = await serializeBookingRows(rows);
     return NextResponse.json({ bookings: serialized });
   } catch (error) {
     logger.error('GET /api/bookings error', { requestId, error });
@@ -77,57 +79,60 @@ export async function POST(req: NextRequest) {
     if (!parsed.ok) return parsed.response;
     const body = parsed.data;
 
-    const offerRows = await db
-      .select()
-      .from(offers)
-      .where(eq(offers.id, body.offerId))
-      .limit(1);
-
-    if (offerRows.length === 0 || offerRows[0].status === 'deleted') {
-      return apiError('offer_not_found', 404, { requestId });
-    }
-    const offer = offerRows[0];
-
     const blocked = await getBlockedUserIdsFor(authUser.id);
-    if (blocked.has(offer.authorId)) {
-      return apiError('user_blocked', 403, { requestId });
-    }
 
-    const existingActive = await db
-      .select({ id: bookings.id })
-      .from(bookings)
-      .where(
-        and(
-          eq(bookings.offerId, offer.id),
-          eq(bookings.passengerId, authUser.id),
-          inArray(bookings.status, ['pending', 'accepted'])
+    const txResult = await db.transaction(async (tx) => {
+      const offerRows = await tx
+        .select()
+        .from(offers)
+        .where(eq(offers.id, body.offerId))
+        .for('update')
+        .limit(1);
+
+      if (offerRows.length === 0 || offerRows[0].status === 'deleted') {
+        return { error: 'offer_not_found' as const, status: 404 };
+      }
+      const offer = offerRows[0];
+
+      if (blocked.has(offer.authorId)) {
+        return { error: 'user_blocked' as const, status: 403 };
+      }
+
+      const existingActive = await tx
+        .select({ id: bookings.id })
+        .from(bookings)
+        .where(
+          and(
+            eq(bookings.offerId, offer.id),
+            eq(bookings.passengerId, authUser.id),
+            inArray(bookings.status, ['pending', 'accepted'])
+          )
         )
-      )
-      .limit(1);
+        .limit(1);
 
-    const effectiveStatus = computeEffectiveOfferStatus(
-      offer.status as OfferStatus,
-      offer.departureTime
-    );
+      const effectiveStatus = computeEffectiveOfferStatus(
+        offer.status as OfferStatus,
+        offer.departureTime
+      );
 
-    const check = validateBookingRequest({
-      offerAuthorId: offer.authorId,
-      passengerId: authUser.id,
-      offerStatus: effectiveStatus,
-      offerSeats: offer.seats,
-      departureTime: offer.departureTime,
-      seatsRequested: body.seatsRequested,
-      hasActiveBookingForOffer: existingActive.length > 0,
-      isBlockedEitherWay: blocked.has(offer.authorId),
-    });
+      const check = validateBookingRequest({
+        offerAuthorId: offer.authorId,
+        passengerId: authUser.id,
+        offerStatus: effectiveStatus,
+        offerSeats: offer.seats,
+        departureTime: offer.departureTime,
+        seatsRequested: body.seatsRequested,
+        hasActiveBookingForOffer: existingActive.length > 0,
+        isBlockedEitherWay: blocked.has(offer.authorId),
+      });
 
-    if (!check.valid) {
-      const status =
-        check.reason === 'duplicate_active_booking' ? 409 : 400;
-      return apiError(check.reason ?? 'booking_invalid', status, { requestId });
-    }
+      if (!check.valid) {
+        return {
+          error: check.reason ?? 'booking_invalid',
+          status: check.reason === 'duplicate_active_booking' ? 409 : 400,
+        };
+      }
 
-    const result = await db.transaction(async (tx) => {
       // Upsert conversation for (offerId, initiatorId)
       const existingConv = await tx
         .select()
@@ -196,15 +201,24 @@ export async function POST(req: NextRequest) {
       return { conversationId, createdBooking };
     });
 
-    const booking = await serializeBookingRow(result.createdBooking);
+    if ('error' in txResult) {
+      return apiError(txResult.error as string, txResult.status ?? 400, {
+        requestId,
+      });
+    }
+
+    const booking = await serializeBookingRow(txResult.createdBooking);
     return NextResponse.json(
       {
-        conversationId: result.conversationId,
+        conversationId: txResult.conversationId,
         booking,
       },
       { status: 201 }
     );
   } catch (error) {
+    if (isUniqueViolationError(error)) {
+      return apiError('duplicate_active_booking', 409, { requestId });
+    }
     logger.error('POST /api/bookings error', { requestId, error });
     return apiError('booking_create_failed', 500, {
       message: 'Unable to submit booking request.',

@@ -13,12 +13,15 @@ import {
 } from '../../../../../../src/db/schema.ts';
 import { resolveAuthFromRequest } from '../../../../../../src/lib/auth-server.ts';
 import {
+  getBlockedUserIdsFor,
   getSerializedOfferById,
+  sanitizePublicParticipant,
   serializeBookingRow,
 } from '../../../../../../src/db/repository.ts';
 import {
   apiError,
   getRequestId,
+  isUniqueViolationError,
   parseJsonBody,
   parsePositiveIntId,
 } from '../../../../../../src/lib/api-utils.ts';
@@ -70,22 +73,18 @@ export async function GET(
       .where(eq(offerWaitlist.offerId, offerId))
       .orderBy(asc(offerWaitlist.createdAt));
 
-    const visible =
+    const blockedSet = await getBlockedUserIdsFor(authUser.id);
+    const visible = (
       offerRows[0].authorId === authUser.id
         ? rows
-        : rows.filter((r) => r.entry.passengerId === authUser.id);
+        : rows.filter((r) => r.entry.passengerId === authUser.id)
+    ).filter((r) => !blockedSet.has(r.entry.passengerId));
 
     const waitlist: WaitlistEntry[] = visible.map(({ entry, user, school }) => ({
       id: String(entry.id),
       offerId: entry.offerId,
       passengerId: entry.passengerId,
-      passenger: {
-        id: user.id,
-        firstName: user.firstName,
-        schoolName: school?.name ?? 'Campus',
-        emailVerified: user.emailVerified,
-        avatarUrl: user.avatarUrl ?? null,
-      },
+      passenger: sanitizePublicParticipant(user, school),
       seatsRequested: entry.seatsRequested,
       meetingSpotLabel: entry.meetingSpotLabel,
       status: entry.status as WaitlistEntry['status'],
@@ -134,6 +133,11 @@ export async function POST(
       return apiError('cannot_waitlist_own_offer', 400, { requestId });
     }
 
+    const blockedSet = await getBlockedUserIdsFor(authUser.id);
+    if (blockedSet.has(offerRows[0].authorId)) {
+      return apiError('user_blocked', 403, { requestId });
+    }
+
     const [created] = await db
       .insert(offerWaitlist)
       .values({
@@ -157,13 +161,17 @@ export async function POST(
       id: String(created.id),
       offerId: created.offerId,
       passengerId: created.passengerId,
-      passenger: {
-        id: authUser.id,
-        firstName: authUser.firstName,
-        schoolName: authUser.schoolName ?? 'Campus',
-        emailVerified: authUser.emailVerified,
-        avatarUrl: authUser.avatarUrl,
-      },
+      passenger: sanitizePublicParticipant(
+        {
+          id: authUser.id,
+          firstName: authUser.firstName,
+          emailVerified: authUser.emailVerified,
+          showSchoolOnProfile: authUser.showSchoolOnProfile,
+          hideAvatarPublicly: authUser.hideAvatarPublicly,
+          avatarUrl: authUser.avatarUrl,
+        },
+        authUser.schoolName ? { name: authUser.schoolName } : null
+      ),
       seatsRequested: created.seatsRequested,
       meetingSpotLabel: created.meetingSpotLabel,
       status: created.status as WaitlistEntry['status'],
@@ -203,13 +211,16 @@ export async function PATCH(
       return apiError('invalid_waitlist_entry_id', 400, { requestId });
     }
 
+    const blockedSet = await getBlockedUserIdsFor(authUser.id);
+
     const txResult = await db.transaction(async (tx) => {
       const offerRows = await tx
         .select()
         .from(offers)
         .where(eq(offers.id, offerId))
+        .for('update')
         .limit(1);
-      if (offerRows.length === 0) {
+      if (offerRows.length === 0 || offerRows[0].status === 'deleted') {
         return { error: 'offer_not_found' as const, status: 404 };
       }
       const offerRow = offerRows[0];
@@ -226,11 +237,16 @@ export async function PATCH(
             eq(offerWaitlist.offerId, offerId)
           )
         )
+        .for('update')
         .limit(1);
       if (entryRows.length === 0 || entryRows[0].status !== 'waiting') {
         return { error: 'waitlist_entry_not_found' as const, status: 404 };
       }
       const entryRow = entryRows[0];
+
+      if (blockedSet.has(entryRow.passengerId)) {
+        return { error: 'user_blocked' as const, status: 403 };
+      }
 
       if (offerRow.seats < entryRow.seatsRequested) {
         return { error: 'insufficient_seats' as const, status: 409 };
@@ -305,6 +321,9 @@ export async function PATCH(
     ]);
     return NextResponse.json({ booking, offer });
   } catch (error) {
+    if (isUniqueViolationError(error)) {
+      return apiError('duplicate_active_booking', 409, { requestId });
+    }
     logger.error('PATCH /api/driver/offers/[id]/waitlist error', {
       requestId,
       error,

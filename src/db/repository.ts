@@ -1,5 +1,6 @@
 import {
   and,
+  asc,
   desc,
   eq,
   gte,
@@ -105,6 +106,26 @@ export function resolvePublicAuthorSchoolName(
     return 'CSSDA Vérifié';
   }
   return school?.name ?? 'Campus';
+}
+
+export function sanitizePublicParticipant(
+  user: {
+    id: number;
+    firstName: string;
+    emailVerified: boolean;
+    showSchoolOnProfile?: boolean | null;
+    hideAvatarPublicly?: boolean | null;
+    avatarUrl?: string | null;
+  },
+  school: { name: string } | null | undefined
+) {
+  return {
+    id: user.id,
+    firstName: user.firstName,
+    schoolName: resolvePublicAuthorSchoolName(user, school),
+    emailVerified: user.emailVerified,
+    avatarUrl: user.hideAvatarPublicly ? null : (user.avatarUrl ?? null),
+  };
 }
 
 function normalizeFold(value: string): string {
@@ -382,52 +403,66 @@ export async function getSerializedOfferById(
   });
 }
 
+/**
+ * Batch-serializes bookings with a single passenger/school lookup (zero N+1 queries).
+ */
+export async function serializeBookingRows(
+  bookingRows: (typeof bookings.$inferSelect)[]
+): Promise<SeatBooking[]> {
+  if (bookingRows.length === 0) return [];
+
+  const passengerIds = [...new Set(bookingRows.map((b) => b.passengerId))];
+  const passengerRows = await db
+    .select({ user: users, school: schools })
+    .from(users)
+    .leftJoin(schools, eq(users.schoolId, schools.id))
+    .where(inArray(users.id, passengerIds));
+
+  const passengerMap = new Map(passengerRows.map((p) => [p.user.id, p]));
+
+  return bookingRows.map((bookingRow) => {
+    const p = passengerMap.get(bookingRow.passengerId);
+    return {
+      id: bookingRow.id,
+      offerId: bookingRow.offerId,
+      conversationId: bookingRow.conversationId,
+      passengerId: bookingRow.passengerId,
+      passenger: p
+        ? sanitizePublicParticipant(p.user, p.school)
+        : {
+            id: bookingRow.passengerId,
+            firstName: 'Étudiant',
+            schoolName: 'Campus',
+            emailVerified: false,
+            avatarUrl: null,
+          },
+      driverId: bookingRow.driverId,
+      seatsRequested: bookingRow.seatsRequested,
+      meetingSpotId: bookingRow.meetingSpotId,
+      meetingSpotLabel: bookingRow.meetingSpotLabel,
+      note: bookingRow.note,
+      status: bookingRow.status as SeatBooking['status'],
+      cancellationKind:
+        (bookingRow.cancellationKind as SeatBooking['cancellationKind']) ?? null,
+      boardingStatus:
+        (bookingRow.boardingStatus as PassengerBoardingStatus) || 'waiting',
+      declineReason:
+        (bookingRow.declineReason as DeclineReasonCode | null) ?? null,
+      counterProposedSpot: bookingRow.counterProposedSpot ?? null,
+      estimatedDetourMinutes: bookingRow.estimatedDetourMinutes ?? undefined,
+      reviewedByPassenger: bookingRow.reviewedByPassenger,
+      reviewedByDriver: bookingRow.reviewedByDriver ?? false,
+      createdAt: bookingRow.createdAt.toISOString(),
+      updatedAt: bookingRow.updatedAt.toISOString(),
+    };
+  });
+}
+
 export async function serializeBookingRow(
   bookingRow: typeof bookings.$inferSelect
 ): Promise<SeatBooking> {
-  const [passengerRows] = await Promise.all([
-    db
-      .select({ user: users, school: schools })
-      .from(users)
-      .leftJoin(schools, eq(users.schoolId, schools.id))
-      .where(eq(users.id, bookingRow.passengerId))
-      .limit(1),
-  ]);
-
-  const p = passengerRows[0];
-  return {
-    id: bookingRow.id,
-    offerId: bookingRow.offerId,
-    conversationId: bookingRow.conversationId,
-    passengerId: bookingRow.passengerId,
-    passenger: {
-      id: p?.user.id ?? bookingRow.passengerId,
-      firstName: p?.user.firstName ?? 'Étudiant',
-      schoolName: p
-        ? resolvePublicAuthorSchoolName(p.user, p.school)
-        : 'Campus',
-      emailVerified: p?.user.emailVerified ?? false,
-      avatarUrl: p?.user.hideAvatarPublicly ? null : (p?.user.avatarUrl ?? null),
-    },
-    driverId: bookingRow.driverId,
-    seatsRequested: bookingRow.seatsRequested,
-    meetingSpotId: bookingRow.meetingSpotId,
-    meetingSpotLabel: bookingRow.meetingSpotLabel,
-    note: bookingRow.note,
-    status: bookingRow.status as SeatBooking['status'],
-    cancellationKind:
-      (bookingRow.cancellationKind as SeatBooking['cancellationKind']) ?? null,
-    boardingStatus:
-      (bookingRow.boardingStatus as PassengerBoardingStatus) || 'waiting',
-    declineReason:
-      (bookingRow.declineReason as DeclineReasonCode | null) ?? null,
-    counterProposedSpot: bookingRow.counterProposedSpot ?? null,
-    estimatedDetourMinutes: bookingRow.estimatedDetourMinutes ?? undefined,
-    reviewedByPassenger: bookingRow.reviewedByPassenger,
-    reviewedByDriver: bookingRow.reviewedByDriver ?? false,
-    createdAt: bookingRow.createdAt.toISOString(),
-    updatedAt: bookingRow.updatedAt.toISOString(),
-  };
+  const [serialized] = await serializeBookingRows([bookingRow]);
+  return serialized;
 }
 
 export async function ensureSeedData(): Promise<void> {
@@ -767,6 +802,26 @@ export async function listPublicOffers(params: {
         .set({ status: 'expired', updatedAt: now })
         .where(and(eq(offers.status, 'open'), lt(offers.departureTime, now)));
 
+      const conditions = [
+        inArray(offers.status, ['open', 'full']),
+        gte(offers.departureTime, now),
+        isNull(users.deletedAt),
+      ];
+      if (
+        typeof params.schoolId === 'number' &&
+        Number.isInteger(params.schoolId) &&
+        params.schoolId > 0
+      ) {
+        conditions.push(eq(users.schoolId, params.schoolId));
+      }
+      if (
+        typeof params.minSeats === 'number' &&
+        Number.isInteger(params.minSeats) &&
+        params.minSeats > 1
+      ) {
+        conditions.push(gte(offers.seats, params.minSeats));
+      }
+
       const upcomingRows = await db
         .select({
           offer: offers,
@@ -776,13 +831,8 @@ export async function listPublicOffers(params: {
         .from(offers)
         .innerJoin(users, eq(offers.authorId, users.id))
         .leftJoin(schools, eq(users.schoolId, schools.id))
-        .where(
-          and(
-            inArray(offers.status, ['open', 'full']),
-            gte(offers.departureTime, now),
-            isNull(users.deletedAt)
-          )
-        )
+        .where(and(...conditions))
+        .orderBy(asc(offers.departureTime))
         .limit(cap);
 
       const blockedSet = params.viewerId
