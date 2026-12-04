@@ -136,25 +136,10 @@ const POPULAR_CSSDA_CORRIDORS = [
   },
 ];
 
-const TESTIMONIAL_PORTRAITS = [
-  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=640&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=640&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=640&auto=format&fit=crop&q=80',
-];
-
 const TRUSTED_AVATARS = [
-  {
-    src: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=96&h=96&fit=crop&crop=faces&q=80',
-    alt: 'Camille B.',
-  },
-  {
-    src: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=96&h=96&fit=crop&crop=faces&q=80',
-    alt: 'Marc-Antoine L.',
-  },
-  {
-    src: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=96&h=96&fit=crop&crop=faces&q=80',
-    alt: 'Nadia T.',
-  },
+  { alt: 'Camille B.' },
+  { alt: 'Marc-Antoine L.' },
+  { alt: 'Nadia T.' },
 ];
 
 /**
@@ -454,11 +439,7 @@ export function AuthPanel() {
             </p>
           </div>
           <TestimonialGrid
-            items={t.hero.testimonials.map((item, idx) => ({
-              ...item,
-              imageUrl:
-                TESTIMONIAL_PORTRAITS[idx % TESTIMONIAL_PORTRAITS.length],
-            }))}
+            items={t.hero.testimonials.map((item) => ({ ...item }))}
           />
         </section>
 
