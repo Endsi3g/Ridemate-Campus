@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { and, eq } from 'drizzle-orm';
+import { z } from 'zod';
 import { db, withDbRetry } from '../../../src/db/index.ts';
 import { favorites, offers } from '../../../src/db/schema.ts';
 import { resolveAuthFromRequest } from '../../../src/lib/auth-server.ts';
@@ -7,14 +8,26 @@ import {
   getBlockedUserIdsFor,
   listUserFavoriteOffers,
 } from '../../../src/db/repository.ts';
+import {
+  apiError,
+  getRequestId,
+  parseJsonBody,
+} from '../../../src/lib/api-utils.ts';
+import { logger } from '../../../src/lib/logger.ts';
 
 export const dynamic = 'force-dynamic';
 
+const FavoritePostSchema = z.object({
+  offerId: z.coerce.number().int().positive(),
+  action: z.enum(['add', 'toggle']).optional().default('add'),
+});
+
 export async function GET(req: NextRequest) {
+  const requestId = getRequestId(req);
   try {
     const authUser = await resolveAuthFromRequest(req);
     if (!authUser) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      return apiError('unauthorized', 401, { requestId });
     }
 
     const favoriteOffers = await listUserFavoriteOffers(authUser.id);
@@ -23,26 +36,25 @@ export async function GET(req: NextRequest) {
       offers: favoriteOffers,
     });
   } catch (error) {
-    console.error('GET /api/favorites error:', error);
-    return NextResponse.json(
-      { error: 'Unable to load favorite rides.' },
-      { status: 500 }
-    );
+    logger.error('GET /api/favorites error', { requestId, error });
+    return apiError('favorites_load_failed', 500, {
+      message: 'Unable to load favorite rides.',
+      requestId,
+    });
   }
 }
 
 export async function POST(req: NextRequest) {
+  const requestId = getRequestId(req);
   try {
     const authUser = await resolveAuthFromRequest(req);
     if (!authUser) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      return apiError('unauthorized', 401, { requestId });
     }
 
-    const body = await req.json();
-    const offerId = Number(body.offerId);
-    if (!Number.isInteger(offerId) || offerId <= 0) {
-      return NextResponse.json({ error: 'Invalid offerId' }, { status: 400 });
-    }
+    const parsed = await parseJsonBody(req, FavoritePostSchema);
+    if (!parsed.ok) return parsed.response;
+    const { offerId, action } = parsed.data;
 
     const offerRows = await withDbRetry(() =>
       db
@@ -57,15 +69,15 @@ export async function POST(req: NextRequest) {
     );
 
     if (offerRows.length === 0 || offerRows[0].status === 'deleted') {
-      return NextResponse.json({ error: 'Offer not found' }, { status: 404 });
+      return apiError('offer_not_found', 404, { requestId });
     }
 
     const blockedSet = await getBlockedUserIdsFor(authUser.id);
     if (blockedSet.has(offerRows[0].authorId)) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      return apiError('forbidden', 403, { requestId });
     }
 
-    if (body?.action === 'toggle') {
+    if (action === 'toggle') {
       const existing = await withDbRetry(() =>
         db
           .select({ id: favorites.id })
@@ -89,7 +101,7 @@ export async function POST(req: NextRequest) {
               )
             )
         );
-        return NextResponse.json({ saved: false, offerId });
+        return NextResponse.json({ saved: false, offerId }, { status: 200 });
       }
     }
 
@@ -105,25 +117,26 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ saved: true, offerId }, { status: 201 });
   } catch (error) {
-    console.error('POST /api/favorites error:', error);
-    return NextResponse.json(
-      { error: 'Unable to save favorite ride.' },
-      { status: 500 }
-    );
+    logger.error('POST /api/favorites error', { requestId, error });
+    return apiError('favorite_save_failed', 500, {
+      message: 'Unable to save favorite ride.',
+      requestId,
+    });
   }
 }
 
 export async function DELETE(req: NextRequest) {
+  const requestId = getRequestId(req);
   try {
     const authUser = await resolveAuthFromRequest(req);
     if (!authUser) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      return apiError('unauthorized', 401, { requestId });
     }
 
     const { searchParams } = new URL(req.url);
     const offerId = Number(searchParams.get('offerId'));
     if (!Number.isInteger(offerId) || offerId <= 0) {
-      return NextResponse.json({ error: 'Invalid offerId' }, { status: 400 });
+      return apiError('invalid_offer_id', 400, { requestId });
     }
 
     await withDbRetry(() =>
@@ -136,10 +149,10 @@ export async function DELETE(req: NextRequest) {
 
     return NextResponse.json({ saved: false, offerId });
   } catch (error) {
-    console.error('DELETE /api/favorites error:', error);
-    return NextResponse.json(
-      { error: 'Unable to remove favorite ride.' },
-      { status: 500 }
-    );
+    logger.error('DELETE /api/favorites error', { requestId, error });
+    return apiError('favorite_remove_failed', 500, {
+      message: 'Unable to remove favorite ride.',
+      requestId,
+    });
   }
 }

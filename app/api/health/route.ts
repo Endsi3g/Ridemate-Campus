@@ -1,56 +1,71 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
 import { checkDbHealth } from '../../../src/db/index.ts';
-import { getRequestId, logger } from '../../../src/lib/logger.ts';
+import { isDatabaseConfigured, isMockModeServer } from '../../../src/lib/env.ts';
+import { isNeonAiGatewayConfigured } from '../../../src/lib/gemini.ts';
+import { isNeonStorageConfigured } from '../../../src/lib/neon-storage.ts';
+import { isNeonFunctionConfigured } from '../../../src/lib/neon-functions.ts';
+import { isNeonRealtimeConfigured } from '../../../src/lib/neon-realtime.ts';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(req: NextRequest) {
-  const startedAt = performance.now();
-  const requestId = getRequestId(req);
+export async function GET() {
+  const mockMode = isMockModeServer();
+  const dbConfigured = isDatabaseConfigured();
+  const timestamp = new Date().toISOString();
+  const uptimeSeconds = Math.round(process.uptime());
 
-  try {
-    await checkDbHealth();
-    const dbLatencyMs = Math.round((performance.now() - startedAt) * 100) / 100;
+  const neonCapabilities = {
+    postgres: dbConfigured,
+    aiGateway: isNeonAiGatewayConfigured(),
+    objectStorage: isNeonStorageConfigured(),
+    functions: isNeonFunctionConfigured(),
+    realtime: isNeonRealtimeConfigured(),
+  };
 
+  if (mockMode || !dbConfigured) {
     return NextResponse.json(
       {
         ok: true,
-        status: 'healthy',
-        db: 'connected',
-        dbLatencyMs,
-        uptimeSeconds: Math.round(process.uptime()),
-        timestamp: new Date().toISOString(),
+        status: 'ok',
+        service: 'ridemate-campus',
+        mode: mockMode ? 'mock' : 'http_unconfigured',
+        database: mockMode ? 'bypassed_mock' : 'unconfigured',
+        db: mockMode ? 'bypassed_mock' : 'unconfigured',
+        neon: {
+          ...neonCapabilities,
+          postgres: false,
+        },
+        uptimeSeconds,
+        timestamp,
       },
       {
-        headers: {
-          'Cache-Control': 'no-store',
-        },
-      }
-    );
-  } catch (error) {
-    const dbLatencyMs = Math.round((performance.now() - startedAt) * 100) / 100;
-    logger.error('Healthcheck database probe failed', {
-      requestId,
-      route: '/api/health',
-      dbLatencyMs,
-      error,
-    });
-
-    return NextResponse.json(
-      {
-        ok: false,
-        status: 'degraded',
-        db: 'unavailable',
-        dbLatencyMs,
-        uptimeSeconds: Math.round(process.uptime()),
-        timestamp: new Date().toISOString(),
-      },
-      {
-        status: 503,
-        headers: {
-          'Cache-Control': 'no-store',
-        },
+        status: 200,
+        headers: { 'Cache-Control': 'no-store' },
       }
     );
   }
+
+  const dbCheck = await checkDbHealth();
+  return NextResponse.json(
+    {
+      ok: dbCheck.ok,
+      status: dbCheck.ok ? 'ok' : 'degraded',
+      service: 'ridemate-campus',
+      mode: 'http',
+      database: dbCheck.ok ? 'connected' : 'unreachable',
+      db: dbCheck.ok ? 'connected' : 'unavailable',
+      neon: {
+        ...neonCapabilities,
+        postgres: dbCheck.ok,
+      },
+      latencyMs: dbCheck.latencyMs,
+      dbLatencyMs: dbCheck.latencyMs,
+      uptimeSeconds,
+      timestamp,
+    },
+    {
+      status: dbCheck.ok ? 200 : 503,
+      headers: { 'Cache-Control': 'no-store' },
+    }
+  );
 }

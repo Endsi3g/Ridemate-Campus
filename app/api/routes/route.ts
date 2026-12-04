@@ -1,44 +1,45 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { resolveAuthFromRequest } from '../../../src/lib/auth-server.ts';
+import { apiError, getRequestId } from '../../../src/lib/api-utils.ts';
 import { computeCampusRoute } from '../../../src/lib/routing-service.ts';
+import { logger } from '../../../src/lib/logger.ts';
 
 export const dynamic = 'force-dynamic';
 
-function parseCoordinate(value: string | null): number | null {
-  if (value === null || value.trim() === '') return null;
-  const num = Number(value);
-  return Number.isFinite(num) ? num : Number.NaN;
-}
-
 export async function GET(req: NextRequest) {
+  const requestId = getRequestId(req);
   try {
-    const { searchParams } = new URL(req.url);
-    const originLat = parseCoordinate(searchParams.get('originLat'));
-    const originLng = parseCoordinate(searchParams.get('originLng'));
-    const destLat = parseCoordinate(searchParams.get('destLat'));
-    const destLng = parseCoordinate(searchParams.get('destLng'));
+    const authUser = await resolveAuthFromRequest(req);
+    if (!authUser) {
+      return apiError('unauthorized', 401, { requestId });
+    }
+
+    const sp = req.nextUrl.searchParams;
+    const originLat = Number(sp.get('originLat'));
+    const originLng = Number(sp.get('originLng'));
+    const destLat = Number(sp.get('destLat'));
+    const destLng = Number(sp.get('destLng'));
 
     if (
-      originLat === null ||
-      originLng === null ||
-      destLat === null ||
-      destLng === null ||
-      Number.isNaN(originLat) ||
-      Number.isNaN(originLng) ||
-      Number.isNaN(destLat) ||
-      Number.isNaN(destLng)
+      !sp.has('originLat') ||
+      !sp.has('originLng') ||
+      !sp.has('destLat') ||
+      !sp.has('destLng') ||
+      !Number.isFinite(originLat) ||
+      !Number.isFinite(originLng) ||
+      !Number.isFinite(destLat) ||
+      !Number.isFinite(destLng)
     ) {
-      return NextResponse.json(
-        {
-          error:
-            'originLat, originLng, destLat, and destLng query parameters are required.',
-        },
-        { status: 400 }
-      );
+      return apiError('invalid_coordinates', 400, {
+        message:
+          'originLat, originLng, destLat, and destLng query parameters are required.',
+        requestId,
+      });
     }
 
     const route = await computeCampusRoute({
-      originLabel: searchParams.get('originLabel') ?? undefined,
-      destinationLabel: searchParams.get('destinationLabel') ?? undefined,
+      originLabel: sp.get('originLabel') ?? '',
+      destinationLabel: sp.get('destinationLabel') ?? '',
       originLat,
       originLng,
       destinationLat: destLat,
@@ -47,10 +48,10 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({ route });
   } catch (error) {
-    console.error('GET /api/routes error:', error);
-    return NextResponse.json(
-      { error: 'Unable to calculate route.' },
-      { status: 500 }
-    );
+    logger.error('GET /api/routes error', { requestId, error });
+    return apiError('route_calculation_failed', 500, {
+      message: 'Unable to calculate route.',
+      requestId,
+    });
   }
 }

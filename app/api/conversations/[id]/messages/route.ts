@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { asc, eq } from 'drizzle-orm';
-import { db, withDbRetry } from '../../../../../src/db/index.ts';
+import { z } from 'zod';
+import { db } from '../../../../../src/db/index.ts';
 import {
   conversations,
   messages,
@@ -9,29 +10,33 @@ import {
 } from '../../../../../src/db/schema.ts';
 import { resolveAuthFromRequest } from '../../../../../src/lib/auth-server.ts';
 import { getBlockedUserIdsFor } from '../../../../../src/db/repository.ts';
-import { getRequestId, logger } from '../../../../../src/lib/logger.ts';
 import {
-  createMessageSchema,
+  apiError,
+  getRequestId,
   parseJsonBody,
-} from '../../../../../src/lib/validate.ts';
+  parsePositiveIntId,
+} from '../../../../../src/lib/api-utils.ts';
+import { logger } from '../../../../../src/lib/logger.ts';
 
 export const dynamic = 'force-dynamic';
+
+const SendMessageSchema = z.object({
+  body: z.string().trim().min(1).max(1000),
+});
 
 async function loadConversationForParticipant(
   conversationId: number,
   userId: number
 ) {
-  const rows = await withDbRetry(() =>
-    db
-      .select({
-        conversation: conversations,
-        offer: offers,
-      })
-      .from(conversations)
-      .innerJoin(offers, eq(conversations.offerId, offers.id))
-      .where(eq(conversations.id, conversationId))
-      .limit(1)
-  );
+  const rows = await db
+    .select({
+      conversation: conversations,
+      offer: offers,
+    })
+    .from(conversations)
+    .innerJoin(offers, eq(conversations.offerId, offers.id))
+    .where(eq(conversations.id, conversationId))
+    .limit(1);
 
   if (rows.length === 0) return null;
   const { conversation, offer } = rows[0];
@@ -51,16 +56,17 @@ export async function GET(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const requestId = getRequestId(req);
   try {
     const authUser = await resolveAuthFromRequest(req);
     if (!authUser) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      return apiError('unauthorized', 401, { requestId });
     }
 
     const { id } = await context.params;
-    const conversationId = Number(id);
-    if (!Number.isInteger(conversationId) || conversationId <= 0) {
-      return NextResponse.json({ error: 'Invalid ID' }, { status: 400 });
+    const conversationId = parsePositiveIntId(id);
+    if (!conversationId) {
+      return apiError('invalid_conversation_id', 400, { requestId });
     }
 
     const access = await loadConversationForParticipant(
@@ -68,24 +74,22 @@ export async function GET(
       authUser.id
     );
     if (access === null) {
-      return NextResponse.json({ error: 'Not found' }, { status: 404 });
+      return apiError('not_found', 404, { requestId });
     }
     if (access === 'forbidden') {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      return apiError('forbidden', 403, { requestId });
     }
 
     const blockedSet = await getBlockedUserIdsFor(authUser.id);
-    const msgRows = await withDbRetry(() =>
-      db
-        .select({
-          message: messages,
-          sender: users,
-        })
-        .from(messages)
-        .innerJoin(users, eq(messages.senderId, users.id))
-        .where(eq(messages.conversationId, conversationId))
-        .orderBy(asc(messages.sentAt))
-    );
+    const msgRows = await db
+      .select({
+        message: messages,
+        sender: users,
+      })
+      .from(messages)
+      .innerJoin(users, eq(messages.senderId, users.id))
+      .where(eq(messages.conversationId, conversationId))
+      .orderBy(asc(messages.sentAt));
 
     return NextResponse.json({
       isBlocked: blockedSet.has(access.peerId),
@@ -95,20 +99,25 @@ export async function GET(
         senderId: message.senderId,
         senderFirstName: sender.firstName,
         body: message.body,
+        messageType:
+          message.messageType === 'system_booking' ? 'system_booking' : 'text',
+        systemMeta: message.systemMeta ?? null,
         emailNotified: message.emailNotified,
+        readAt: message.readAt ? message.readAt.toISOString() : null,
+        editedAt: message.editedAt ? message.editedAt.toISOString() : null,
+        deletedAt: message.deletedAt ? message.deletedAt.toISOString() : null,
         sentAt: message.sentAt.toISOString(),
       })),
     });
   } catch (error) {
     logger.error('GET /api/conversations/[id]/messages error', {
-      requestId: getRequestId(req),
-      route: '/api/conversations/[id]/messages',
+      requestId,
       error,
     });
-    return NextResponse.json(
-      { error: 'Unable to load messages.' },
-      { status: 500 }
-    );
+    return apiError('messages_load_failed', 500, {
+      message: 'Unable to load messages.',
+      requestId,
+    });
   }
 }
 
@@ -116,16 +125,17 @@ export async function POST(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const requestId = getRequestId(req);
   try {
     const authUser = await resolveAuthFromRequest(req);
     if (!authUser) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      return apiError('unauthorized', 401, { requestId });
     }
 
     const { id } = await context.params;
-    const conversationId = Number(id);
-    if (!Number.isInteger(conversationId) || conversationId <= 0) {
-      return NextResponse.json({ error: 'Invalid ID' }, { status: 400 });
+    const conversationId = parsePositiveIntId(id);
+    if (!conversationId) {
+      return apiError('invalid_conversation_id', 400, { requestId });
     }
 
     const access = await loadConversationForParticipant(
@@ -133,32 +143,30 @@ export async function POST(
       authUser.id
     );
     if (access === null) {
-      return NextResponse.json({ error: 'Not found' }, { status: 404 });
+      return apiError('not_found', 404, { requestId });
     }
     if (access === 'forbidden') {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      return apiError('forbidden', 403, { requestId });
     }
 
     const blockedSet = await getBlockedUserIdsFor(authUser.id);
     if (blockedSet.has(access.peerId)) {
-      return NextResponse.json({ error: 'user_blocked' }, { status: 403 });
+      return apiError('user_blocked', 403, { requestId });
     }
 
-    const parsed = await parseJsonBody(req, createMessageSchema);
+    const parsed = await parseJsonBody(req, SendMessageSchema);
     if (!parsed.ok) return parsed.response;
-    const text = parsed.data.body;
 
-    const [created] = await withDbRetry(() =>
-      db
-        .insert(messages)
-        .values({
-          conversationId,
-          senderId: authUser.id,
-          body: text,
-          emailNotified: true,
-        })
-        .returning()
-    );
+    const [created] = await db
+      .insert(messages)
+      .values({
+        conversationId,
+        senderId: authUser.id,
+        body: parsed.data.body,
+        messageType: 'text',
+        emailNotified: false,
+      })
+      .returning();
 
     return NextResponse.json(
       {
@@ -168,7 +176,12 @@ export async function POST(
           senderId: created.senderId,
           senderFirstName: authUser.firstName,
           body: created.body,
+          messageType: 'text' as const,
+          systemMeta: null,
           emailNotified: created.emailNotified,
+          readAt: null,
+          editedAt: null,
+          deletedAt: null,
           sentAt: created.sentAt.toISOString(),
         },
       },
@@ -176,13 +189,12 @@ export async function POST(
     );
   } catch (error) {
     logger.error('POST /api/conversations/[id]/messages error', {
-      requestId: getRequestId(req),
-      route: '/api/conversations/[id]/messages',
+      requestId,
       error,
     });
-    return NextResponse.json(
-      { error: 'Unable to send message.' },
-      { status: 500 }
-    );
+    return apiError('message_send_failed', 500, {
+      message: 'Unable to send message.',
+      requestId,
+    });
   }
 }

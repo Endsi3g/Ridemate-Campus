@@ -1,59 +1,72 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { ilike } from 'drizzle-orm';
-import { db, withDbRetry } from '../../../../src/db/index.ts';
-import { schools } from '../../../../src/db/schema.ts';
-import { ensureSeedData } from '../../../../src/db/repository.ts';
+import { z } from 'zod';
+import { listAllSchools } from '../../../../src/db/repository.ts';
+import { resolveAuthFromRequest } from '../../../../src/lib/auth-server.ts';
+import {
+  apiError,
+  getRequestId,
+  parseJsonBody,
+} from '../../../../src/lib/api-utils.ts';
+import { logger } from '../../../../src/lib/logger.ts';
+import { stripDiacritics, type Locale } from '../../../../lib/ridemate-rules.ts';
 
 export const dynamic = 'force-dynamic';
 
+const SchoolVerifyRequestSchema = z.discriminatedUnion('action', [
+  z.object({
+    action: z.literal('search'),
+    query: z.string().trim().min(2).max(140),
+    city: z.string().trim().max(120).optional(),
+    locale: z.enum(['fr', 'en']).optional(),
+  }),
+  z.object({
+    action: z.literal('register'),
+    name: z.string().trim().min(2).max(140).optional(),
+  }),
+]);
+
 export async function POST(req: NextRequest) {
+  const requestId = getRequestId(req);
   try {
-    await ensureSeedData();
-    const body = await req.json();
-    const action = typeof body?.action === 'string' ? body.action : 'search';
+    const parsed = await parseJsonBody(req, SchoolVerifyRequestSchema);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.data;
 
-    if (action === 'search') {
-      const query = typeof body?.query === 'string' ? body.query.trim() : '';
-      if (query.length < 3 || query.length > 140) {
-        return NextResponse.json(
-          { error: 'query_too_short', candidates: [] },
-          { status: 400 }
-        );
-      }
-
-      const existingMatches = await withDbRetry(() =>
-        db
-          .select()
-          .from(schools)
-          .where(ilike(schools.name, `%${query}%`))
-          .limit(5)
-      );
+    if (body.action === 'search') {
+      const locale: Locale = body.locale === 'en' ? 'en' : 'fr';
+      const allSchools = await listAllSchools({ locale });
+      const needle = stripDiacritics(body.query.toLowerCase());
+      const existingMatches = allSchools
+        .filter((s) => {
+          const hay = stripDiacritics(
+            `${s.name} ${s.nameFr} ${s.nameEn} ${s.campusLocation}`.toLowerCase()
+          );
+          return hay.includes(needle);
+        })
+        .slice(0, 8);
 
       return NextResponse.json({
         candidates: [],
         existingMatches,
         usedGooglePlaces: false,
-        verifiedSource: existingMatches.length > 0 ? 'database' : 'none',
+        verifiedSource: 'cssda_official_directory',
       });
     }
 
-    if (action === 'register') {
-      return NextResponse.json(
-        {
-          error: 'school_creation_disabled',
-          message:
-            'L’ajout d’autres établissements est désactivé : seuls les établissements officiels de la CSSDA sont disponibles.',
-        },
-        { status: 403 }
-      );
+    const authUser = await resolveAuthFromRequest(req);
+    if (!authUser) {
+      return apiError('unauthorized', 401, { requestId });
     }
-
-    return NextResponse.json({ error: 'invalid_action' }, { status: 400 });
+    return apiError('school_creation_disabled', 403, {
+      message:
+        'Le répertoire est restreint aux 20 établissements officiels du CSSDA.',
+      requestId,
+    });
   } catch (error) {
-    console.error('POST /api/schools/verify error:', error);
-    return NextResponse.json(
-      { error: 'Unable to verify school at this time.' },
-      { status: 500 }
-    );
+    logger.error('POST /api/schools/verify error', { requestId, error });
+    return apiError('school_verify_failed', 500, {
+      message: 'Unable to verify school at this time.',
+      requestId,
+    });
   }
 }

@@ -1,703 +1,595 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { useAppRouter } from '@/components/layout/RouteTransitionProvider';
 import { motion } from 'motion/react';
 import {
-  ArrowRight,
-  ArrowUpDown,
-  Car,
-  Compass,
+  ArrowLeftRight,
+  Check,
+  ChevronRight,
+  Clock,
   Maximize2,
   Minimize2,
   Navigation,
-  PlusCircle,
   Route,
-  Sparkles,
-  Star,
+  Users,
 } from 'lucide-react';
-import type { Locale } from '../lib/ridemate-rules';
-import {
-  formatRideDate,
-  formatRideTime24,
-  type Translations,
-} from '../lib/i18n';
-import { fetchRealRoadRoute } from '../lib/route-client';
-import { getQuickDriverRating } from '../lib/driver-track-record';
-import { EDITORIAL_EASE } from '../lib/motion-presets';
-import type {
-  DriverReview,
-  PlannedRouteSummary,
-  PublicAuthor,
-  RideOffer,
-  ThemeMode,
-} from './types';
+import type { PlannedRouteSummary } from '@/components/types';
+import { useThemeLocale } from '@/components/providers/ThemeLocaleProvider';
+import { useRideMateStore } from '@/components/providers/RideMateStoreProvider';
 import {
   LocationAutocompleteField,
-  TripPlannerMap,
-} from './MapsWorkspace';
-import { Tooltip } from './Tooltip';
-import { GoogleMapsLogo } from './BrandLogos';
+  RouteStudioMap,
+} from '@/components/MapsWorkspace';
+import { OpenStreetMapLogo } from '@/components/BrandLogos';
+import { Tooltip } from '@/components/Tooltip';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Spinner } from '@/components/ui/spinner';
+import { fetchRealRoadRoute } from '@/lib/route-client';
+import {
+  findMatchingSpotCoords,
+  matchOffersToCorridor,
+} from '@/lib/ridemate-rules';
+import { formatRideDate, formatRideTime24 } from '@/lib/i18n';
+import { cn } from '@/lib/utils';
 
 const QUICK_CORRIDORS = [
   {
-    id: 'longueuil-udem',
-    label: 'Longueuil → UdeM',
-    origin: 'Métro Longueuil–Université-de-Sherbrooke',
-    destination: 'Pavillon Roger-Gaudry — Université de Montréal',
-    oLat: 45.5252,
-    oLng: -73.5219,
-    dLat: 45.5017,
-    dLng: -73.6157,
+    id: 'repentigny-cfpr',
+    label: 'Repentigny → CFP des Riverains',
+    origin: 'Gare Exo Repentigny — Stationnement incitatif',
+    destination: 'Centre de formation professionnelle des Riverains (CFPR)',
   },
   {
-    id: 'laval-concordia',
-    label: 'Laval → Concordia',
-    origin: 'Métro Montmorency — Laval',
-    destination: 'Université Concordia — Campus SGW',
-    oLat: 45.5585,
-    oLng: -73.7216,
-    dLat: 45.4972,
-    dLng: -73.5789,
+    id: 'mascouche-moulins',
+    label: 'Mascouche → CFP des Moulins',
+    origin: 'Gare Exo Mascouche — Stationnement incitatif',
+    destination: 'Centre de formation professionnelle des Moulins — Terrebonne',
   },
   {
-    id: 'brossard-ets',
-    label: 'Brossard → ÉTS',
-    origin: 'Station REM Brossard',
-    destination: 'ÉTS — École de technologie supérieure',
-    oLat: 45.4368,
-    oLng: -73.4426,
-    dLat: 45.4945,
-    dLng: -73.5625,
+    id: 'corbeil-felix',
+    label: 'Armand-Corbeil → Félix-Leclerc',
+    origin: 'École secondaire Armand-Corbeil',
+    destination: 'École secondaire Félix-Leclerc',
   },
   {
-    id: 'berri-mcgill',
-    label: 'Berri-UQAM → McGill',
-    origin: 'Métro Berri-UQAM — Montréal',
-    destination: 'Université McGill — Portail Roddick',
-    oLat: 45.5152,
-    oLng: -73.5612,
-    dLat: 45.5048,
-    dLng: -73.5772,
+    id: 'terrebonne-industries',
+    label: 'Terrebonne → Mascouche (Industries)',
+    origin: 'Terminus Terrebonne — Exo',
+    destination: 'Centre de formation professionnelle des Moulins — Édifice des Industries',
   },
 ];
 
-export function TripPlannerView({
-  offers,
-  locale,
-  theme = 'light',
-  t,
-  mapsApiKey,
-  customReviews = [],
-  initialOrigin = 'Métro Longueuil–Université-de-Sherbrooke',
-  initialDestination = 'Pavillon Roger-Gaudry — Université de Montréal',
-  onSelectOffer,
-  onViewDriver,
-  onPublishPlannedRoute,
-  onOpenOffers,
-}: {
-  offers: RideOffer[];
-  locale: Locale;
-  theme?: ThemeMode;
-  t: Translations;
-  mapsApiKey: string;
-  customReviews?: DriverReview[];
-  initialOrigin?: string;
-  initialDestination?: string;
-  onSelectOffer: (offer: RideOffer) => void;
-  onViewDriver?: (author: PublicAuthor) => void;
-  onPublishPlannedRoute: (prefill: {
-    departure: string;
-    destination: string;
-    departureLat: number | null;
-    departureLng: number | null;
-    destinationLat: number | null;
-    destinationLng: number | null;
-  }) => void;
-  onOpenOffers: () => void;
-}) {
-  const [origin, setOrigin] = useState(initialOrigin);
-  const [originLat, setOriginLat] = useState<number | null>(45.5252);
-  const [originLng, setOriginLng] = useState<number | null>(-73.5219);
-
-  const [destination, setDestination] = useState(initialDestination);
-  const [destLat, setDestLat] = useState<number | null>(45.5017);
-  const [destLng, setDestLng] = useState<number | null>(-73.6157);
-
-  const [route, setRoute] = useState<PlannedRouteSummary | null>(null);
-  const [planning, setPlanning] = useState(false);
-  const [planError, setPlanError] = useState<string | null>(null);
-  const [swapSpin, setSwapSpin] = useState(0);
-  const [isMapExpanded, setIsMapExpanded] = useState(false);
-  const [activeCorridorId, setActiveCorridorId] = useState<string | null>(
-    'longueuil-udem'
-  );
-
-  const computeRoute = async (params?: {
-    oLabel: string;
-    dLabel: string;
-    oLat: number | null;
-    oLng: number | null;
-    dLat: number | null;
-    dLng: number | null;
-  }) => {
-    const oLabel = params?.oLabel ?? origin;
-    const dLabel = params?.dLabel ?? destination;
-    if (!oLabel.trim() || !dLabel.trim()) return;
-
-    setPlanning(true);
-    setPlanError(null);
-    try {
-      const planned = await fetchRealRoadRoute({
-        originLabel: oLabel,
-        destinationLabel: dLabel,
-        originLat: params ? params.oLat : originLat,
-        originLng: params ? params.oLng : originLng,
-        destinationLat: params ? params.dLat : destLat,
-        destinationLng: params ? params.dLng : destLng,
-      });
-      if (!planned) {
-        setPlanError(t.common.errorGeneric);
-        return;
-      }
-      setRoute(planned);
-    } catch {
-      setPlanError(t.common.errorGeneric);
-    } finally {
-      setPlanning(false);
-    }
-  };
-
-  // Auto-plan the default corridor on initial entry
-  useEffect(() => {
-    let active = true;
-    queueMicrotask(() => {
-      if (!active) return;
-      void computeRoute({
-        oLabel: initialOrigin,
-        dLabel: initialDestination,
-        oLat: 45.5252,
-        oLng: -73.5219,
-        dLat: 45.5017,
-        dLng: -73.6157,
-      });
-    });
-    return () => {
-      active = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const handleSwap = () => {
-    setSwapSpin((s) => s + 180);
-    setActiveCorridorId(null);
-    const prevO = origin;
-    const prevOLat = originLat;
-    const prevOLng = originLng;
-    setOrigin(destination);
-    setOriginLat(destLat);
-    setOriginLng(destLng);
-    setDestination(prevO);
-    setDestLat(prevOLat);
-    setDestLng(prevOLng);
-    void computeRoute({
-      oLabel: destination,
-      dLabel: prevO,
-      oLat: destLat,
-      oLng: destLng,
-      dLat: prevOLat,
-      dLng: prevOLng,
-    });
-  };
-
-  const handleQuickCorridor = (c: (typeof QUICK_CORRIDORS)[number]) => {
-    setActiveCorridorId(c.id);
-    setOrigin(c.origin);
-    setOriginLat(c.oLat);
-    setOriginLng(c.oLng);
-    setDestination(c.destination);
-    setDestLat(c.dLat);
-    setDestLng(c.dLng);
-    void computeRoute({
-      oLabel: c.origin,
-      dLabel: c.destination,
-      oLat: c.oLat,
-      oLng: c.oLng,
-      dLat: c.dLat,
-      dLng: c.dLng,
-    });
-  };
-
-  const matchingOffers = useMemo(() => {
-    const oTokens = origin
-      .toLowerCase()
-      .split(/[\s—–,-]+/)
-      .filter((w) => w.length >= 4);
-    const dTokens = destination
-      .toLowerCase()
-      .split(/[\s—–,-]+/)
-      .filter((w) => w.length >= 4);
-
-    const scored = offers.map((offer) => {
-      const dep = offer.departure.toLowerCase();
-      const dst = offer.destination.toLowerCase();
-      let score = 0;
-      if (oTokens.some((tok) => dep.includes(tok))) score += 2;
-      if (dTokens.some((tok) => dst.includes(tok))) score += 2;
-      return { offer, score };
-    });
-
-    const matches = scored
-      .filter((item) => item.score > 0)
-      .sort((a, b) => b.score - a.score)
-      .map((item) => item.offer);
-
-    return matches.length > 0 ? matches : offers.slice(0, 4);
-  }, [offers, origin, destination]);
+export function TripPlannerView() {
+  const searchParams = useSearchParams();
+  const initialOrigin =
+    searchParams.get('origin') ||
+    'Gare Exo Repentigny — Stationnement incitatif';
+  const initialDest =
+    searchParams.get('destination') ||
+    'Centre de formation professionnelle des Riverains (CFPR)';
+  const parsedOLat = Number(searchParams.get('oLat'));
+  const parsedOLng = Number(searchParams.get('oLng'));
+  const parsedDLat = Number(searchParams.get('dLat'));
+  const parsedDLng = Number(searchParams.get('dLng'));
+  const initialOriginCoords =
+    searchParams.has('oLat') &&
+    searchParams.has('oLng') &&
+    Number.isFinite(parsedOLat) &&
+    Number.isFinite(parsedOLng)
+      ? { lat: parsedOLat, lng: parsedOLng }
+      : findMatchingSpotCoords(initialOrigin) ?? { lat: null, lng: null };
+  const initialDestCoords =
+    searchParams.has('dLat') &&
+    searchParams.has('dLng') &&
+    Number.isFinite(parsedDLat) &&
+    Number.isFinite(parsedDLng)
+      ? { lat: parsedDLat, lng: parsedDLng }
+      : findMatchingSpotCoords(initialDest) ?? { lat: null, lng: null };
 
   return (
-    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-6">
-      {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-        <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-2 text-xs font-semibold text-brand">
-            <GoogleMapsLogo className="w-4 h-4" />
-            <span>
-              {locale === 'fr'
-                ? 'Studio de planification cartographique OpenStreetMap'
-                : 'Interactive Campus Map Studio'}
-            </span>
+    <TripPlannerInner
+      key={`${initialOrigin}|${initialDest}|${initialOriginCoords.lat ?? ''}|${initialDestCoords.lat ?? ''}`}
+      initialOrigin={initialOrigin}
+      initialDest={initialDest}
+      initialOriginCoords={initialOriginCoords}
+      initialDestCoords={initialDestCoords}
+    />
+  );
+}
+
+function TripPlannerInner({
+  initialOrigin,
+  initialDest,
+  initialOriginCoords,
+  initialDestCoords,
+}: {
+  initialOrigin: string;
+  initialDest: string;
+  initialOriginCoords: { lat: number | null; lng: number | null };
+  initialDestCoords: { lat: number | null; lng: number | null };
+}) {
+  const router = useAppRouter();
+  const { t, locale, theme } = useThemeLocale();
+  const { schools, publicOffers } = useRideMateStore();
+
+  const [origin, setOrigin] = useState(initialOrigin);
+  const [destination, setDestination] = useState(initialDest);
+  const [originCoords, setOriginCoords] = useState<{
+    lat: number | null;
+    lng: number | null;
+  }>(initialOriginCoords);
+  const [destCoords, setDestCoords] = useState<{
+    lat: number | null;
+    lng: number | null;
+  }>(initialDestCoords);
+
+  const [route, setRoute] = useState<PlannedRouteSummary | null>(null);
+  const [selectedRouteIndex, setSelectedRouteIndex] = useState(0);
+  const [computing, setComputing] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [swapSpin, setSwapSpin] = useState(0);
+
+  const reqSeqRef = useRef(0);
+
+  const computeRoute = useCallback(
+    async (
+      oLabel: string,
+      dLabel: string,
+      oCoords?: { lat: number | null; lng: number | null },
+      dCoords?: { lat: number | null; lng: number | null }
+    ) => {
+      const seq = ++reqSeqRef.current;
+      setComputing(true);
+      try {
+        const resolvedO =
+          oCoords && oCoords.lat != null && oCoords.lng != null
+            ? oCoords
+            : findMatchingSpotCoords(oLabel) ?? { lat: null, lng: null };
+        const resolvedD =
+          dCoords && dCoords.lat != null && dCoords.lng != null
+            ? dCoords
+            : findMatchingSpotCoords(dLabel) ?? { lat: null, lng: null };
+
+        const planned = await fetchRealRoadRoute({
+          originLabel: oLabel,
+          destinationLabel: dLabel,
+          originLat: resolvedO.lat,
+          originLng: resolvedO.lng,
+          destinationLat: resolvedD.lat,
+          destinationLng: resolvedD.lng,
+        });
+        if (seq !== reqSeqRef.current) return;
+        setRoute(planned);
+        setSelectedRouteIndex(0);
+      } finally {
+        if (seq === reqSeqRef.current) setComputing(false);
+      }
+    },
+    []
+  );
+
+  // Compute cleanly for the exact URL corridor on mount
+  useEffect(() => {
+    let cancelled = false;
+    void fetchRealRoadRoute({
+      originLabel: initialOrigin,
+      destinationLabel: initialDest,
+      originLat: initialOriginCoords.lat,
+      originLng: initialOriginCoords.lng,
+      destinationLat: initialDestCoords.lat,
+      destinationLng: initialDestCoords.lng,
+    }).then((planned) => {
+      if (!cancelled) {
+        setRoute(planned);
+        setSelectedRouteIndex(0);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialOrigin, initialDest, initialOriginCoords, initialDestCoords]);
+
+  const activeOption = useMemo(() => {
+    if (!route) return null;
+    if (route.alternatives && route.alternatives[selectedRouteIndex]) {
+      return route.alternatives[selectedRouteIndex];
+    }
+    return {
+      coordinates: route.coordinates ?? [],
+      distanceKm: route.distanceKm,
+      durationMinutes: route.durationMinutes,
+    };
+  }, [route, selectedRouteIndex]);
+
+  // Real Haversine corridor matching (no 4-char word false positives!)
+  const matchingOffers = useMemo(() => {
+    if (!route) return [];
+    return matchOffersToCorridor(publicOffers, route.origin, route.destination);
+  }, [publicOffers, route]);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    void computeRoute(origin, destination, originCoords, destCoords);
+  };
+
+  const handleSwap = () => {
+    setSwapSpin((n) => n + 1);
+    const nextO = destination;
+    const nextD = origin;
+    const nextOC = destCoords;
+    const nextDC = originCoords;
+    setOrigin(nextO);
+    setDestination(nextD);
+    setOriginCoords(nextOC);
+    setDestCoords(nextDC);
+    void computeRoute(nextO, nextD, nextOC, nextDC);
+  };
+
+  const handleQuickCorridor = (corridor: (typeof QUICK_CORRIDORS)[number]) => {
+    const oC = findMatchingSpotCoords(corridor.origin) ?? {
+      lat: null,
+      lng: null,
+    };
+    const dC = findMatchingSpotCoords(corridor.destination) ?? {
+      lat: null,
+      lng: null,
+    };
+    setOrigin(corridor.origin);
+    setDestination(corridor.destination);
+    setOriginCoords(oC);
+    setDestCoords(dC);
+    void computeRoute(corridor.origin, corridor.destination, oC, dC);
+  };
+
+  return (
+    <div className="w-full px-4 py-4 sm:px-6">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1">
+          <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.05em] text-ink-soft">
+            <OpenStreetMapLogo className="h-4 w-4" />
+            <span>{t.planner.poweredByOsm}</span>
           </div>
-          <h1 className="font-display text-3xl sm:text-4xl font-semibold text-ink leading-[1.15]">
-            {locale === 'fr'
-              ? 'Planifiez et suivez votre trajet A → B en direct'
-              : 'Plan & track your campus route live on the map'}
+          <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
+            {t.planner.heading}
           </h1>
-          <p className="text-sm sm:text-base text-ink-soft max-w-[68ch]">
-            {locale === 'fr'
-              ? 'Comparez les vrais itinéraires routiers calibrés pour Montréal, testez le suivi temps réel et contactez directement un étudiant sur votre corridor.'
-              : 'Compare real Montreal-calibrated street routes, run real-time tracking, and connect directly with student drivers on your corridor.'}
+          <p className="max-w-[65ch] text-sm text-ink-soft">
+            {t.planner.subheading}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.96 }}
-            onClick={() => setIsMapExpanded((v) => !v)}
-            className="min-h-[44px] px-4 py-2 text-xs sm:text-sm font-semibold text-ink bg-surface border border-border hover:border-brand rounded-xl inline-flex items-center gap-2 transition-colors whitespace-nowrap"
+        <Tooltip
+          content={expanded ? t.planner.collapseMap : t.planner.expandMap}
+        >
+          <Button
+            variant="outline"
+            size="compact"
+            onClick={() => setExpanded((e) => !e)}
           >
-            {isMapExpanded ? (
+            {expanded ? (
               <>
-                <Minimize2 className="w-4 h-4 text-brand" />
-                <span>
-                  {locale === 'fr' ? 'Vue combinée' : 'Split view'}
-                </span>
+                <Minimize2 className="h-4 w-4" aria-hidden="true" />
+                {t.planner.collapseMap}
               </>
             ) : (
               <>
-                <Maximize2 className="w-4 h-4 text-brand" />
-                <span>
-                  {locale === 'fr' ? 'Agrandir la carte' : 'Expand map'}
-                </span>
+                <Maximize2 className="h-4 w-4" aria-hidden="true" />
+                {t.planner.expandMap}
               </>
             )}
-          </motion.button>
+          </Button>
+        </Tooltip>
+      </header>
 
-          <Tooltip
-            content={
-              locale === 'fr'
-                ? 'Voir toutes les offres disponibles sous forme de liste et carte'
-                : 'Switch to the complete list of available campus rides'
-            }
-            align="end"
+      {/* Main Layout (pure CSS Grid — no Framer Motion layout stretch on WebGL!) */}
+      <div
+        className={cn(
+          'mt-5 grid grid-cols-1 gap-5',
+          !expanded && 'lg:grid-cols-12'
+        )}
+      >
+        {/* Controls & Route Summary */}
+        <div className={cn('space-y-4', !expanded && 'lg:col-span-5')}>
+          <form
+            onSubmit={handleSubmit}
+            className="space-y-3 rounded-[var(--radius-container)] border border-border bg-surface p-4"
           >
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.97 }}
-              onClick={onOpenOffers}
-              className="min-h-[44px] px-4 py-2 text-xs sm:text-sm font-semibold text-ink bg-surface border border-border hover:border-brand rounded-xl inline-flex items-center gap-2 transition-colors whitespace-nowrap"
+            <LocationAutocompleteField
+              id="planner-origin"
+              label={t.planner.originLabel}
+              value={origin}
+              placeholder={t.publish.departurePlaceholder}
+              schools={schools}
+              onChange={(val, coords) => {
+                setOrigin(val);
+                if (coords) setOriginCoords(coords);
+              }}
+            />
+
+            {/* Swap always available, even when map is expanded */}
+            <div className="flex justify-end">
+              <Tooltip content={t.offers.swapAria}>
+                <Button
+                  variant="ghost"
+                  size="compact"
+                  onClick={handleSwap}
+                  aria-label={t.offers.swapAria}
+                >
+                  <motion.span
+                    animate={{ rotate: swapSpin * 180 }}
+                    transition={{ duration: 0.2, ease: 'easeOut' }}
+                    className="inline-flex"
+                  >
+                    <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />
+                  </motion.span>
+                  {t.offers.swapAria}
+                </Button>
+              </Tooltip>
+            </div>
+
+            <LocationAutocompleteField
+              id="planner-destination"
+              label={t.planner.destinationLabel}
+              value={destination}
+              placeholder={t.publish.destinationPlaceholder}
+              schools={schools}
+              onChange={(val, coords) => {
+                setDestination(val);
+                if (coords) setDestCoords(coords);
+              }}
+            />
+
+            <div className="pt-2">
+              <Button
+                type="submit"
+                variant="primary"
+                size="touch"
+                loading={computing}
+                className="w-full"
+              >
+                <Navigation className="h-4 w-4" aria-hidden="true" />
+                {t.planner.computeButton}
+              </Button>
+            </div>
+
+            <div className="space-y-2 border-t border-border pt-4">
+              <p className="text-xs font-semibold uppercase tracking-[0.05em] text-ink-soft">
+                {t.planner.quickCorridorsLabel}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {QUICK_CORRIDORS.map((cor) => {
+                  const isActive =
+                    origin === cor.origin && destination === cor.destination;
+                  return (
+                    <button
+                      key={cor.id}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => handleQuickCorridor(cor)}
+                      className={cn(
+                        'min-h-[36px] rounded-full border px-3 text-xs font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.96]',
+                        isActive
+                          ? 'border-brand bg-brand/10 text-brand'
+                          : 'border-border bg-bg text-ink-soft hover:text-ink'
+                      )}
+                    >
+                      {cor.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </form>
+
+          {/* Synchronized Route Summary + Alternatives Selector */}
+          {route && activeOption && (
+            <motion.div
+              key={`${route.distanceKm}-${route.durationMinutes}-${selectedRouteIndex}`}
+              initial={{ opacity: 0, y: 5 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.16, ease: 'easeOut' }}
+              className="space-y-4 rounded-[var(--radius-container)] border border-border bg-surface p-6"
             >
-              <Compass className="w-4 h-4 text-brand" />
-              <span>
-                {locale === 'fr'
-                  ? 'Voir toutes les offres'
-                  : 'View all rides'}
-              </span>
-            </motion.button>
-          </Tooltip>
+              <h2 className="font-display text-xl font-semibold text-ink">
+                {t.planner.routeSummaryTitle}
+              </h2>
+
+              <dl className="grid grid-cols-3 gap-4 border-y border-border py-4">
+                <div>
+                  <dt className="text-xs uppercase tracking-[0.05em] text-ink-soft">
+                    ETA
+                  </dt>
+                  <dd className="mt-1 font-mono text-xl font-semibold tabular-nums text-ink">
+                    {activeOption.durationMinutes} {t.common.minutesUnit}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs uppercase tracking-[0.05em] text-ink-soft">
+                    Distance
+                  </dt>
+                  <dd className="mt-1 font-mono text-xl font-semibold tabular-nums text-ink">
+                    {activeOption.distanceKm} {t.common.kmUnit}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs uppercase tracking-[0.05em] text-ink-soft">
+                    {t.nav.offers}
+                  </dt>
+                  <dd className="mt-1 font-mono text-xl font-semibold tabular-nums text-ink">
+                    {matchingOffers.length > 0 ? (
+                      <a
+                        href="#matching-rides"
+                        className="transition-colors duration-150 hover:text-brand"
+                      >
+                        {matchingOffers.length}
+                      </a>
+                    ) : (
+                      <span>{matchingOffers.length}</span>
+                    )}
+                  </dd>
+                </div>
+              </dl>
+
+              {route.alternatives && route.alternatives.length > 1 && (
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold uppercase tracking-[0.05em] text-ink-soft">
+                    {t.planner.alternativesLabel}
+                  </p>
+                  <div className="space-y-2">
+                    {route.alternatives.map((opt, idx) => {
+                      const selected = idx === selectedRouteIndex;
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() => setSelectedRouteIndex(idx)}
+                          className={cn(
+                            'flex min-h-[44px] w-full items-center justify-between rounded-[var(--radius-control)] border px-4 py-2 text-sm transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.98]',
+                            selected
+                              ? 'border-brand bg-brand/10 font-semibold text-ink'
+                              : 'border-border bg-bg text-ink-soft hover:text-ink'
+                          )}
+                        >
+                          <span className="inline-flex items-center gap-1.5">
+                            {selected && (
+                              <Check
+                                className="h-3.5 w-3.5 text-brand"
+                                aria-hidden="true"
+                              />
+                            )}
+                            {t.planner.routeOptionLabel(idx)}
+                          </span>
+                          <span className="font-mono text-xs tabular-nums">
+                            {opt.durationMinutes} {t.common.minutesUnit} ·{' '}
+                            {opt.distanceKm} {t.common.kmUnit}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </motion.div>
+          )}
+        </div>
+
+        {/* Interactive Map Column */}
+        <div className={cn('relative', !expanded && 'lg:col-span-7')}>
+          {computing && (
+            <div className="pointer-events-none absolute top-3 right-3 z-20 inline-flex items-center gap-2 rounded-full border border-border bg-surface/95 px-3 py-1.5 text-xs font-medium text-ink shadow-sm backdrop-blur-sm">
+              <Spinner className="size-3.5 text-brand" aria-hidden="true" />
+              <span>{t.planner.computeButton}</span>
+            </div>
+          )}
+          <RouteStudioMap
+            route={route}
+            selectedRouteIndex={selectedRouteIndex}
+            onSelectRouteIndex={setSelectedRouteIndex}
+            theme={theme}
+            t={t}
+            heightClass={expanded ? 'h-[560px]' : 'h-[440px] lg:h-[520px]'}
+          />
         </div>
       </div>
 
-      {/* Quick Montreal Campus Corridors Bar */}
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs font-semibold text-ink-soft mr-1">
-          {locale === 'fr' ? 'Corridors populaires :' : 'Popular corridors:'}
-        </span>
-        {QUICK_CORRIDORS.map((c) => {
-          const active = activeCorridorId === c.id;
-          return (
-            <motion.button
-              key={c.id}
-              type="button"
-              whileTap={{ scale: 0.96 }}
-              onClick={() => handleQuickCorridor(c)}
-              className={`min-h-[38px] px-3.5 py-1.5 text-xs font-semibold rounded-xl border transition-colors whitespace-nowrap ${
-                active
-                  ? 'border-brand bg-brand text-brand-fg'
-                  : 'border-border bg-surface text-ink hover:border-brand'
-              }`}
-            >
-              {c.label}
-            </motion.button>
-          );
-        })}
-      </div>
-
-      {/* Main Amplified Planner Workspace: Controls + Large Panoramic Map */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left Control Card (Full-width compact strip when expanded, 4 cols normally) */}
-        <motion.div
-          layout
-          transition={{ duration: 0.3, ease: EDITORIAL_EASE }}
-          className={`${
-            isMapExpanded ? 'lg:col-span-12' : 'lg:col-span-4'
-          } bg-surface border border-border rounded-3xl p-5 sm:p-6 space-y-4 shadow-xs`}
-        >
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void computeRoute();
-            }}
-            className="space-y-4"
-          >
-            <div
-              className={
-                isMapExpanded
-                  ? 'grid grid-cols-1 md:grid-cols-2 gap-4 items-start'
-                  : 'space-y-4'
-              }
-            >
-              <LocationAutocompleteField
-                id="planner-origin"
-                label={
-                  locale === 'fr'
-                    ? 'Point de départ (A)'
-                    : 'Pickup / Departure (A)'
-                }
-                value={origin}
-                placeholder={t.publish.departurePlaceholder}
-                mapsApiKey={mapsApiKey}
-                quickPickLabel={
-                  locale === 'fr'
-                    ? 'Points de départ rapides'
-                    : 'Quick pickup hubs'
-                }
-                onChange={(val, lat, lng) => {
-                  setActiveCorridorId(null);
-                  setOrigin(val);
-                  setOriginLat(lat);
-                  setOriginLng(lng);
-                }}
-              />
-
-              {!isMapExpanded && (
-                <div className="flex justify-end -my-2">
-                  <Tooltip
-                    content={
-                      locale === 'fr'
-                        ? 'Inverser le point de départ et la destination'
-                        : 'Swap departure and destination'
-                    }
-                  >
-                    <motion.button
-                      type="button"
-                      whileTap={{ scale: 0.94 }}
-                      onClick={handleSwap}
-                      aria-label={
-                        locale === 'fr'
-                          ? 'Inverser départ et destination'
-                          : 'Swap departure and destination'
-                      }
-                      className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-ink bg-bg border border-border hover:border-brand rounded-xl inline-flex items-center gap-1.5 transition-colors"
-                    >
-                      <motion.span
-                        animate={{ rotate: swapSpin }}
-                        transition={{ duration: 0.32, ease: EDITORIAL_EASE }}
-                        className="inline-flex"
-                      >
-                        <ArrowUpDown className="w-3.5 h-3.5 text-brand" />
-                      </motion.span>
-                      <span>{locale === 'fr' ? 'Inverser' : 'Swap'}</span>
-                    </motion.button>
-                  </Tooltip>
-                </div>
-              )}
-
-              <LocationAutocompleteField
-                id="planner-destination"
-                label={
-                  locale === 'fr'
-                    ? 'Campus de destination (B)'
-                    : 'Campus destination (B)'
-                }
-                value={destination}
-                placeholder={t.publish.destinationPlaceholder}
-                mapsApiKey={mapsApiKey}
-                quickPickLabel={
-                  locale === 'fr' ? 'Campus fréquents' : 'Popular campuses'
-                }
-                onChange={(val, lat, lng) => {
-                  setActiveCorridorId(null);
-                  setDestination(val);
-                  setDestLat(lat);
-                  setDestLng(lng);
-                }}
-              />
-            </div>
-
-            <div className="flex flex-wrap gap-2.5 pt-1">
-              <Tooltip
-                className="flex-1 flex"
-                content={
-                  locale === 'fr'
-                    ? 'Trace votre trajet A → B sur la carte interactive : choisissez un départ et un campus, comparez les itinéraires alternatifs et lancez le suivi temps réel.'
-                    : 'Plots your A → B campus route on the live interactive map: compare alternative driving paths, toggle live tracking, and click matching student pins.'
-                }
-              >
-                <motion.button
-                  type="submit"
-                  disabled={planning}
-                  whileHover={{ scale: 1.008 }}
-                  whileTap={{ scale: 0.985 }}
-                  className="w-full min-h-[48px] px-5 py-2.5 text-sm font-semibold text-brand-fg bg-brand hover:bg-brand-hover disabled:opacity-60 rounded-xl inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
-                >
-                  <Route className="w-4 h-4 shrink-0" />
-                  <span>
-                    {planning
-                      ? locale === 'fr'
-                        ? 'Calcul du trajet…'
-                        : 'Calculating route…'
-                      : locale === 'fr'
-                        ? 'Planifier le trajet A → B'
-                        : 'Plan your A → B campus route'}
-                  </span>
-                </motion.button>
-              </Tooltip>
-
-              <Tooltip
-                content={
-                  locale === 'fr'
-                    ? 'Lancer le parcours guidé de publication pré-rempli avec cet itinéraire'
-                    : 'Launch the 4-step Publish wizard pre-filled with this exact route'
-                }
-              >
-                <motion.button
-                  type="button"
-                  whileTap={{ scale: 0.97 }}
-                  onClick={() =>
-                    onPublishPlannedRoute({
-                      departure: origin,
-                      destination,
-                      departureLat: route?.origin.lat ?? originLat,
-                      departureLng: route?.origin.lng ?? originLng,
-                      destinationLat: route?.destination.lat ?? destLat,
-                      destinationLng: route?.destination.lng ?? destLng,
-                    })
-                  }
-                  className="min-h-[48px] px-4 py-2.5 text-xs sm:text-sm font-semibold text-ink bg-bg border border-border hover:border-brand rounded-xl inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
-                >
-                  <PlusCircle className="w-4 h-4 text-highlight" />
-                  <span>
-                    {locale === 'fr' ? 'Publier ce trajet' : 'Post this ride'}
-                  </span>
-                </motion.button>
-              </Tooltip>
-            </div>
-
-            {planError && (
-              <p role="alert" className="text-xs font-medium text-danger">
-                {planError}
-              </p>
-            )}
-          </form>
-
-          {/* Route Summary Metrics */}
-          {route && (
-            <div className="p-4 rounded-2xl bg-bg border border-border space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-ink flex items-center gap-1.5">
-                  <Navigation className="w-3.5 h-3.5 text-brand shrink-0" />
-                  <span>
-                    {locale === 'fr'
-                      ? 'Estimation Montréal'
-                      : 'Montreal estimate'}
-                  </span>
-                </span>
-                <span className="text-xs font-mono font-bold text-brand tabular-nums whitespace-nowrap shrink-0">
-                  {route.durationMinutes} min · {route.distanceKm} km
-                </span>
-              </div>
-              <p className="text-xs text-ink-soft leading-relaxed">
-                {locale === 'fr'
-                  ? `En partageant les frais d’essence avec 2 étudiants sur ${route.distanceKm} km, chacun économise sur son déplacement tout en respectant le cadre non lucratif du Québec.`
-                  : `Sharing fuel expenses with 2 classmates over ${route.distanceKm} km cuts everyone’s commute cost within Quebec’s non-profit carpooling rules.`}
-              </p>
-            </div>
-          )}
-
-          {/* How It Works Compact Preview */}
-          {!isMapExpanded && (
-            <div className="pt-2 border-t border-border space-y-2.5">
-              <p className="text-xs font-semibold text-ink flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-highlight" />
-                <span>
-                  {locale === 'fr'
-                    ? 'Planifier en 3 gestes'
-                    : 'Plan in 3 quick steps'}
-                </span>
-              </p>
-              <div className="grid grid-cols-3 gap-2 text-[11px] text-ink-soft">
-                <div className="p-2.5 rounded-xl bg-bg border border-border">
-                  <p className="font-semibold text-ink">1. Tracer</p>
-                  <p className="mt-0.5">
-                    {locale === 'fr'
-                      ? 'Départ & campus.'
-                      : 'Origin & campus.'}
-                  </p>
-                </div>
-                <div className="p-2.5 rounded-xl bg-bg border border-border">
-                  <p className="font-semibold text-ink">2. Comparer</p>
-                  <p className="mt-0.5">
-                    {locale === 'fr'
-                      ? 'Itinéraires OSM.'
-                      : 'OSM routes.'}
-                  </p>
-                </div>
-                <div className="p-2.5 rounded-xl bg-bg border border-border">
-                  <p className="font-semibold text-ink">3. Réserver</p>
-                  <p className="mt-0.5">
-                    {locale === 'fr'
-                      ? 'Écrire au conducteur.'
-                      : 'Message driver.'}
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
-        </motion.div>
-
-        {/* Right Amplified Panoramic Interactive MapLibre Street Map */}
-        <motion.div
-          layout
-          transition={{ duration: 0.3, ease: EDITORIAL_EASE }}
-          className={`${
-            isMapExpanded ? 'lg:col-span-12' : 'lg:col-span-8'
-          } space-y-5`}
-        >
-          <TripPlannerMap
-            route={route}
-            matchingOffers={matchingOffers}
-            locale={locale}
-            theme={theme}
-            mapsApiKey={mapsApiKey}
-            customReviews={customReviews}
-            loading={planning}
-            heightClass={
-              isMapExpanded
-                ? 'h-[580px] lg:h-[680px]'
-                : 'h-[520px] lg:h-[620px]'
+      {/* Geographically Matched Student Rides (Haversine) */}
+      <section
+        id="matching-rides"
+        className="mt-12 scroll-mt-16 space-y-6 border-t border-border pt-10"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <h2 className="font-display text-2xl font-semibold text-ink">
+            {t.planner.matchingTitle(matchingOffers.length)}
+          </h2>
+          <Button
+            variant="outline"
+            onClick={() =>
+              router.push(
+                `/publish?origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}`
+              )
             }
-            onSelectOffer={onSelectOffer}
-            onViewDriver={onViewDriver}
+          >
+            {t.planner.publishThisCorridor}
+          </Button>
+        </div>
+
+        {matchingOffers.length === 0 ? (
+          <EmptyState
+            variant="no-results"
+            title={t.planner.matchingEmptyTitle}
+            body={t.planner.matchingEmptyBody}
+            actionLabel={t.planner.publishThisCorridor}
+            onAction={() =>
+              router.push(
+                `/publish?origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}`
+              )
+            }
           />
-
-          {/* Matching Rides Along This Corridor */}
-          <div className="bg-surface border border-border rounded-3xl p-5 sm:p-6 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-display text-lg sm:text-xl font-semibold text-ink">
-                {locale === 'fr'
-                  ? `Trajets étudiants compatibles (${matchingOffers.length})`
-                  : `Matching student rides (${matchingOffers.length})`}
-              </h2>
-              <span className="text-xs text-ink-soft">
-                {locale === 'fr'
-                  ? 'Cliquez sur un trajet ou un conducteur'
-                  : 'Click any ride or driver'}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              {matchingOffers.slice(0, 4).map((offer) => {
-                const quickRating = getQuickDriverRating(
-                  offer.author,
-                  customReviews
-                );
-                return (
-                  <motion.div
-                    key={offer.id}
-                    whileHover={{ y: -2 }}
-                    className="p-4 rounded-2xl border border-border bg-bg hover:border-brand transition-colors space-y-2"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => onSelectOffer(offer)}
-                      className="w-full text-left space-y-1.5"
+        ) : (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {matchingOffers.map((offer) => (
+              <Link
+                key={offer.id}
+                href={`/trajets/${offer.id}`}
+                className="group flex flex-col justify-between rounded-[var(--radius-container)] border border-border bg-surface p-5 transition-[transform,border-color,box-shadow] duration-150 hover:-translate-y-[1px] hover:border-brand/50 hover:shadow-[var(--shadow-elevated)] active:scale-[0.99]"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-2 font-mono text-sm font-semibold tabular-nums text-ink">
+                      <Clock className="h-4 w-4 text-brand" aria-hidden="true" />
+                      {formatRideTime24(offer.departureTime, locale)}
+                      <span className="font-normal text-ink-soft">
+                        · {formatRideDate(offer.departureTime, locale)}
+                      </span>
+                    </span>
+                    <Badge variant="success">
+                      <Users className="h-3 w-3" aria-hidden="true" />
+                      {t.offers.seatsLabel(offer.seats)}
+                    </Badge>
+                  </div>
+                  <div className="mt-3 flex items-stretch gap-3">
+                    <div
+                      className="flex flex-col items-center py-1"
+                      aria-hidden="true"
                     >
-                      <div className="flex items-center justify-between text-xs font-mono tabular-nums text-ink-soft">
-                        <span className="font-semibold text-brand">
-                          {formatRideDate(offer.departureTime, locale)} ·{' '}
-                          {formatRideTime24(offer.departureTime, locale)}
-                        </span>
-                        <span className="font-sans font-semibold text-ink">
-                          {t.offers.seatsLabel(offer.seats)}
-                        </span>
-                      </div>
-                      <p className="font-display text-base font-semibold text-ink line-clamp-1">
-                        {offer.departure} → {offer.destination}
-                      </p>
-                    </button>
-
-                    <div className="flex items-center justify-between text-xs text-ink-soft pt-1">
-                      <button
-                        type="button"
-                        onClick={() => onViewDriver?.(offer.author)}
-                        aria-label={
-                          locale === 'fr'
-                            ? `Voir le profil public de ${offer.author.firstName}`
-                            : `View ${offer.author.firstName}'s public profile`
-                        }
-                        className="truncate inline-flex items-center gap-1.5 hover:text-brand transition-colors"
-                      >
-                        <Car className="w-3.5 h-3.5 text-brand shrink-0" />
-                        <span className="truncate font-semibold text-ink">
-                          {offer.author.firstName}
-                        </span>
-                        <span className="inline-flex items-center gap-0.5 text-highlight font-mono font-semibold shrink-0">
-                          <Star className="w-3 h-3 fill-highlight text-highlight" />
-                          {quickRating.rating.toFixed(1)}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onSelectOffer(offer)}
-                        aria-label={
-                          locale === 'fr'
-                            ? `Voir le trajet ${offer.departure} vers ${offer.destination}`
-                            : `View ride ${offer.departure} to ${offer.destination}`
-                        }
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline shrink-0"
-                      >
-                        <span>{locale === 'fr' ? 'Voir' : 'View'}</span>
-                        <ArrowRight className="w-3.5 h-3.5 shrink-0" />
-                      </button>
+                      <span className="h-2.5 w-2.5 rounded-full border-2 border-ink bg-surface" />
+                      <span className="my-1 w-px flex-1 bg-border" />
+                      <span className="h-2.5 w-2.5 rounded-full bg-brand" />
                     </div>
-                  </motion.div>
-                );
-              })}
-            </div>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <p className="truncate text-sm font-semibold text-ink">
+                        {offer.departure}
+                      </p>
+                      <p className="truncate text-sm font-medium text-ink-soft">
+                        {offer.destination}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+                <div className="mt-4 flex items-center justify-between border-t border-border pt-3 text-xs text-ink-soft">
+                  <span className="truncate">
+                    {offer.author.firstName} · {offer.author.schoolName}
+                  </span>
+                  <span className="inline-flex shrink-0 items-center gap-1.5 font-mono tabular-nums">
+                    <Route className="h-3.5 w-3.5" aria-hidden="true" />
+                    {offer.estimatedKm ?? 10} {t.common.kmUnit}
+                    <ChevronRight
+                      className="h-4 w-4 text-ink-soft transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-brand"
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                    />
+                  </span>
+                </div>
+              </Link>
+            ))}
           </div>
-        </motion.div>
-      </div>
-    </section>
+        )}
+      </section>
+    </div>
   );
 }

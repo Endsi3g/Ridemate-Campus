@@ -1,6 +1,28 @@
+import type {
+  ApprovedMeetingSpot,
+  BookingStatus,
+  CostShareMode,
+  DriverFuelLedgerEntry,
+  DriverLedgerSummary,
+  DriverReadinessReport,
+  FuelShareEstimate,
+  OfferSearchFilters,
+  PassengerBoardingStatus,
+  RideOffer,
+  TripPhase,
+  UserProfile,
+  VehiclePowertrain,
+} from '@/components/types';
+
 export type Locale = 'fr' | 'en';
 
 export type OfferStatus = 'open' | 'full' | 'expired' | 'deleted';
+
+export type CancellationKind = 'early' | 'late';
+
+export type WeekdayCode = 'mon' | 'tue' | 'wed' | 'thu' | 'fri';
+
+export type OnboardingStepId = 'role' | 'school' | 'vehicle' | 'profile';
 
 export type ReportTargetType = 'offer' | 'message';
 
@@ -22,124 +44,313 @@ export interface SchoolDefinition {
 }
 
 export interface CampusSpot {
+  id: string;
   label: string;
   shortLabel: string;
+  city: string;
   lat: number;
   lng: number;
   isCampus?: boolean;
+  transitNote?: string;
 }
 
-export const ADMIN_EMAILS = ['kbelceus776@gmail.com'];
+export const ADMIN_EMAILS = ['admin@cssda.gouv.qc.ca'];
+
+export const CSSDA_ALLOWED_DOMAINS = [
+  'cssda.gouv.qc.ca',
+  'ele.cssda.gouv.qc.ca',
+];
+
+export const DEFAULT_CSSDA_TEAMS_SIGNUP_URL =
+  process.env.NEXT_PUBLIC_CSSDA_TEAMS_SIGNUP_URL?.trim() ||
+  'https://teams.microsoft.com';
 
 export const MAX_NEW_CONVERSATIONS_PER_HOUR = 5;
 export const MAX_DESCRIPTION_LENGTH = 500;
 export const MIN_SEATS = 1;
 export const MAX_SEATS = 6;
+export const LATE_CANCELLATION_THRESHOLD_MINUTES = 120;
 
 export const QUEBEC_CAMPUS_SPOTS: CampusSpot[] = [
+  // Centres de formation professionnelle (CFP) & Services aux entreprises
   {
-    label: 'École secondaire Jean-Baptiste-Meilleur — Repentigny',
-    shortLabel: 'É.S. Jean-Baptiste-Meilleur',
-    lat: 45.7623,
-    lng: -73.4349,
-    isCampus: true,
-  },
-  {
-    label: 'École secondaire Armand-Corbeil — Terrebonne',
-    shortLabel: 'É.S. Armand-Corbeil',
-    lat: 45.7078,
-    lng: -73.6417,
-    isCampus: true,
-  },
-  {
-    label: 'CFP des Moulins — Terrebonne',
-    shortLabel: 'CFP des Moulins',
-    lat: 45.7226,
-    lng: -73.704,
-    isCampus: true,
-  },
-  {
-    label: 'CFP des Riverains — Repentigny',
+    id: 'cfp-riverains',
+    label: 'Centre de formation professionnelle des Riverains (CFPR)',
     shortLabel: 'CFP des Riverains',
-    lat: 45.7635,
-    lng: -73.4338,
+    city: 'Repentigny',
+    lat: 45.7517,
+    lng: -73.4437,
     isCampus: true,
+    transitNote: '120, rue Valmont · Entrée principale éclairée',
   },
   {
-    label: 'École secondaire Le Prélude — Mascouche',
-    shortLabel: 'É.S. Le Prélude',
-    lat: 45.7457,
-    lng: -73.603,
-    isCampus: true,
-  },
-  {
-    label: 'École secondaire Félix-Leclerc — Repentigny',
-    shortLabel: 'É.S. Félix-Leclerc',
-    lat: 45.7923,
-    lng: -73.4122,
-    isCampus: true,
-  },
-  {
-    label: 'École secondaire Paul-Arseneau — L’Assomption',
-    shortLabel: 'É.S. Paul-Arseneau',
-    lat: 45.8206,
-    lng: -73.4318,
-    isCampus: true,
-  },
-  {
-    label: 'Centre l’Avenir (CEA) — Terrebonne',
-    shortLabel: 'Centre l’Avenir (CEA)',
-    lat: 45.6963,
-    lng: -73.6357,
-    isCampus: true,
-  },
-  {
-    label: 'Gare Repentigny — Exo (Ligne Mascouche)',
-    shortLabel: 'Gare Repentigny',
-    lat: 45.7545,
-    lng: -73.4694,
-  },
-  {
-    label: 'Terminus Terrebonne — Rue de la Croisée',
-    shortLabel: 'Terminus Terrebonne',
-    lat: 45.7124,
+    id: 'cfp-moulins-tb',
+    label: 'Centre de formation professionnelle des Moulins — Terrebonne',
+    shortLabel: 'CFP des Moulins (Terrebonne)',
+    city: 'Terrebonne',
+    lat: 45.7196,
     lng: -73.6584,
+    isCampus: true,
+    transitNote: '2525, boul. des Entreprises · Stationnement principal',
   },
   {
-    label: 'Gare Mascouche — Exo',
-    shortLabel: 'Gare Mascouche',
-    lat: 45.7253,
-    lng: -73.5975,
+    id: 'cfp-moulins-ma',
+    label: 'Centre de formation professionnelle des Moulins — Édifice des Industries',
+    shortLabel: 'CFP des Moulins (Mascouche)',
+    city: 'Mascouche',
+    lat: 45.7503,
+    lng: -73.5993,
+    isCampus: true,
+    transitNote: '3275, av. de la Gare · Près de la gare Exo Mascouche',
   },
   {
-    label: 'Centre-ville L’Assomption — Boul. de l’Ange-Gardien',
-    shortLabel: 'L’Assomption',
-    lat: 45.8271,
-    lng: -73.4227,
+    id: 'sae-affluents',
+    label: 'Service aux entreprises des Affluents (SAE)',
+    shortLabel: 'SAE des Affluents',
+    city: 'Mascouche',
+    lat: 45.75,
+    lng: -73.6001,
+    isCampus: true,
+    transitNote: '3235, av. de la Gare · Secteur gare Mascouche',
+  },
+  // Centres d'éducation des adultes (FGA)
+  {
+    id: 'centre-avenir',
+    label: "Centre L'Avenir — Éducation des adultes",
+    shortLabel: "Centre L'Avenir",
+    city: 'Terrebonne',
+    lat: 45.6967,
+    lng: -73.6352,
+    isCampus: true,
+    transitNote: 'Secteur Vieux-Terrebonne · Dépose-minute principal',
   },
   {
-    label: 'Métro Radisson — Terminus Est (Montréal)',
-    shortLabel: 'Métro Radisson',
-    lat: 45.5892,
-    lng: -73.5396,
+    id: 'centre-croisee',
+    label: 'Centre La Croisée — Éducation des adultes',
+    shortLabel: 'Centre La Croisée',
+    city: 'Repentigny',
+    lat: 45.7412,
+    lng: -73.4573,
+    isCampus: true,
+    transitNote: 'Repentigny · Stationnement communautaire',
+  },
+  // Écoles secondaires du CSSDA (14 établissements)
+  {
+    id: 'es-felix-leclerc',
+    label: 'École secondaire Félix-Leclerc',
+    shortLabel: 'É.S. Félix-Leclerc',
+    city: 'Repentigny',
+    lat: 45.7568,
+    lng: -73.4472,
+    isCampus: true,
+    transitNote: '250, boul. Louis-Philippe-Picard · Dépose-minute avant',
   },
   {
-    label: 'Métro Henri-Bourassa — Montréal-Nord',
-    shortLabel: 'Métro Henri-Bourassa',
-    lat: 45.5554,
-    lng: -73.6681,
+    id: 'es-jbm',
+    label: 'École secondaire Jean-Baptiste-Meilleur',
+    shortLabel: 'É.S. Jean-Baptiste-Meilleur',
+    city: 'Repentigny',
+    lat: 45.7364,
+    lng: -73.4622,
+    isCampus: true,
+    transitNote: '777, boul. Iberville · Siège administratif CSSDA',
+  },
+  {
+    id: 'es-jcc',
+    label: 'École secondaire Jean-Claude-Crevier',
+    shortLabel: 'É.S. Jean-Claude-Crevier',
+    city: 'Repentigny',
+    lat: 45.7361,
+    lng: -73.4754,
+    isCampus: true,
+    transitNote: '391, rue du Village (Le Gardeur)',
+  },
+  {
+    id: 'es-horizon',
+    label: "École secondaire de l'Horizon",
+    shortLabel: "É.S. de l'Horizon",
+    city: 'Repentigny',
+    lat: 45.7312,
+    lng: -73.4852,
+    isCampus: true,
+    transitNote: 'Secteur Le Gardeur · Arrêt autobus Exo',
+  },
+  {
+    id: 'es-armand-corbeil',
+    label: 'École secondaire Armand-Corbeil',
+    shortLabel: 'É.S. Armand-Corbeil',
+    city: 'Terrebonne',
+    lat: 45.7024,
+    lng: -73.6492,
+    isCampus: true,
+    transitNote: '795, rue John-F.-Kennedy · Près du Terminus Terrebonne',
+  },
+  {
+    id: 'es-rives',
+    label: 'École secondaire des Rives',
+    shortLabel: 'É.S. des Rives',
+    city: 'Terrebonne',
+    lat: 45.7145,
+    lng: -73.5161,
+    isCampus: true,
+    transitNote: 'Secteur Lachenaie · Accès A-40 / A-640',
+  },
+  {
+    id: 'es-trois-saisons',
+    label: 'École secondaire des Trois-Saisons',
+    shortLabel: 'É.S. des Trois-Saisons',
+    city: 'Terrebonne',
+    lat: 45.7091,
+    lng: -73.6512,
+    isCampus: true,
+    transitNote: '1658, boul. des Seigneurs',
+  },
+  {
+    id: 'es-havre',
+    label: 'École secondaire du Havre',
+    shortLabel: 'É.S. du Havre',
+    city: 'Terrebonne',
+    lat: 45.6914,
+    lng: -73.6817,
+    isCampus: true,
+    transitNote: '1101, av. Gabrielle-Roy (Urbanova)',
+  },
+  {
+    id: 'es-odyssee',
+    label: "École secondaire de l'Odyssée",
+    shortLabel: "É.S. de l'Odyssée",
+    city: 'Terrebonne',
+    lat: 45.7644,
+    lng: -73.7336,
+    isCampus: true,
+    transitNote: '2201, rue de la Jonquille (La Plaine)',
+  },
+  {
+    id: 'es-impact',
+    label: "École secondaire l'Impact",
+    shortLabel: "É.S. l'Impact",
+    city: 'Terrebonne',
+    lat: 45.6995,
+    lng: -73.6388,
+    isCampus: true,
+    transitNote: 'Terrebonne · Dépose-minute principal',
+  },
+  {
+    id: 'es-prelude',
+    label: 'École secondaire Le Prélude',
+    shortLabel: 'É.S. Le Prélude',
+    city: 'Mascouche',
+    lat: 45.7524,
+    lng: -73.6085,
+    isCampus: true,
+    transitNote: '2995, av. des Ancêtres · Près de la gare Mascouche',
+  },
+  {
+    id: 'es-coteau',
+    label: 'École secondaire du Coteau',
+    shortLabel: 'É.S. du Coteau',
+    city: 'Mascouche',
+    lat: 45.7621,
+    lng: -73.6288,
+    isCampus: true,
+    transitNote: "2121, rue de l'Alizé · Secteur nord Mascouche",
+  },
+  {
+    id: 'es-amitie',
+    label: "École secondaire de l'Amitié",
+    shortLabel: "É.S. de l'Amitié",
+    city: "L'Assomption",
+    lat: 45.8295,
+    lng: -73.4316,
+    isCampus: true,
+    transitNote: "1600, boul. de l'Ange-Gardien Nord",
+  },
+  {
+    id: 'es-paul-arseneau',
+    label: 'École secondaire Paul-Arseneau',
+    shortLabel: 'É.S. Paul-Arseneau',
+    city: "L'Assomption",
+    lat: 45.8235,
+    lng: -73.4274,
+    isCampus: true,
+    transitNote: '170, boul. Hector-Papin',
+  },
+  // Points de rencontre publics — Gares Exo & Terminus Lanaudière-Sud
+  {
+    id: 'gare-repentigny',
+    label: 'Gare Exo Repentigny — Stationnement incitatif',
+    shortLabel: 'Gare Exo Repentigny',
+    city: 'Repentigny',
+    lat: 45.7623,
+    lng: -73.4757,
+    transitNote: 'Ligne Exo Mascouche · Dépose-minute A-40',
+  },
+  {
+    id: 'gare-terrebonne',
+    label: 'Gare Exo Terrebonne — Stationnement incitatif',
+    shortLabel: 'Gare Exo Terrebonne',
+    city: 'Terrebonne',
+    lat: 45.7228,
+    lng: -73.5535,
+    transitNote: 'Ligne Exo Mascouche · Accès A-640',
+  },
+  {
+    id: 'gare-mascouche',
+    label: 'Gare Exo Mascouche — Stationnement incitatif',
+    shortLabel: 'Gare Exo Mascouche',
+    city: 'Mascouche',
+    lat: 45.7478,
+    lng: -73.6052,
+    transitNote: 'Ligne Exo Mascouche · Accès A-25 / A-640',
+  },
+  {
+    id: 'terminus-terrebonne',
+    label: 'Terminus Terrebonne — Exo',
+    shortLabel: 'Terminus Terrebonne',
+    city: 'Terrebonne',
+    lat: 45.7061,
+    lng: -73.6435,
+    transitNote: 'Boul. des Seigneurs · Quai principal Exo',
+  },
+  {
+    id: 'galeries-rive-nord',
+    label: 'Galeries Rive Nord — Repentigny',
+    shortLabel: 'Galeries Rive Nord',
+    city: 'Repentigny',
+    lat: 45.7448,
+    lng: -73.4494,
+    transitNote: '100, boul. Brien · Arrêt autobus principal',
+  },
+  {
+    id: 'vieux-terrebonne',
+    label: 'Vieux-Terrebonne — Stationnement public',
+    shortLabel: 'Vieux-Terrebonne',
+    city: 'Terrebonne',
+    lat: 45.6929,
+    lng: -73.6334,
+    transitNote: 'Rue Saint-Pierre · Point de rencontre central',
+  },
+  {
+    id: 'charlemagne-exo',
+    label: 'Parc-o-bus Charlemagne — Rue Notre-Dame',
+    shortLabel: 'Charlemagne (Parc-o-bus)',
+    city: 'Charlemagne',
+    lat: 45.7138,
+    lng: -73.4856,
+    transitNote: 'Accès Pont Le Gardeur · A-40 / A-640',
+  },
+  {
+    id: 'epiphanie-centre',
+    label: "Point de rencontre L'Épiphanie — Centre-ville",
+    shortLabel: "L'Épiphanie (Centre)",
+    city: "L'Épiphanie",
+    lat: 45.8505,
+    lng: -73.4824,
+    transitNote: 'Route 339 · Stationnement municipal',
   },
 ];
 
-export const DEFAULT_ALLOWED_DOMAINS = [
-  'ele.cssda.ca',
-  'ele.gouv.qc.ca',
-  'ele.cssda.gouv.qc.ca',
-  'cssda.gouv.qc.ca',
-  'csaffluents.qc.ca',
-];
-
-export const CSSDA_ALLOWED_DOMAINS = DEFAULT_ALLOWED_DOMAINS;
+export const DEFAULT_ALLOWED_DOMAINS = CSSDA_ALLOWED_DOMAINS;
 
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
@@ -154,14 +365,28 @@ export function extractEmailDomain(email: string): string | null {
   return parts[1];
 }
 
+/**
+ * Strictly validates that an email belongs to the Centre de services scolaire des Affluents (CSSDA):
+ * - Staff: @cssda.gouv.qc.ca
+ * - Students: @ele.cssda.gouv.qc.ca (or any direct subdomain *.cssda.gouv.qc.ca)
+ */
+export function isCssdaEmail(email: string): boolean {
+  const domain = extractEmailDomain(email);
+  if (!domain) return false;
+  return domain === 'cssda.gouv.qc.ca' || domain.endsWith('.cssda.gouv.qc.ca');
+}
+
 export function isAuthorizedSchoolEmail(
   email: string,
-  allowedDomains: string[] = DEFAULT_ALLOWED_DOMAINS
+  allowedDomains: string[] = CSSDA_ALLOWED_DOMAINS
 ): { valid: boolean; domain: string | null; isAdminOverride: boolean } {
   const normalized = normalizeEmail(email);
   const domain = extractEmailDomain(normalized);
   if (!domain) {
     return { valid: false, domain: null, isAdminOverride: false };
+  }
+  if (!isCssdaEmail(normalized)) {
+    return { valid: false, domain, isAdminOverride: false };
   }
   if (ADMIN_EMAILS.includes(normalized)) {
     return { valid: true, domain, isAdminOverride: true };
@@ -202,7 +427,11 @@ export function validateOfferInput(
   if (dest.length < 2) {
     errors.destination = 'destination_required';
   }
-  if (dep.length >= 2 && dest.length >= 2 && dep.toLowerCase() === dest.toLowerCase()) {
+  if (
+    dep.length >= 2 &&
+    dest.length >= 2 &&
+    dep.toLowerCase() === dest.toLowerCase()
+  ) {
     errors.destination = 'same_as_departure';
   }
 
@@ -266,14 +495,59 @@ export interface OfferFilters {
   date?: string; // YYYY-MM-DD
 }
 
+export function stripDiacritics(input: string): string {
+  return input
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+export function getMontrealDateString(dateInput: string | Date): string {
+  const dt = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  if (Number.isNaN(dt.getTime())) return '';
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Toronto',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(dt);
+    const y = parts.find((p) => p.type === 'year')?.value ?? '';
+    const m = parts.find((p) => p.type === 'month')?.value ?? '';
+    const d = parts.find((p) => p.type === 'day')?.value ?? '';
+    return `${y}-${m}-${d}`;
+  } catch {
+    const yyyy = dt.getFullYear();
+    const mm = String(dt.getMonth() + 1).padStart(2, '0');
+    const dd = String(dt.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+  }
+}
+
+export function getMontrealHour(dateInput: string | Date): number {
+  const dt = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  if (Number.isNaN(dt.getTime())) return 0;
+  try {
+    const hourStr = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Toronto',
+      hour: '2-digit',
+      hour12: false,
+    }).format(dt);
+    return Number.parseInt(hourStr, 10) % 24;
+  } catch {
+    return dt.getHours();
+  }
+}
+
 export function filterAndSortPublicOffers<T extends FilterableOffer>(
   offersList: T[],
   filters: OfferFilters,
   blockedUserIds: Set<number> = new Set(),
   now: Date = new Date()
 ): T[] {
-  const depQuery = (filters.departure ?? '').trim().toLowerCase();
-  const destQuery = (filters.destination ?? '').trim().toLowerCase();
+  const depQuery = stripDiacritics(filters.departure ?? '');
+  const destQuery = stripDiacritics(filters.destination ?? '');
   const dateQuery = (filters.date ?? '').trim();
 
   return offersList
@@ -286,10 +560,10 @@ export function filterAndSortPublicOffers<T extends FilterableOffer>(
       );
       if (effectiveStatus !== 'open') return false;
 
-      if (depQuery && !offer.departure.toLowerCase().includes(depQuery)) {
+      if (depQuery && !stripDiacritics(offer.departure).includes(depQuery)) {
         return false;
       }
-      if (destQuery && !offer.destination.toLowerCase().includes(destQuery)) {
+      if (destQuery && !stripDiacritics(offer.destination).includes(destQuery)) {
         return false;
       }
       if (dateQuery) {
@@ -301,7 +575,10 @@ export function filterAndSortPublicOffers<T extends FilterableOffer>(
         const mm = String(depDate.getMonth() + 1).padStart(2, '0');
         const dd = String(depDate.getDate()).padStart(2, '0');
         const localDateStr = `${yyyy}-${mm}-${dd}`;
-        if (localDateStr !== dateQuery) return false;
+        const mtlDateStr = getMontrealDateString(depDate);
+        if (localDateStr !== dateQuery && mtlDateStr !== dateQuery) {
+          return false;
+        }
       }
       return true;
     })
@@ -310,6 +587,88 @@ export function filterAndSortPublicOffers<T extends FilterableOffer>(
       const tb = new Date(b.departureTime).getTime();
       return ta - tb;
     });
+}
+
+export function filterAndSortOffersAdvanced(
+  offersList: RideOffer[],
+  filters: OfferSearchFilters,
+  blockedUserIds: Set<number> = new Set(),
+  now: Date = new Date()
+): RideOffer[] {
+  const depQuery = stripDiacritics(filters.departure ?? '');
+  const destQuery = stripDiacritics(filters.destination ?? '');
+  const campusQuery = stripDiacritics(filters.campus ?? '');
+  const dateQuery = (filters.date ?? '').trim();
+  const minSeats = filters.minSeats ?? 1;
+  const prefs = filters.preferences ?? [];
+  const timeSlot = filters.timeSlot ?? 'all';
+  const sortBy = filters.sortBy ?? 'soonest';
+
+  const filtered = offersList.filter((offer) => {
+    if (blockedUserIds.has(offer.authorId)) return false;
+    const effectiveStatus = computeEffectiveOfferStatus(
+      offer.status,
+      offer.departureTime,
+      now
+    );
+    if (effectiveStatus !== 'open') return false;
+    if (offer.seats < minSeats) return false;
+
+    if (depQuery && !stripDiacritics(offer.departure).includes(depQuery)) {
+      return false;
+    }
+    if (destQuery && !stripDiacritics(offer.destination).includes(destQuery)) {
+      return false;
+    }
+    if (campusQuery) {
+      const combined = stripDiacritics(
+        `${offer.departure} ${offer.destination} ${offer.author.schoolName}`
+      );
+      if (!combined.includes(campusQuery)) return false;
+    }
+    if (dateQuery) {
+      const mtlDateStr = getMontrealDateString(offer.departureTime);
+      if (mtlDateStr !== dateQuery) return false;
+    }
+    if (timeSlot !== 'all') {
+      const hour = getMontrealHour(offer.departureTime);
+      if (timeSlot === 'morning' && hour >= 11) return false;
+      if (timeSlot === 'midday' && (hour < 11 || hour >= 15)) return false;
+      if (timeSlot === 'evening' && hour < 15) return false;
+    }
+    if (prefs.length > 0) {
+      const offerPrefSet = new Set(offer.ridePreferences);
+      if (!prefs.every((p) => offerPrefSet.has(p))) return false;
+    }
+    return true;
+  });
+
+  return [...filtered].sort((a, b) => {
+    if (sortBy === 'seats') {
+      if (b.seats !== a.seats) return b.seats - a.seats;
+    } else if (sortBy === 'rating') {
+      const ra = a.author.rating ?? 0;
+      const rb = b.author.rating ?? 0;
+      if (rb !== ra) return rb - ra;
+    } else if (sortBy === 'closest') {
+      const ka = a.estimatedKm ?? estimateOfferDistanceKm(a);
+      const kb = b.estimatedKm ?? estimateOfferDistanceKm(b);
+      if (ka !== kb) return ka - kb;
+    } else if (sortBy === 'relevance') {
+      const scoreA =
+        (a.author.emailVerified ? 2 : 0) +
+        (a.author.rating ?? 4) * 0.5 +
+        (a.seats >= 2 ? 1 : 0);
+      const scoreB =
+        (b.author.emailVerified ? 2 : 0) +
+        (b.author.rating ?? 4) * 0.5 +
+        (b.seats >= 2 ? 1 : 0);
+      if (scoreB !== scoreA) return scoreB - scoreA;
+    }
+    return (
+      new Date(a.departureTime).getTime() - new Date(b.departureTime).getTime()
+    );
+  });
 }
 
 export function canStartConversation(params: {
@@ -346,6 +705,352 @@ export function canStartConversation(params: {
   return { allowed: true };
 }
 
+/* =========================================================================
+ * Phase 2 — Seat Booking State Machine & Verified Reviews
+ * ========================================================================= */
+
+export function validateBookingRequest(params: {
+  offerAuthorId: number;
+  passengerId: number;
+  offerStatus: OfferStatus;
+  offerSeats: number;
+  departureTime: string | Date;
+  seatsRequested: number;
+  hasActiveBookingForOffer: boolean;
+  isBlockedEitherWay: boolean;
+  now?: Date;
+}): { valid: boolean; reason?: string } {
+  const now = params.now ?? new Date();
+  if (params.offerAuthorId === params.passengerId) {
+    return { valid: false, reason: 'cannot_book_own_offer' };
+  }
+  if (params.isBlockedEitherWay) {
+    return { valid: false, reason: 'user_blocked' };
+  }
+  if (params.hasActiveBookingForOffer) {
+    return { valid: false, reason: 'duplicate_active_booking' };
+  }
+  const effective = computeEffectiveOfferStatus(
+    params.offerStatus,
+    params.departureTime,
+    now
+  );
+  if (effective === 'deleted' || effective === 'expired') {
+    return { valid: false, reason: 'offer_unavailable' };
+  }
+  if (effective === 'full' || params.offerSeats <= 0) {
+    return { valid: false, reason: 'offer_full' };
+  }
+  if (
+    !Number.isInteger(params.seatsRequested) ||
+    params.seatsRequested < 1 ||
+    params.seatsRequested > params.offerSeats
+  ) {
+    return { valid: false, reason: 'insufficient_seats' };
+  }
+  return { valid: true };
+}
+
+export function classifyCancellationTiming(
+  departureTime: string | Date,
+  now: Date = new Date()
+): CancellationKind {
+  const depMs =
+    departureTime instanceof Date
+      ? departureTime.getTime()
+      : new Date(departureTime).getTime();
+  const diffMinutes = (depMs - now.getTime()) / 60_000;
+  return diffMinutes <= LATE_CANCELLATION_THRESHOLD_MINUTES ? 'late' : 'early';
+}
+
+export type BookingTransitionAction =
+  | 'accept'
+  | 'decline'
+  | 'cancel'
+  | 'complete'
+  | 'expire';
+
+export interface BookingTransitionResult {
+  ok: boolean;
+  error?: string;
+  nextBookingStatus: BookingStatus;
+  nextOfferSeats: number;
+  nextOfferStatus: OfferStatus;
+  cancellationKind?: CancellationKind | null;
+}
+
+export function applyBookingTransition(params: {
+  action: BookingTransitionAction;
+  actorId: number;
+  driverId: number;
+  passengerId: number;
+  currentBookingStatus: BookingStatus;
+  seatsRequested: number;
+  currentOfferSeats: number;
+  currentOfferStatus: OfferStatus;
+  departureTime: string | Date;
+  now?: Date;
+}): BookingTransitionResult {
+  const now = params.now ?? new Date();
+  const baseFail = (error: string): BookingTransitionResult => ({
+    ok: false,
+    error,
+    nextBookingStatus: params.currentBookingStatus,
+    nextOfferSeats: params.currentOfferSeats,
+    nextOfferStatus: params.currentOfferStatus,
+    cancellationKind: null,
+  });
+
+  const isDriver = params.actorId === params.driverId;
+  const isPassenger = params.actorId === params.passengerId;
+  const effectiveOffer = computeEffectiveOfferStatus(
+    params.currentOfferStatus,
+    params.departureTime,
+    now
+  );
+
+  switch (params.action) {
+    case 'accept': {
+      if (!isDriver) return baseFail('forbidden_driver_only');
+      if (params.currentBookingStatus !== 'pending') {
+        return baseFail('invalid_transition');
+      }
+      if (effectiveOffer === 'deleted' || effectiveOffer === 'expired') {
+        return baseFail('offer_unavailable');
+      }
+      if (params.currentOfferSeats < params.seatsRequested) {
+        return baseFail('insufficient_seats');
+      }
+      const nextSeats = params.currentOfferSeats - params.seatsRequested;
+      const nextStatus: OfferStatus = nextSeats === 0 ? 'full' : 'open';
+      return {
+        ok: true,
+        nextBookingStatus: 'accepted',
+        nextOfferSeats: nextSeats,
+        nextOfferStatus: nextStatus,
+      };
+    }
+
+    case 'decline': {
+      if (!isDriver) return baseFail('forbidden_driver_only');
+      if (params.currentBookingStatus !== 'pending') {
+        return baseFail('invalid_transition');
+      }
+      return {
+        ok: true,
+        nextBookingStatus: 'declined',
+        nextOfferSeats: params.currentOfferSeats,
+        nextOfferStatus: params.currentOfferStatus,
+      };
+    }
+
+    case 'cancel': {
+      if (!isPassenger && !isDriver) return baseFail('forbidden_participant_only');
+      if (
+        params.currentBookingStatus !== 'pending' &&
+        params.currentBookingStatus !== 'accepted'
+      ) {
+        return baseFail('invalid_transition');
+      }
+      const kind = classifyCancellationTiming(params.departureTime, now);
+      if (params.currentBookingStatus === 'accepted') {
+        const restoredSeats = Math.min(
+          MAX_SEATS,
+          params.currentOfferSeats + params.seatsRequested
+        );
+        const reopenedStatus: OfferStatus =
+          params.currentOfferStatus === 'full' && effectiveOffer !== 'expired'
+            ? 'open'
+            : params.currentOfferStatus;
+        return {
+          ok: true,
+          nextBookingStatus: 'cancelled',
+          nextOfferSeats: restoredSeats,
+          nextOfferStatus: reopenedStatus,
+          cancellationKind: kind,
+        };
+      }
+      return {
+        ok: true,
+        nextBookingStatus: 'cancelled',
+        nextOfferSeats: params.currentOfferSeats,
+        nextOfferStatus: params.currentOfferStatus,
+        cancellationKind: kind,
+      };
+    }
+
+    case 'complete': {
+      if (!isDriver) return baseFail('forbidden_driver_only');
+      if (params.currentBookingStatus !== 'accepted') {
+        return baseFail('invalid_transition');
+      }
+      return {
+        ok: true,
+        nextBookingStatus: 'completed',
+        nextOfferSeats: params.currentOfferSeats,
+        nextOfferStatus: params.currentOfferStatus,
+      };
+    }
+
+    case 'expire': {
+      if (params.currentBookingStatus !== 'pending') {
+        return baseFail('invalid_transition');
+      }
+      return {
+        ok: true,
+        nextBookingStatus: 'expired',
+        nextOfferSeats: params.currentOfferSeats,
+        nextOfferStatus: effectiveOffer,
+      };
+    }
+  }
+}
+
+export function canLeaveVerifiedReview(params: {
+  reviewerId: number;
+  driverId: number;
+  hasCompletedBookingWithDriver: boolean;
+  alreadyReviewedBooking: boolean;
+}): { allowed: boolean; reason?: string } {
+  if (params.reviewerId === params.driverId) {
+    return { allowed: false, reason: 'cannot_review_self' };
+  }
+  if (!params.hasCompletedBookingWithDriver) {
+    return { allowed: false, reason: 'completed_ride_required' };
+  }
+  if (params.alreadyReviewedBooking) {
+    return { allowed: false, reason: 'already_reviewed' };
+  }
+  return { allowed: true };
+}
+
+/* =========================================================================
+ * SAAQ Non-Profit Fuel Share Estimator & Calendar (.ics) Export
+ * ========================================================================= */
+
+const QUEBEC_AVG_FUEL_CAD_PER_L = 1.65;
+const AVG_COMPACT_CAR_L_PER_100KM = 8.2;
+
+export function estimateOfferDistanceKm(offer: {
+  departure: string;
+  destination: string;
+  departureLat: number | null;
+  departureLng: number | null;
+  destinationLat: number | null;
+  destinationLng: number | null;
+}): number {
+  const origin =
+    offer.departureLat !== null && offer.departureLng !== null
+      ? { lat: offer.departureLat, lng: offer.departureLng }
+      : findMatchingSpotCoords(offer.departure);
+  const dest =
+    offer.destinationLat !== null && offer.destinationLng !== null
+      ? { lat: offer.destinationLat, lng: offer.destinationLng }
+      : findMatchingSpotCoords(offer.destination);
+  if (!origin || !dest) return 15;
+  const straight = computeHaversineKm(origin, dest);
+  return Math.max(2.5, Math.round(straight * 1.24 * 10) / 10);
+}
+
+/**
+ * Transparent, non-binding Quebec SAAQ non-profit fuel-cost-sharing estimate.
+ * RideMate Campus handles zero payments; drivers may only share actual operating costs.
+ */
+export function estimateFuelShareCad(
+  distanceKm: number,
+  occupants = 3
+): FuelShareEstimate {
+  const safeKm = Math.max(1, Number.isFinite(distanceKm) ? distanceKm : 12);
+  const safeOccupants = Math.max(2, Math.min(5, Math.round(occupants)));
+  const liters = (safeKm / 100) * AVG_COMPACT_CAR_L_PER_100KM;
+  const fuelCostTotalCad =
+    Math.round(liters * QUEBEC_AVG_FUEL_CAD_PER_L * 100) / 100;
+  // Add modest wear allowance capped well below non-profit SAAQ guidelines (~$0.14/km total split)
+  const operatingPool = Math.max(fuelCostTotalCad, safeKm * 0.16);
+  const perPassengerCad = Math.max(
+    1,
+    Math.round((operatingPool / safeOccupants) * 2) / 2
+  );
+  return {
+    distanceKm: Math.round(safeKm * 10) / 10,
+    fuelCostTotalCad,
+    perPassengerCad,
+    occupants: safeOccupants,
+    fuelPricePerLiter: QUEBEC_AVG_FUEL_CAD_PER_L,
+    litersPer100Km: AVG_COMPACT_CAR_L_PER_100KM,
+  };
+}
+
+export function buildRideIcsContent(offer: RideOffer, locale: Locale): string {
+  const start = new Date(offer.departureTime);
+  const distKm = offer.estimatedKm ?? estimateOfferDistanceKm(offer);
+  const durationMin = estimateDrivingMinutes(distKm);
+  const end = new Date(start.getTime() + durationMin * 60_000);
+  const fmt = (d: Date) =>
+    d
+      .toISOString()
+      .replace(/[-:]/g, '')
+      .replace(/\.\d{3}Z$/, 'Z');
+  const esc = (s: string) =>
+    s.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;');
+
+  const summary =
+    locale === 'en'
+      ? `RideMate: ${offer.departure} to ${offer.destination}`
+      : `RideMate : ${offer.departure} → ${offer.destination}`;
+  const description =
+    locale === 'en'
+      ? `Driver: ${offer.author.firstName} (${offer.author.schoolName})\nVehicle: ${offer.vehicleModel}${offer.vehicleColor ? ` (${offer.vehicleColor})` : ''}\nNotes: ${offer.description || 'Coordinate meeting point in RideMate messages.'}`
+      : `Conducteur : ${offer.author.firstName} (${offer.author.schoolName})\nVéhicule : ${offer.vehicleModel}${offer.vehicleColor ? ` (${offer.vehicleColor})` : ''}\nPrécisions : ${offer.description || 'Confirmez le point de rencontre dans la messagerie RideMate.'}`;
+
+  return [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//RideMate CSSDA//Quebec Carpool//FR',
+    'CALSCALE:GREGORIAN',
+    'BEGIN:VEVENT',
+    `UID:ridemate-offer-${offer.id}@ridemate.cssda`,
+    `DTSTAMP:${fmt(new Date())}`,
+    `DTSTART:${fmt(start)}`,
+    `DTEND:${fmt(end)}`,
+    `SUMMARY:${esc(summary)}`,
+    `LOCATION:${esc(offer.departure)}`,
+    `DESCRIPTION:${esc(description)}`,
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\r\n');
+}
+
+export function matchOffersToCorridor(
+  offers: RideOffer[],
+  origin: { lat: number; lng: number },
+  destination: { lat: number; lng: number },
+  maxOriginKm = 9,
+  maxDestKm = 6
+): RideOffer[] {
+  return offers
+    .map((offer) => {
+      const oCoords =
+        offer.departureLat !== null && offer.departureLng !== null
+          ? { lat: offer.departureLat, lng: offer.departureLng }
+          : findMatchingSpotCoords(offer.departure);
+      const dCoords =
+        offer.destinationLat !== null && offer.destinationLng !== null
+          ? { lat: offer.destinationLat, lng: offer.destinationLng }
+          : findMatchingSpotCoords(offer.destination);
+      if (!oCoords || !dCoords) return null;
+      const dOrigin = computeHaversineKm(oCoords, origin);
+      const dDest = computeHaversineKm(dCoords, destination);
+      if (dOrigin <= maxOriginKm && dDest <= maxDestKm) {
+        return { offer, score: dOrigin + dDest };
+      }
+      return null;
+    })
+    .filter((item): item is { offer: RideOffer; score: number } => item !== null)
+    .sort((a, b) => a.score - b.score)
+    .map((item) => item.offer);
+}
+
 export function buildPrefilledStarterMessage(
   locale: Locale,
   params: {
@@ -367,9 +1072,9 @@ export function buildPrefilledStarterMessage(
     : `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
 
   if (locale === 'en') {
-    return `Hi ${params.driverFirstName}, I saw your ride from ${params.departure} to ${params.destination}${timeEn ? ` at ${timeEn}` : ''}. Do you still have a seat available? We can agree on the meeting point and cost sharing.`;
+    return `Hi ${params.driverFirstName}, I saw your ride from ${params.departure} to ${params.destination}${timeEn ? ` at ${timeEn}` : ''}. Do you still have a seat available? We can confirm the meeting point together.`;
   }
-  return `Bonjour ${params.driverFirstName}, j'ai vu ton trajet de ${params.departure} vers ${params.destination}${timeStr ? ` à ${timeStr}` : ''}. As-tu encore une place disponible ? On peut s'entendre sur le lieu de rencontre et le partage des frais.`;
+  return `Bonjour ${params.driverFirstName}, j'ai vu ton trajet de ${params.departure} vers ${params.destination}${timeStr ? ` à ${timeStr}` : ''}. As-tu encore une place disponible ? On peut confirmer le point de rencontre ensemble.`;
 }
 
 export function sanitizePublicUser(user: {
@@ -379,12 +1084,22 @@ export function sanitizePublicUser(user: {
   schoolEmail?: string;
   uid?: string;
   emailVerified?: boolean;
+  avatarUrl?: string | null;
+  rating?: number;
+  reviewCount?: number;
+  completedRides?: number;
 }) {
   return {
     id: user.id,
     firstName: user.firstName,
     schoolName: user.schoolName ?? 'Campus',
     emailVerified: Boolean(user.emailVerified),
+    ...(user.avatarUrl !== undefined ? { avatarUrl: user.avatarUrl } : {}),
+    ...(user.rating !== undefined ? { rating: user.rating } : {}),
+    ...(user.reviewCount !== undefined ? { reviewCount: user.reviewCount } : {}),
+    ...(user.completedRides !== undefined
+      ? { completedRides: user.completedRides }
+      : {}),
   };
 }
 
@@ -462,20 +1177,15 @@ export function computeHaversineKm(
 
 export function estimateDrivingMinutes(distanceKm: number): number {
   if (distanceKm <= 0) return 6;
-  // Realistic Greater Montreal / Quebec urban & bridge campus commute average (~24.5 km/h)
   return Math.max(6, Math.round((distanceKm / 24.5) * 60));
 }
 
-/**
- * Calibrates raw free-flow OSRM driving duration (which ignores bridge bottlenecks,
- * traffic lights, and peak campus corridors) to realistic Greater Montreal commute ETA.
- * Example: Métro Longueuil -> UdeM Roger-Gaudry (~14.7 km, ~1545s OSRM) => 36 min.
- */
 export function calibrateCampusDrivingMinutes(
   osrmDurationSeconds: number,
   distanceKm: number
 ): number {
-  const safeDist = Number.isFinite(distanceKm) && distanceKm > 0 ? distanceKm : 0;
+  const safeDist =
+    Number.isFinite(distanceKm) && distanceKm > 0 ? distanceKm : 0;
   const rawMinutes =
     Number.isFinite(osrmDurationSeconds) && osrmDurationSeconds > 0
       ? osrmDurationSeconds / 60
@@ -485,7 +1195,6 @@ export function calibrateCampusDrivingMinutes(
     return estimateDrivingMinutes(safeDist);
   }
 
-  // Real weekday Montreal/Quebec urban + bridge traffic averages ~1.40x free-flow OSRM
   const trafficAdjusted = Math.round(rawMinutes * 1.4);
   const urbanFloor = safeDist > 0 ? Math.round((safeDist / 26.5) * 60) : 6;
   return Math.max(6, trafficAdjusted, urbanFloor);
@@ -494,15 +1203,22 @@ export function calibrateCampusDrivingMinutes(
 export function findMatchingSpotCoords(
   locationName: string
 ): { lat: number; lng: number } | null {
-  const q = locationName.trim().toLowerCase();
-  if (!q) return null;
-  const match = QUEBEC_CAMPUS_SPOTS.find(
-    (s) =>
-      s.label.toLowerCase().includes(q) ||
-      s.shortLabel.toLowerCase().includes(q) ||
-      q.includes(s.shortLabel.toLowerCase())
-  );
-  return match ? { lat: match.lat, lng: match.lng } : null;
+  const q = stripDiacritics(locationName);
+  if (q.length < 3) return null;
+
+  // Prefer exact/shortLabel match before substring match
+  const exact = QUEBEC_CAMPUS_SPOTS.find((s) => {
+    const sl = stripDiacritics(s.shortLabel);
+    const lb = stripDiacritics(s.label);
+    return q === sl || q === lb || q.includes(sl) || sl.includes(q);
+  });
+  if (exact) return { lat: exact.lat, lng: exact.lng };
+
+  const partial = QUEBEC_CAMPUS_SPOTS.find((s) => {
+    const lb = stripDiacritics(s.label);
+    return lb.includes(q);
+  });
+  return partial ? { lat: partial.lat, lng: partial.lng } : null;
 }
 
 export function generateVerificationCode(): string {
@@ -547,6 +1263,776 @@ export function sortFavoriteOffers<
       new Date(a.departureTime).getTime() - new Date(b.departureTime).getTime()
     );
   });
+}
+
+export function getAdaptiveOnboardingSteps(
+  commuteRole: 'passenger' | 'driver' | 'both'
+): OnboardingStepId[] {
+  if (commuteRole === 'passenger') {
+    return ['role', 'school', 'profile'];
+  }
+  return ['role', 'school', 'vehicle', 'profile'];
+}
+
+export function formatSafetyCaseReference(
+  targetType: 'offer' | 'message',
+  targetId: number,
+  timestampMs = Date.now()
+): string {
+  const prefix = targetType === 'offer' ? 'RM-OFF' : 'RM-MSG';
+  const suffix = String(Math.abs(Math.floor(timestampMs / 1000)) % 10000).padStart(
+    4,
+    '0'
+  );
+  return `${prefix}-${targetId}-${suffix}`;
+}
+
+/* =========================================================================
+ * Driver Suite v4 — Pure Quebec Rules (SAAQ, Winter, DST, Capacity, Privacy)
+ * ========================================================================= */
+
+export const MAX_DAILY_DRIVER_OFFERS = 6;
+export const MAX_WEEKLY_DRIVER_OFFERS = 24;
+export const PLATE_REVEAL_WINDOW_MINUTES = 30;
+
+const POWERTRAIN_DEFAULT_L_PER_100KM: Record<VehiclePowertrain, number> = {
+  gas: 8.2,
+  hybrid: 5.1,
+  ev: 0,
+};
+
+const COMMERCIAL_KEYWORD_PATTERNS: RegExp[] = [
+  /\btarif\s+fixe\b/i,
+  /\bprix\s+fixe\b/i,
+  /\bprix\s+par\s+personne\b/i,
+  /\bvirement\s+(interac\s+)?obligatoire\b/i,
+  /\bcash\s+only\b/i,
+  /\btaxi\b/i,
+  /\bchauffeur\s+priv[eé]\b/i,
+  /\buber\b/i,
+  /\bfor\s+profit\b/i,
+  /\bcommercial\s+rate\b/i,
+];
+
+/**
+ * Quebec statutory winter tire period: December 1 through March 15 (America/Toronto).
+ */
+export function isQuebecWinterTireSeason(now: Date = new Date()): boolean {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Toronto',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(now);
+  const month = Number(parts.find((p) => p.type === 'month')?.value ?? '1');
+  const day = Number(parts.find((p) => p.type === 'day')?.value ?? '1');
+  if (month === 12 || month === 1 || month === 2) return true;
+  if (month === 3 && day <= 15) return true;
+  return false;
+}
+
+export function computeDriverReadiness(
+  user: Partial<UserProfile> | null | undefined,
+  now: Date = new Date()
+): DriverReadinessReport {
+  const isWinterSeason = isQuebecWinterTireSeason(now);
+  const hasEmail = Boolean(user?.emailVerified);
+  const hasVehicle = Boolean(user?.vehicleModel?.trim());
+  const hasAttestation = Boolean(user?.driverAttestationAcceptedAt);
+  const hasProfileOrCorridor = Boolean(
+    user?.avatarUrl ||
+      (user?.favoriteCorridors && user.favoriteCorridors.length > 0) ||
+      (user?.bio && user.bio.trim().length >= 10)
+  );
+  const hasWinter = Boolean(user?.winterTiresEquipped) || !isWinterSeason;
+
+  const items: DriverReadinessReport['items'] = [
+    { key: 'email', done: hasEmail, weight: 25 },
+    { key: 'vehicle', done: hasVehicle, weight: 25 },
+    { key: 'attestation', done: hasAttestation, weight: 25 },
+    { key: 'profile_or_corridor', done: hasProfileOrCorridor, weight: 15 },
+    { key: 'winter_tires', done: hasWinter, weight: 10 },
+  ];
+
+  const score = items.reduce((sum, item) => sum + (item.done ? item.weight : 0), 0);
+  return {
+    score,
+    isWinterSeason,
+    items,
+    readyToPublish: hasEmail && hasVehicle,
+  };
+}
+
+export interface DynamicSaaqShareResult {
+  distanceKm: number;
+  actualOccupants: number;
+  powertrain: VehiclePowertrain;
+  costShareMode: CostShareMode;
+  estimatedOperatingCostCad: number;
+  suggestedPerPassengerCad: number;
+  saaqCeilingTotalCad: number;
+  saaqCeilingPerPassengerCad: number;
+  saaqCompliant: boolean;
+}
+
+export function computeDynamicSaaqShare(params: {
+  distanceKm: number;
+  actualOccupants: number;
+  powertrain?: VehiclePowertrain;
+  fuelLPer100Km?: number;
+  costShareMode?: CostShareMode;
+}): DynamicSaaqShareResult {
+  const safeKm = Math.max(
+    1,
+    Math.round((Number.isFinite(params.distanceKm) ? params.distanceKm : 12) * 10) / 10
+  );
+  const safeOccupants = Math.max(2, Math.min(7, Math.round(params.actualOccupants)));
+  const powertrain: VehiclePowertrain = params.powertrain ?? 'gas';
+  const costShareMode: CostShareMode = params.costShareMode ?? 'saaq_split';
+
+  if (costShareMode === 'free') {
+    return {
+      distanceKm: safeKm,
+      actualOccupants: safeOccupants,
+      powertrain,
+      costShareMode,
+      estimatedOperatingCostCad: 0,
+      suggestedPerPassengerCad: 0,
+      saaqCeilingTotalCad: 0,
+      saaqCeilingPerPassengerCad: 0,
+      saaqCompliant: true,
+    };
+  }
+
+  const ceilingPerKm = powertrain === 'ev' ? 0.14 : 0.24;
+  const saaqCeilingTotalCad = Math.round(safeKm * ceilingPerKm * 100) / 100;
+  const saaqCeilingPerPassengerCad =
+    Math.round((saaqCeilingTotalCad / safeOccupants) * 100) / 100;
+
+  let operatingTotal: number;
+  if (powertrain === 'ev') {
+    operatingTotal = safeKm * 0.025 + safeKm * 0.03;
+  } else {
+    const lPer100 =
+      typeof params.fuelLPer100Km === 'number' &&
+      Number.isFinite(params.fuelLPer100Km) &&
+      params.fuelLPer100Km > 0
+        ? Math.min(25, Math.max(2, params.fuelLPer100Km))
+        : POWERTRAIN_DEFAULT_L_PER_100KM[powertrain];
+    const fuelCost = (safeKm / 100) * lPer100 * QUEBEC_AVG_FUEL_CAD_PER_L;
+    operatingTotal = fuelCost + safeKm * 0.04;
+  }
+
+  const estimatedOperatingCostCad = Math.round(operatingTotal * 100) / 100;
+  const rawPerPassenger = Math.min(
+    estimatedOperatingCostCad / safeOccupants,
+    saaqCeilingPerPassengerCad
+  );
+  // Round to nearest $0.50 without ever exceeding the SAAQ ceiling
+  let suggested = Math.round(rawPerPassenger * 2) / 2;
+  if (suggested > saaqCeilingPerPassengerCad) {
+    suggested = Math.floor(saaqCeilingPerPassengerCad * 2) / 2;
+  }
+  const suggestedPerPassengerCad = Math.max(
+    0.5,
+    Math.min(suggested, saaqCeilingPerPassengerCad || 0.5)
+  );
+
+  return {
+    distanceKm: safeKm,
+    actualOccupants: safeOccupants,
+    powertrain,
+    costShareMode,
+    estimatedOperatingCostCad,
+    suggestedPerPassengerCad:
+      Math.round(suggestedPerPassengerCad * 100) / 100,
+    saaqCeilingTotalCad,
+    saaqCeilingPerPassengerCad,
+    saaqCompliant: suggestedPerPassengerCad <= saaqCeilingPerPassengerCad + 0.01,
+  };
+}
+
+export function computeCo2SavedKg(
+  distanceKm: number,
+  onboardPassengers: number
+): number {
+  const safeKm = Math.max(0, Number.isFinite(distanceKm) ? distanceKm : 0);
+  const safePax = Math.max(0, Math.floor(onboardPassengers));
+  return Math.round(safeKm * safePax * 0.192 * 10) / 10;
+}
+
+export function evaluateNonProfitGuardrails(params: {
+  description: string;
+  dailyPublishedCount?: number;
+  weeklyPublishedCount?: number;
+}): { allowed: boolean; reason?: 'commercial_language' | 'non_profit_frequency_cap'; matchedTerm?: string } {
+  const desc = (params.description ?? '').trim();
+  for (const pattern of COMMERCIAL_KEYWORD_PATTERNS) {
+    const match = desc.match(pattern);
+    if (match) {
+      return {
+        allowed: false,
+        reason: 'commercial_language',
+        matchedTerm: match[0],
+      };
+    }
+  }
+  if (
+    (params.dailyPublishedCount ?? 0) >= MAX_DAILY_DRIVER_OFFERS ||
+    (params.weeklyPublishedCount ?? 0) >= MAX_WEEKLY_DRIVER_OFFERS
+  ) {
+    return {
+      allowed: false,
+      reason: 'non_profit_frequency_cap',
+    };
+  }
+  return { allowed: true };
+}
+
+export function computeSeatOccupancyGuard(params: {
+  currentFreeSeats: number;
+  initialSeats?: number;
+  acceptedSeatsCount: number;
+  delta?: -1 | 1;
+  targetFreeSeats?: number;
+}): {
+  allowed: boolean;
+  reason?: 'seat_capacity_conflict' | 'max_seats_reached';
+  nextFreeSeats: number;
+  nextTotalCapacity: number;
+  acceptedSeatsCount: number;
+  occupancyPercent: number;
+} {
+  const accepted = Math.max(0, Math.floor(params.acceptedSeatsCount));
+  const currentFree = Math.max(0, Math.floor(params.currentFreeSeats));
+  const currentTotal = Math.max(
+    accepted + currentFree,
+    params.initialSeats ?? accepted + currentFree
+  );
+
+  let nextFree = currentFree;
+  if (params.targetFreeSeats !== undefined) {
+    nextFree = Math.floor(params.targetFreeSeats);
+  } else if (params.delta !== undefined) {
+    nextFree = currentFree + params.delta;
+  }
+
+  if (nextFree < 0) {
+    return {
+      allowed: false,
+      reason: 'seat_capacity_conflict',
+      nextFreeSeats: currentFree,
+      nextTotalCapacity: currentTotal,
+      acceptedSeatsCount: accepted,
+      occupancyPercent:
+        currentTotal > 0 ? Math.round((accepted / currentTotal) * 100) : 0,
+    };
+  }
+
+  if (accepted + nextFree > MAX_SEATS) {
+    return {
+      allowed: false,
+      reason: 'max_seats_reached',
+      nextFreeSeats: currentFree,
+      nextTotalCapacity: currentTotal,
+      acceptedSeatsCount: accepted,
+      occupancyPercent:
+        currentTotal > 0 ? Math.round((accepted / currentTotal) * 100) : 0,
+    };
+  }
+
+  const nextTotal = Math.max(1, accepted + nextFree);
+  return {
+    allowed: true,
+    nextFreeSeats: nextFree,
+    nextTotalCapacity: nextTotal,
+    acceptedSeatsCount: accepted,
+    occupancyPercent: Math.round((accepted / nextTotal) * 100),
+  };
+}
+
+export function detectScheduleConflict(
+  candidateIso: string | Date,
+  existingOffers: Array<{
+    id: number;
+    departure: string;
+    destination: string;
+    departureTime: string;
+    status: OfferStatus;
+  }>,
+  thresholdMinutes = 90,
+  ignoreOfferId?: number | null
+): {
+  hasConflict: boolean;
+  conflictingOffer?: {
+    id: number;
+    departure: string;
+    destination: string;
+    departureTime: string;
+    diffMinutes: number;
+  };
+} {
+  const candidateMs =
+    candidateIso instanceof Date
+      ? candidateIso.getTime()
+      : new Date(candidateIso).getTime();
+  if (Number.isNaN(candidateMs)) return { hasConflict: false };
+
+  for (const offer of existingOffers) {
+    if (ignoreOfferId && offer.id === ignoreOfferId) continue;
+    if (offer.status === 'deleted' || offer.status === 'expired') continue;
+    const offerMs = new Date(offer.departureTime).getTime();
+    if (Number.isNaN(offerMs)) continue;
+    const diffMinutes = Math.round(Math.abs(candidateMs - offerMs) / 60_000);
+    if (diffMinutes <= thresholdMinutes) {
+      return {
+        hasConflict: true,
+        conflictingOffer: {
+          id: offer.id,
+          departure: offer.departure,
+          destination: offer.destination,
+          departureTime: offer.departureTime,
+          diffMinutes,
+        },
+      };
+    }
+  }
+  return { hasConflict: false };
+}
+
+/**
+ * Converts a local Montreal calendar date (YYYY-MM-DD) + wall-clock time (HH:mm)
+ * into an exact UTC ISO string, preserving wall-clock time across DST transitions.
+ */
+export function buildMontrealIso(dateStr: string, timeStr: string): string {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const [hh, mm] = timeStr.split(':').map(Number);
+  if (!y || !m || !d || Number.isNaN(hh) || Number.isNaN(mm)) {
+    return new Date().toISOString();
+  }
+  // Start with UTC guess and adjust iteratively using America/Toronto offset
+  let guess = Date.UTC(y, m - 1, d, hh, mm, 0, 0);
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Toronto',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+
+  for (let i = 0; i < 3; i++) {
+    const parts = formatter.formatToParts(new Date(guess));
+    const py = Number(parts.find((p) => p.type === 'year')?.value ?? y);
+    const pm = Number(parts.find((p) => p.type === 'month')?.value ?? m);
+    const pd = Number(parts.find((p) => p.type === 'day')?.value ?? d);
+    const rawH = Number(parts.find((p) => p.type === 'hour')?.value ?? hh);
+    const ph = rawH === 24 ? 0 : rawH;
+    const pmin = Number(parts.find((p) => p.type === 'minute')?.value ?? mm);
+    const renderedAsUtc = Date.UTC(py, pm - 1, pd, ph, pmin, 0, 0);
+    const targetAsUtc = Date.UTC(y, m - 1, d, hh, mm, 0, 0);
+    const delta = targetAsUtc - renderedAsUtc;
+    if (delta === 0) break;
+    guess += delta;
+  }
+
+  return new Date(guess).toISOString();
+}
+
+export function getMontrealTimeString(date: Date | string): string {
+  const dt = date instanceof Date ? date : new Date(date);
+  if (Number.isNaN(dt.getTime())) return '08:00';
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Toronto',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(dt);
+  const hh = (parts.find((p) => p.type === 'hour')?.value ?? '08').replace('24', '00');
+  const mm = parts.find((p) => p.type === 'minute')?.value ?? '00';
+  return `${hh}:${mm}`;
+}
+
+export interface ExpandedSeriesOccurrence {
+  dateStr: string;
+  outboundIso: string;
+  returnIso: string | null;
+}
+
+const WEEKDAY_TO_JS_DAY: Record<WeekdayCode, number> = {
+  mon: 1,
+  tue: 2,
+  wed: 3,
+  thu: 4,
+  fri: 5,
+};
+
+function addCalendarDays(dateStr: string, days: number): string {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + days, 12, 0, 0));
+  const yy = dt.getUTCFullYear();
+  const mm = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(dt.getUTCDate()).padStart(2, '0');
+  return `${yy}-${mm}-${dd}`;
+}
+
+function getCalendarJsDay(dateStr: string): number {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d, 12, 0, 0)).getUTCDay();
+}
+
+/**
+ * Generates DST-safe America/Toronto occurrences across 1..4 weeks,
+ * including linked return trips for every recurring day when enabled.
+ */
+export function expandRecurringSeriesDates(params: {
+  baseDateStr: string;
+  timeStr: string;
+  weekdays?: WeekdayCode[];
+  weeksCount?: number;
+  createReturnTrip?: boolean;
+  returnTime?: string;
+}): ExpandedSeriesOccurrence[] {
+  const weeks = Math.max(1, Math.min(4, Math.floor(params.weeksCount ?? 1)));
+  const selectedDays = new Set<number>(
+    (params.weekdays ?? []).map((w) => WEEKDAY_TO_JS_DAY[w]).filter(Boolean)
+  );
+  const baseDay = getCalendarJsDay(params.baseDateStr);
+  const totalDays = selectedDays.size > 0 ? weeks * 7 : 1;
+
+  const occurrences: ExpandedSeriesOccurrence[] = [];
+  const seenDates = new Set<string>();
+
+  for (let offset = 0; offset < totalDays; offset++) {
+    const dateStr = addCalendarDays(params.baseDateStr, offset);
+    const jsDay = getCalendarJsDay(dateStr);
+    const include =
+      offset === 0 ||
+      (selectedDays.size > 0 && selectedDays.has(jsDay)) ||
+      (selectedDays.size === 0 && offset === 0 && jsDay === baseDay);
+    if (!include || seenDates.has(dateStr)) continue;
+    seenDates.add(dateStr);
+
+    const outboundIso = buildMontrealIso(dateStr, params.timeStr);
+    let returnIso: string | null = null;
+    if (params.createReturnTrip) {
+      const retTime =
+        params.returnTime && /^\d{2}:\d{2}$/.test(params.returnTime)
+          ? params.returnTime
+          : '17:00';
+      const candidateRet = buildMontrealIso(dateStr, retTime);
+      if (new Date(candidateRet).getTime() > new Date(outboundIso).getTime()) {
+        returnIso = candidateRet;
+      } else {
+        returnIso = new Date(
+          new Date(outboundIso).getTime() + 4 * 60 * 60 * 1000
+        ).toISOString();
+      }
+    }
+    occurrences.push({ dateStr, outboundIso, returnIso });
+  }
+
+  return occurrences.slice(0, 20);
+}
+
+export function computeWaypointDetourMinutes(
+  origin: { lat: number; lng: number },
+  destination: { lat: number; lng: number },
+  spot: { lat: number; lng: number }
+): number {
+  const directKm = computeHaversineKm(origin, destination);
+  const viaSpotKm =
+    computeHaversineKm(origin, spot) + computeHaversineKm(spot, destination);
+  const extraRoadKm = Math.max(0, (viaSpotKm - directKm) * 1.24);
+  if (extraRoadKm < 0.35) return 0;
+  // Average urban/suburban Greater Montreal speed ~32 km/h => ~1.875 min/km
+  return Math.max(1, Math.round(extraRoadKm * 1.85));
+}
+
+export function sortPickupSequence<
+  T extends { lat?: number | null; lng?: number | null },
+>(
+  origin: { lat: number; lng: number },
+  destination: { lat: number; lng: number },
+  stops: T[]
+): T[] {
+  const vx = destination.lng - origin.lng;
+  const vy = destination.lat - origin.lat;
+  const denom = vx * vx + vy * vy || 1;
+
+  return [...stops].sort((a, b) => {
+    const pa =
+      typeof a.lat === 'number' && typeof a.lng === 'number'
+        ? ((a.lng - origin.lng) * vx + (a.lat - origin.lat) * vy) / denom
+        : 0;
+    const pb =
+      typeof b.lat === 'number' && typeof b.lng === 'number'
+        ? ((b.lng - origin.lng) * vx + (b.lat - origin.lat) * vy) / denom
+        : 0;
+    return pa - pb;
+  });
+}
+
+const VALID_TRIP_PHASE_TRANSITIONS: Record<TripPhase, TripPhase[]> = {
+  scheduled: ['boarding', 'completed'],
+  boarding: ['in_progress', 'completed'],
+  in_progress: ['arrived', 'completed'],
+  arrived: ['completed'],
+  completed: [],
+};
+
+export function canTransitionTripPhase(
+  current: TripPhase,
+  next: TripPhase
+): boolean {
+  return VALID_TRIP_PHASE_TRANSITIONS[current]?.includes(next) ?? false;
+}
+
+export function maskLicensePlate(
+  plate: string | null | undefined,
+  revealFull = false
+): string | null {
+  const clean = (plate ?? '').trim().toUpperCase();
+  if (!clean) return null;
+  if (revealFull) return clean;
+  if (clean.length <= 3) return `${clean[0]}••`;
+  const first = clean[0];
+  const lastTwo = clean.slice(-2);
+  return `${first}•••${lastTwo}`;
+}
+
+export function resolveVisibleLicensePlate(params: {
+  plate: string | null | undefined;
+  revealFullPlateAtPickup?: boolean;
+  isAcceptedPassenger: boolean;
+  departureTime: string | Date;
+  tripPhase?: TripPhase;
+  now?: Date;
+}): string | null {
+  if (!params.isAcceptedPassenger) return null;
+  const phase = params.tripPhase ?? 'scheduled';
+  if (phase === 'completed') return null;
+
+  const now = params.now ?? new Date();
+  const depMs =
+    params.departureTime instanceof Date
+      ? params.departureTime.getTime()
+      : new Date(params.departureTime).getTime();
+  const minutesUntilDeparture = (depMs - now.getTime()) / 60_000;
+
+  const inRevealWindow =
+    phase === 'boarding' ||
+    phase === 'in_progress' ||
+    minutesUntilDeparture <= PLATE_REVEAL_WINDOW_MINUTES;
+
+  if (!inRevealWindow) return null;
+  return maskLicensePlate(params.plate, Boolean(params.revealFullPlateAtPickup));
+}
+
+export function canDriverReviewPassenger(params: {
+  driverId: number;
+  bookingDriverId: number;
+  bookingStatus: BookingStatus;
+  boardingStatus?: PassengerBoardingStatus;
+  alreadyReviewedByDriver?: boolean;
+}): { allowed: boolean; reason?: string } {
+  if (params.driverId !== params.bookingDriverId) {
+    return { allowed: false, reason: 'forbidden_driver_only' };
+  }
+  if (params.bookingStatus !== 'completed') {
+    return { allowed: false, reason: 'completed_ride_required' };
+  }
+  if (params.boardingStatus === 'no_show') {
+    return { allowed: false, reason: 'completed_boarding_required' };
+  }
+  if (params.alreadyReviewedByDriver) {
+    return { allowed: false, reason: 'already_reviewed' };
+  }
+  return { allowed: true };
+}
+
+export function computeRealDriverMetrics(params: {
+  driverId: number;
+  offers: Array<{
+    id: number;
+    authorId: number;
+    status: OfferStatus;
+    completedAt?: string | null;
+  }>;
+  bookings: Array<{
+    driverId: number;
+    status: BookingStatus;
+    cancellationKind?: CancellationKind | null;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+  reviews: Array<{ driverId: number; rating: number }>;
+}): {
+  rating: number | null;
+  reviewCount: number;
+  completedRides: number;
+  acceptanceRatePercent: number | null;
+  punctualityPercent: number | null;
+  avgResponseMinutes: number | null;
+} {
+  const myOffers = params.offers.filter(
+    (o) => o.authorId === params.driverId && o.status !== 'deleted'
+  );
+  const myBookings = params.bookings.filter((b) => b.driverId === params.driverId);
+  const myReviews = params.reviews.filter((r) => r.driverId === params.driverId);
+
+  const completedRides = myOffers.filter((o) => Boolean(o.completedAt)).length;
+  const reviewCount = myReviews.length;
+  const rating =
+    reviewCount > 0
+      ? Math.round(
+          (myReviews.reduce((sum, r) => sum + r.rating, 0) / reviewCount) * 10
+        ) / 10
+      : null;
+
+  const decided = myBookings.filter(
+    (b) =>
+      b.status === 'accepted' ||
+      b.status === 'completed' ||
+      b.status === 'declined'
+  );
+  const acceptedOrDone = decided.filter(
+    (b) => b.status === 'accepted' || b.status === 'completed'
+  );
+  const acceptanceRatePercent =
+    decided.length > 0
+      ? Math.round((acceptedOrDone.length / decided.length) * 100)
+      : null;
+
+  const lateCancels = myBookings.filter(
+    (b) => b.status === 'cancelled' && b.cancellationKind === 'late'
+  ).length;
+  const punctualityBase = acceptedOrDone.length + lateCancels;
+  const punctualityPercent =
+    punctualityBase > 0
+      ? Math.max(
+          50,
+          Math.round(((punctualityBase - lateCancels) / punctualityBase) * 100)
+        )
+      : null;
+
+  const responseDeltas = decided
+    .map((b) => {
+      const diff =
+        (new Date(b.updatedAt).getTime() - new Date(b.createdAt).getTime()) /
+        60_000;
+      return Number.isFinite(diff) && diff >= 1 && diff <= 1440 ? diff : null;
+    })
+    .filter((v): v is number => v !== null);
+
+  const avgResponseMinutes =
+    responseDeltas.length > 0
+      ? Math.max(
+          1,
+          Math.round(
+            responseDeltas.reduce((s, v) => s + v, 0) / responseDeltas.length
+          )
+        )
+      : null;
+
+  return {
+    rating,
+    reviewCount,
+    completedRides,
+    acceptanceRatePercent,
+    punctualityPercent,
+    avgResponseMinutes,
+  };
+}
+
+export function summarizeDriverLedger(
+  entries: DriverFuelLedgerEntry[]
+): DriverLedgerSummary {
+  const totalRides = entries.length;
+  const totalKm =
+    Math.round(entries.reduce((s, e) => s + e.distanceKm, 0) * 10) / 10;
+  const totalCo2Kg =
+    Math.round(entries.reduce((s, e) => s + e.co2SavedKg, 0) * 10) / 10;
+  const totalSeatsOffered = entries.reduce(
+    (s, e) => s + Math.max(1, e.seatsOffered),
+    0
+  );
+  const totalBoarded = entries.reduce((s, e) => s + e.onboardPassengers, 0);
+  const avgOccupancyPct =
+    totalSeatsOffered > 0
+      ? Math.min(100, Math.round((totalBoarded / totalSeatsOffered) * 100))
+      : 0;
+  const totalEstimatedCad =
+    Math.round(
+      entries.reduce(
+        (s, e) => s + e.suggestedPerPassengerCad * e.onboardPassengers,
+        0
+      ) * 100
+    ) / 100;
+  const totalSaaqCeilingCad =
+    Math.round(
+      entries.reduce(
+        (s, e) => s + e.saaqCeilingPerPassengerCad * e.onboardPassengers,
+        0
+      ) * 100
+    ) / 100;
+  const settledCount = entries.filter((e) => e.settledOffApp).length;
+
+  return {
+    totalRides,
+    totalKm,
+    totalCo2Kg,
+    avgOccupancyPct,
+    totalEstimatedCad,
+    totalSaaqCeilingCad,
+    settledCount,
+  };
+}
+
+export function buildDriverLedgerCsv(
+  entries: DriverFuelLedgerEntry[],
+  locale: Locale
+): string {
+  const headers =
+    locale === 'en'
+      ? [
+          'Date',
+          'Corridor',
+          'Distance (km)',
+          'Onboard Passengers',
+          'Seats Offered',
+          'Powertrain',
+          'CO2 Saved (kg)',
+        ]
+      : [
+          'Date',
+          'Trajet',
+          'Distance (km)',
+          'Passagers à bord',
+          'Places offertes',
+          'Motorisation',
+          'CO2 évité (kg)',
+        ];
+
+  const esc = (v: string | number | boolean) =>
+    `"${String(v).replace(/"/g, '""')}"`;
+
+  const rows = entries.map((e) =>
+    [
+      getMontrealDateString(e.departureIso),
+      e.corridor,
+      e.distanceKm,
+      e.onboardPassengers,
+      e.seatsOffered,
+      e.powertrain,
+      e.co2SavedKg.toFixed(1),
+    ]
+      .map(esc)
+      .join(',')
+  );
+
+  // UTF-8 BOM for clean accent rendering in Excel Quebec
+  return `\uFEFF${[headers.map(esc).join(','), ...rows].join('\r\n')}`;
 }
 
 export type SchoolCategoryKey =
@@ -620,23 +2106,35 @@ export function normalizeSchoolCategory(
     raw === 'cfp' ||
     raw === 'cea' ||
     raw === 'cegep' ||
-    raw === 'university' ||
-    raw === 'training_center'
+    raw === 'university'
   ) {
     return raw;
   }
 
-  const name = (schoolName ?? '').toLowerCase();
-  if (name.includes('cfp') || name.includes('formation professionnelle')) {
+  const name = stripDiacritics((schoolName ?? '').toLowerCase());
+  if (
+    name.includes('cfp') ||
+    name.includes('formation professionnelle') ||
+    name.includes('service aux entreprises') ||
+    /\bsae\b/.test(name)
+  ) {
     return 'cfp';
   }
   if (
     name.includes('cea') ||
     name.includes('adultes') ||
+    name.includes('fga') ||
     name.includes("l'avenir") ||
-    name.includes('croisée')
+    name.includes("l’avenir") ||
+    name.includes('l avenir') ||
+    name.includes("l'envol") ||
+    name.includes("l’envol") ||
+    name.includes('croisee')
   ) {
     return 'cea';
+  }
+  if (raw === 'training_center') {
+    return 'training_center';
   }
   if (raw === 'school' || name.includes('secondaire')) {
     return 'secondary';
@@ -700,7 +2198,18 @@ export function localizeSchoolName(
     return `${capitalizeLeading(cfpMatch[1].trim())} Vocational Training Center (CFP)`;
   }
 
-  // Centre X (CEA) / Centre d'éducation des adultes X -> X Adult Education Center (CEA)
+  // Service aux entreprises des Affluents (SAE)
+  if (/^Service aux entreprises/i.test(trimmed)) {
+    return 'Affluents Business & Vocational Services (SAE)';
+  }
+
+  // Centre X (CEA/FGA) / Centre d'éducation des adultes X -> X Adult Education Center
+  const ceaSuffixMatch = trimmed.match(
+    /^Centre\s+(.+?)\s+[—-]\s+Éducation des adultes$/i
+  );
+  if (ceaSuffixMatch) {
+    return `${capitalizeLeading(ceaSuffixMatch[1].trim())} Adult Education Center`;
+  }
   const ceaParenMatch = trimmed.match(/^Centre\s+(.+?)\s*\(CEA\)$/i);
   if (ceaParenMatch) {
     return `${capitalizeLeading(ceaParenMatch[1].trim())} Adult Education Center (CEA)`;
@@ -763,4 +2272,33 @@ export function groupSchoolsByCategory<
   }
 
   return groups;
+}
+
+export function buildDefaultApprovedSpots(
+  departure: string,
+  locale: Locale,
+  coords?: { lat?: number | null; lng?: number | null }
+): ApprovedMeetingSpot[] {
+  const cleanDep = departure.trim();
+  if (!cleanDep) return [];
+  return [
+    {
+      id: 'main-dropoff',
+      label:
+        locale === 'en'
+          ? `Main public drop-off — ${cleanDep}`
+          : `Dépose-minute principal — ${cleanDep}`,
+      lat: coords?.lat ?? null,
+      lng: coords?.lng ?? null,
+    },
+    {
+      id: 'transit-exit',
+      label:
+        locale === 'en'
+          ? `Main Exo / bus entrance — ${cleanDep}`
+          : `Entrée principale Exo / autobus — ${cleanDep}`,
+      lat: coords?.lat ?? null,
+      lng: coords?.lng ?? null,
+    },
+  ];
 }

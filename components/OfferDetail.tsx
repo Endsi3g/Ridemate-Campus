@@ -1,793 +1,1201 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { motion } from 'motion/react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useAppRouter } from '@/components/layout/RouteTransitionProvider';
+import { AnimatePresence, motion } from 'motion/react';
 import Markdown from 'react-markdown';
 import {
   ArrowLeft,
-  ArrowRight,
   Ban,
   Bookmark,
-  BookmarkCheck,
+  Calendar,
+  CalendarPlus,
   Car,
-  CheckCircle2,
+  ChevronRight,
   Clock,
   ExternalLink,
   Flag,
-  Globe,
+  Info,
   MapPin,
   MessageSquare,
-  ShieldAlert,
+  Navigation,
+  Pencil,
+  Repeat,
+  Route,
+  Share2,
+  ShieldCheck,
   Sparkles,
   Star,
+  UserMinus,
+  UserPlus,
   Users,
 } from 'lucide-react';
-import {
-  computeHaversineKm,
-  estimateDrivingMinutes,
-  localizeSchoolName,
-  type Locale,
-} from '../lib/ridemate-rules';
-import {
-  formatRideDate,
-  formatRideTime24,
-  type Translations,
-} from '../lib/i18n';
-import { fetchRealRoadRoute } from '../lib/route-client';
-import { getQuickDriverRating } from '../lib/driver-track-record';
-import { EDITORIAL_EASE } from '../lib/motion-presets';
 import type {
-  DriverReview,
-  PublicAuthor,
+  GroundingCampusInfoResult,
+  GroundingMeetingSpotsResult,
+  PlannedRouteSummary,
   RideOffer,
-  ThemeMode,
-  UserProfile,
-} from './types';
-import { RideDetailMap } from './MapsWorkspace';
-import { Tooltip } from './Tooltip';
+  WaitlistEntry,
+} from '@/components/types';
+import { useThemeLocale } from '@/components/providers/ThemeLocaleProvider';
+import { useRideMateStore } from '@/components/providers/RideMateStoreProvider';
+import { useToast } from '@/components/providers/ToastProvider';
+import { useAnalytics } from '@/components/providers/AnalyticsProvider';
+import { RouteStudioMap } from '@/components/MapsWorkspace';
+import { Tooltip } from '@/components/Tooltip';
+import { DriverBroadcastSheet } from '@/components/driver/DriverBroadcastSheet';
+import { DriverPassengerManifest } from '@/components/driver/DriverPassengerManifest';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorBanner } from '@/components/ui/error-banner';
+import { Skeleton } from '@/components/ui/skeleton';
+import { getApiClient, type ApiError } from '@/lib/api/client';
+import { fetchRealRoadRoute } from '@/lib/route-client';
+import {
+  buildRideIcsContent,
+  estimateOfferDistanceKm,
+  type RidePreferenceKey,
+} from '@/lib/ridemate-rules';
+import { formatRideDate, formatRideTime24 } from '@/lib/i18n';
+import { cn } from '@/lib/utils';
 
-const PREF_LABELS: Record<Locale, Record<string, string>> = {
-  fr: {
-    non_fumeur: 'Non-fumeur',
-    bagages: 'Espace sac / bagages',
-    musique_calme: 'Musique calme',
-    detour_flexible: 'Détour flexible',
-    ponctuel: 'Départ ponctuel',
-  },
-  en: {
-    non_fumeur: 'Non-smoking',
-    bagages: 'Backpack / trunk space',
-    musique_calme: 'Calm music',
-    detour_flexible: 'Flexible pickup',
-    ponctuel: 'Punctual departure',
-  },
-};
+export function OfferDetail({ offerId }: { offerId: number }) {
+  const router = useAppRouter();
+  const { t, locale, theme } = useThemeLocale();
+  const {
+    currentUser,
+    favoriteIds,
+    bookings,
+    toggleFavorite,
+    refreshAll,
+    setHideMobileBottomNav,
+  } = useRideMateStore();
+  const { pushToast } = useToast();
+  const { track } = useAnalytics();
+  const api = getApiClient();
 
-export function OfferDetail({
-  offer,
-  currentUser,
-  locale,
-  theme = 'light',
-  t,
-  mapsApiKey,
-  customReviews = [],
-  onBack,
-  onContact,
-  onViewDriver,
-  onRequireAuth,
-  onReportOffer,
-  onBlockDriver,
-  isFavorite = false,
-  onToggleFavorite,
-  onCheckReservation,
-  onToggleReservation,
-}: {
-  offer: RideOffer;
-  currentUser: UserProfile | null;
-  locale: Locale;
-  theme?: ThemeMode;
-  t: Translations;
-  mapsApiKey: string;
-  customReviews?: DriverReview[];
-  onBack: () => void;
-  onContact: (offer: RideOffer) => void;
-  onViewDriver?: (author: PublicAuthor) => void;
-  onRequireAuth: () => void;
-  onReportOffer: (offerId: number) => void;
-  onBlockDriver: (driverId: number, driverFirstName: string) => Promise<void>;
-  isFavorite?: boolean;
-  onToggleFavorite?: (offer: RideOffer) => Promise<void>;
-  onCheckReservation?: (offerId: number) => Promise<boolean>;
-  onToggleReservation?: (offer: RideOffer, reserve: boolean) => Promise<boolean>;
-}) {
-  const isOwnOffer = currentUser?.id === offer.authorId;
-  const driverInitials = offer.author.firstName.slice(0, 2).toUpperCase();
-  const driverStats = getQuickDriverRating(offer.author, customReviews);
+  const [loadedDetail, setLoadedDetail] = useState<{
+    offerId: number;
+    offer: RideOffer | null;
+    notFound: boolean;
+    error: string | null;
+  } | null>(null);
+  const loading = loadedDetail?.offerId !== offerId;
+  const offer = loadedDetail?.offerId === offerId ? loadedDetail.offer : null;
+  const notFound =
+    loadedDetail?.offerId === offerId ? loadedDetail.notFound : false;
+  const loadError =
+    loadedDetail?.offerId === offerId ? loadedDetail.error : null;
 
-  const [isReserved, setIsReserved] = useState(false);
-  const [reservingSeat, setReservingSeat] = useState(false);
+  // Route & AI Grounding state keyed by offerId (auto-resets cleanly without sync setState in effect!)
+  const [routeState, setRouteState] = useState<{
+    offerId: number;
+    route: PlannedRouteSummary | null;
+  } | null>(null);
+  const route = routeState?.offerId === offerId ? routeState.route : null;
 
-  useEffect(() => {
-    let active = true;
-    if (!currentUser || isOwnOffer || !onCheckReservation) {
-      queueMicrotask(() => {
-        if (active) setIsReserved(false);
-      });
-      return () => {
-        active = false;
-      };
-    }
-    void onCheckReservation(offer.id).then((reserved) => {
-      if (active) setIsReserved(reserved);
-    });
-    return () => {
-      active = false;
-    };
-  }, [currentUser, isOwnOffer, offer.id, onCheckReservation]);
-
-  // Real OpenStreetMap road polyline & ETA via shared route cache
-  const [routePolyline, setRoutePolyline] = useState<string | null>(null);
-  const [routeCoordinates, setRouteCoordinates] = useState<
-    [number, number][] | null
-  >(null);
-  const [routeDistanceKm, setRouteDistanceKm] = useState<number | null>(null);
-  const [routeDurationMin, setRouteDurationMin] = useState<number | null>(null);
-  const [routeLoading, setRouteLoading] = useState(true);
-
-  useEffect(() => {
-    let active = true;
-    queueMicrotask(() => {
-      if (active) setRouteLoading(true);
-    });
-    void fetchRealRoadRoute({
-      originLabel: offer.departure,
-      destinationLabel: offer.destination,
-      originLat: offer.departureLat,
-      originLng: offer.departureLng,
-      destinationLat: offer.destinationLat,
-      destinationLng: offer.destinationLng,
-    }).then((route) => {
-      if (!active) return;
-      if (route) {
-        setRoutePolyline(route.encodedPolyline ?? null);
-        setRouteCoordinates(
-          Array.isArray(route.coordinates) && route.coordinates.length >= 2
-            ? route.coordinates
-            : null
-        );
-        setRouteDistanceKm(route.distanceKm ?? null);
-        setRouteDurationMin(route.durationMinutes ?? null);
-      }
-      setRouteLoading(false);
-    });
-    return () => {
-      active = false;
-    };
-  }, [
-    offer.id,
-    offer.departure,
-    offer.destination,
-    offer.departureLat,
-    offer.departureLng,
-    offer.destinationLat,
-    offer.destinationLng,
-  ]);
-
-  const fallbackKm =
-    typeof offer.departureLat === 'number' &&
-    typeof offer.departureLng === 'number' &&
-    typeof offer.destinationLat === 'number' &&
-    typeof offer.destinationLng === 'number'
-      ? Math.round(
-          computeHaversineKm(
-            { lat: offer.departureLat, lng: offer.departureLng },
-            { lat: offer.destinationLat, lng: offer.destinationLng }
-          ) *
-            1.24 *
-            10
-        ) / 10
-      : null;
-
-  const displayKm = routeDistanceKm ?? fallbackKm;
-  const displayMin =
-    routeDurationMin ??
-    (displayKm !== null ? estimateDrivingMinutes(displayKm) : null);
-
-  // Gemini Maps Grounding state (Safe Public Meeting Spots)
   const [spotsLoading, setSpotsLoading] = useState(false);
-  const [spotsText, setSpotsText] = useState<string | null>(null);
-  const [spotsLinks, setSpotsLinks] = useState<
-    Array<{ title: string; uri: string }>
-  >([]);
-  const [spotsError, setSpotsError] = useState<string | null>(null);
+  const [spotsState, setSpotsState] = useState<{
+    offerId: number;
+    result: GroundingMeetingSpotsResult | null;
+    error: string | null;
+  } | null>(null);
+  const spotsResult =
+    spotsState?.offerId === offerId ? spotsState.result : null;
+  const spotsError = spotsState?.offerId === offerId ? spotsState.error : null;
 
-  // Gemini Search Grounding state (Commute Advisories & Quebec Rules)
+  const [infoState, setInfoState] = useState<{
+    offerId: number;
+    mode: 'transit' | 'rules' | null;
+    result: GroundingCampusInfoResult | null;
+    error: string | null;
+  } | null>(null);
+  const infoMode = infoState?.offerId === offerId ? infoState.mode : null;
+  const infoResult = infoState?.offerId === offerId ? infoState.result : null;
+  const infoError = infoState?.offerId === offerId ? infoState.error : null;
   const [infoLoading, setInfoLoading] = useState(false);
-  const [infoText, setInfoText] = useState<string | null>(null);
-  const [infoSources, setInfoSources] = useState<
-    Array<{ title: string; uri: string }>
-  >([]);
-  const [infoError, setInfoError] = useState<string | null>(null);
 
-  const [blocking, setBlocking] = useState(false);
+  const [blockDialogOpen, setBlockDialogOpen] = useState(false);
+  const [blockBusy, setBlockBusy] = useState(false);
+  const [statusBusy, setStatusBusy] = useState(false);
+  const [broadcastOpen, setBroadcastOpen] = useState(false);
+  const [waitlistBusy, setWaitlistBusy] = useState(false);
+  const [waitlistState, setWaitlistState] = useState<{
+    offerId: number;
+    userId: number;
+    entry: WaitlistEntry | null;
+  } | null>(null);
+  const myWaitlistEntry =
+    waitlistState?.offerId === offerId &&
+    waitlistState?.userId === currentUser?.id
+      ? waitlistState.entry
+      : null;
+  const [waitlistSeats, setWaitlistSeats] = useState(1);
+  const [waitlistSpot, setWaitlistSpot] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
 
-  const fetchMeetingSpots = async () => {
-    setSpotsLoading(true);
-    setSpotsError(null);
-    try {
-      const res = await fetch('/api/grounding/meeting-spots', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          location: offer.departure,
-          destination: offer.destination,
-          lat: offer.departureLat ?? 45.5017,
-          lng: offer.departureLng ?? -73.6157,
-          locale,
-        }),
+  const infoReqSeq = useRef(0);
+
+  // Enforce max 1 sticky action bar on mobile by hiding global bottom nav while OfferDetail sticky CTA is mounted
+  useEffect(() => {
+    setHideMobileBottomNav(true);
+    return () => setHideMobileBottomNav(false);
+  }, [setHideMobileBottomNav]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void api
+      .getOffer(offerId)
+      .then((found) => {
+        if (cancelled) return;
+        if (!found) {
+          setLoadedDetail({
+            offerId,
+            offer: null,
+            notFound: true,
+            error: null,
+          });
+        } else {
+          setLoadedDetail({
+            offerId,
+            offer: found,
+            notFound: false,
+            error: null,
+          });
+          track('offer_viewed', { offerId: found.id });
+          void fetchRealRoadRoute({
+            originLabel: found.departure,
+            destinationLabel: found.destination,
+            originLat: found.departureLat,
+            originLng: found.departureLng,
+            destinationLat: found.destinationLat,
+            destinationLng: found.destinationLng,
+          }).then((r) => {
+            if (!cancelled) setRouteState({ offerId, route: r });
+          });
+        }
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        const apiErr = err as ApiError;
+        setLoadedDetail({
+          offerId,
+          offer: null,
+          notFound: false,
+          error: apiErr.isOffline
+            ? t.errors.offlineAction
+            : t.errors.networkAction,
+        });
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setSpotsError(data.error || t.common.errorGeneric);
-        return;
+
+    return () => {
+      cancelled = true;
+    };
+  }, [offerId, reloadKey, api, t, track]);
+
+  useEffect(() => {
+    if (!currentUser || !offer || currentUser.id === offer.authorId) {
+      return;
+    }
+    const targetOfferId = offer.id;
+    const targetUserId = currentUser.id;
+    let cancelled = false;
+    void api
+      .listOfferWaitlist(targetOfferId)
+      .then((list) => {
+        if (cancelled) return;
+        const mine =
+          list.find(
+            (e) => e.passengerId === targetUserId && e.status === 'waiting'
+          ) ?? null;
+        setWaitlistState({
+          offerId: targetOfferId,
+          userId: targetUserId,
+          entry: mine,
+        });
+        if (mine) {
+          setWaitlistSeats(mine.seatsRequested);
+          setWaitlistSpot(mine.meetingSpotLabel);
+        }
+      })
+      .catch(() => {
+        // Ignore non-critical waitlist preload error
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [api, currentUser, offer]);
+
+  const isSaved = offer ? favoriteIds.includes(offer.id) : false;
+  const isOwnOffer = Boolean(currentUser && offer && currentUser.id === offer.authorId);
+
+  const existingBooking = useMemo(() => {
+    if (!currentUser || !offer) return null;
+    return (
+      bookings.find(
+        (b) =>
+          b.offerId === offer.id &&
+          b.passengerId === currentUser.id &&
+          (b.status === 'pending' || b.status === 'accepted')
+      ) ?? null
+    );
+  }, [bookings, currentUser, offer]);
+
+  const distanceKm = useMemo(() => {
+    if (route?.distanceKm) return route.distanceKm;
+    if (offer?.estimatedKm) return offer.estimatedKm;
+    return offer ? estimateOfferDistanceKm(offer) : 10;
+  }, [route, offer]);
+
+  const handleShare = async () => {
+    if (!offer || typeof window === 'undefined') return;
+    const url = `${window.location.origin}/trajets/${offer.id}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: `${offer.departure} → ${offer.destination}`,
+          url,
+        });
+      } else {
+        await navigator.clipboard.writeText(url);
+        pushToast({ message: t.offers.shareCopied, variant: 'success' });
       }
-      setSpotsText(data.text || '');
-      setSpotsLinks(Array.isArray(data.places) ? data.places : []);
     } catch {
-      setSpotsError(t.common.errorGeneric);
+      try {
+        await navigator.clipboard.writeText(url);
+        pushToast({ message: t.offers.shareCopied, variant: 'success' });
+      } catch {
+        // Ignore clipboard denial
+      }
+    }
+  };
+
+  const handleExportIcs = () => {
+    if (!offer) return;
+    const content = buildRideIcsContent(offer, locale);
+    const blob = new Blob([content], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ridemate-ride-${offer.id}.ics`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleFetchMeetingSpots = async () => {
+    if (!offer) return;
+    setSpotsLoading(true);
+    setSpotsState({ offerId: offer.id, result: spotsResult, error: null });
+    try {
+      const res = await api.getMeetingSpots({
+        location: offer.departure,
+        destination: offer.destination,
+        lat: offer.departureLat ?? undefined,
+        lng: offer.departureLng ?? undefined,
+        locale,
+      });
+      setSpotsState({ offerId: offer.id, result: res, error: null });
+    } catch (err) {
+      const apiErr = err as ApiError;
+      setSpotsState({
+        offerId: offer.id,
+        result: null,
+        error: apiErr.isOffline
+          ? t.errors.offlineAction
+          : t.errors.networkAction,
+      });
     } finally {
       setSpotsLoading(false);
     }
   };
 
-  const fetchCampusInfo = async (mode: 'transit' | 'rules') => {
+  const handleFetchCampusInfo = async (mode: 'transit' | 'rules') => {
+    if (!offer) return;
+    const seq = ++infoReqSeq.current;
+    setInfoState({ offerId: offer.id, mode, result: infoResult, error: null });
     setInfoLoading(true);
-    setInfoError(null);
     try {
-      const res = await fetch('/api/grounding/campus-info', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          mode,
-          departure: offer.departure,
-          destination: offer.destination,
-          locale,
-        }),
+      const res = await api.getCampusInfo({
+        mode,
+        departure: offer.departure,
+        destination: offer.destination,
+        locale,
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setInfoError(data.error || t.common.errorGeneric);
-        return;
-      }
-      setInfoText(data.text || '');
-      setInfoSources(Array.isArray(data.sources) ? data.sources : []);
-    } catch {
-      setInfoError(t.common.errorGeneric);
+      if (seq !== infoReqSeq.current) return;
+      setInfoState({ offerId: offer.id, mode, result: res, error: null });
+    } catch (err) {
+      if (seq !== infoReqSeq.current) return;
+      const apiErr = err as ApiError;
+      setInfoState({
+        offerId: offer.id,
+        mode,
+        result: null,
+        error: apiErr.isOffline
+          ? t.errors.offlineAction
+          : t.errors.networkAction,
+      });
     } finally {
-      setInfoLoading(false);
+      if (seq === infoReqSeq.current) setInfoLoading(false);
+    }
+  };
+
+  const handleBlockDriver = async () => {
+    if (!offer) return;
+    setBlockBusy(true);
+    try {
+      await api.blockUser(offer.authorId);
+      await refreshAll();
+      setBlockDialogOpen(false);
+      pushToast({ message: t.offers.blockConfirmAction, variant: 'info' });
+      router.push('/trajets');
+    } catch (err) {
+      const apiErr = err as ApiError;
+      pushToast({
+        message: apiErr.isOffline
+          ? t.errors.offlineAction
+          : t.errors.networkAction,
+        variant: 'error',
+      });
+    } finally {
+      setBlockBusy(false);
+    }
+  };
+
+  const handleToggleOwnStatus = async () => {
+    if (!offer) return;
+    setStatusBusy(true);
+    try {
+      const nextStatus = offer.status === 'open' ? 'full' : 'open';
+      const updated = await api.updateOffer({ id: offer.id, status: nextStatus });
+      setLoadedDetail({
+        offerId: offer.id,
+        offer: updated.offer,
+        notFound: false,
+        error: null,
+      });
+      await refreshAll();
+    } catch (err) {
+      const apiErr = err as ApiError;
+      pushToast({
+        message: apiErr.isOffline
+          ? t.errors.offlineAction
+          : t.errors.networkAction,
+        variant: 'error',
+      });
+    } finally {
+      setStatusBusy(false);
+    }
+  };
+
+  const handleJoinWaitlist = async () => {
+    if (!offer || !currentUser) return;
+    setWaitlistBusy(true);
+    try {
+      const spot =
+        waitlistSpot.trim() ||
+        offer.approvedMeetingSpots?.[0]?.label ||
+        offer.departure;
+      const res = await api.joinOfferWaitlist({
+        offerId: offer.id,
+        seatsRequested: waitlistSeats,
+        meetingSpotLabel: spot,
+      });
+      setWaitlistState({
+        offerId: offer.id,
+        userId: currentUser.id,
+        entry: res.entry,
+      });
+      pushToast({
+        message: t.offers.waitlist.joinedToast,
+        variant: 'success',
+      });
+    } catch (err) {
+      const apiErr = err as ApiError;
+      pushToast({
+        message: apiErr.isOffline
+          ? t.errors.offlineAction
+          : t.errors.networkAction,
+        variant: 'error',
+      });
+    } finally {
+      setWaitlistBusy(false);
+    }
+  };
+
+  const handleLeaveWaitlist = async () => {
+    if (!offer || !currentUser) return;
+    setWaitlistBusy(true);
+    try {
+      await api.leaveOfferWaitlist(offer.id);
+      setWaitlistState({
+        offerId: offer.id,
+        userId: currentUser.id,
+        entry: null,
+      });
+      pushToast({
+        message: t.offers.waitlist.leftToast,
+        variant: 'info',
+      });
+    } catch (err) {
+      const apiErr = err as ApiError;
+      pushToast({
+        message: apiErr.isOffline
+          ? t.errors.offlineAction
+          : t.errors.networkAction,
+        variant: 'error',
+      });
+    } finally {
+      setWaitlistBusy(false);
+    }
+  };
+
+  const offerAcceptedBookings = useMemo(() => {
+    if (!offer) return [];
+    return bookings.filter(
+      (b) => b.offerId === offer.id && b.status === 'accepted'
+    );
+  }, [bookings, offer]);
+
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-4xl space-y-6 px-4 py-10 sm:px-6">
+        <Skeleton className="h-6 w-36" />
+        <Skeleton className="h-10 w-3/4" />
+        <Skeleton className="h-[360px] w-full rounded-[var(--radius-container)]" />
+        <Skeleton className="h-28 w-full" />
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="mx-auto max-w-4xl px-4 py-12 sm:px-6">
+        <ErrorBanner
+          whatHappened={t.errors.whatHappenedDefault}
+          whatToDo={loadError}
+          retryLabel={t.errors.retryButton}
+          onRetry={() => {
+            setLoadedDetail(null);
+            setReloadKey((k) => k + 1);
+          }}
+        />
+      </div>
+    );
+  }
+
+  if (notFound || !offer) {
+    return (
+      <div className="mx-auto max-w-[720px] px-4 py-16 sm:px-6">
+        <EmptyState
+          variant="no-results"
+          title={t.errors.notFoundTitle}
+          body={t.errors.notFoundBody}
+          actionLabel={t.offers.backToList}
+          onAction={() => router.push('/trajets')}
+        />
+      </div>
+    );
+  }
+
+  const isRideFullForPassenger =
+    !isOwnOffer &&
+    !existingBooking &&
+    offer.status !== 'expired' &&
+    (offer.status === 'full' || offer.seats <= 0);
+
+  const canRequestSeat =
+    !isOwnOffer && offer.status === 'open' && offer.seats > 0 && !existingBooking;
+
+  const primaryActionLabel = isOwnOffer
+    ? t.myOffers.editOffer
+    : existingBooking
+      ? t.booking.openExistingThread
+      : !currentUser
+        ? t.offers.signInToContact
+        : isRideFullForPassenger
+          ? myWaitlistEntry
+            ? t.offers.waitlist.leaveButton
+            : t.offers.waitlist.joinButton
+          : t.offers.requestSeat;
+
+  const handlePrimaryAction = () => {
+    if (isOwnOffer) {
+      router.push(`/publish?edit=${offer.id}`);
+      return;
+    }
+    if (existingBooking) {
+      router.push(`/messages?c=${existingBooking.conversationId}`);
+      return;
+    }
+    if (!currentUser) {
+      router.push(`/auth?next=${encodeURIComponent(`/trajets/${offer.id}/contact`)}`);
+      return;
+    }
+    if (isRideFullForPassenger) {
+      if (myWaitlistEntry) {
+        void handleLeaveWaitlist();
+      } else {
+        void handleJoinWaitlist();
+      }
+      return;
+    }
+    if (canRequestSeat) {
+      router.push(`/trajets/${offer.id}/contact`);
     }
   };
 
   return (
-    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-7">
-      {/* Top Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <motion.button
-          type="button"
-          whileTap={{ scale: 0.97 }}
-          onClick={onBack}
-          className="inline-flex items-center gap-2 text-sm font-medium text-ink-soft hover:text-ink min-h-[44px] transition-colors"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>{t.offers.backToList}</span>
-        </motion.button>
+    <div className="mx-auto max-w-4xl px-4 pb-28 pt-8 sm:px-6 md:pb-12">
+      {/* Breadcrumb back */}
+      <Link
+        href="/trajets"
+        className="inline-flex min-h-[44px] items-center gap-2 text-sm font-medium text-ink-soft transition-colors duration-150 hover:text-ink"
+      >
+        <ArrowLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+        {t.offers.backToList}
+      </Link>
 
-        <div className="flex flex-wrap items-center gap-3 text-xs sm:text-sm font-mono tabular-nums text-ink-soft">
-          <span className="font-semibold text-brand">
+      {/* Title & Status Header */}
+      <header className="mt-4 space-y-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge
+            variant={
+              offer.status === 'open'
+                ? 'success'
+                : offer.status === 'full'
+                  ? 'warning'
+                  : 'neutral'
+            }
+          >
+            {t.offers.status[offer.status]} · {t.offers.seatsLabel(offer.seats)}
+          </Badge>
+          {offer.recurrenceDays && offer.recurrenceDays.length > 0 && (
+            <Badge variant="neutral">
+              <Repeat className="h-3 w-3" aria-hidden="true" />
+              {offer.recurrenceDays
+                .map((d) => t.weekdays[d].short)
+                .join(' · ')}
+            </Badge>
+          )}
+          {offer.returnOfferId && (
+            <Tooltip content={t.offers.roundTripBadge}>
+              <Link href={`/trajets/${offer.returnOfferId}`}>
+                <Badge variant="brand">{t.offers.roundTripBadge}</Badge>
+              </Link>
+            </Tooltip>
+          )}
+        </div>
+
+        <h1 className="font-display text-3xl font-bold text-ink sm:text-4xl">
+          {offer.departure} → {offer.destination}
+        </h1>
+
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 font-mono text-sm tabular-nums text-ink-soft">
+          <span className="inline-flex items-center gap-2 font-semibold text-ink">
+            <Calendar className="h-4 w-4 text-brand" strokeWidth={1.75} aria-hidden="true" />
             {formatRideDate(offer.departureTime, locale)}
           </span>
-          <span aria-hidden="true">·</span>
-          <span className="font-semibold text-ink">
+          <span className="inline-flex items-center gap-2 font-semibold text-ink">
+            <Clock className="h-4 w-4 text-brand" strokeWidth={1.75} aria-hidden="true" />
             {formatRideTime24(offer.departureTime, locale)}
           </span>
-          {displayKm !== null && displayMin !== null && (
+          <span>
+            {distanceKm} {t.common.kmUnit}
+            {route ? ` · ~${route.durationMinutes} ${t.common.minutesUnit}` : ''}
+          </span>
+        </div>
+
+        {/* Desktop Primary Action + Secondary Utilities */}
+        <div className="flex flex-wrap items-center gap-3 pt-2">
+          <Tooltip content={primaryActionLabel}>
+            <Button
+              variant={
+                isRideFullForPassenger && myWaitlistEntry ? 'outline' : 'primary'
+              }
+              size="touch"
+              loading={isRideFullForPassenger && waitlistBusy}
+              disabled={
+                !isOwnOffer &&
+                !existingBooking &&
+                Boolean(currentUser) &&
+                !canRequestSeat &&
+                !isRideFullForPassenger
+              }
+              onClick={handlePrimaryAction}
+            >
+              {isOwnOffer ? (
+                <Pencil className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+              ) : isRideFullForPassenger ? (
+                myWaitlistEntry ? (
+                  <UserMinus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                ) : (
+                  <UserPlus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                )
+              ) : (
+                <MessageSquare className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+              )}
+              {primaryActionLabel}
+            </Button>
+          </Tooltip>
+
+          {isOwnOffer && offer.status !== 'expired' && (
             <>
-              <span aria-hidden="true">·</span>
-              <span className="font-semibold text-ink">
-                ~{displayKm} km · {displayMin} min
-              </span>
-            </>
-          )}
-        </div>
-      </div>
-
-      {/* Optional Ride / Vehicle Photo Banner */}
-      {offer.photoUrl && (
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.3, ease: EDITORIAL_EASE }}
-          className="rounded-3xl overflow-hidden border border-border bg-surface-muted max-h-[340px]"
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={offer.photoUrl}
-            alt={offer.vehicleModel || `${offer.departure} → ${offer.destination}`}
-            className="w-full h-[240px] sm:h-[320px] object-cover"
-          />
-        </motion.div>
-      )}
-
-      {/* Full-Width Single-Column Editorial Offer Workspace: Panoramic Map First -> Driver Notes & Public Profile -> Vehicle & Contact */}
-      <div className="bg-surface border border-border rounded-3xl p-6 sm:p-8 lg:p-10 space-y-8 shadow-xs">
-        {/* Route Title & Key Trip Metadata */}
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs sm:text-sm text-ink-soft">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
-              <Users className="w-4 h-4 text-brand" />
-              {t.offers.seatsLabel(offer.seats)}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span className="font-medium">{t.offers.status[offer.status]}</span>
-            {displayMin !== null && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="inline-flex items-center gap-1.5 font-mono tabular-nums text-ink font-medium">
-                  <Clock className="w-4 h-4 text-highlight" />
-                  {displayMin} min
-                </span>
-              </>
-            )}
-          </div>
-
-          <h1 className="font-display text-3xl sm:text-4xl lg:text-[42px] font-semibold text-ink leading-[1.15]">
-            {offer.departure}{' '}
-            <span className="text-ink-soft font-normal">→</span>{' '}
-            {offer.destination}
-          </h1>
-        </div>
-
-        {/* 1. Full-Width Panoramic Interactive MapLibre Street Route A -> B directly above Driver Notes */}
-        <RideDetailMap
-          offer={offer}
-          locale={locale}
-          theme={theme}
-          mapsApiKey={mapsApiKey}
-          heightClass="h-[440px] lg:h-[520px]"
-          encodedPolyline={routePolyline}
-          routeCoordinates={routeCoordinates}
-          routeDistanceKm={displayKm}
-          routeDurationMin={displayMin}
-          routeLoading={routeLoading}
-        />
-
-        {/* 2. Précisions du conducteur + Clickable Dedicated Driver Profile */}
-        <div className="border-t border-border pt-8 space-y-5">
-          <h2 className="font-display text-xl sm:text-2xl font-semibold text-ink">
-            {locale === 'fr'
-              ? `Précisions du conducteur · ${offer.author.firstName}`
-              : `Driver notes · ${offer.author.firstName}`}
-          </h2>
-
-          <motion.button
-            type="button"
-            whileHover={{ y: -2 }}
-            whileTap={{ scale: 0.99 }}
-            onClick={() => onViewDriver?.(offer.author)}
-            className="w-full text-left p-5 sm:p-6 rounded-2xl border border-border bg-bg hover:border-brand transition-colors group"
-          >
-            <div className="flex items-center gap-4">
-              <div className="w-14 h-14 rounded-full bg-brand text-brand-fg font-display font-bold text-lg flex items-center justify-center shrink-0">
-                {driverInitials}
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <p className="font-display text-lg sm:text-xl font-semibold text-ink group-hover:text-brand transition-colors truncate">
-                    {offer.author.firstName}
-                  </p>
-                  {offer.author.emailVerified && (
-                    <CheckCircle2
-                      className="w-4 h-4 text-success shrink-0"
-                      aria-label={t.auth.verifiedBadge}
-                    />
-                  )}
-                </div>
-                <p className="text-sm text-ink-soft truncate">
-                  {localizeSchoolName(offer.author.schoolName, locale)}
-                </p>
-                <div className="flex flex-wrap items-center gap-2.5 mt-1.5">
-                  <span className="inline-flex items-center gap-1 text-xs font-bold text-ink font-mono tabular-nums">
-                    <Star className="w-3.5 h-3.5 fill-highlight text-highlight" />
-                    {driverStats.rating.toFixed(1)}
-                  </span>
-                  <span className="text-xs text-ink-soft">
-                    · {driverStats.completedRides}{' '}
-                    {locale === 'fr' ? 'covoiturages' : 'carpools'}
-                  </span>
-                </div>
-              </div>
-              <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand whitespace-nowrap shrink-0">
-                <span className="hidden sm:inline">
-                  {locale === 'fr' ? 'Voir le profil' : 'View profile'}
-                </span>
-                <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-              </span>
-            </div>
-          </motion.button>
-
-          <p className="text-base text-ink leading-relaxed max-w-[72ch]">
-            {offer.description || t.offers.noNotes}
-          </p>
-
-          {/* Ride Preferences Checklist */}
-          {offer.ridePreferences.length > 0 && (
-            <div className="pt-2 space-y-2.5">
-              <h3 className="text-xs font-semibold text-ink-soft flex items-center gap-1.5">
-                <Sparkles className="w-4 h-4 text-highlight" />
-                <span>
-                  {locale === 'fr'
-                    ? 'Conditions et confort du trajet'
-                    : 'Ride preferences & comfort'}
-                </span>
-              </h3>
-              <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-ink">
-                {offer.ridePreferences.map((pref) => (
-                  <span
-                    key={pref}
-                    className="inline-flex items-center gap-1.5 font-medium"
-                  >
-                    <CheckCircle2 className="w-4 h-4 text-success shrink-0" />
-                    <span>{PREF_LABELS[locale][pref] || pref}</span>
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* 3. Véhicule du trajet & Connection / Contact Actions */}
-        <div className="border-t border-border pt-8 space-y-5">
-          <div className="p-5 sm:p-6 rounded-2xl bg-bg border border-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-1">
-              <p className="text-xs font-semibold text-ink-soft flex items-center gap-1.5">
-                <Car className="w-4 h-4 text-brand" />
-                <span>
-                  {locale === 'fr' ? 'Véhicule du trajet' : 'Ride vehicle'}
-                </span>
-              </p>
-              <p className="font-display text-lg font-semibold text-ink">
-                {offer.vehicleModel ||
-                  (locale === 'fr'
-                    ? 'Véhicule confirmé par message'
-                    : 'Vehicle confirmed in chat')}
-                {offer.vehicleColor ? (
-                  <span className="font-sans text-sm font-normal text-ink-soft">
-                    {' '}
-                    · {offer.vehicleColor}
-                  </span>
-                ) : null}
-              </p>
-            </div>
-
-            {currentUser && (
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-success bg-success/10 border border-success/25 px-3.5 py-1.5 rounded-xl self-start sm:self-center whitespace-nowrap">
-                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                <span>{locale === 'fr' ? 'Connecté' : 'Signed in'}</span>
-              </span>
-            )}
-          </div>
-
-          {/* Primary Action Buttons */}
-          <div className="flex flex-col sm:flex-row gap-3.5">
-            {isOwnOffer ? (
-              <div className="flex-1 p-4 rounded-xl bg-bg border border-border text-sm font-medium text-ink-soft text-center">
-                {t.offers.ownOfferNote}
-              </div>
-            ) : currentUser ? (
-              <>
-                {onToggleReservation && (
-                  <motion.button
-                    type="button"
-                    whileHover={{ scale: 1.008 }}
-                    whileTap={{ scale: 0.985 }}
-                    disabled={
-                      reservingSeat ||
-                      (!isReserved && (offer.status !== 'open' || offer.seats < 1))
-                    }
-                    onClick={async () => {
-                      setReservingSeat(true);
-                      try {
-                        const next = await onToggleReservation(offer, !isReserved);
-                        setIsReserved(next);
-                      } finally {
-                        setReservingSeat(false);
-                      }
-                    }}
-                    className={`flex-1 min-h-[52px] inline-flex items-center justify-center gap-2 px-5 py-3 text-sm sm:text-base font-semibold rounded-xl border transition-colors whitespace-nowrap disabled:opacity-50 ${
-                      isReserved
-                        ? 'bg-emerald-600/12 text-emerald-700 dark:text-emerald-300 border-emerald-600/35 hover:bg-emerald-600/20'
-                        : 'bg-ink text-bg border-ink hover:opacity-90'
-                    }`}
-                  >
-                    <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    <span>
-                      {reservingSeat
-                        ? t.common.loading
-                        : isReserved
-                          ? locale === 'fr'
-                            ? 'Place réservée · Annuler'
-                            : 'Seat reserved · Cancel'
-                          : locale === 'fr'
-                            ? 'Réserver ma place (1 clic)'
-                            : 'Reserve 1 seat'}
-                    </span>
-                  </motion.button>
-                )}
-                <Tooltip
-                  className="flex-1 flex"
-                  content={
-                    locale === 'fr'
-                      ? 'Ouvrir le parcours complet de demande de place et message privé'
-                      : 'Start the guided seat request & private message flow'
-                  }
+              <Tooltip content={t.driver.commandCenter.nextDepartureLiveCta}>
+                <Button
+                  variant="outline"
+                  onClick={() => router.push(`/my-offers/${offer.id}/live`)}
                 >
-                  <motion.button
-                    type="button"
-                    whileHover={{ scale: 1.008 }}
-                    whileTap={{ scale: 0.985 }}
-                    onClick={() => onContact(offer)}
-                    disabled={offer.status !== 'open' && !isReserved}
-                    className="w-full min-h-[52px] inline-flex items-center justify-center gap-2.5 px-6 py-3 text-sm sm:text-base font-semibold text-brand-fg bg-brand hover:bg-brand-hover disabled:opacity-50 rounded-xl transition-colors whitespace-nowrap"
-                  >
-                    <MessageSquare className="w-4 h-4 shrink-0" />
-                    <span>
-                      {t.offers.contactDriver} {offer.author.firstName}
-                    </span>
-                  </motion.button>
-                </Tooltip>
-              </>
-            ) : (
-              <motion.button
-                type="button"
-                whileHover={{ scale: 1.008 }}
-                whileTap={{ scale: 0.985 }}
-                onClick={onRequireAuth}
-                className="flex-1 min-h-[52px] inline-flex items-center justify-center gap-2.5 px-6 py-3 text-sm sm:text-base font-semibold text-brand-fg bg-brand hover:bg-brand-hover rounded-xl transition-colors whitespace-nowrap"
-              >
-                <MessageSquare className="w-4 h-4 shrink-0" />
-                <span>{t.offers.signInToContact}</span>
-              </motion.button>
-            )}
-
-            {onToggleFavorite && (
+                  <Navigation className="h-4 w-4 text-brand" strokeWidth={1.75} aria-hidden="true" />
+                  {t.driver.commandCenter.nextDepartureLiveCta}
+                </Button>
+              </Tooltip>
               <Tooltip
-                className="sm:w-auto flex"
                 content={
-                  isFavorite
-                    ? t.offers.removeFavorite
-                    : t.offers.saveFavorite
+                  offer.status === 'open'
+                    ? t.myOffers.markFull
+                    : t.myOffers.reopenOffer
                 }
               >
-                <motion.button
-                  type="button"
-                  whileTap={{ scale: 0.94 }}
-                  onClick={() => void onToggleFavorite(offer)}
-                  aria-pressed={isFavorite}
-                  className={`w-full sm:w-auto min-h-[52px] inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold rounded-xl border transition-colors whitespace-nowrap ${
-                    isFavorite
-                      ? 'text-highlight bg-highlight/10 border-highlight/35 hover:bg-highlight/15'
-                      : 'text-ink bg-surface border-border hover:border-brand hover:text-brand'
-                  }`}
+                <Button
+                  variant="outline"
+                  loading={statusBusy}
+                  onClick={() => void handleToggleOwnStatus()}
                 >
-                  <motion.span
-                    key={isFavorite ? 'saved' : 'unsaved'}
-                    initial={{ scale: 0.7 }}
-                    animate={{ scale: 1 }}
-                    transition={{ type: 'spring', stiffness: 460, damping: 20 }}
-                    className="inline-flex"
-                  >
-                    {isFavorite ? (
-                      <BookmarkCheck className="w-4 h-4" />
-                    ) : (
-                      <Bookmark className="w-4 h-4" />
-                    )}
-                  </motion.span>
-                  <span>
-                    {isFavorite ? t.offers.savedLabel : t.offers.saveFavorite}
-                  </span>
-                </motion.button>
+                  {offer.status === 'open'
+                    ? t.myOffers.markFull
+                    : t.myOffers.reopenOffer}
+                </Button>
               </Tooltip>
+            </>
+          )}
+
+          {!isOwnOffer && (
+            <Tooltip
+              content={
+                isSaved ? t.offers.removeFavorite : t.offers.saveFavorite
+              }
+            >
+              <Button
+                variant="outline"
+                onClick={() => void toggleFavorite(offer.id)}
+                aria-pressed={isSaved}
+              >
+                <motion.span
+                  key={isSaved ? 'saved' : 'unsaved'}
+                  initial={{ scale: 0.72 }}
+                  animate={{ scale: 1 }}
+                  transition={{ type: 'spring', stiffness: 560, damping: 22 }}
+                  className="inline-flex"
+                >
+                  <Bookmark
+                    className="h-4 w-4"
+                    fill={isSaved ? 'currentColor' : 'none'}
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
+                </motion.span>
+                {isSaved ? t.offers.savedLabel : t.offers.saveFavorite}
+              </Button>
+            </Tooltip>
+          )}
+
+          <Tooltip content={t.offers.shareRide}>
+            <Button variant="outline" onClick={() => void handleShare()}>
+              <Share2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+              {t.offers.shareRide}
+            </Button>
+          </Tooltip>
+
+          <Tooltip content={t.offers.exportCalendar}>
+            <Button variant="outline" onClick={handleExportIcs}>
+              <CalendarPlus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+              {t.offers.exportCalendar}
+            </Button>
+          </Tooltip>
+        </div>
+
+        {isRideFullForPassenger && currentUser && (
+          <div className="mt-2 space-y-3 rounded-[var(--radius-container)] border border-border bg-surface p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <UserPlus
+                  className="h-4 w-4 text-brand"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+                <h2 className="text-sm font-semibold text-ink">
+                  {t.offers.waitlist.cardTitle}
+                </h2>
+              </div>
+              {myWaitlistEntry && (
+                <Badge variant="brand">{t.offers.waitlist.joinedBadge}</Badge>
+              )}
+            </div>
+
+            {myWaitlistEntry ? (
+              <p className="text-xs leading-relaxed text-ink-soft">
+                {t.offers.waitlist.joinedBody(myWaitlistEntry.meetingSpotLabel)}
+              </p>
+            ) : (
+              <>
+                <p className="text-xs leading-relaxed text-ink-soft">
+                  {t.offers.waitlist.cardBody}
+                </p>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-[140px_1fr]">
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="waitlist-seats"
+                      className="block text-xs font-medium text-ink-soft"
+                    >
+                      {t.offers.waitlist.seatsWantedLabel}
+                    </label>
+                    <select
+                      id="waitlist-seats"
+                      value={waitlistSeats}
+                      onChange={(e) => setWaitlistSeats(Number(e.target.value))}
+                      className="h-10 w-full rounded-[var(--radius-control)] border border-border bg-bg px-3 text-sm text-ink"
+                    >
+                      <option value={1}>1</option>
+                      <option value={2}>2</option>
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="waitlist-spot"
+                      className="block text-xs font-medium text-ink-soft"
+                    >
+                      {t.offers.waitlist.pickupSpotLabel}
+                    </label>
+                    <input
+                      id="waitlist-spot"
+                      type="text"
+                      maxLength={140}
+                      value={waitlistSpot}
+                      onChange={(e) => setWaitlistSpot(e.target.value)}
+                      placeholder={
+                        offer.approvedMeetingSpots?.[0]?.label ?? offer.departure
+                      }
+                      className="h-10 w-full rounded-[var(--radius-control)] border border-border bg-bg px-3 text-base text-ink sm:text-sm"
+                    />
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
+        {!isOwnOffer && offer.revealedPlate && (
+          <div
+            role="status"
+            className="inline-flex items-center gap-2 rounded-[var(--radius-control)] border border-success/40 bg-success/10 px-3.5 py-2 font-mono text-xs font-semibold text-ink"
+          >
+            <ShieldCheck className="h-4 w-4 text-success" aria-hidden="true" />
+            {t.driver.commandCenter.revealedPlateBanner(offer.revealedPlate)}
+          </div>
+        )}
+
+        {!isOwnOffer && !canRequestSeat && !existingBooking && currentUser && (
+          <p className="text-sm font-medium text-warning">
+            {t.offers.status[offer.status]} — {t.offers.seatsLabel(offer.seats)}
+          </p>
+        )}
+      </header>
+
+      {/* Owner Command Band (Manifest, Broadcast & Waitlist) */}
+      {isOwnOffer && (
+        <section className="mt-6">
+          <DriverPassengerManifest
+            offer={offer}
+            acceptedBookings={offerAcceptedBookings}
+            onOpenBroadcast={() => setBroadcastOpen(true)}
+            onUpdated={async () => {
+              await refreshAll();
+              setReloadKey((k) => k + 1);
+            }}
+          />
+          <DriverBroadcastSheet
+            open={broadcastOpen}
+            onOpenChange={setBroadcastOpen}
+            offer={offer}
+            acceptedBookings={offerAcceptedBookings}
+            onSent={refreshAll}
+          />
+        </section>
+      )}
+
+      {/* Panoramic Route Map */}
+      <section className="mt-8">
+        <RouteStudioMap
+          route={route}
+          theme={theme}
+          t={t}
+          heightClass="h-[320px] sm:h-[400px]"
+        />
+      </section>
+
+      {/* Route summary */}
+      <section className="mt-6 flex items-center gap-3 font-mono text-sm tabular-nums text-ink">
+        <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-border bg-surface px-3 py-1.5">
+          <Route className="h-4 w-4 text-brand" strokeWidth={1.75} aria-hidden="true" />
+          {distanceKm} {t.common.kmUnit}
+        </span>
+      </section>
+
+      {/* Driver & Vehicle Details — separated by spacing & horizontal rule, ZERO nested cards */}
+      <section className="mt-12 grid grid-cols-1 gap-10 border-t border-border pt-10 md:grid-cols-2">
+        <div className="space-y-4">
+          <h2 className="font-display text-2xl font-semibold text-ink">
+            {t.offers.driverLabel}
+          </h2>
+          <Link
+            href={`/drivers/${offer.author.id}`}
+            className="group flex items-center gap-4 rounded-[var(--radius-container)] border border-border bg-surface p-4 transition-[transform,border-color,box-shadow] duration-150 hover:-translate-y-[1px] hover:border-brand/40 hover:shadow-[var(--shadow-elevated)] active:scale-[0.99]"
+          >
+            <span
+              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-surface-muted font-display text-lg font-bold text-ink"
+              aria-hidden="true"
+            >
+              {offer.author.firstName.slice(0, 1).toUpperCase()}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="flex items-center gap-2 text-base font-semibold text-ink">
+                <span>{offer.author.firstName}</span>
+                {offer.author.emailVerified && (
+                  <ShieldCheck
+                    className="h-4 w-4 text-success"
+                    strokeWidth={1.75}
+                    aria-label={t.auth.verifiedBadge}
+                  />
+                )}
+              </p>
+              <p className="truncate text-sm text-ink-soft">
+                {offer.author.schoolName}
+              </p>
+              {offer.author.rating != null && (
+                <p className="mt-1 inline-flex items-center gap-1 font-mono text-xs text-ink">
+                  <Star
+                    className="h-3.5 w-3.5 text-brand"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  />
+                  {offer.author.rating.toFixed(1)} ({offer.author.reviewCount ?? 0})
+                </p>
+              )}
+            </div>
+            <ChevronRight
+              className="h-4 w-4 shrink-0 text-ink-soft transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-brand"
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+          </Link>
+
+          <div className="space-y-2 pt-2">
+            <h3 className="text-sm font-semibold text-ink">
+              {t.offers.notesLabel}
+            </h3>
+            <p className="max-w-[65ch] text-base leading-relaxed text-ink-soft">
+              {offer.description || t.offers.noNotes}
+            </p>
+          </div>
+        </div>
+
+        <div className="space-y-4">
+          <h2 className="font-display text-2xl font-semibold text-ink">
+            {t.offers.vehicleLabel}
+          </h2>
+          <div className="space-y-3 text-base text-ink">
+            <p className="flex items-center gap-2 font-medium">
+              <Car className="h-5 w-5 text-ink-soft" strokeWidth={1.75} aria-hidden="true" />
+              <span>
+                {offer.vehicleModel}
+                {offer.vehicleColor ? ` · ${offer.vehicleColor}` : ''}
+              </span>
+            </p>
+            <p className="flex items-center gap-2 text-sm text-ink-soft">
+              <Users className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+              <span>{t.offers.seatsLabel(offer.seats)}</span>
+            </p>
+
+            {offer.ridePreferences.length > 0 && (
+              <div className="flex flex-wrap gap-2 pt-2">
+                {offer.ridePreferences.map((pref) => (
+                  <Badge key={pref} variant="neutral">
+                    {t.prefs[pref as RidePreferenceKey] ?? pref}
+                  </Badge>
+                ))}
+              </div>
             )}
           </div>
 
-          {/* Cost-Sharing & Safety Checklist */}
-          <div className="space-y-3 pt-2 text-sm text-ink-soft leading-relaxed max-w-[75ch]">
-            <p>{t.offers.costSharingNotice}</p>
-            <div className="p-4 rounded-2xl bg-bg border border-border flex gap-3 text-ink text-xs sm:text-sm">
-              <ShieldAlert className="w-4 h-4 text-highlight shrink-0 mt-0.5" />
-              <span>{t.offers.safetyNotice}</span>
-            </div>
-            <p className="text-xs text-ink-soft">
-              {t.offers.privacyProtectedNote}
-            </p>
-          </div>
-
-          {/* Report & Block */}
-          {currentUser && !isOwnOffer && (
-            <div className="border-t border-border pt-4 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm">
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.97 }}
-                onClick={() => onReportOffer(offer.id)}
-                className="inline-flex items-center gap-2 text-ink-soft hover:text-ink min-h-[40px] transition-colors"
-              >
-                <Flag className="w-4 h-4 text-highlight" />
-                <span>{t.offers.reportOffer}</span>
-              </motion.button>
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.97 }}
-                disabled={blocking}
-                onClick={async () => {
-                  setBlocking(true);
-                  try {
-                    await onBlockDriver(
-                      offer.authorId,
-                      offer.author.firstName
-                    );
-                  } finally {
-                    setBlocking(false);
-                  }
-                }}
-                className="inline-flex items-center gap-2 text-ink-soft hover:text-danger min-h-[40px] transition-colors"
-              >
-                <Ban className="w-4 h-4" />
-                <span>{t.offers.blockDriver}</span>
-              </motion.button>
+          {offer.photoUrl && (
+            <div className="overflow-hidden rounded-[var(--radius-container)] border border-border">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={offer.photoUrl}
+                alt={t.publish.photoAlt}
+                loading="lazy"
+                className="aspect-video w-full object-cover"
+              />
             </div>
           )}
-        </div>
-      </div>
 
-      {/* Grounded Practical Helpers — Full-Width Spacious Single Column */}
-      <div className="space-y-5">
-        <div className="bg-surface border border-border rounded-3xl p-6 sm:p-8 space-y-4">
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-2 text-ink">
-              <MapPin className="w-5 h-5 text-brand" />
-              <h2 className="font-display text-xl font-semibold">
-                {t.grounding.meetingSpotsTitle}
-              </h2>
-            </div>
-            <p className="text-sm text-ink-soft leading-relaxed max-w-[70ch]">
+          <p className="text-xs text-ink-soft">
+            {t.offers.privacyProtectedNote}
+          </p>
+        </div>
+      </section>
+
+      {/* AI Grounding Helpers — Meeting Spots & Traffic / SAAQ Rules (Styled prose!) */}
+      <section className="mt-12 grid grid-cols-1 gap-8 border-t border-border pt-10 md:grid-cols-2">
+        {/* Safe Meeting Spots */}
+        <div className="space-y-4">
+          <div className="space-y-1">
+            <h2 className="flex items-center gap-2 font-display text-xl font-semibold text-ink">
+              <MapPin className="h-5 w-5 text-brand" strokeWidth={1.75} aria-hidden="true" />
+              {t.grounding.meetingSpotsTitle}
+            </h2>
+            <p className="text-sm text-ink-soft">
               {t.grounding.meetingSpotsSubtitle}
             </p>
           </div>
 
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.98 }}
-            onClick={() => void fetchMeetingSpots()}
-            disabled={spotsLoading}
-            className="min-h-[44px] px-5 py-2.5 text-sm font-semibold text-ink bg-bg hover:border-brand border border-border rounded-xl transition-colors whitespace-nowrap"
+          <Button
+            variant="outline"
+            loading={spotsLoading}
+            loadingLabel={t.grounding.meetingSpotsLoading}
+            onClick={() => void handleFetchMeetingSpots()}
           >
-            {spotsLoading
-              ? t.grounding.meetingSpotsLoading
-              : t.grounding.meetingSpotsButton}
-          </motion.button>
+            <Sparkles className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+            {t.grounding.meetingSpotsButton}
+          </Button>
 
           {spotsError && (
-            <p role="alert" className="text-xs text-danger">
-              {spotsError}
-            </p>
+            <ErrorBanner
+              whatHappened={t.errors.whatHappenedDefault}
+              whatToDo={spotsError}
+              retryLabel={t.errors.retryButton}
+              onRetry={() => void handleFetchMeetingSpots()}
+            />
           )}
 
-          {spotsText && (
-            <div className="pt-3 border-t border-border space-y-3">
-              <div className="prose prose-sm dark:prose-invert max-w-[75ch] text-sm leading-relaxed text-ink">
-                <Markdown>{spotsText}</Markdown>
-              </div>
-              {spotsLinks.length > 0 && (
-                <div className="space-y-1.5 pt-2 border-t border-border">
-                  <p className="text-xs font-semibold text-ink">
-                    {t.grounding.mapsLinksLabel}
-                  </p>
-                  <ul className="space-y-1.5">
-                    {spotsLinks.map((place) => (
-                      <li key={place.uri}>
-                        <a
-                          href={place.uri}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 text-xs font-medium text-brand hover:underline"
-                        >
-                          <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                          <span>{place.title}</span>
-                        </a>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
+          {spotsLoading && !spotsResult && (
+            <div className="space-y-2.5 rounded-[var(--radius-container)] border border-border bg-surface p-4">
+              <Skeleton className="h-4 w-3/4" />
+              <Skeleton className="h-4 w-1/2" />
             </div>
           )}
+
+          <AnimatePresence mode="wait" initial={false}>
+            {spotsResult && (
+              <motion.div
+                key={`spots-${offer.id}`}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.18, ease: 'easeOut' }}
+                className="space-y-3 rounded-[var(--radius-container)] border border-border bg-surface p-4"
+              >
+                <div className="prose prose-sm max-w-none text-ink dark:prose-invert">
+                  <Markdown>{spotsResult.text}</Markdown>
+                </div>
+                {spotsResult.places.length > 0 && (
+                  <div className="border-t border-border pt-3">
+                    <p className="text-xs font-semibold uppercase tracking-[0.05em] text-ink-soft">
+                      {t.grounding.mapsLinksLabel}
+                    </p>
+                    <ul className="mt-2 space-y-1">
+                      {spotsResult.places.map((p) => (
+                        <li key={p.uri}>
+                          <a
+                            href={p.uri}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 text-sm text-brand hover:underline"
+                          >
+                            {p.title}
+                            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
 
-        <div className="bg-surface border border-border rounded-3xl p-6 sm:p-8 space-y-4">
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-2 text-ink">
-              <Globe className="w-5 h-5 text-brand" />
-              <h2 className="font-display text-xl font-semibold">
-                {t.grounding.campusInfoTitle}
-              </h2>
-            </div>
-            <p className="text-sm text-ink-soft leading-relaxed max-w-[70ch]">
+        {/* Transit & Quebec SAAQ Rules */}
+        <div className="space-y-4">
+          <div className="space-y-1">
+            <h2 className="flex items-center gap-2 font-display text-xl font-semibold text-ink">
+              <Info className="h-5 w-5 text-brand" strokeWidth={1.75} aria-hidden="true" />
+              {t.grounding.campusInfoTitle}
+            </h2>
+            <p className="text-sm text-ink-soft">
               {t.grounding.campusInfoSubtitle}
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-2.5">
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.98 }}
-              onClick={() => void fetchCampusInfo('transit')}
-              disabled={infoLoading}
-              className="min-h-[44px] px-4 py-2.5 text-sm font-semibold text-ink bg-bg hover:border-brand border border-border rounded-xl transition-colors whitespace-nowrap"
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              loading={infoLoading && infoMode === 'transit'}
+              loadingLabel={t.grounding.campusInfoLoading}
+              aria-pressed={infoMode === 'transit'}
+              className={cn(
+                infoMode === 'transit' && 'border-brand text-brand'
+              )}
+              onClick={() => void handleFetchCampusInfo('transit')}
             >
-              {infoLoading
-                ? t.grounding.campusInfoLoading
-                : t.grounding.campusInfoTransitBtn}
-            </motion.button>
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.98 }}
-              onClick={() => void fetchCampusInfo('rules')}
-              disabled={infoLoading}
-              className="min-h-[44px] px-4 py-2.5 text-sm font-semibold text-ink bg-bg hover:border-brand border border-border rounded-xl transition-colors whitespace-nowrap"
+              {t.grounding.campusInfoTransitBtn}
+            </Button>
+            <Button
+              variant="outline"
+              loading={infoLoading && infoMode === 'rules'}
+              loadingLabel={t.grounding.campusInfoLoading}
+              aria-pressed={infoMode === 'rules'}
+              className={cn(infoMode === 'rules' && 'border-brand text-brand')}
+              onClick={() => void handleFetchCampusInfo('rules')}
             >
               {t.grounding.campusInfoRulesBtn}
-            </motion.button>
+            </Button>
           </div>
 
-          {infoError && (
-            <p role="alert" className="text-xs text-danger">
-              {infoError}
-            </p>
+          {infoError && infoMode && (
+            <ErrorBanner
+              whatHappened={t.errors.whatHappenedDefault}
+              whatToDo={infoError}
+              retryLabel={t.errors.retryButton}
+              onRetry={() => void handleFetchCampusInfo(infoMode)}
+            />
           )}
 
-          {infoText && (
-            <div className="pt-3 border-t border-border space-y-3">
-              <div className="prose prose-sm dark:prose-invert max-w-[75ch] text-sm leading-relaxed text-ink">
-                <Markdown>{infoText}</Markdown>
-              </div>
-              {infoSources.length > 0 && (
-                <div className="space-y-1.5 pt-2 border-t border-border">
-                  <p className="text-xs font-semibold text-ink">
-                    {t.grounding.sourcesLabel}
-                  </p>
-                  <ul className="space-y-1.5">
-                    {infoSources.slice(0, 5).map((src) => (
-                      <li key={src.uri}>
-                        <a
-                          href={src.uri}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 text-xs font-medium text-brand hover:underline"
-                        >
-                          <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                          <span className="truncate max-w-[340px]">
-                            {src.title}
-                          </span>
-                        </a>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
+          {infoLoading && !infoResult && (
+            <div className="space-y-2.5 rounded-[var(--radius-container)] border border-border bg-surface p-4">
+              <Skeleton className="h-4 w-4/5" />
+              <Skeleton className="h-4 w-2/3" />
             </div>
           )}
+
+          <AnimatePresence mode="wait" initial={false}>
+            {infoResult && (
+              <motion.div
+                key={`info-${infoMode ?? 'none'}`}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.18, ease: 'easeOut' }}
+                className="space-y-3 rounded-[var(--radius-container)] border border-border bg-surface p-4"
+              >
+                <div className="prose prose-sm max-w-none text-ink dark:prose-invert">
+                  <Markdown>{infoResult.text}</Markdown>
+                </div>
+                {infoResult.sources.length > 0 && (
+                  <div className="border-t border-border pt-3">
+                    <p className="text-xs font-semibold uppercase tracking-[0.05em] text-ink-soft">
+                      {t.grounding.sourcesLabel}
+                    </p>
+                    <ul className="mt-2 space-y-1">
+                      {infoResult.sources.map((src) => (
+                        <li key={src.uri}>
+                          <a
+                            href={src.uri}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 text-sm text-brand hover:underline"
+                          >
+                            {src.title}
+                            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      </section>
+
+      {/* Safety Footer Actions (spaced away from Primary CTA) */}
+      {!isOwnOffer && (
+        <section className="mt-12 flex flex-wrap items-center justify-between gap-4 border-t border-border pt-6">
+          <p className="text-sm text-ink-soft">{t.offers.safetyNotice}</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <Tooltip content={t.offers.reportOffer}>
+              <Link
+                href={`/report?type=offer&targetId=${offer.id}&authorId=${offer.authorId}&authorName=${encodeURIComponent(offer.author.firstName)}&next=${encodeURIComponent(`/trajets/${offer.id}`)}`}
+                className="inline-flex min-h-[40px] items-center gap-2 rounded-[var(--radius-control)] border border-border px-3 text-sm font-medium text-ink-soft transition-[transform,background-color,color] duration-150 hover:bg-surface-muted hover:text-ink active:scale-[0.98]"
+              >
+                <Flag className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                {t.offers.reportOffer}
+              </Link>
+            </Tooltip>
+
+            {currentUser && (
+              <Tooltip content={t.offers.blockDriver}>
+                <Button
+                  variant="destructiveOutline"
+                  size="compact"
+                  onClick={() => setBlockDialogOpen(true)}
+                >
+                  <Ban className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                  {t.offers.blockDriver}
+                </Button>
+              </Tooltip>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* Single Mobile Sticky Action Bar (AppShell mobile nav auto-hidden) */}
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 px-4 py-3 backdrop-blur-sm pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:hidden">
+        <div className="mx-auto flex max-w-lg items-center justify-between gap-3">
+          <div>
+            <p className="font-mono text-sm font-semibold tabular-nums text-ink">
+              {distanceKm} {t.common.kmUnit}
+            </p>
+            <p className="text-xs text-ink-soft">
+              {t.offers.seatsLabel(offer.seats)}
+            </p>
+          </div>
+          <Button
+            variant={
+              isRideFullForPassenger && myWaitlistEntry ? 'outline' : 'primary'
+            }
+            size="touch"
+            loading={isRideFullForPassenger && waitlistBusy}
+            disabled={
+              !isOwnOffer &&
+              !existingBooking &&
+              Boolean(currentUser) &&
+              !canRequestSeat &&
+              !isRideFullForPassenger
+            }
+            onClick={handlePrimaryAction}
+          >
+            {primaryActionLabel}
+          </Button>
         </div>
       </div>
-    </section>
+
+      <ConfirmDialog
+        open={blockDialogOpen}
+        onOpenChange={setBlockDialogOpen}
+        title={t.offers.blockConfirmTitle(offer.author.firstName)}
+        description={t.offers.blockConfirmBody(offer.author.firstName)}
+        confirmLabel={t.offers.blockConfirmAction}
+        cancelLabel={t.common.cancel}
+        loading={blockBusy}
+        onConfirm={handleBlockDriver}
+      />
+    </div>
   );
 }

@@ -4,25 +4,15 @@ import {
   estimateDrivingMinutes,
   findMatchingSpotCoords,
 } from '../../lib/ridemate-rules.ts';
+import type { PlannedRouteSummary, RouteOption } from '../../components/types';
+import { logger } from './logger.ts';
 
-export interface RouteAlternative {
-  coordinates: [number, number][];
-  distanceKm: number;
-  durationMinutes: number;
-}
+export type RouteAlternative = RouteOption;
 
-export interface ComputedRouteResult {
-  originLabel: string;
-  destinationLabel: string;
-  origin: { lat: number; lng: number };
-  destination: { lat: number; lng: number };
-  distanceKm: number;
-  durationMinutes: number;
-  encodedPolyline: string | null;
+export type ComputedRouteResult = PlannedRouteSummary & {
   coordinates: [number, number][];
   alternatives: RouteAlternative[];
-  source: 'routes_api' | 'osrm' | 'estimated';
-}
+};
 
 interface CachedRouteEntry {
   route: ComputedRouteResult;
@@ -31,6 +21,36 @@ interface CachedRouteEntry {
 
 const SERVER_ROUTE_CACHE = new Map<string, CachedRouteEntry>();
 const CACHE_TTL_MS = 30 * 60 * 1000;
+const MAX_ROUTE_CACHE_ENTRIES = 500;
+
+const CSSDA_DEFAULT_ORIGIN = {
+  lat: 45.7623,
+  lng: -73.4757,
+  label: 'Gare Exo Repentigny',
+};
+
+const CSSDA_DEFAULT_DESTINATION = {
+  lat: 45.7517,
+  lng: -73.4437,
+  label: 'CFP des Riverains (CFPR)',
+};
+
+function writeRouteCache(key: string, entry: CachedRouteEntry): void {
+  const now = Date.now();
+  if (SERVER_ROUTE_CACHE.size >= MAX_ROUTE_CACHE_ENTRIES) {
+    for (const [k, v] of SERVER_ROUTE_CACHE.entries()) {
+      if (v.expiresAt <= now) {
+        SERVER_ROUTE_CACHE.delete(k);
+      }
+    }
+    while (SERVER_ROUTE_CACHE.size >= MAX_ROUTE_CACHE_ENTRIES) {
+      const oldestKey = SERVER_ROUTE_CACHE.keys().next().value;
+      if (oldestKey === undefined) break;
+      SERVER_ROUTE_CACHE.delete(oldestKey);
+    }
+  }
+  SERVER_ROUTE_CACHE.set(key, entry);
+}
 
 function getServerMapsKey(): string {
   return (
@@ -54,6 +74,7 @@ export async function resolveRouteCoords(
   ) {
     return { lat, lng };
   }
+
   const preset = findMatchingSpotCoords(label);
   if (preset) return preset;
 
@@ -101,7 +122,7 @@ export async function resolveRouteCoords(
     )}`;
     const nomRes = await fetch(nominatimUrl, {
       headers: {
-        'User-Agent': 'RideMateCampus/1.0 (campus-carpool-quebec)',
+        'User-Agent': 'RideMateCampus/1.0 (campus-carpool-cssda)',
         Accept: 'application/json',
       },
       signal: AbortSignal.timeout(4000),
@@ -117,7 +138,7 @@ export async function resolveRouteCoords(
       }
     }
   } catch {
-    // ignore geocoding timeout
+    // Ignore geocoding timeout
   }
 
   return null;
@@ -136,7 +157,7 @@ async function fetchOsmRoadAlternatives(
     try {
       const res = await fetch(url, {
         headers: {
-          'User-Agent': 'RideMateCampus/1.0 (campus-carpool-quebec)',
+          'User-Agent': 'RideMateCampus/1.0 (campus-carpool-cssda)',
           Accept: 'application/json',
         },
         signal: AbortSignal.timeout(6000),
@@ -174,7 +195,7 @@ async function fetchOsmRoadAlternatives(
         }
       }
     } catch {
-      // Try secondary OpenStreetMap OSRM endpoint
+      // Try secondary OSRM endpoint
     }
   }
 
@@ -203,10 +224,16 @@ export async function computeCampusRoute(params: {
     params.destinationLng
   );
 
-  const origin = originCoords ?? { lat: 45.5252, lng: -73.5219 }; // Métro Longueuil
-  const destination = destCoords ?? { lat: 45.5017, lng: -73.6157 }; // UdeM Roger-Gaudry
+  const origin = originCoords ?? {
+    lat: CSSDA_DEFAULT_ORIGIN.lat,
+    lng: CSSDA_DEFAULT_ORIGIN.lng,
+  };
+  const destination = destCoords ?? {
+    lat: CSSDA_DEFAULT_DESTINATION.lat,
+    lng: CSSDA_DEFAULT_DESTINATION.lng,
+  };
 
-  const cacheKey = `v2:${origin.lat.toFixed(4)},${origin.lng.toFixed(4)}->${destination.lat.toFixed(4)},${destination.lng.toFixed(4)}`;
+  const cacheKey = `v3:${origin.lat.toFixed(4)},${origin.lng.toFixed(4)}->${destination.lat.toFixed(4)},${destination.lng.toFixed(4)}`;
   const now = Date.now();
   const cached = SERVER_ROUTE_CACHE.get(cacheKey);
   if (cached && cached.expiresAt > now && cached.route.source !== 'estimated') {
@@ -222,7 +249,7 @@ export async function computeCampusRoute(params: {
     const primary = osmAlternatives[0];
     const routePayload: ComputedRouteResult = {
       originLabel: originLabel || 'Point de départ',
-      destinationLabel: destinationLabel || 'Campus de destination',
+      destinationLabel: destinationLabel || 'Établissement CSSDA',
       origin,
       destination,
       distanceKm: primary.distanceKm,
@@ -232,7 +259,7 @@ export async function computeCampusRoute(params: {
       alternatives: osmAlternatives,
       source: 'osrm',
     };
-    SERVER_ROUTE_CACHE.set(cacheKey, {
+    writeRouteCache(cacheKey, {
       route: routePayload,
       expiresAt: now + CACHE_TTL_MS,
     });
@@ -293,9 +320,9 @@ export async function computeCampusRoute(params: {
               ? Math.max(3, Math.round(durationSeconds / 60))
               : estimateDrivingMinutes(distanceKm);
 
-          return {
+          const result: ComputedRouteResult = {
             originLabel: originLabel || 'Point de départ',
-            destinationLabel: destinationLabel || 'Campus de destination',
+            destinationLabel: destinationLabel || 'Établissement CSSDA',
             origin,
             destination,
             distanceKm,
@@ -305,10 +332,17 @@ export async function computeCampusRoute(params: {
             alternatives: [],
             source: 'routes_api',
           };
+          writeRouteCache(cacheKey, {
+            route: result,
+            expiresAt: now + CACHE_TTL_MS,
+          });
+          return result;
         }
       }
     } catch (err) {
-      console.error('Google Routes API v2 computeRoutes fallback:', err);
+      logger.warn('Google Routes API v2 computeRoutes fallback failed', {
+        error: err,
+      });
     }
   }
 
@@ -318,7 +352,7 @@ export async function computeCampusRoute(params: {
 
   return {
     originLabel: originLabel || 'Point de départ',
-    destinationLabel: destinationLabel || 'Campus de destination',
+    destinationLabel: destinationLabel || 'Établissement CSSDA',
     origin,
     destination,
     distanceKm: roadKm,

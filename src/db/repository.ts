@@ -1,10 +1,22 @@
-import { and, desc, eq, gte, inArray, isNull, like, or } from 'drizzle-orm';
+import {
+  and,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  like,
+  lt,
+  or,
+} from 'drizzle-orm';
 import { db, withDbRetry } from './index.ts';
 import {
   blocks,
+  bookings,
   conversations,
+  driverReviews,
   favorites,
-  messages,
   offers,
   reports,
   schools,
@@ -12,463 +24,39 @@ import {
 } from './schema.ts';
 import {
   computeEffectiveOfferStatus,
+  computeHaversineKm,
+  getMontrealDateString,
   getSchoolCategoryLabel,
   groupSchoolsByCategory,
   localizeSchoolName,
   normalizeSchoolCategory,
   OfferStatus,
+  resolveVisibleLicensePlate,
   sanitizePublicUser,
   sortFavoriteOffers,
+  type Locale,
+  type SchoolCategoryKey,
+  type WeekdayCode,
 } from '../../lib/ridemate-rules.ts';
+import type {
+  BookingApprovalMode,
+  CostShareMode,
+  DeclineReasonCode,
+  PassengerBoardingStatus,
+  RideOffer,
+  SeatBooking,
+  TripPhase,
+  TrunkCapacity,
+  VehicleBodyType,
+  VehiclePowertrain,
+} from '../../components/types';
+import { logger } from '../lib/logger.ts';
+import { SEED_SCHOOLS } from '../../lib/mock/seed-data.ts';
 
 let seedPromise: Promise<void> | null = null;
 
 export function resetSeedCacheForTests(): void {
   seedPromise = null;
-}
-
-export async function ensureSeedData(): Promise<void> {
-  if (seedPromise) return seedPromise;
-  seedPromise = (async () => {
-    try {
-      const existingSchools = await db.select().from(schools).limit(1);
-      let jbmId: number;
-      let corbeilId: number;
-      let cfpMoulinsId: number;
-      let cfpRiverainsId: number;
-
-      if (existingSchools.length === 0) {
-        const cssdaDomains =
-          'ele.cssda.ca,ele.gouv.qc.ca,ele.cssda.gouv.qc.ca,cssda.gouv.qc.ca,csaffluents.qc.ca';
-        const insertedSchools = await db
-          .insert(schools)
-          .values([
-            // Écoles secondaires — Repentigny
-            {
-              name: 'École secondaire Jean-Baptiste-Meilleur',
-              emailDomains: cssdaDomains,
-              campusLocation: '777, boulevard Iberville, Repentigny (QC) J5Y 1A2',
-              lat: 45.7623,
-              lng: -73.4349,
-              institutionType: 'secondary',
-            },
-            {
-              name: 'École secondaire Jean-Claude-Crevier',
-              emailDomains: cssdaDomains,
-              campusLocation: '370, rue Valmont, Repentigny (QC) J5Y 1V4',
-              lat: 45.7625,
-              lng: -73.4258,
-              institutionType: 'secondary',
-            },
-            {
-              name: "École secondaire L'Horizon",
-              emailDomains: cssdaDomains,
-              campusLocation: '239, boulevard J.-A.-Paré, Repentigny (QC) J6A 5V4',
-              lat: 45.7637,
-              lng: -73.4778,
-              institutionType: 'secondary',
-            },
-            {
-              name: 'École secondaire Félix-Leclerc',
-              emailDomains: cssdaDomains,
-              campusLocation: '250, boulevard Louis-Philippe-Picard, Repentigny (QC) J5Y 3W9',
-              lat: 45.7923,
-              lng: -73.4122,
-              institutionType: 'secondary',
-            },
-            // Écoles secondaires — Terrebonne
-            {
-              name: 'École secondaire Armand-Corbeil',
-              emailDomains: cssdaDomains,
-              campusLocation: '795, rue John-F.-Kennedy, Terrebonne (QC) J6W 1X2',
-              lat: 45.7078,
-              lng: -73.6417,
-              institutionType: 'secondary',
-            },
-            {
-              name: 'École secondaire des Trois-Saisons',
-              emailDomains: cssdaDomains,
-              campusLocation: '1658, boulevard des Seigneurs, Terrebonne (QC) J6X 4T1',
-              lat: 45.7142,
-              lng: -73.6715,
-              institutionType: 'secondary',
-            },
-            {
-              name: "École secondaire de l'Odyssée",
-              emailDomains: cssdaDomains,
-              campusLocation: '2201, rue de la Jonquille, Terrebonne (QC) J6X 0G8',
-              lat: 45.7683,
-              lng: -73.7262,
-              institutionType: 'secondary',
-            },
-            {
-              name: 'École secondaire des Rives',
-              emailDomains: cssdaDomains,
-              campusLocation: '400, montée Dumais, Terrebonne (QC) J6W 4M8',
-              lat: 45.7128,
-              lng: -73.5769,
-              institutionType: 'secondary',
-            },
-            {
-              name: 'École secondaire du Havre',
-              emailDomains: cssdaDomains,
-              campusLocation: '2471, chemin Gascon, Terrebonne (QC) J6X 4H3',
-              lat: 45.7223,
-              lng: -73.6627,
-              institutionType: 'secondary',
-            },
-            {
-              name: 'École secondaire de la Rive-Nord',
-              emailDomains: cssdaDomains,
-              campusLocation: '310, montée de la Mascotte, Terrebonne (QC) J7M 2H3',
-              lat: 45.7911,
-              lng: -73.7658,
-              institutionType: 'secondary',
-            },
-            // Écoles secondaires — Mascouche
-            {
-              name: 'École secondaire Le Prélude',
-              emailDomains: cssdaDomains,
-              campusLocation: '2995, avenue des Ancêtres, Mascouche (QC) J7K 1X6',
-              lat: 45.7457,
-              lng: -73.603,
-              institutionType: 'secondary',
-            },
-            {
-              name: 'École secondaire du Coteau',
-              emailDomains: cssdaDomains,
-              campusLocation: "2121, rue de l'Alizé, Mascouche (QC) J7K 0T2",
-              lat: 45.7488,
-              lng: -73.6359,
-              institutionType: 'secondary',
-            },
-            {
-              name: "École secondaire L'Impact",
-              emailDomains: cssdaDomains,
-              campusLocation: '815, rue Bombardier, Mascouche (QC) J7K 1X9',
-              lat: 45.7401,
-              lng: -73.5923,
-              institutionType: 'secondary',
-            },
-            // Écoles secondaires — L'Assomption
-            {
-              name: 'École secondaire Paul-Arseneau',
-              emailDomains: cssdaDomains,
-              campusLocation: "170, boulevard Hector-Papin, L'Assomption (QC) J5W 3L1",
-              lat: 45.8206,
-              lng: -73.4318,
-              institutionType: 'secondary',
-            },
-            {
-              name: "École secondaire de l'Amitié",
-              emailDomains: cssdaDomains,
-              campusLocation: "1600, boulevard de l'Ange-Gardien Nord, L'Assomption (QC) J5W 4T4",
-              lat: 45.8559,
-              lng: -73.4352,
-              institutionType: 'secondary',
-            },
-            // Centres de formation professionnelle (CFP)
-            {
-              name: 'CFP des Moulins',
-              emailDomains: cssdaDomains,
-              campusLocation: '2525, boulevard des Entreprises, Terrebonne (QC) J6X 4J9',
-              lat: 45.7226,
-              lng: -73.704,
-              institutionType: 'cfp',
-            },
-            {
-              name: 'CFP des Moulins — Édifice des Industries',
-              emailDomains: cssdaDomains,
-              campusLocation: '3275, avenue de la Gare, Mascouche (QC) J7K 0R5',
-              lat: 45.7199,
-              lng: -73.5859,
-              institutionType: 'cfp',
-            },
-            {
-              name: 'CFP des Riverains',
-              emailDomains: cssdaDomains,
-              campusLocation: '120, rue Valmont, Repentigny (QC) J5Y 1N9',
-              lat: 45.7635,
-              lng: -73.4338,
-              institutionType: 'cfp',
-            },
-            // Centres d'éducation des adultes (CEA / FGA)
-            {
-              name: "Centre l'Avenir (CEA)",
-              emailDomains: cssdaDomains,
-              campusLocation: '508, montée Masson, Terrebonne (QC) J6W 2Z3',
-              lat: 45.6963,
-              lng: -73.6357,
-              institutionType: 'cea',
-            },
-            {
-              name: 'Centre la Croisée (CEA)',
-              emailDomains: cssdaDomains,
-              campusLocation: '777, boulevard Iberville, aile C, Repentigny (QC) J5Y 1A2',
-              lat: 45.7623,
-              lng: -73.4349,
-              institutionType: 'cea',
-            },
-          ])
-          .returning();
-
-        jbmId = insertedSchools[0].id;
-        corbeilId = insertedSchools[4].id;
-        cfpMoulinsId = insertedSchools[15].id;
-        cfpRiverainsId = insertedSchools[17].id;
-      } else {
-        const allSchools = await db.select().from(schools);
-        jbmId = allSchools[0].id;
-        corbeilId = allSchools[4]?.id ?? jbmId;
-        cfpMoulinsId = allSchools[15]?.id ?? jbmId;
-        cfpRiverainsId = allSchools[17]?.id ?? jbmId;
-      }
-
-      const existingOffers = await db.select().from(offers).limit(1);
-      if (existingOffers.length > 0) {
-        // Ensure pilot campus offers stay upcoming when testing on future dates
-        const now = new Date();
-        const openUpcoming = await db
-          .select({ id: offers.id })
-          .from(offers)
-          .where(and(eq(offers.status, 'open'), gte(offers.departureTime, now)))
-          .limit(1);
-
-        if (openUpcoming.length === 0) {
-          const pilotDrivers = await db
-            .select({ id: users.id })
-            .from(users)
-            .where(like(users.uid, 'pilot-driver-%'));
-
-          if (pilotDrivers.length > 0) {
-            const pilotOfferRows = await db
-              .select({ id: offers.id })
-              .from(offers)
-              .where(
-                inArray(
-                  offers.authorId,
-                  pilotDrivers.map((d) => d.id)
-                )
-              );
-
-            const scheduleOffsets: [number, number, number][] = [
-              [1, 7, 45],
-              [1, 8, 15],
-              [2, 8, 0],
-              [2, 16, 45],
-              [3, 9, 10],
-            ];
-
-            for (let i = 0; i < pilotOfferRows.length; i++) {
-              const [daysAhead, hour, minute] =
-                scheduleOffsets[i % scheduleOffsets.length];
-              const nextDt = new Date();
-              nextDt.setDate(nextDt.getDate() + daysAhead);
-              nextDt.setHours(hour, minute, 0, 0);
-              await db
-                .update(offers)
-                .set({ departureTime: nextDt, status: 'open' })
-                .where(eq(offers.id, pilotOfferRows[i].id));
-            }
-          }
-        }
-        return;
-      }
-
-      // Seed pilot CSSDA drivers (real records in PostgreSQL for initial CSSDA pilot)
-      const seedDrivers = [
-        {
-          uid: 'pilot-driver-camille',
-          schoolEmail: 'camille.tremblay@ele.cssda.ca',
-          firstName: 'Camille',
-          schoolId: jbmId,
-          role: 'student',
-          emailVerified: true,
-        },
-        {
-          uid: 'pilot-driver-malik',
-          schoolEmail: 'malik.benali@ele.cssda.ca',
-          firstName: 'Malik',
-          schoolId: cfpMoulinsId,
-          role: 'student',
-          emailVerified: true,
-        },
-        {
-          uid: 'pilot-driver-sophie',
-          schoolEmail: 'sophie.gagne@ele.gouv.qc.ca',
-          firstName: 'Sophie',
-          schoolId: corbeilId,
-          role: 'student',
-          emailVerified: true,
-        },
-        {
-          uid: 'pilot-driver-thomas',
-          schoolEmail: 'thomas.lavoie@ele.gouv.qc.ca',
-          firstName: 'Thomas',
-          schoolId: cfpRiverainsId,
-          role: 'student',
-          emailVerified: true,
-        },
-      ];
-
-      const driverIds: Record<string, number> = {};
-      for (const d of seedDrivers) {
-        const [u] = await db
-          .insert(users)
-          .values(d)
-          .onConflictDoUpdate({
-            target: users.uid,
-            set: { firstName: d.firstName },
-          })
-          .returning();
-        driverIds[d.uid] = u.id;
-      }
-
-      // Create upcoming future dates relative to current time so offers never appear expired
-      const futureAt = (daysAhead: number, hour: number, minute: number) => {
-        const dt = new Date();
-        dt.setDate(dt.getDate() + daysAhead);
-        dt.setHours(hour, minute, 0, 0);
-        return dt;
-      };
-
-      await db.insert(offers).values([
-        {
-          authorId: driverIds['pilot-driver-camille'],
-          departure: 'Gare Repentigny — Exo',
-          destination: 'École secondaire Jean-Baptiste-Meilleur — Repentigny',
-          departureLat: 45.7545,
-          departureLng: -73.4694,
-          destinationLat: 45.7623,
-          destinationLng: -73.4349,
-          departureTime: futureAt(1, 7, 45),
-          seats: 3,
-          description:
-            'Départ devant le dépose-minute de la gare de Repentigny vers J.-B.-Meilleur / Centre la Croisée. Place pour sacs dans le coffre.',
-          vehicleModel: 'Honda Civic 2022',
-          vehicleColor: 'Gris métallisé',
-          ridePreferences: 'non_fumeur,bagages,musique_calme',
-          status: 'open',
-        },
-        {
-          authorId: driverIds['pilot-driver-malik'],
-          departure: 'Terminus Terrebonne — Rue de la Croisée',
-          destination: 'CFP des Moulins — Terrebonne',
-          departureLat: 45.7124,
-          departureLng: -73.6584,
-          destinationLat: 45.7226,
-          destinationLng: -73.704,
-          departureTime: futureAt(1, 8, 15),
-          seats: 2,
-          description:
-            'Trajet direct par le boulevard des Entreprises pour les ateliers de 8 h 30 au CFP des Moulins.',
-          vehicleModel: 'Mazda 3 2021',
-          vehicleColor: 'Noir',
-          ridePreferences: 'non_fumeur,ponctuel',
-          status: 'open',
-        },
-        {
-          authorId: driverIds['pilot-driver-sophie'],
-          departure: 'Gare Mascouche — Exo',
-          destination: 'École secondaire Armand-Corbeil — Terrebonne',
-          departureLat: 45.7253,
-          departureLng: -73.5975,
-          destinationLat: 45.7078,
-          destinationLng: -73.6417,
-          departureTime: futureAt(2, 8, 0),
-          seats: 4,
-          description:
-            'Départ du stationnement incitatif de la gare Mascouche. Arrêt possible près de l’École secondaire des Rives.',
-          vehicleModel: 'Toyota Corolla Hybride 2023',
-          vehicleColor: 'Blanc perle',
-          ridePreferences: 'non_fumeur,bagages,detour_flexible',
-          status: 'open',
-        },
-        {
-          authorId: driverIds['pilot-driver-thomas'],
-          departure: 'CFP des Riverains — Repentigny',
-          destination: 'Centre-ville L’Assomption — Boul. de l’Ange-Gardien',
-          departureLat: 45.7635,
-          departureLng: -73.4338,
-          destinationLat: 45.8271,
-          destinationLng: -73.4227,
-          departureTime: futureAt(2, 16, 45),
-          seats: 2,
-          description:
-            'Retour en fin d’après-midi du CFP des Riverains vers L’Assomption (secteur Paul-Arseneau).',
-          vehicleModel: 'Subaru Crosstrek 2022',
-          vehicleColor: 'Bleu nuit',
-          ridePreferences: 'non_fumeur,musique_calme',
-          status: 'open',
-        },
-        {
-          authorId: driverIds['pilot-driver-camille'],
-          departure: 'Métro Radisson — Terminus Est (Montréal)',
-          destination: 'École secondaire Le Prélude — Mascouche',
-          departureLat: 45.5892,
-          departureLng: -73.5396,
-          destinationLat: 45.7457,
-          destinationLng: -73.603,
-          departureTime: futureAt(3, 8, 10),
-          seats: 3,
-          description:
-            'Je pars de Radisson via la 40 et la 25 vers Mascouche. Parfait pour les élèves/stagiaires du secteur Le Prélude.',
-          vehicleModel: 'Hyundai Kona 2023',
-          vehicleColor: 'Argent',
-          ridePreferences: 'non_fumeur,bagages',
-          status: 'open',
-        },
-      ]);
-    } catch (error) {
-      seedPromise = null;
-      console.error('Seed check error:', error);
-    }
-  })();
-
-  return seedPromise;
-}
-
-export async function getBlockedUserIdsFor(userId: number): Promise<Set<number>> {
-  try {
-    const rows = await withDbRetry(() =>
-      db
-        .select()
-        .from(blocks)
-        .where(or(eq(blocks.authorId, userId), eq(blocks.blockedId, userId)))
-    );
-    const blocked = new Set<number>();
-    for (const row of rows) {
-      if (row.authorId === userId) blocked.add(row.blockedId);
-      if (row.blockedId === userId) blocked.add(row.authorId);
-    }
-    return blocked;
-  } catch (error) {
-    console.error('Failed to query blocks:', error);
-    throw new Error('Unable to verify block list.', { cause: error });
-  }
-}
-
-export async function listAllSchools() {
-  try {
-    return await withDbRetry(async () => {
-      await ensureSeedData();
-      const rows = await db.select().from(schools);
-      const enriched = rows.map((s) => {
-        const category = normalizeSchoolCategory(s.institutionType, s.name);
-        return {
-          ...s,
-          nameFr: s.name,
-          nameEn: localizeSchoolName(s.name, 'en'),
-          category,
-          categoryLabel: getSchoolCategoryLabel(category, 'fr'),
-        };
-      });
-      return groupSchoolsByCategory(enriched, 'fr').flatMap((g) => g.schools);
-    });
-  } catch (error) {
-    console.error('Failed to load schools:', error);
-    throw new Error('Unable to load campus list.', { cause: error });
-  }
 }
 
 export interface CursorPage<T> {
@@ -519,6 +107,643 @@ export function resolvePublicAuthorSchoolName(
   return school?.name ?? 'Campus';
 }
 
+function normalizeFold(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+const VALID_WEEKDAYS = new Set<WeekdayCode>([
+  'mon',
+  'tue',
+  'wed',
+  'thu',
+  'fri',
+]);
+
+function parseRecurrenceDays(raw: string | null | undefined): WeekdayCode[] {
+  if (!raw) return [];
+  return raw
+    .split(',')
+    .map((v) => v.trim().toLowerCase() as WeekdayCode)
+    .filter((code) => VALID_WEEKDAYS.has(code));
+}
+
+interface DriverAggregate {
+  rating?: number;
+  reviewCount: number;
+  completedRides: number;
+}
+
+export async function loadDriverAggregates(
+  authorIds: number[]
+): Promise<Map<number, DriverAggregate>> {
+  const uniqueIds = [...new Set(authorIds.filter((id) => id > 0))];
+  const map = new Map<number, DriverAggregate>();
+  if (uniqueIds.length === 0) return map;
+
+  const [reviewRows, completedOfferRows] = await Promise.all([
+    db
+      .select({
+        driverId: driverReviews.driverId,
+        rating: driverReviews.rating,
+      })
+      .from(driverReviews)
+      .where(inArray(driverReviews.driverId, uniqueIds)),
+    db
+      .select({
+        authorId: offers.authorId,
+        id: offers.id,
+      })
+      .from(offers)
+      .where(
+        and(
+          inArray(offers.authorId, uniqueIds),
+          isNotNull(offers.completedAt)
+        )
+      ),
+  ]);
+
+  const ratingBuckets = new Map<number, { sum: number; count: number }>();
+  for (const r of reviewRows) {
+    const bucket = ratingBuckets.get(r.driverId) ?? { sum: 0, count: 0 };
+    bucket.sum += r.rating;
+    bucket.count += 1;
+    ratingBuckets.set(r.driverId, bucket);
+  }
+
+  const completedCounts = new Map<number, number>();
+  for (const o of completedOfferRows) {
+    completedCounts.set(o.authorId, (completedCounts.get(o.authorId) ?? 0) + 1);
+  }
+
+  for (const id of uniqueIds) {
+    const rb = ratingBuckets.get(id);
+    map.set(id, {
+      rating:
+        rb && rb.count > 0
+          ? Number((rb.sum / rb.count).toFixed(1))
+          : undefined,
+      reviewCount: rb?.count ?? 0,
+      completedRides: completedCounts.get(id) ?? 0,
+    });
+  }
+
+  return map;
+}
+
+export async function loadPendingBookingCounts(
+  offerIds: number[]
+): Promise<Map<number, number>> {
+  const uniqueIds = [...new Set(offerIds.filter((id) => id > 0))];
+  const map = new Map<number, number>();
+  if (uniqueIds.length === 0) return map;
+
+  const pendingRows = await db
+    .select({ offerId: bookings.offerId })
+    .from(bookings)
+    .where(
+      and(
+        inArray(bookings.offerId, uniqueIds),
+        eq(bookings.status, 'pending')
+      )
+    );
+
+  for (const row of pendingRows) {
+    map.set(row.offerId, (map.get(row.offerId) ?? 0) + 1);
+  }
+  return map;
+}
+
+export function serializeOfferRow(params: {
+  offer: typeof offers.$inferSelect;
+  author: typeof users.$inferSelect;
+  schoolName: string | null;
+  aggregate?: DriverAggregate;
+  pendingRequestsCount?: number;
+  viewerId?: number | null;
+  viewerHasAcceptedBooking?: boolean;
+  now?: Date;
+}): RideOffer {
+  const {
+    offer,
+    author,
+    schoolName,
+    aggregate,
+    pendingRequestsCount,
+    viewerId,
+    viewerHasAcceptedBooking,
+    now,
+  } = params;
+  const effectiveNow = now ?? new Date();
+  const effectiveStatus = computeEffectiveOfferStatus(
+    offer.status as OfferStatus,
+    offer.departureTime,
+    effectiveNow
+  );
+
+  const revealedPlate = resolveVisibleLicensePlate({
+    plate: author.licensePlate,
+    revealFullPlateAtPickup: author.revealFullPlateAtPickup,
+    departureTime: offer.departureTime,
+    tripPhase: (offer.tripPhase as TripPhase) || 'scheduled',
+    isAcceptedPassenger: Boolean(viewerHasAcceptedBooking),
+    now: effectiveNow,
+  });
+
+  const computedKm =
+    typeof offer.estimatedKm === 'number' && offer.estimatedKm > 0
+      ? offer.estimatedKm
+      : typeof offer.departureLat === 'number' &&
+          typeof offer.departureLng === 'number' &&
+          typeof offer.destinationLat === 'number' &&
+          typeof offer.destinationLng === 'number'
+        ? Math.max(
+            2,
+            Math.round(
+              computeHaversineKm(
+                { lat: offer.departureLat, lng: offer.departureLng },
+                { lat: offer.destinationLat, lng: offer.destinationLng }
+              ) * 1.25
+            )
+          )
+        : undefined;
+
+  return {
+    id: offer.id,
+    authorId: offer.authorId,
+    departure: offer.departure,
+    destination: offer.destination,
+    departureLat: offer.departureLat,
+    departureLng: offer.departureLng,
+    destinationLat: offer.destinationLat,
+    destinationLng: offer.destinationLng,
+    departureTime: offer.departureTime.toISOString(),
+    seats: offer.seats,
+    initialSeats: offer.initialSeats ?? Math.max(1, offer.seats),
+    description: offer.description,
+    vehicleModel: offer.vehicleModel || 'Véhicule personnel',
+    vehicleColor: offer.vehicleColor || '',
+    photoUrl: offer.photoUrl ?? null,
+    ridePreferences: offer.ridePreferences
+      ? offer.ridePreferences.split(',').filter(Boolean)
+      : [],
+    status: effectiveStatus,
+    createdAt: offer.createdAt.toISOString(),
+    recurrenceDays: parseRecurrenceDays(offer.recurrenceDays),
+    returnOfferId: offer.returnOfferId ?? null,
+    seriesId: offer.seriesId ?? null,
+    completedAt: offer.completedAt ? offer.completedAt.toISOString() : null,
+    estimatedKm: computedKm,
+    pendingRequestsCount: pendingRequestsCount ?? 0,
+    approvalMode: (offer.approvalMode as BookingApprovalMode) || 'manual',
+    costShareMode: (offer.costShareMode as CostShareMode) || 'free',
+    waitWindowMinutes: (offer.waitWindowMinutes === 10 ||
+    offer.waitWindowMinutes === 15
+      ? offer.waitWindowMinutes
+      : 5) as 5 | 10 | 15,
+    maxDetourMinutes: (offer.maxDetourMinutes === 0 ||
+    offer.maxDetourMinutes === 10 ||
+    offer.maxDetourMinutes === 15
+      ? offer.maxDetourMinutes
+      : 5) as 0 | 5 | 10 | 15,
+    campusOnly: offer.campusOnly ?? false,
+    maxBackSeatTwo: offer.maxBackSeatTwo ?? false,
+    approvedMeetingSpots: Array.isArray(offer.approvedMeetingSpots)
+      ? offer.approvedMeetingSpots
+      : [],
+    tripPhase: (offer.tripPhase as TripPhase) || 'scheduled',
+    delayMinutes: offer.delayMinutes ?? 0,
+    driverArrivedAt: offer.driverArrivedAt
+      ? offer.driverArrivedAt.toISOString()
+      : null,
+    startedAt: offer.startedAt ? offer.startedAt.toISOString() : null,
+    pausedAt: offer.pausedAt ? offer.pausedAt.toISOString() : null,
+    revealedPlate,
+    author: {
+      ...sanitizePublicUser({
+        id: author.id,
+        firstName: author.firstName,
+        schoolName: resolvePublicAuthorSchoolName(
+          author,
+          schoolName ? { name: schoolName } : null
+        ),
+        emailVerified: author.emailVerified,
+      }),
+      avatarUrl: author.hideAvatarPublicly ? null : (author.avatarUrl ?? null),
+      rating: aggregate?.rating,
+      reviewCount: aggregate?.reviewCount ?? 0,
+      completedRides: aggregate?.completedRides ?? 0,
+    },
+  };
+}
+
+export async function getSerializedOfferById(
+  offerId: number,
+  viewerId?: number | null
+): Promise<RideOffer | null> {
+  const rows = await db
+    .select({ offer: offers, author: users, school: schools })
+    .from(offers)
+    .innerJoin(users, eq(offers.authorId, users.id))
+    .leftJoin(schools, eq(users.schoolId, schools.id))
+    .where(eq(offers.id, offerId))
+    .limit(1);
+
+  if (
+    rows.length === 0 ||
+    rows[0].offer.status === 'deleted' ||
+    rows[0].author.deletedAt
+  ) {
+    return null;
+  }
+
+  const row = rows[0];
+  if (viewerId && viewerId !== row.offer.authorId) {
+    const blocked = await getBlockedUserIdsFor(viewerId);
+    if (blocked.has(row.offer.authorId)) {
+      return null;
+    }
+  }
+
+  const [aggregates, pendingCounts] = await Promise.all([
+    loadDriverAggregates([row.offer.authorId]),
+    loadPendingBookingCounts([row.offer.id]),
+  ]);
+
+  return serializeOfferRow({
+    offer: row.offer,
+    author: row.author,
+    schoolName: row.school?.name ?? 'Campus',
+    aggregate: aggregates.get(row.offer.authorId),
+    pendingRequestsCount: pendingCounts.get(row.offer.id) ?? 0,
+  });
+}
+
+export async function serializeBookingRow(
+  bookingRow: typeof bookings.$inferSelect
+): Promise<SeatBooking> {
+  const [passengerRows] = await Promise.all([
+    db
+      .select({ user: users, school: schools })
+      .from(users)
+      .leftJoin(schools, eq(users.schoolId, schools.id))
+      .where(eq(users.id, bookingRow.passengerId))
+      .limit(1),
+  ]);
+
+  const p = passengerRows[0];
+  return {
+    id: bookingRow.id,
+    offerId: bookingRow.offerId,
+    conversationId: bookingRow.conversationId,
+    passengerId: bookingRow.passengerId,
+    passenger: {
+      id: p?.user.id ?? bookingRow.passengerId,
+      firstName: p?.user.firstName ?? 'Étudiant',
+      schoolName: p
+        ? resolvePublicAuthorSchoolName(p.user, p.school)
+        : 'Campus',
+      emailVerified: p?.user.emailVerified ?? false,
+      avatarUrl: p?.user.hideAvatarPublicly ? null : (p?.user.avatarUrl ?? null),
+    },
+    driverId: bookingRow.driverId,
+    seatsRequested: bookingRow.seatsRequested,
+    meetingSpotId: bookingRow.meetingSpotId,
+    meetingSpotLabel: bookingRow.meetingSpotLabel,
+    note: bookingRow.note,
+    status: bookingRow.status as SeatBooking['status'],
+    cancellationKind:
+      (bookingRow.cancellationKind as SeatBooking['cancellationKind']) ?? null,
+    boardingStatus:
+      (bookingRow.boardingStatus as PassengerBoardingStatus) || 'waiting',
+    declineReason:
+      (bookingRow.declineReason as DeclineReasonCode | null) ?? null,
+    counterProposedSpot: bookingRow.counterProposedSpot ?? null,
+    estimatedDetourMinutes: bookingRow.estimatedDetourMinutes ?? undefined,
+    reviewedByPassenger: bookingRow.reviewedByPassenger,
+    reviewedByDriver: bookingRow.reviewedByDriver ?? false,
+    createdAt: bookingRow.createdAt.toISOString(),
+    updatedAt: bookingRow.updatedAt.toISOString(),
+  };
+}
+
+export async function ensureSeedData(): Promise<void> {
+  // Never run automatic dev seeding on live production traffic unless explicitly enabled
+  if (
+    process.env.NODE_ENV === 'production' &&
+    process.env.ALLOW_RUNTIME_SEED !== 'true'
+  ) {
+    return;
+  }
+
+  if (seedPromise) return seedPromise;
+  seedPromise = (async () => {
+    try {
+      const existingSchools = await db.select().from(schools).limit(1);
+      let riverainsId: number;
+      let moulinsTbId: number;
+      let moulinsMaId: number;
+
+      if (existingSchools.length === 0) {
+        const insertedSchools = await db
+          .insert(schools)
+          .values(
+            SEED_SCHOOLS.map((s) => ({
+              name: s.name,
+              emailDomains: s.emailDomains,
+              campusLocation: s.campusLocation,
+              lat: s.lat,
+              lng: s.lng,
+              verifiedByGoogle: true,
+              institutionType: s.institutionType ?? 'school',
+            }))
+          )
+          .returning();
+
+        riverainsId = insertedSchools[0].id;
+        moulinsTbId = insertedSchools[1]?.id ?? riverainsId;
+        moulinsMaId = insertedSchools[2]?.id ?? riverainsId;
+      } else {
+        const allSchools = await db.select().from(schools);
+        riverainsId = allSchools[0].id;
+        moulinsTbId = allSchools[1]?.id ?? riverainsId;
+        moulinsMaId = allSchools[2]?.id ?? riverainsId;
+      }
+
+      const existingOffers = await db.select().from(offers).limit(1);
+      if (existingOffers.length > 0) {
+        const now = new Date();
+        const openUpcoming = await db
+          .select({ id: offers.id })
+          .from(offers)
+          .where(and(eq(offers.status, 'open'), gte(offers.departureTime, now)))
+          .limit(1);
+
+        if (openUpcoming.length === 0) {
+          const pilotDrivers = await db
+            .select({ id: users.id })
+            .from(users)
+            .where(like(users.uid, 'pilot-driver-%'));
+
+          if (pilotDrivers.length > 0) {
+            const pilotOfferRows = await db
+              .select({ id: offers.id })
+              .from(offers)
+              .where(
+                inArray(
+                  offers.authorId,
+                  pilotDrivers.map((d) => d.id)
+                )
+              );
+
+            const scheduleOffsets: [number, number, number][] = [
+              [1, 7, 45],
+              [1, 8, 0],
+              [2, 7, 50],
+              [2, 16, 15],
+              [3, 8, 10],
+            ];
+
+            for (let i = 0; i < pilotOfferRows.length; i++) {
+              const [daysAhead, hour, minute] =
+                scheduleOffsets[i % scheduleOffsets.length];
+              const nextDt = new Date();
+              nextDt.setDate(nextDt.getDate() + daysAhead);
+              nextDt.setHours(hour, minute, 0, 0);
+              await db
+                .update(offers)
+                .set({ departureTime: nextDt, status: 'open' })
+                .where(eq(offers.id, pilotOfferRows[i].id));
+            }
+          }
+        }
+        return;
+      }
+
+      const seedDrivers = [
+        {
+          uid: 'pilot-driver-camille',
+          schoolEmail: 'camille.tremblay@cssda.gouv.qc.ca',
+          firstName: 'Camille',
+          schoolId: moulinsTbId,
+          role: 'student',
+          emailVerified: true,
+        },
+        {
+          uid: 'pilot-driver-malik',
+          schoolEmail: 'malik.benali@ele.cssda.gouv.qc.ca',
+          firstName: 'Malik',
+          schoolId: moulinsMaId,
+          role: 'student',
+          emailVerified: true,
+        },
+        {
+          uid: 'pilot-driver-sophie',
+          schoolEmail: 'sophie.gagne@cssda.gouv.qc.ca',
+          firstName: 'Sophie',
+          schoolId: riverainsId,
+          role: 'student',
+          emailVerified: true,
+        },
+        {
+          uid: 'pilot-driver-thomas',
+          schoolEmail: 'thomas.lavoie@cssda.gouv.qc.ca',
+          firstName: 'Thomas',
+          schoolId: moulinsTbId,
+          role: 'student',
+          emailVerified: true,
+        },
+      ];
+
+      const driverIds: Record<string, number> = {};
+      for (const d of seedDrivers) {
+        const [u] = await db
+          .insert(users)
+          .values(d)
+          .onConflictDoUpdate({
+            target: users.uid,
+            set: { firstName: d.firstName },
+          })
+          .returning();
+        driverIds[d.uid] = u.id;
+      }
+
+      const futureAt = (daysAhead: number, hour: number, minute: number) => {
+        const dt = new Date();
+        dt.setDate(dt.getDate() + daysAhead);
+        dt.setHours(hour, minute, 0, 0);
+        return dt;
+      };
+
+      await db.insert(offers).values([
+        {
+          authorId: driverIds['pilot-driver-camille'],
+          departure: 'Gare Exo Mascouche — Stationnement incitatif',
+          destination: 'Centre de formation professionnelle des Moulins — Terrebonne',
+          departureLat: 45.7478,
+          departureLng: -73.6052,
+          destinationLat: 45.7196,
+          destinationLng: -73.6584,
+          departureTime: futureAt(1, 7, 45),
+          seats: 3,
+          description:
+            'Rendez-vous devant le dépose-minute principal de la gare Mascouche. Trajet 100 % gratuit.',
+          vehicleModel: 'Honda Civic 2022',
+          vehicleColor: 'Gris métallisé',
+          ridePreferences: 'non_fumeur,bagages,musique_calme',
+          costShareMode: 'free',
+          status: 'open',
+        },
+        {
+          authorId: driverIds['pilot-driver-malik'],
+          departure: 'Terminus Terrebonne — Exo',
+          destination: 'Centre de formation professionnelle des Moulins — Édifice des Industries',
+          departureLat: 45.7061,
+          departureLng: -73.6435,
+          destinationLat: 45.7503,
+          destinationLng: -73.5993,
+          departureTime: futureAt(1, 7, 50),
+          seats: 2,
+          description:
+            "Trajet direct par la montée Masson jusqu'à Mascouche avant les cours de 8 h 15.",
+          vehicleModel: 'Mazda 3 2021',
+          vehicleColor: 'Noir',
+          ridePreferences: 'non_fumeur,ponctuel',
+          costShareMode: 'free',
+          status: 'open',
+        },
+        {
+          authorId: driverIds['pilot-driver-sophie'],
+          departure: 'Gare Exo Repentigny — Stationnement incitatif',
+          destination: 'Centre de formation professionnelle des Riverains (CFPR)',
+          departureLat: 45.7623,
+          departureLng: -73.4757,
+          destinationLat: 45.7517,
+          destinationLng: -73.4437,
+          departureTime: futureAt(2, 8, 0),
+          seats: 4,
+          description:
+            "Départ devant l'abri Exo Repentigny vers le 120, rue Valmont (CFP des Riverains).",
+          vehicleModel: 'Toyota Corolla Hybride 2023',
+          vehicleColor: 'Blanc perle',
+          ridePreferences: 'non_fumeur,bagages,detour_flexible',
+          costShareMode: 'free',
+          status: 'open',
+        },
+        {
+          authorId: driverIds['pilot-driver-thomas'],
+          departure: 'École secondaire Armand-Corbeil',
+          destination: 'École secondaire Félix-Leclerc',
+          departureLat: 45.7024,
+          departureLng: -73.6492,
+          destinationLat: 45.7568,
+          destinationLng: -73.4472,
+          departureTime: futureAt(2, 16, 15),
+          seats: 2,
+          description:
+            "Retour Terrebonne → Repentigny par l'A-640 Est. Arrêt rapide possible à Lachenaie.",
+          vehicleModel: 'Subaru Crosstrek 2022',
+          vehicleColor: 'Bleu nuit',
+          ridePreferences: 'non_fumeur,musique_calme',
+          costShareMode: 'free',
+          status: 'open',
+        },
+      ]);
+    } catch (error) {
+      seedPromise = null;
+      logger.warn('Seed check error', { error });
+    }
+  })();
+
+  return seedPromise;
+}
+
+export async function getBlockedUserIdsFor(
+  userId: number
+): Promise<Set<number>> {
+  try {
+    const rows = await withDbRetry(() =>
+      db
+        .select()
+        .from(blocks)
+        .where(or(eq(blocks.authorId, userId), eq(blocks.blockedId, userId)))
+    );
+    const blocked = new Set<number>();
+    for (const row of rows) {
+      if (row.authorId === userId) blocked.add(row.blockedId);
+      if (row.blockedId === userId) blocked.add(row.authorId);
+    }
+    return blocked;
+  } catch (error) {
+    logger.error('Failed to query blocks', { error });
+    throw new Error('Unable to verify block list.', { cause: error });
+  }
+}
+
+export async function getBlockedUsersDetails(userId: number) {
+  try {
+    const blockedRows = await withDbRetry(() =>
+      db
+        .select({
+          blockedId: blocks.blockedId,
+          firstName: users.firstName,
+          schoolName: schools.name,
+        })
+        .from(blocks)
+        .innerJoin(users, eq(blocks.blockedId, users.id))
+        .leftJoin(schools, eq(users.schoolId, schools.id))
+        .where(eq(blocks.authorId, userId))
+    );
+
+    return blockedRows.map((b) => ({
+      id: b.blockedId,
+      firstName: b.firstName,
+      schoolName: b.schoolName ?? 'Campus',
+    }));
+  } catch (error) {
+    logger.error('Failed to load blocked users details', { error });
+    throw new Error('Unable to load blocked users.', { cause: error });
+  }
+}
+
+export async function listAllSchools(options?: {
+  category?: SchoolCategoryKey | null;
+  locale?: Locale;
+}) {
+  const locale: Locale = options?.locale === 'en' ? 'en' : 'fr';
+  try {
+    return await withDbRetry(async () => {
+      await ensureSeedData();
+      const rows = await db.select().from(schools);
+      const enriched = rows.map((s) => {
+        const category = normalizeSchoolCategory(s.institutionType, s.name);
+        const localized = localizeSchoolName(s.name, locale);
+        return {
+          ...s,
+          name: localized,
+          nameFr: s.name,
+          nameEn: localizeSchoolName(s.name, 'en'),
+          category,
+          categoryLabel: getSchoolCategoryLabel(category, locale),
+        };
+      });
+      const ordered = groupSchoolsByCategory(enriched, locale).flatMap(
+        (g) => g.schools
+      );
+      if (options?.category) {
+        return ordered.filter((s) => s.category === options.category);
+      }
+      return ordered;
+    });
+  } catch (error) {
+    logger.error('Failed to load schools', { error });
+    throw new Error('Unable to load campus list.', { cause: error });
+  }
+}
+
 export async function listPublicOffers(params: {
   viewerId?: number | null;
   viewerSchoolId?: number | null;
@@ -528,14 +753,21 @@ export async function listPublicOffers(params: {
   departure?: string;
   destination?: string;
   date?: string;
-}) {
+  limit?: number;
+}): Promise<RideOffer[]> {
   try {
     return await withDbRetry(async () => {
       await ensureSeedData();
       const now = new Date();
+      const cap = Math.min(Math.max(params.limit ?? 150, 1), 250);
 
-      // Auto-expire past open offers in DB (F4)
-      const allOpen = await db
+      // Auto-expire past open offers cleanly in DB
+      await db
+        .update(offers)
+        .set({ status: 'expired', updatedAt: now })
+        .where(and(eq(offers.status, 'open'), lt(offers.departureTime, now)));
+
+      const upcomingRows = await db
         .select({
           offer: offers,
           author: users,
@@ -544,41 +776,24 @@ export async function listPublicOffers(params: {
         .from(offers)
         .innerJoin(users, eq(offers.authorId, users.id))
         .leftJoin(schools, eq(users.schoolId, schools.id))
-        .where(and(eq(offers.status, 'open'), isNull(users.deletedAt)));
+        .where(
+          and(
+            inArray(offers.status, ['open', 'full']),
+            gte(offers.departureTime, now),
+            isNull(users.deletedAt)
+          )
+        )
+        .limit(cap);
 
-    const expiredIds: number[] = [];
-    const activeRows = [];
+      const blockedSet = params.viewerId
+        ? await getBlockedUserIdsFor(params.viewerId)
+        : new Set<number>();
 
-    for (const row of allOpen) {
-      const effective = computeEffectiveOfferStatus(
-        row.offer.status as OfferStatus,
-        row.offer.departureTime,
-        now
-      );
-      if (effective === 'expired') {
-        expiredIds.push(row.offer.id);
-      } else {
-        activeRows.push(row);
-      }
-    }
+      const depQuery = normalizeFold(params.departure ?? '');
+      const destQuery = normalizeFold(params.destination ?? '');
+      const dateQuery = (params.date ?? '').trim();
 
-    if (expiredIds.length > 0) {
-      await db
-        .update(offers)
-        .set({ status: 'expired' })
-        .where(inArray(offers.id, expiredIds));
-    }
-
-    const blockedSet = params.viewerId
-      ? await getBlockedUserIdsFor(params.viewerId)
-      : new Set<number>();
-
-    const depQuery = (params.departure ?? '').trim().toLowerCase();
-    const destQuery = (params.destination ?? '').trim().toLowerCase();
-    const dateQuery = (params.date ?? '').trim();
-
-    return activeRows
-      .filter(({ offer, author }) => {
+      const filtered = upcomingRows.filter(({ offer, author }) => {
         if (blockedSet.has(offer.authorId)) return false;
         if (
           author.sameSchoolOnly &&
@@ -611,195 +826,47 @@ export async function listPublicOffers(params: {
         ) {
           return false;
         }
-        if (depQuery && !offer.departure.toLowerCase().includes(depQuery)) {
+        if (depQuery && !normalizeFold(offer.departure).includes(depQuery)) {
           return false;
         }
-        if (destQuery && !offer.destination.toLowerCase().includes(destQuery)) {
+        if (destQuery && !normalizeFold(offer.destination).includes(destQuery)) {
           return false;
         }
         if (dateQuery) {
-          const d = new Date(offer.departureTime);
-          const yyyy = d.getFullYear();
-          const mm = String(d.getMonth() + 1).padStart(2, '0');
-          const dd = String(d.getDate()).padStart(2, '0');
-          if (`${yyyy}-${mm}-${dd}` !== dateQuery) return false;
+          const montrealDate = getMontrealDateString(offer.departureTime);
+          if (montrealDate !== dateQuery) return false;
         }
         return true;
-      })
-      .sort(
-        (a, b) =>
-          new Date(a.offer.departureTime).getTime() -
-          new Date(b.offer.departureTime).getTime()
-      )
-      .map(({ offer, author, school }) => ({
-        id: offer.id,
-        authorId: offer.authorId,
-        departure: offer.departure,
-        destination: offer.destination,
-        departureLat: offer.departureLat,
-        departureLng: offer.departureLng,
-        destinationLat: offer.destinationLat,
-        destinationLng: offer.destinationLng,
-        departureTime: offer.departureTime.toISOString(),
-        seats: offer.seats,
-        description: offer.description,
-        vehicleModel: offer.vehicleModel || 'Véhicule personnel',
-        vehicleColor: offer.vehicleColor || '',
-        photoUrl: offer.photoUrl ?? null,
-        ridePreferences: offer.ridePreferences
-          ? offer.ridePreferences.split(',').filter(Boolean)
-          : [],
-        status: offer.status as OfferStatus,
-        createdAt: offer.createdAt.toISOString(),
-        author: sanitizePublicUser({
-          id: author.id,
-          firstName: author.firstName,
-          schoolName: resolvePublicAuthorSchoolName(author, school),
-          emailVerified: author.emailVerified,
-        }),
-      }));
+      });
+
+      const [aggregates, pendingCounts] = await Promise.all([
+        loadDriverAggregates(filtered.map((r) => r.offer.authorId)),
+        loadPendingBookingCounts(filtered.map((r) => r.offer.id)),
+      ]);
+
+      return filtered
+        .sort(
+          (a, b) =>
+            a.offer.departureTime.getTime() - b.offer.departureTime.getTime()
+        )
+        .map(({ offer, author, school }) =>
+          serializeOfferRow({
+            offer,
+            author,
+            schoolName: school?.name ?? 'Campus',
+            aggregate: aggregates.get(offer.authorId),
+            pendingRequestsCount: pendingCounts.get(offer.id) ?? 0,
+            now,
+          })
+        );
     });
   } catch (error) {
-    console.error('Failed to list public offers:', error);
+    logger.error('Failed to list public offers', { error });
     throw new Error('Unable to load ride offers.', { cause: error });
   }
 }
 
-export async function getBlockedUsersDetails(userId: number) {
-  try {
-    const blockedRows = await withDbRetry(() =>
-      db
-        .select({
-          blockedId: blocks.blockedId,
-          firstName: users.firstName,
-          schoolName: schools.name,
-        })
-        .from(blocks)
-        .innerJoin(users, eq(blocks.blockedId, users.id))
-        .leftJoin(schools, eq(users.schoolId, schools.id))
-        .where(eq(blocks.authorId, userId))
-    );
-
-    return blockedRows.map((b) => ({
-      id: b.blockedId,
-      firstName: b.firstName,
-      schoolName: b.schoolName ?? 'Campus',
-    }));
-  } catch (error) {
-    console.error('Failed to load blocked users details:', error);
-    throw new Error('Unable to load blocked users.', { cause: error });
-  }
-}
-
-export async function listUserConversationsWithPeers(userId: number) {
-  try {
-    return await withDbRetry(async () => {
-      const blockedSet = await getBlockedUserIdsFor(userId);
-
-      const rows = await db
-        .select({
-          conversation: conversations,
-          offer: offers,
-        })
-        .from(conversations)
-        .innerJoin(offers, eq(conversations.offerId, offers.id))
-        .where(
-          or(
-            eq(conversations.initiatorId, userId),
-            eq(offers.authorId, userId)
-          )
-        )
-        .orderBy(desc(conversations.createdAt));
-
-      if (rows.length === 0) return [];
-
-      const peerIds = [
-        ...new Set(
-          rows.map((row) =>
-            row.conversation.initiatorId === userId
-              ? row.offer.authorId
-              : row.conversation.initiatorId
-          )
-        ),
-      ];
-      const convIds = rows.map((row) => row.conversation.id);
-
-      const [peerRows, msgRows] = await Promise.all([
-        db
-          .select({ user: users, school: schools })
-          .from(users)
-          .leftJoin(schools, eq(users.schoolId, schools.id))
-          .where(inArray(users.id, peerIds)),
-        db
-          .select()
-          .from(messages)
-          .where(inArray(messages.conversationId, convIds))
-          .orderBy(desc(messages.sentAt)),
-      ]);
-
-      const peerMap = new Map(peerRows.map((p) => [p.user.id, p]));
-      const latestMessageByConv = new Map<number, (typeof msgRows)[number]>();
-      for (const m of msgRows) {
-        if (!latestMessageByConv.has(m.conversationId)) {
-          latestMessageByConv.set(m.conversationId, m);
-        }
-      }
-
-      const results = rows.map((row) => {
-        const peerId =
-          row.conversation.initiatorId === userId
-            ? row.offer.authorId
-            : row.conversation.initiatorId;
-        const peer = peerMap.get(peerId);
-        const lastMsg = latestMessageByConv.get(row.conversation.id) ?? null;
-
-        return {
-          id: row.conversation.id,
-          offerId: row.offer.id,
-          createdAt: row.conversation.createdAt.toISOString(),
-          isBlocked: blockedSet.has(peerId),
-          offer: {
-            id: row.offer.id,
-            departure: row.offer.departure,
-            destination: row.offer.destination,
-            departureTime: row.offer.departureTime.toISOString(),
-            seats: row.offer.seats,
-            status: row.offer.status,
-            authorId: row.offer.authorId,
-          },
-          peer: peer
-            ? sanitizePublicUser({
-                id: peer.user.id,
-                firstName: peer.user.firstName,
-                schoolName: resolvePublicAuthorSchoolName(peer.user, peer.school),
-              })
-            : { id: peerId, firstName: 'Étudiant', schoolName: 'Campus' },
-          lastMessage: lastMsg
-            ? {
-                id: lastMsg.id,
-                body: lastMsg.body,
-                senderId: lastMsg.senderId,
-                sentAt: lastMsg.sentAt.toISOString(),
-              }
-            : null,
-        };
-      });
-
-      results.sort((a, b) => {
-        const ta = new Date(a.lastMessage?.sentAt ?? a.createdAt).getTime();
-        const tb = new Date(b.lastMessage?.sentAt ?? b.createdAt).getTime();
-        return tb - ta;
-      });
-
-      return results;
-    });
-  } catch (error) {
-    console.error('Failed to list user conversations:', error);
-    throw new Error('Unable to load conversations.', { cause: error });
-  }
-}
-
-export async function listUserOwnOffers(userId: number) {
+export async function listUserOwnOffers(userId: number): Promise<RideOffer[]> {
   try {
     return await withDbRetry(async () => {
       await ensureSeedData();
@@ -816,45 +883,25 @@ export async function listUserOwnOffers(userId: number) {
         .where(eq(offers.authorId, userId))
         .orderBy(desc(offers.departureTime));
 
-      return rows
-        .filter((r) => r.offer.status !== 'deleted')
-        .map(({ offer, author, school }) => {
-          const effectiveStatus = computeEffectiveOfferStatus(
-            offer.status as OfferStatus,
-            offer.departureTime,
-            now
-          );
-          return {
-            id: offer.id,
-            authorId: offer.authorId,
-            departure: offer.departure,
-            destination: offer.destination,
-            departureLat: offer.departureLat,
-            departureLng: offer.departureLng,
-            destinationLat: offer.destinationLat,
-            destinationLng: offer.destinationLng,
-            departureTime: offer.departureTime.toISOString(),
-            seats: offer.seats,
-            description: offer.description,
-            vehicleModel: offer.vehicleModel || 'Véhicule personnel',
-            vehicleColor: offer.vehicleColor || '',
-            photoUrl: offer.photoUrl ?? null,
-            ridePreferences: offer.ridePreferences
-              ? offer.ridePreferences.split(',').filter(Boolean)
-              : [],
-            status: effectiveStatus,
-            createdAt: offer.createdAt.toISOString(),
-            author: sanitizePublicUser({
-              id: author.id,
-              firstName: author.firstName,
-              schoolName: school?.name ?? 'Campus',
-              emailVerified: author.emailVerified,
-            }),
-          };
-        });
+      const visible = rows.filter((r) => r.offer.status !== 'deleted');
+      const [aggregates, pendingCounts] = await Promise.all([
+        loadDriverAggregates([userId]),
+        loadPendingBookingCounts(visible.map((r) => r.offer.id)),
+      ]);
+
+      return visible.map(({ offer, author, school }) =>
+        serializeOfferRow({
+          offer,
+          author,
+          schoolName: school?.name ?? 'Campus',
+          aggregate: aggregates.get(offer.authorId),
+          pendingRequestsCount: pendingCounts.get(offer.id) ?? 0,
+          now,
+        })
+      );
     });
   } catch (error) {
-    console.error('Failed to list user offers:', error);
+    logger.error('Failed to list user offers', { error });
     throw new Error('Unable to load your ride offers.', { cause: error });
   }
 }
@@ -877,34 +924,36 @@ export async function countRecentConversations(userId: number): Promise<number> 
 
 export async function listReportsForAdmin() {
   try {
-    const rows = await withDbRetry(() =>
-      db
+    return await withDbRetry(async () => {
+      const rows = await db
         .select({
           report: reports,
           reporter: users,
         })
         .from(reports)
         .innerJoin(users, eq(reports.authorId, users.id))
-        .orderBy(desc(reports.createdAt))
-    );
+        .orderBy(desc(reports.createdAt));
 
-    return rows.map(({ report, reporter }) => ({
-      id: report.id,
-      targetType: report.targetType,
-      targetId: report.targetId,
-      reason: report.reason,
-      details: report.details,
-      status: report.status,
-      createdAt: report.createdAt.toISOString(),
-      reporterFirstName: reporter.firstName,
-    }));
+      return rows.map(({ report, reporter }) => ({
+        id: report.id,
+        targetType: report.targetType,
+        targetId: report.targetId,
+        reason: report.reason,
+        details: report.details,
+        status: report.status,
+        createdAt: report.createdAt.toISOString(),
+        reporterFirstName: reporter.firstName,
+      }));
+    });
   } catch (error) {
-    console.error('Failed to list reports:', error);
+    logger.error('Failed to list reports', { error });
     throw new Error('Unable to load moderation reports.', { cause: error });
   }
 }
 
-export async function listUserFavoriteOffers(userId: number) {
+export async function listUserFavoriteOffers(
+  userId: number
+): Promise<RideOffer[]> {
   try {
     return await withDbRetry(async () => {
       await ensureSeedData();
@@ -924,50 +973,31 @@ export async function listUserFavoriteOffers(userId: number) {
         .leftJoin(schools, eq(users.schoolId, schools.id))
         .where(and(eq(favorites.userId, userId), isNull(users.deletedAt)));
 
-      const mapped = rows
-        .filter(
-          ({ offer }) =>
-            offer.status !== 'deleted' && !blockedSet.has(offer.authorId)
-        )
-        .map(({ offer, author, school }) => {
-          const effectiveStatus = computeEffectiveOfferStatus(
-            offer.status as OfferStatus,
-            offer.departureTime,
-            now
-          );
-          return {
-            id: offer.id,
-            authorId: offer.authorId,
-            departure: offer.departure,
-            destination: offer.destination,
-            departureLat: offer.departureLat,
-            departureLng: offer.departureLng,
-            destinationLat: offer.destinationLat,
-            destinationLng: offer.destinationLng,
-            departureTime: offer.departureTime.toISOString(),
-            seats: offer.seats,
-            description: offer.description,
-            vehicleModel: offer.vehicleModel || 'Véhicule personnel',
-            vehicleColor: offer.vehicleColor || '',
-            photoUrl: offer.photoUrl ?? null,
-            ridePreferences: offer.ridePreferences
-              ? offer.ridePreferences.split(',').filter(Boolean)
-              : [],
-            status: effectiveStatus,
-            createdAt: offer.createdAt.toISOString(),
-            author: sanitizePublicUser({
-              id: author.id,
-              firstName: author.firstName,
-              schoolName: school?.name ?? 'Campus',
-              emailVerified: author.emailVerified,
-            }),
-          };
-        });
+      const visible = rows.filter(
+        ({ offer }) =>
+          offer.status !== 'deleted' && !blockedSet.has(offer.authorId)
+      );
+
+      const [aggregates, pendingCounts] = await Promise.all([
+        loadDriverAggregates(visible.map((r) => r.offer.authorId)),
+        loadPendingBookingCounts(visible.map((r) => r.offer.id)),
+      ]);
+
+      const mapped = visible.map(({ offer, author, school }) =>
+        serializeOfferRow({
+          offer,
+          author,
+          schoolName: school?.name ?? 'Campus',
+          aggregate: aggregates.get(offer.authorId),
+          pendingRequestsCount: pendingCounts.get(offer.id) ?? 0,
+          now,
+        })
+      );
 
       return sortFavoriteOffers(mapped, now);
     });
   } catch (error) {
-    console.error('Failed to list favorite offers:', error);
+    logger.error('Failed to list favorite offers', { error });
     throw new Error('Unable to load favorite offers.', { cause: error });
   }
 }

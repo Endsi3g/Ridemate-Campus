@@ -1,30 +1,62 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
-  getClientIp,
-  getRateLimitHeaders,
-  rateLimits,
-} from './src/lib/rate-limiter.ts';
+  getGlobalRateLimiter,
+  resolveRateLimitTier,
+} from './src/lib/rate-limit';
 
-const ALLOWED_METHODS = 'GET, POST, PATCH, DELETE, OPTIONS';
+function getClientIp(req: NextRequest): string {
+  const forwarded = req.headers.get('x-forwarded-for');
+  if (forwarded) {
+    const first = forwarded.split(',')[0]?.trim();
+    if (first) return first;
+  }
+  const realIp = req.headers.get('x-real-ip')?.trim();
+  if (realIp) return realIp;
+  return 'unknown';
+}
+
+function buildContentSecurityPolicy(isDev: boolean): string {
+  const scriptSrc = [
+    "'self'",
+    "'unsafe-inline'",
+    ...(isDev ? ["'unsafe-eval'"] : []),
+    'https://apis.google.com',
+  ].join(' ');
+
+  return [
+    "default-src 'self'",
+    `script-src ${scriptSrc}`,
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com data:",
+    "img-src 'self' data: blob: https://*.basemaps.cartocdn.com https://tile.openstreetmap.org https://*.googleusercontent.com",
+    "worker-src 'self' blob:",
+    "child-src 'self' blob:",
+    "connect-src 'self' https://*.basemaps.cartocdn.com https://basemaps.cartocdn.com https://tiles.basemaps.cartocdn.com https://router.project-osrm.org https://nominatim.openstreetmap.org https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://*.firebaseio.com",
+    "frame-ancestors 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+  ].join('; ');
+}
+
+const ALLOWED_METHODS = 'GET,POST,PATCH,PUT,DELETE,OPTIONS';
 const ALLOWED_HEADERS =
-  'Content-Type, Authorization, X-Requested-With, X-Request-ID';
+  'Content-Type, Authorization, X-Request-ID, X-Requested-With';
 const EXPOSED_HEADERS =
-  'X-Request-ID, X-RateLimit-Remaining, X-RateLimit-Reset, Retry-After';
+  'X-Request-ID, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, Retry-After, Content-Disposition';
 
 export function resolveCorsOrigin(requestOrigin: string | null): string | null {
   const configured = (process.env.CORS_ALLOWED_ORIGINS ?? '*').trim();
-  if (!configured) return null;
-  if (configured === '*') return '*';
-
-  const allowedList = configured
+  if (!configured || configured === '*') {
+    return '*';
+  }
+  const allowList = configured
     .split(',')
     .map((o) => o.trim())
     .filter(Boolean);
-
-  if (requestOrigin && allowedList.includes(requestOrigin)) {
+  if (requestOrigin && allowList.includes(requestOrigin)) {
     return requestOrigin;
   }
-  return null;
+  return allowList[0] ?? null;
 }
 
 export function applyCorsHeaders(
@@ -35,6 +67,7 @@ export function applyCorsHeaders(
     headers.set('Access-Control-Allow-Origin', origin);
     if (origin !== '*') {
       headers.set('Vary', 'Origin');
+      headers.set('Access-Control-Allow-Credentials', 'true');
     }
   }
   headers.set('Access-Control-Allow-Methods', ALLOWED_METHODS);
@@ -45,48 +78,89 @@ export function applyCorsHeaders(
 }
 
 export function middleware(req: NextRequest) {
-  const requestOrigin = req.headers.get('origin');
-  const allowedOrigin = resolveCorsOrigin(requestOrigin);
-  const requestId = req.headers.get('x-request-id') || crypto.randomUUID();
+  const requestId =
+    req.headers.get('x-request-id')?.trim() || crypto.randomUUID();
+  const { pathname } = req.nextUrl;
+  const isApi = pathname.startsWith('/api/');
+  const allowedOrigin = isApi
+    ? resolveCorsOrigin(req.headers.get('origin'))
+    : null;
 
-  if (req.method === 'OPTIONS') {
+  if (isApi && req.method === 'OPTIONS') {
     const res = new NextResponse(null, { status: 204 });
     applyCorsHeaders(res.headers, allowedOrigin);
+    res.headers.set('x-request-id', requestId);
     res.headers.set('X-Request-ID', requestId);
     return res;
   }
 
-  const clientIp = getClientIp(req);
-  const rl = rateLimits.api(clientIp);
-  const rlHeaders = getRateLimitHeaders(rl);
+  // Rate limit API endpoints (skip lightweight healthcheck probe)
+  if (isApi && pathname !== '/api/health') {
+    const ip = getClientIp(req);
+    const { tier, config } = resolveRateLimitTier(pathname, req.method);
+    const limiter = getGlobalRateLimiter();
+    const verdict = limiter.check(`${tier}:${ip}`, config);
 
-  if (!rl.ok) {
-    const res = NextResponse.json(
-      { error: 'Too many requests. Please slow down.' },
-      { status: 429 }
-    );
-    applyCorsHeaders(res.headers, allowedOrigin);
-    res.headers.set('X-Request-ID', requestId);
-    for (const [k, v] of Object.entries(rlHeaders)) {
-      res.headers.set(k, v);
+    if (!verdict.allowed) {
+      const res = NextResponse.json(
+        {
+          error: 'rate_limit_exceeded',
+          message: 'Too many requests. Please retry shortly.',
+          retryAfterSeconds: verdict.retryAfterSeconds,
+        },
+        {
+          status: 429,
+          headers: {
+            'x-request-id': requestId,
+            'X-Request-ID': requestId,
+            'Retry-After': String(verdict.retryAfterSeconds),
+            'X-RateLimit-Limit': String(verdict.limit),
+            'X-RateLimit-Remaining': '0',
+            'X-RateLimit-Reset': String(Math.ceil(verdict.resetAt / 1000)),
+            'Cache-Control': 'no-store',
+          },
+        }
+      );
+      applyCorsHeaders(res.headers, allowedOrigin);
+      return res;
     }
+
+    const requestHeaders = new Headers(req.headers);
+    requestHeaders.set('x-request-id', requestId);
+    const res = NextResponse.next({ request: { headers: requestHeaders } });
+    applyCorsHeaders(res.headers, allowedOrigin);
+    res.headers.set('x-request-id', requestId);
+    res.headers.set('X-Request-ID', requestId);
+    res.headers.set('X-RateLimit-Limit', String(verdict.limit));
+    res.headers.set('X-RateLimit-Remaining', String(verdict.remaining));
+    res.headers.set('X-RateLimit-Reset', String(Math.ceil(verdict.resetAt / 1000)));
+    res.headers.set('Cache-Control', 'no-store');
+    res.headers.set('X-Content-Type-Options', 'nosniff');
     return res;
   }
 
   const requestHeaders = new Headers(req.headers);
   requestHeaders.set('x-request-id', requestId);
+  const res = NextResponse.next({ request: { headers: requestHeaders } });
+  res.headers.set('x-request-id', requestId);
 
-  const res = NextResponse.next({
-    request: { headers: requestHeaders },
-  });
-  applyCorsHeaders(res.headers, allowedOrigin);
-  res.headers.set('X-Request-ID', requestId);
-  for (const [k, v] of Object.entries(rlHeaders)) {
-    res.headers.set(k, v);
+  if (isApi) {
+    applyCorsHeaders(res.headers, allowedOrigin);
+    res.headers.set('X-Request-ID', requestId);
+    res.headers.set('Cache-Control', 'no-store');
+    res.headers.set('X-Content-Type-Options', 'nosniff');
+  } else {
+    res.headers.set(
+      'Content-Security-Policy',
+      buildContentSecurityPolicy(process.env.NODE_ENV !== 'production')
+    );
   }
+
   return res;
 }
 
 export const config = {
-  matcher: ['/api/:path*'],
+  matcher: [
+    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|woff2|mjs)$).*)',
+  ],
 };

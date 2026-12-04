@@ -1,69 +1,80 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
-import { db, withDbRetry } from '../../../src/db/index.ts';
+import { z } from 'zod';
+import { db } from '../../../src/db/index.ts';
 import { nurturingLeads } from '../../../src/db/schema.ts';
 import { resolveAuthFromRequest } from '../../../src/lib/auth-server.ts';
 import {
-  isAuthorizedSchoolEmail,
+  isCssdaEmail,
   isValidEmailAddress,
   normalizeEmail,
   type Locale,
 } from '../../../lib/ridemate-rules.ts';
+import {
+  apiError,
+  getRequestId,
+  parseJsonBody,
+} from '../../../src/lib/api-utils.ts';
+import { logger } from '../../../src/lib/logger.ts';
+import type { NurturingStep } from '../../../components/types';
 
 export const dynamic = 'force-dynamic';
 
-export interface NurturingStep {
-  step: number;
-  dayLabel: string;
-  subject: string;
-  summary: string;
-  status: 'sent' | 'scheduled';
-}
+const SubscribeNurturingSchema = z.object({
+  email: z.string().min(3).max(160),
+  firstName: z.string().trim().max(60).optional().default(''),
+  schoolName: z.string().trim().max(120).optional().default(''),
+  commuteRole: z.enum(['driver', 'passenger', 'both']).optional().default('both'),
+  locale: z.enum(['fr', 'en']).optional().default('fr'),
+});
 
 function buildNurturingSequence(
   locale: Locale,
   schoolName: string,
   commuteRole: string
 ): NurturingStep[] {
-  const campus = schoolName || (locale === 'fr' ? 'votre campus' : 'your campus');
+  const campus =
+    schoolName ||
+    (locale === 'fr' ? 'votre établissement CSSDA' : 'your CSSDA school');
+
   if (locale === 'en') {
     const roleTip =
       commuteRole === 'driver'
-        ? 'How to offset gas costs legally in Quebec without for-profit fees.'
+        ? 'Share your empty seats across CSSDA schools.'
         : commuteRole === 'passenger'
-          ? 'Save up to 65% on campus commutes and bookmark your morning drivers.'
+          ? 'Find morning rides and save your regular CSSDA corridors.'
           : 'Switch seamlessly between offering empty seats and finding a ride back.';
 
     return [
       {
         step: 1,
-        dayLabel: 'Day 0',
-        subject: `Welcome to RideMate Campus — ${campus}`,
-        summary: `Quick campus onboarding checklist & verified safety guide. ${roleTip}`,
+        dayOffset: 0,
+        title: `Welcome to RideMate CSSDA — ${campus}`,
+        summary: `Quick onboarding checklist & safety guide. ${roleTip}`,
         status: 'sent',
       },
       {
         step: 2,
-        dayLabel: 'Day +2',
-        subject: `Live routes near ${campus} this week`,
+        dayOffset: 2,
+        title: `Active CSSDA routes near ${campus} this week`,
         summary:
-          'Curated digest of top student corridors (Metro Longueuil, Montmorency, REM Brossard → Campus).',
+          'Digest of top Lanaudière-Sud corridors (Gare Repentigny, Terminus Terrebonne, Mascouche → CFP des Riverains & Félix-Leclerc).',
         status: 'scheduled',
       },
       {
         step: 3,
-        dayLabel: 'Day +5',
-        subject: 'Safe public pickup spots & Law 25 privacy guide',
+        dayOffset: 5,
+        title: 'Safe public pickup spots & Law 25 privacy guide',
         summary:
-          'Best well-lit meeting areas around transit hubs and how your contact info stays hidden.',
+          'Well-lit Exo stations and school drop-offs, plus how your contact info stays protected.',
         status: 'scheduled',
       },
       {
         step: 4,
-        dayLabel: 'Day +10',
-        subject: 'Invite 2 classmates & unlock instant mobile access',
+        dayOffset: 10,
+        title: 'Install on mobile & invite classmates via Microsoft Teams',
         summary:
-          'Install RideMate Campus on your phone home screen and share your schedule with peers.',
+          'Add RideMate CSSDA to your phone home screen for one-tap access to daily commutes.',
         status: 'scheduled',
       },
     ];
@@ -71,47 +82,48 @@ function buildNurturingSequence(
 
   const roleTipFr =
     commuteRole === 'driver'
-      ? 'Comment partager vos frais d’essence au Québec en toute conformité SAAQ.'
+      ? 'Partagez vos places libres entre membres du CSSDA.'
       : commuteRole === 'passenger'
-        ? 'Économisez jusqu’à 65 % sur vos trajets et sauvegardez vos conducteurs favoris.'
+        ? 'Trouvez facilement un trajet vers votre école ou CFP et sauvegardez vos favoris.'
         : 'Alternez facilement entre proposer vos places libres et réserver un retour.';
 
   return [
     {
       step: 1,
-      dayLabel: 'Jour 0',
-      subject: `Bienvenue sur RideMate Campus — ${campus}`,
-      summary: `Guide express de démarrage et réflexes sécurité sur le campus. ${roleTipFr}`,
+      dayOffset: 0,
+      title: `Bienvenue sur RideMate CSSDA — ${campus}`,
+      summary: `Guide express de démarrage et réflexes sécurité. ${roleTipFr}`,
       status: 'sent',
     },
     {
       step: 2,
-      dayLabel: 'Jour +2',
-      subject: `Trajets populaires vers ${campus} cette semaine`,
+      dayOffset: 2,
+      title: `Trajets populaires vers ${campus} cette semaine`,
       summary:
-        'Sélection des corridors les plus actifs (Métro Longueuil, Montmorency, REM Brossard → Campus).',
+        'Sélection des corridors les plus actifs (Gare Exo Repentigny, Terminus Terrebonne, Mascouche → CFP des Riverains & Félix-Leclerc).',
       status: 'scheduled',
     },
     {
       step: 3,
-      dayLabel: 'Jour +5',
-      subject: 'Points de rencontre publics & protection Loi 25',
+      dayOffset: 5,
+      title: 'Points de rencontre publics & protection Loi 25',
       summary:
-        'Nos lieux publics recommandés près des stations de métro et comment votre courriel reste protégé.',
+        'Nos lieux publics recommandés près des gares Exo et comment votre courriel CSSDA reste protégé.',
       status: 'scheduled',
     },
     {
       step: 4,
-      dayLabel: 'Jour +10',
-      subject: 'Installez l’app mobile et partagez avec votre cohorte',
+      dayOffset: 10,
+      title: 'Installez l’app mobile et partagez sur Microsoft Teams',
       summary:
-        'Ajoutez RideMate Campus sur votre écran d’accueil iOS/Android pour recevoir vos trajets en un geste.',
+        'Ajoutez RideMate CSSDA sur votre écran d’accueil iOS/Android pour accéder à vos trajets en un geste.',
       status: 'scheduled',
     },
   ];
 }
 
 export async function GET(req: NextRequest) {
+  const requestId = getRequestId(req);
   try {
     const locale: Locale =
       req.nextUrl.searchParams.get('locale') === 'en' ? 'en' : 'fr';
@@ -123,71 +135,83 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    const existing = await withDbRetry(() =>
-      db
-        .select()
-        .from(nurturingLeads)
-        .where(eq(nurturingLeads.email, normalizeEmail(user.schoolEmail)))
-        .limit(1)
-    );
+    const existing = await db
+      .select({
+        schoolName: nurturingLeads.schoolName,
+        commuteRole: nurturingLeads.commuteRole,
+        unsubscribedAt: nurturingLeads.unsubscribedAt,
+      })
+      .from(nurturingLeads)
+      .where(eq(nurturingLeads.email, normalizeEmail(user.schoolEmail)))
+      .limit(1);
 
     const lead = existing[0] ?? null;
     const school = lead?.schoolName || user.schoolName || '';
     const role = lead?.commuteRole || user.commuteRole || 'both';
+    const enrolled = Boolean(
+      (lead && !lead.unsubscribedAt) || user.nurturingOptIn
+    );
 
     return NextResponse.json({
-      enrolled: Boolean(lead) || user.nurturingOptIn,
-      lead,
+      enrolled,
       sequence: buildNurturingSequence(locale, school, role),
     });
   } catch (error) {
-    console.error('GET /api/nurturing error:', error);
-    return NextResponse.json(
-      { error: 'Unable to load nurturing sequence.' },
-      { status: 500 }
-    );
+    logger.error('GET /api/nurturing error', { requestId, error });
+    return apiError('nurturing_load_failed', 500, {
+      message: 'Unable to load nurturing sequence.',
+      requestId,
+    });
   }
 }
 
 export async function POST(req: NextRequest) {
+  const requestId = getRequestId(req);
   try {
-    const body = await req.json();
-    const rawEmail = typeof body?.email === 'string' ? body.email : '';
-    const email = normalizeEmail(rawEmail);
+    const parsed = await parseJsonBody(req, SubscribeNurturingSchema);
+    if (!parsed.ok) return parsed.response;
 
+    const email = normalizeEmail(parsed.data.email);
     if (!isValidEmailAddress(email)) {
-      return NextResponse.json({ error: 'invalid_email' }, { status: 400 });
+      return apiError('invalid_email', 400, { requestId });
+    }
+    if (!isCssdaEmail(email)) {
+      return apiError('cssda_domain_required', 403, {
+        message:
+          'Accès réservé aux membres du CSSDA (@ele.cssda.gouv.qc.ca ou @cssda.gouv.qc.ca).',
+        requestId,
+      });
     }
 
-    if (!isAuthorizedSchoolEmail(email).valid) {
-      return NextResponse.json(
-        {
-          error: 'cssda_email_required',
-          message:
-            'Seules les adresses courriel de la CSSDA (@ele.cssda.ca, @ele.gouv.qc.ca) sont acceptées.',
-        },
-        { status: 403 }
-      );
-    }
+    const authUser = await resolveAuthFromRequest(req);
+    const { firstName, schoolName, commuteRole, locale } = parsed.data;
 
-    const firstName =
-      typeof body?.firstName === 'string'
-        ? body.firstName.trim().slice(0, 60)
-        : '';
-    const schoolName =
-      typeof body?.schoolName === 'string'
-        ? body.schoolName.trim().slice(0, 120)
-        : '';
-    const commuteRole =
-      body?.commuteRole === 'driver' ||
-      body?.commuteRole === 'passenger' ||
-      body?.commuteRole === 'both'
-        ? body.commuteRole
-        : 'both';
-    const locale: Locale = body?.locale === 'en' ? 'en' : 'fr';
-
-    const [lead] = await withDbRetry(() =>
-      db
+    // Security: only an authenticated owner of this email may update an existing lead;
+    // unauthenticated signups use ON CONFLICT DO NOTHING so third parties cannot overwrite records.
+    if (authUser && normalizeEmail(authUser.schoolEmail) === email) {
+      await db
+        .insert(nurturingLeads)
+        .values({
+          email,
+          firstName: firstName || authUser.firstName,
+          schoolName: schoolName || authUser.schoolName || '',
+          commuteRole,
+          locale,
+          sequenceStep: 1,
+          unsubscribedAt: null,
+        })
+        .onConflictDoUpdate({
+          target: nurturingLeads.email,
+          set: {
+            firstName: firstName || authUser.firstName,
+            schoolName: schoolName || authUser.schoolName || '',
+            commuteRole,
+            locale,
+            unsubscribedAt: null,
+          },
+        });
+    } else {
+      await db
         .insert(nurturingLeads)
         .values({
           email,
@@ -197,30 +221,21 @@ export async function POST(req: NextRequest) {
           locale,
           sequenceStep: 1,
         })
-        .onConflictDoUpdate({
-          target: nurturingLeads.email,
-          set: {
-            firstName: firstName || undefined,
-            schoolName: schoolName || undefined,
-            commuteRole,
-            locale,
-          },
-        })
-        .returning()
-    );
+        .onConflictDoNothing();
+    }
 
     return NextResponse.json(
       {
-        lead,
+        enrolled: true,
         sequence: buildNurturingSequence(locale, schoolName, commuteRole),
       },
       { status: 201 }
     );
   } catch (error) {
-    console.error('POST /api/nurturing error:', error);
-    return NextResponse.json(
-      { error: 'Unable to enroll in student email sequence.' },
-      { status: 500 }
-    );
+    logger.error('POST /api/nurturing error', { requestId, error });
+    return apiError('nurturing_enroll_failed', 500, {
+      message: 'Unable to enroll in student email sequence.',
+      requestId,
+    });
   }
 }

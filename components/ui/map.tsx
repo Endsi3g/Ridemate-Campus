@@ -27,12 +27,10 @@ type MapLibreModule = typeof MapLibreGL;
 let maplibrePromise: Promise<MapLibreModule> | null = null;
 
 function loadMapLibre() {
-  maplibrePromise ??= import(/* webpackMode: "eager" */ "maplibre-gl")
+  maplibrePromise ??= import("maplibre-gl")
     .then((lib) => {
       if (!lib.getWorkerUrl()) {
-        lib.setWorkerUrl(
-          `https://unpkg.com/maplibre-gl@${lib.getVersion()}/dist/maplibre-gl-worker.mjs`,
-        );
+        lib.setWorkerUrl("/maplibre-gl-worker.mjs");
       }
       return lib;
     })
@@ -42,8 +40,6 @@ function loadMapLibre() {
     });
   return maplibrePromise;
 }
-
-if (typeof window !== "undefined") loadMapLibre().catch(() => {});
 
 const defaultStyles = {
   dark: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
@@ -352,6 +348,8 @@ const Map = forwardRef<MapRef, MapProps>(function Map(
           container: containerRef.current,
           style: initialStyle,
           renderWorldCopies: false,
+          cooperativeGestures: false,
+          scrollZoom: true,
           attributionControl: {
             compact: true,
           },
@@ -361,11 +359,26 @@ const Map = forwardRef<MapRef, MapProps>(function Map(
         if (!instance.painter) throw new lib.GPUInitializationError({}, null);
         map = instance;
 
-        // Track load state
+        // Track load state + graceful offline fallback to tile-less blank style
+        let fellBackToBlank = false;
+        let styleHasLoaded = false;
         instance.on("load", () => setIsLoaded(true));
         instance.on("style.load", () => {
+          styleHasLoaded = true;
           styleSwapInFlightRef.current = false;
           setIsStyleLoaded(true);
+        });
+        instance.on("error", () => {
+          if (!fellBackToBlank && !styleHasLoaded) {
+            fellBackToBlank = true;
+            try {
+              instance.setStyle(blankMapStyle);
+            } catch {
+              // Ignore style fallback error
+            }
+            setIsLoaded(true);
+            setIsStyleLoaded(true);
+          }
         });
         // Skip viewport changes triggered by internal updates
         instance.on("move", () => {
@@ -912,10 +925,10 @@ function ControlButton({
       aria-label={label}
       type="button"
       className={cn(
-        "flex size-8 items-center justify-center transition-colors",
-        "first:rounded-t-md last:rounded-b-md",
-        "hover:bg-accent dark:hover:bg-accent/40",
-        "focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
+        "flex size-10 items-center justify-center transition-colors duration-150",
+        "first:rounded-t-[var(--radius-control)] last:rounded-b-[var(--radius-control)]",
+        "hover:bg-surface-muted",
+        "focus-visible:ring-brand focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
         "disabled:pointer-events-none disabled:opacity-50",
       )}
       disabled={disabled}

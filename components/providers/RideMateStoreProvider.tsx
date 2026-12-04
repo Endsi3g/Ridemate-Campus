@@ -1,0 +1,529 @@
+'use client';
+
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
+import type {
+  AdminReportItem,
+  BlockedUserItem,
+  ConversationSummary,
+  DemoPersonaId,
+  DriverFuelLedgerEntry,
+  DriverLedgerSummary,
+  MockEventLogEntry,
+  RegularRider,
+  ResilienceConfig,
+  RideOffer,
+  RideTemplate,
+  SchoolItem,
+  SeatBooking,
+  UserProfile,
+} from '@/components/types';
+import { getApiClient, isMockMode, type ApiError } from '@/lib/api/client';
+import { invalidateMemoryStoreCache, MOCK_STORE_KEY } from '@/lib/mock/store';
+import { summarizeDriverLedger } from '@/lib/ridemate-rules';
+import { useToast } from './ToastProvider';
+import { useThemeLocale } from './ThemeLocaleProvider';
+import { useAnalytics } from './AnalyticsProvider';
+
+interface RideMateStoreContextValue {
+  mockMode: boolean;
+  sessionReady: boolean;
+  currentUser: UserProfile | null;
+  activePersona: DemoPersonaId;
+  schools: SchoolItem[];
+  blockedUsers: BlockedUserItem[];
+  publicOffers: RideOffer[];
+  myOffers: RideOffer[];
+  favorites: RideOffer[];
+  favoriteIds: number[];
+  bookings: SeatBooking[];
+  conversations: ConversationSummary[];
+  adminReports: AdminReportItem[];
+  rideTemplates: RideTemplate[];
+  driverLedger: DriverFuelLedgerEntry[];
+  ledgerSummary: DriverLedgerSummary;
+  regularRiders: RegularRider[];
+  unreadMessagesCount: number;
+  pendingDriverRequestsCount: number;
+  isOffline: boolean;
+  resilience: ResilienceConfig;
+  eventLog: MockEventLogEntry[];
+  hideMobileBottomNav: boolean;
+  setHideMobileBottomNav: (hidden: boolean) => void;
+  refreshAll: () => Promise<void>;
+  refreshOffers: () => Promise<void>;
+  refreshMessages: () => Promise<void>;
+  refreshBookings: () => Promise<void>;
+  refreshDriverSuite: () => Promise<void>;
+  switchDemoPersona: (persona: DemoPersonaId) => Promise<void>;
+  resetDemoData: () => Promise<void>;
+  updateResilience: (patch: Partial<ResilienceConfig>) => void;
+  signOut: () => Promise<void>;
+  signInPilot: () => Promise<UserProfile>;
+  toggleFavorite: (offerId: number) => Promise<void>;
+  cleanExpiredFavorites: () => Promise<void>;
+}
+
+const RideMateStoreContext = createContext<RideMateStoreContextValue | null>(
+  null
+);
+
+function inferPersona(user: UserProfile | null): DemoPersonaId {
+  if (!user) return 'guest';
+  if (user.role === 'admin' || user.id === 109) return 'admin';
+  if (user.id === 102) return 'camille';
+  if (user.id === 106) return 'nadia';
+  return 'alex';
+}
+
+export function RideMateStoreProvider({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const api = getApiClient();
+  const mockMode = isMockMode();
+  const { pushToast } = useToast();
+  const { t } = useThemeLocale();
+  const { track } = useAnalytics();
+
+  const [sessionReady, setSessionReady] = useState(false);
+  const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
+  const [schools, setSchools] = useState<SchoolItem[]>([]);
+  const [blockedUsers, setBlockedUsers] = useState<BlockedUserItem[]>([]);
+  const [publicOffers, setPublicOffers] = useState<RideOffer[]>([]);
+  const [myOffers, setMyOffers] = useState<RideOffer[]>([]);
+  const [favorites, setFavorites] = useState<RideOffer[]>([]);
+  const [favoriteIds, setFavoriteIds] = useState<number[]>([]);
+  const [bookings, setBookings] = useState<SeatBooking[]>([]);
+  const [conversations, setConversations] = useState<ConversationSummary[]>([]);
+  const [adminReports, setAdminReports] = useState<AdminReportItem[]>([]);
+  const [rideTemplates, setRideTemplates] = useState<RideTemplate[]>([]);
+  const [driverLedger, setDriverLedger] = useState<DriverFuelLedgerEntry[]>([]);
+  const [ledgerSummary, setLedgerSummary] = useState<DriverLedgerSummary>(() =>
+    summarizeDriverLedger([])
+  );
+  const [regularRiders, setRegularRiders] = useState<RegularRider[]>([]);
+  const [browserOffline, setBrowserOffline] = useState(false);
+  const [resilience, setResilience] = useState<ResilienceConfig>(() =>
+    api.getResilienceConfig
+      ? api.getResilienceConfig()
+      : { latencyMs: 0, failNextRequest: false, offlineMode: false }
+  );
+  const [eventLog, setEventLog] = useState<MockEventLogEntry[]>([]);
+  const [hideMobileBottomNav, setHideMobileBottomNav] = useState(false);
+
+  const syncMockMeta = useCallback(() => {
+    if (api.getEventLog) setEventLog(api.getEventLog());
+    if (api.getResilienceConfig) setResilience(api.getResilienceConfig());
+  }, [api]);
+
+  const refreshOffers = useCallback(async () => {
+    const [pub, mine] = await Promise.all([
+      api.listPublicOffers(),
+      currentUser ? api.listMyOffers().catch(() => []) : Promise.resolve([]),
+    ]);
+    setPublicOffers(pub);
+    setMyOffers(mine);
+    syncMockMeta();
+  }, [api, currentUser, syncMockMeta]);
+
+  const refreshMessages = useCallback(async () => {
+    if (!currentUser) {
+      setConversations([]);
+      return;
+    }
+    const convs = await api.listConversations().catch(() => []);
+    setConversations(convs);
+    syncMockMeta();
+  }, [api, currentUser, syncMockMeta]);
+
+  const refreshBookings = useCallback(async () => {
+    if (!currentUser) {
+      setBookings([]);
+      return;
+    }
+    const list = await api.listBookings().catch(() => []);
+    setBookings(list);
+    syncMockMeta();
+  }, [api, currentUser, syncMockMeta]);
+
+  const refreshDriverSuite = useCallback(async () => {
+    if (!currentUser) {
+      setRideTemplates([]);
+      setDriverLedger([]);
+      setLedgerSummary(summarizeDriverLedger([]));
+      setRegularRiders([]);
+      return;
+    }
+    const [tplRes, ledgerRes, regRes] = await Promise.allSettled([
+      api.listRideTemplates(),
+      api.listDriverLedger('all'),
+      api.listRegularRiders(),
+    ]);
+    if (tplRes.status === 'fulfilled') setRideTemplates(tplRes.value);
+    if (ledgerRes.status === 'fulfilled') {
+      setDriverLedger(ledgerRes.value.entries);
+      setLedgerSummary(ledgerRes.value.summary);
+    }
+    if (regRes.status === 'fulfilled') setRegularRiders(regRes.value);
+    syncMockMeta();
+  }, [api, currentUser, syncMockMeta]);
+
+  const refreshAll = useCallback(async () => {
+    try {
+      const session = await api.getSession();
+      setCurrentUser(session.user);
+      setSchools(session.schools);
+      setBlockedUsers(session.blockedUsers);
+
+      const pubRes = await api.listPublicOffers().catch(() => null);
+      if (pubRes) setPublicOffers(pubRes);
+
+      if (session.user) {
+        const [
+          mineRes,
+          favsRes,
+          bksRes,
+          convsRes,
+          reportsRes,
+          tplRes,
+          ledgerRes,
+          regRes,
+        ] = await Promise.allSettled([
+          api.listMyOffers(),
+          api.listFavorites(),
+          api.listBookings(),
+          api.listConversations(),
+          session.user.role === 'admin'
+            ? api.listAdminReports()
+            : Promise.resolve([]),
+          api.listRideTemplates(),
+          api.listDriverLedger('all'),
+          api.listRegularRiders(),
+        ]);
+        if (mineRes.status === 'fulfilled') setMyOffers(mineRes.value);
+        if (favsRes.status === 'fulfilled') {
+          setFavorites(favsRes.value.offers);
+          setFavoriteIds(favsRes.value.favoriteIds);
+        }
+        if (bksRes.status === 'fulfilled') setBookings(bksRes.value);
+        if (convsRes.status === 'fulfilled') setConversations(convsRes.value);
+        if (reportsRes.status === 'fulfilled') setAdminReports(reportsRes.value);
+        if (tplRes.status === 'fulfilled') setRideTemplates(tplRes.value);
+        if (ledgerRes.status === 'fulfilled') {
+          setDriverLedger(ledgerRes.value.entries);
+          setLedgerSummary(ledgerRes.value.summary);
+        }
+        if (regRes.status === 'fulfilled') setRegularRiders(regRes.value);
+      } else {
+        setMyOffers([]);
+        setFavorites([]);
+        setFavoriteIds([]);
+        setBookings([]);
+        setConversations([]);
+        setAdminReports([]);
+        setRideTemplates([]);
+        setDriverLedger([]);
+        setLedgerSummary(summarizeDriverLedger([]));
+        setRegularRiders([]);
+      }
+      syncMockMeta();
+    } catch {
+      // Preserve last-known cached state on transient bootstrap failure
+    } finally {
+      setSessionReady(true);
+    }
+  }, [api, syncMockMeta]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void refreshAll();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [refreshAll]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !mockMode) return;
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === MOCK_STORE_KEY) {
+        invalidateMemoryStoreCache();
+        void refreshAll();
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, [mockMode, refreshAll]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const syncInitial = () => setBrowserOffline(!window.navigator.onLine);
+    const handleOnline = () => {
+      setBrowserOffline(false);
+      void refreshAll();
+    };
+    const handleOffline = () => {
+      setBrowserOffline(true);
+    };
+    syncInitial();
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [refreshAll]);
+
+  const switchDemoPersona = useCallback(
+    async (persona: DemoPersonaId) => {
+      if (!api.switchDemoPersona) return;
+      await api.switchDemoPersona(persona);
+      track('demo_persona_switched', { persona });
+      await refreshAll();
+      pushToast({
+        message: `${t.demo.personaLabel} : ${t.demo.personas[persona]}`,
+        variant: 'info',
+      });
+    },
+    [api, refreshAll, pushToast, t, track]
+  );
+
+  const resetDemoData = useCallback(async () => {
+    if (!api.resetDemoData) return;
+    await api.resetDemoData();
+    await refreshAll();
+    pushToast({ message: t.demo.resetDone, variant: 'success' });
+  }, [api, refreshAll, pushToast, t]);
+
+  const updateResilience = useCallback(
+    (patch: Partial<ResilienceConfig>) => {
+      if (!api.setResilienceConfig) return;
+      const next = api.setResilienceConfig(patch);
+      setResilience(next);
+    },
+    [api]
+  );
+
+  const signOut = useCallback(async () => {
+    await api.signOut();
+    await refreshAll();
+    pushToast({ message: t.auth.signOut, variant: 'info' });
+  }, [api, pushToast, refreshAll, t]);
+
+  const signInPilot = useCallback(async () => {
+    const res = await api.signInPilot();
+    await refreshAll();
+    return res.user;
+  }, [api, refreshAll]);
+
+  const toggleFavorite = useCallback(
+    async (offerId: number) => {
+      if (!currentUser) {
+        pushToast({ message: t.favorites.signInToSave, variant: 'warning' });
+        return;
+      }
+      const currentlySaved = favoriteIds.includes(offerId);
+      // Optimistic update (< 400ms Doherty Threshold)
+      setFavoriteIds((prev) =>
+        currentlySaved ? prev.filter((id) => id !== offerId) : [...prev, offerId]
+      );
+
+      try {
+        if (currentlySaved) {
+          await api.removeFavorite(offerId);
+          setFavorites((prev) => prev.filter((o) => o.id !== offerId));
+          track('favorite_toggled', { offerId, saved: false });
+          pushToast({
+            message: t.favorites.removedToast,
+            variant: 'info',
+            actionLabel: t.favorites.undoAction,
+            onAction: () => {
+              setFavoriteIds((prev) =>
+                prev.includes(offerId) ? prev : [...prev, offerId]
+              );
+              void api
+                .addFavorite(offerId)
+                .then(() => refreshAll())
+                .catch((undoErr: ApiError) => {
+                  setFavoriteIds((prev) => prev.filter((id) => id !== offerId));
+                  pushToast({
+                    message: undoErr?.isOffline
+                      ? t.errors.offlineAction
+                      : t.errors.networkAction,
+                    variant: 'error',
+                  });
+                });
+            },
+          });
+        } else {
+          await api.addFavorite(offerId);
+          const fresh = await api.listFavorites();
+          setFavorites(fresh.offers);
+          setFavoriteIds(fresh.favoriteIds);
+          track('favorite_toggled', { offerId, saved: true });
+          pushToast({ message: t.favorites.savedToast, variant: 'success' });
+        }
+        syncMockMeta();
+      } catch (err) {
+        // Revert optimistic update on failure
+        setFavoriteIds((prev) =>
+          currentlySaved ? [...prev, offerId] : prev.filter((id) => id !== offerId)
+        );
+        const apiErr = err as ApiError;
+        track('api_error', { code: apiErr?.code ?? 'favorite_error' });
+        pushToast({
+          message: apiErr?.isOffline
+            ? t.errors.offlineAction
+            : t.errors.networkAction,
+          variant: 'error',
+        });
+      }
+    },
+    [api, currentUser, favoriteIds, pushToast, refreshAll, syncMockMeta, t, track]
+  );
+
+  const cleanExpiredFavorites = useCallback(async () => {
+    const expiredIds = favorites
+      .filter((o) => o.status === 'expired')
+      .map((o) => o.id);
+    if (expiredIds.length === 0) return;
+    try {
+      await Promise.all(expiredIds.map((id) => api.removeFavorite(id)));
+      await refreshAll();
+      pushToast({
+        message: t.favorites.cleanedExpiredToast(expiredIds.length),
+        variant: 'success',
+      });
+    } catch (err) {
+      const apiErr = err as ApiError;
+      pushToast({
+        message: apiErr?.isOffline
+          ? t.errors.offlineAction
+          : t.errors.networkAction,
+        variant: 'error',
+      });
+    }
+  }, [api, favorites, pushToast, refreshAll, t]);
+
+  const unreadMessagesCount = useMemo(
+    () =>
+      conversations.reduce((sum, conv) => sum + (conv.unreadCount ?? 0), 0),
+    [conversations]
+  );
+
+  const pendingDriverRequestsCount = useMemo(() => {
+    if (!currentUser) return 0;
+    const inactiveOfferIds = new Set(
+      myOffers
+        .filter((o) => o.status === 'expired' || o.status === 'deleted')
+        .map((o) => o.id)
+    );
+    return bookings.filter(
+      (b) =>
+        b.driverId === currentUser.id &&
+        b.status === 'pending' &&
+        !inactiveOfferIds.has(b.offerId)
+    ).length;
+  }, [bookings, currentUser, myOffers]);
+
+  const activePersona = useMemo(() => inferPersona(currentUser), [currentUser]);
+  const isOffline = browserOffline || resilience.offlineMode;
+
+  const value = useMemo<RideMateStoreContextValue>(
+    () => ({
+      mockMode,
+      sessionReady,
+      currentUser,
+      activePersona,
+      schools,
+      blockedUsers,
+      publicOffers,
+      myOffers,
+      favorites,
+      favoriteIds,
+      bookings,
+      conversations,
+      adminReports,
+      rideTemplates,
+      driverLedger,
+      ledgerSummary,
+      regularRiders,
+      unreadMessagesCount,
+      pendingDriverRequestsCount,
+      isOffline,
+      resilience,
+      eventLog,
+      hideMobileBottomNav,
+      setHideMobileBottomNav,
+      refreshAll,
+      refreshOffers,
+      refreshMessages,
+      refreshBookings,
+      refreshDriverSuite,
+      switchDemoPersona,
+      resetDemoData,
+      updateResilience,
+      signOut,
+      signInPilot,
+      toggleFavorite,
+      cleanExpiredFavorites,
+    }),
+    [
+      mockMode,
+      sessionReady,
+      currentUser,
+      activePersona,
+      schools,
+      blockedUsers,
+      publicOffers,
+      myOffers,
+      favorites,
+      favoriteIds,
+      bookings,
+      conversations,
+      adminReports,
+      rideTemplates,
+      driverLedger,
+      ledgerSummary,
+      regularRiders,
+      unreadMessagesCount,
+      pendingDriverRequestsCount,
+      isOffline,
+      resilience,
+      eventLog,
+      hideMobileBottomNav,
+      refreshAll,
+      refreshOffers,
+      refreshMessages,
+      refreshBookings,
+      refreshDriverSuite,
+      switchDemoPersona,
+      resetDemoData,
+      updateResilience,
+      signOut,
+      signInPilot,
+      toggleFavorite,
+      cleanExpiredFavorites,
+    ]
+  );
+
+  return (
+    <RideMateStoreContext.Provider value={value}>
+      {children}
+    </RideMateStoreContext.Provider>
+  );
+}
+
+export function useRideMateStore(): RideMateStoreContextValue {
+  const ctx = useContext(RideMateStoreContext);
+  if (!ctx) {
+    throw new Error('useRideMateStore must be used inside RideMateStoreProvider');
+  }
+  return ctx;
+}

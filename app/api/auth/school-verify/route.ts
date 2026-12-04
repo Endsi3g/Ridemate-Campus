@@ -1,251 +1,294 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
-import { db, withDbRetry } from '../../../../src/db/index.ts';
+import { z } from 'zod';
+import { db } from '../../../../src/db/index.ts';
 import { nurturingLeads, schools, users } from '../../../../src/db/schema.ts';
 import {
+  attachSessionCookie,
+  generateSecureOtpCode,
   getOrCreateDbUser,
+  hashOtpCode,
   signAppToken,
+  verifyOtpCodeHash,
 } from '../../../../src/lib/auth-server.ts';
 import { ensureSeedData } from '../../../../src/db/repository.ts';
 import {
-  DEFAULT_ALLOWED_DOMAINS,
-  generateVerificationCode,
+  CSSDA_ALLOWED_DOMAINS,
   isAuthorizedSchoolEmail,
+  isCssdaEmail,
   isValidEmailAddress,
   normalizeEmail,
 } from '../../../../lib/ridemate-rules.ts';
-import {
-  rateLimitExceededResponse,
-  rateLimits,
-} from '../../../../src/lib/rate-limiter.ts';
-import { getRequestId, logger } from '../../../../src/lib/logger.ts';
+import { apiError, getRequestId, parseJsonBody } from '../../../../src/lib/api-utils.ts';
+import { isPilotLoginAllowed } from '../../../../src/lib/env.ts';
+import { sendTransactionalEmail } from '../../../../src/lib/mailer.ts';
+import { logger } from '../../../../src/lib/logger.ts';
 
 export const dynamic = 'force-dynamic';
 
+const MAX_OTP_ATTEMPTS = 5;
+
+const SchoolVerifySchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('pilot') }),
+  z.object({
+    action: z.literal('request'),
+    email: z.string().min(3).max(160),
+    firstName: z.string().max(60).optional(),
+    schoolId: z.number().int().positive().nullable().optional(),
+    commuteRole: z.enum(['driver', 'passenger', 'both']).optional(),
+    nurturingOptIn: z.boolean().optional(),
+    locale: z.enum(['fr', 'en']).optional(),
+  }),
+  z.object({
+    action: z.literal('confirm'),
+    email: z.string().min(3).max(160),
+    code: z.string().min(4).max(12),
+  }),
+  z.object({
+    action: z.literal('verify'),
+    email: z.string().min(3).max(160),
+    code: z.string().min(4).max(12),
+  }),
+]);
+
 export async function POST(req: NextRequest) {
+  const requestId = getRequestId(req);
   try {
     await ensureSeedData();
-    const body = await req.json();
-    const action = typeof body.action === 'string' ? body.action : '';
+    const parsed = await parseJsonBody(req, SchoolVerifySchema);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.data;
 
-    if (action === 'pilot') {
-      const pilotEmail = 'alex.roy@ele.cssda.ca';
+    if (body.action === 'pilot') {
+      if (!isPilotLoginAllowed()) {
+        return apiError('pilot_login_disabled', 403, {
+          message: 'Pilot login is disabled in production.',
+          requestId,
+        });
+      }
+      const pilotEmail = 'alex.roy@ele.cssda.gouv.qc.ca';
       const pilotUid = 'pilot-student-alex';
-      const allSchools = await withDbRetry(() => db.select().from(schools));
-      const defaultSchool =
-        allSchools.find((s) => s.name.toLowerCase().includes('jean-baptiste')) ??
-        allSchools[0];
+      const allSchools = await db.select().from(schools);
+      const riverains = allSchools.find((s) =>
+        s.name.toLowerCase().includes('riverains')
+      );
       const user = await getOrCreateDbUser({
         uid: pilotUid,
         email: pilotEmail,
         firstName: 'Alex',
-        schoolId: defaultSchool?.id ?? null,
+        schoolId: riverains?.id ?? allSchools[0]?.id ?? null,
         authProvider: 'pilot',
         commuteRole: 'both',
         nurturingOptIn: true,
         emailVerified: true,
-        allowReactivateDeleted: true,
       });
-      const token = signAppToken({ uid: user.uid, email: user.schoolEmail });
-      return NextResponse.json({ token, user });
+      const [row] = await db
+        .select({ tokenVersion: users.tokenVersion })
+        .from(users)
+        .where(eq(users.id, user.id))
+        .limit(1);
+      const token = signAppToken({
+        uid: user.uid,
+        email: user.schoolEmail,
+        ver: row?.tokenVersion ?? 1,
+      });
+      const res = NextResponse.json({ token, user });
+      attachSessionCookie(res, token);
+      return res;
     }
 
-    const email =
-      typeof body.email === 'string' ? normalizeEmail(body.email) : '';
-
+    const email = normalizeEmail(body.email);
     if (!isValidEmailAddress(email)) {
-      return NextResponse.json({ error: 'invalid_email' }, { status: 400 });
+      return apiError('invalid_email', 400, { requestId });
     }
 
-    const domainCheck = isAuthorizedSchoolEmail(email, DEFAULT_ALLOWED_DOMAINS);
-    if (!domainCheck.valid) {
-      return NextResponse.json(
-        {
-          error: 'cssda_email_required',
-          message:
-            'Seules les adresses courriel de la CSSDA (@ele.cssda.ca, @ele.gouv.qc.ca) sont acceptées.',
-        },
-        { status: 403 }
-      );
+    if (!isCssdaEmail(email)) {
+      return apiError('cssda_domain_required', 403, {
+        message:
+          'Accès réservé aux membres du CSSDA (@ele.cssda.gouv.qc.ca ou @cssda.gouv.qc.ca).',
+        requestId,
+      });
     }
 
-    const allSchools = await withDbRetry(() => db.select().from(schools));
+    const allSchools = await db.select().from(schools);
+    const domainCheck = isAuthorizedSchoolEmail(email, CSSDA_ALLOWED_DOMAINS);
 
     const uid = `school_${email}`;
 
-    if (action === 'request') {
-      const otpLimit = rateLimits.otp(email);
-      if (!otpLimit.ok) {
-        logger.warn('OTP rate limit exceeded on /api/auth/school-verify', {
-          requestId: getRequestId(req),
-          email,
-        });
-        return rateLimitExceededResponse(otpLimit);
-      }
+    if (body.action === 'request') {
+      const existingByUid = await db
+        .select()
+        .from(users)
+        .where(eq(users.uid, uid))
+        .limit(1);
 
-      const firstName =
-        typeof body.firstName === 'string' ? body.firstName.trim() : '';
-      const schoolId =
-        typeof body.schoolId === 'number'
-          ? body.schoolId
-          : allSchools[0]?.id ?? null;
-      const commuteRole =
-        body.commuteRole === 'driver' ||
-        body.commuteRole === 'passenger' ||
-        body.commuteRole === 'both'
-          ? body.commuteRole
-          : 'both';
-      const nurturingOptIn =
-        typeof body.nurturingOptIn === 'boolean' ? body.nurturingOptIn : true;
-      const locale = body.locale === 'en' ? 'en' : 'fr';
-
-      const existingByUid = await withDbRetry(() =>
-        db.select().from(users).where(eq(users.uid, uid)).limit(1)
-      );
-
-      const resolvedFirstName =
-        firstName ||
-        existingByUid[0]?.firstName ||
-        email.split('@')[0].split('.')[0].replace(/[^a-zA-ZÀ-ÿ-]/g, '') ||
-        'Étudiant';
-
-      const code = generateVerificationCode();
+      const code = generateSecureOtpCode();
+      const hashedCode = hashOtpCode(uid, code);
       const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
 
-      await getOrCreateDbUser({
-        uid,
-        email,
-        firstName: resolvedFirstName,
-        schoolId,
-        authProvider: 'email',
-        commuteRole,
-        nurturingOptIn,
-        emailVerified: domainCheck.valid,
-        allowReactivateDeleted: true,
-      });
-
-      await withDbRetry(() =>
-        db
+      if (existingByUid.length > 0 && !existingByUid[0].deletedAt) {
+        // Security: NEVER overwrite an existing user's profile fields before OTP ownership is confirmed
+        await db
           .update(users)
           .set({
-            firstName: resolvedFirstName,
-            schoolId,
-            commuteRole,
-            nurturingOptIn,
-            verificationCode: code,
+            verificationCode: hashedCode,
             verificationExpiresAt: expiresAt,
+            verificationAttempts: 0,
+            updatedAt: new Date(),
           })
-          .where(eq(users.uid, uid))
-      );
+          .where(eq(users.uid, uid));
+      } else {
+        const firstName =
+          (body.firstName ?? '').trim() ||
+          email.split('@')[0].split('.')[0].replace(/[^a-zA-ZÀ-ÿ-]/g, '') ||
+          'Étudiant';
+        const requestedSchoolId =
+          body.schoolId && allSchools.some((s) => s.id === body.schoolId)
+            ? body.schoolId
+            : allSchools[0]?.id ?? null;
+        const commuteRole = body.commuteRole ?? 'both';
+        const nurturingOptIn = body.nurturingOptIn ?? true;
+        const locale = body.locale ?? 'fr';
 
-      if (nurturingOptIn) {
-        const matchedSchool = allSchools.find((s) => s.id === schoolId);
+        await getOrCreateDbUser({
+          uid,
+          email,
+          firstName,
+          schoolId: requestedSchoolId,
+          authProvider: 'email',
+          commuteRole,
+          nurturingOptIn,
+          emailVerified: false, // Must remain false until OTP is confirmed!
+        });
+
         await db
-          .insert(nurturingLeads)
-          .values({
-            email,
-            firstName: resolvedFirstName,
-            schoolName: matchedSchool?.name ?? 'Campus',
-            commuteRole,
-            locale,
-            sequenceStep: 1,
+          .update(users)
+          .set({
+            verificationCode: hashedCode,
+            verificationExpiresAt: expiresAt,
+            verificationAttempts: 0,
+            updatedAt: new Date(),
           })
-          .onConflictDoUpdate({
-            target: nurturingLeads.email,
-            set: {
-              firstName: resolvedFirstName,
+          .where(eq(users.uid, uid));
+
+        if (nurturingOptIn) {
+          const matchedSchool = allSchools.find(
+            (s) => s.id === requestedSchoolId
+          );
+          await db
+            .insert(nurturingLeads)
+            .values({
+              email,
+              firstName,
               schoolName: matchedSchool?.name ?? 'Campus',
               commuteRole,
               locale,
-            },
-          });
+              sequenceStep: 1,
+            })
+            .onConflictDoNothing();
+        }
       }
+
+      const locale = body.locale ?? 'fr';
+      const mailResult = await sendTransactionalEmail({
+        to: email,
+        subject:
+          locale === 'en'
+            ? 'Your RideMate Campus verification code'
+            : 'Votre code de vérification RideMate Campus',
+        text:
+          locale === 'en'
+            ? `Your 6-digit verification code is ${code}. It expires in 15 minutes.`
+            : `Votre code de vérification à 6 chiffres est ${code}. Il expire dans 15 minutes.`,
+      });
+
+      const exposePreview =
+        (process.env.NODE_ENV !== 'production' ||
+          process.env.ALLOW_DEV_OTP_PREVIEW === 'true') &&
+        !mailResult.delivered;
 
       return NextResponse.json({
         ok: true,
         codeSent: true,
         isCampusDomain: domainCheck.valid,
-        ...(process.env.NODE_ENV !== 'production' ||
-        process.env.ALLOW_DEV_OTP_PREVIEW === 'true'
-          ? { previewCode: code }
-          : {}),
+        ...(exposePreview ? { previewCode: code } : {}),
       });
     }
 
-    if (action === 'confirm' || action === 'verify') {
-      const code = typeof body.code === 'string' ? body.code.trim() : '';
-      const existing = await withDbRetry(() =>
-        db.select().from(users).where(eq(users.uid, uid)).limit(1)
-      );
+    // action === 'confirm' | 'verify' (compatible with legacy & modern clients)
+    const code = body.code.trim();
+    const existing = await db
+      .select()
+      .from(users)
+      .where(eq(users.uid, uid))
+      .limit(1);
 
-      if (existing.length === 0) {
-        return NextResponse.json({ error: 'invalid_code' }, { status: 400 });
-      }
-      const row = existing[0];
-      const notExpired =
-        row.verificationExpiresAt &&
-        row.verificationExpiresAt.getTime() > Date.now();
+    if (existing.length === 0 || existing[0].deletedAt) {
+      return apiError('invalid_code', 400, { requestId });
+    }
+    const row = existing[0];
 
-      if (!row.verificationCode || row.verificationCode !== code || !notExpired) {
-        return NextResponse.json({ error: 'invalid_code' }, { status: 400 });
-      }
+    if (row.verificationAttempts >= MAX_OTP_ATTEMPTS) {
+      return apiError('too_many_attempts', 429, {
+        message: 'Too many invalid attempts. Request a new verification code.',
+        requestId,
+      });
+    }
 
-      const nextCommuteRole =
-        body.commuteRole === 'driver' ||
-        body.commuteRole === 'passenger' ||
-        body.commuteRole === 'both'
-          ? body.commuteRole
-          : row.commuteRole;
-      const nextSchoolId =
-        typeof body.schoolId === 'number' &&
-        allSchools.some((s) => s.id === body.schoolId)
-          ? body.schoolId
-          : row.schoolId;
-      const nextNurturingOptIn =
-        typeof body.nurturingOptIn === 'boolean'
-          ? body.nurturingOptIn
-          : row.nurturingOptIn;
+    const notExpired =
+      Boolean(row.verificationExpiresAt) &&
+      row.verificationExpiresAt!.getTime() > Date.now();
+    const matches = verifyOtpCodeHash(uid, code, row.verificationCode);
 
-      await withDbRetry(() =>
-        db
-          .update(users)
-          .set({
-            emailVerified: true,
-            commuteRole: nextCommuteRole,
-            schoolId: nextSchoolId,
-            nurturingOptIn: nextNurturingOptIn,
-            verificationCode: null,
-            verificationExpiresAt: null,
-          })
-          .where(eq(users.id, row.id))
-      );
+    if (!matches || !notExpired) {
+      await db
+        .update(users)
+        .set({
+          verificationAttempts: row.verificationAttempts + 1,
+          ...(row.verificationAttempts + 1 >= MAX_OTP_ATTEMPTS
+            ? { verificationCode: null, verificationExpiresAt: null }
+            : {}),
+          updatedAt: new Date(),
+        })
+        .where(eq(users.id, row.id));
+      return apiError('invalid_code', 400, { requestId });
+    }
 
-      const verifiedUser = await getOrCreateDbUser({
-        uid: row.uid,
-        email: row.schoolEmail,
-        firstName: row.firstName,
-        schoolId: nextSchoolId,
-        authProvider: 'email',
-        commuteRole: nextCommuteRole as 'driver' | 'passenger' | 'both',
-        nurturingOptIn: nextNurturingOptIn,
+    const [updated] = await db
+      .update(users)
+      .set({
         emailVerified: true,
-        allowReactivateDeleted: true,
-      });
+        verificationCode: null,
+        verificationExpiresAt: null,
+        verificationAttempts: 0,
+        updatedAt: new Date(),
+      })
+      .where(eq(users.id, row.id))
+      .returning();
 
-      const token = signAppToken({
-        uid: verifiedUser.uid,
-        email: verifiedUser.schoolEmail,
-      });
+    const verifiedUser = await getOrCreateDbUser({
+      uid: updated.uid,
+      email: updated.schoolEmail,
+      firstName: updated.firstName,
+      schoolId: updated.schoolId,
+      authProvider: 'email',
+      emailVerified: true,
+    });
 
-      return NextResponse.json({ token, user: verifiedUser });
-    }
+    const token = signAppToken({
+      uid: verifiedUser.uid,
+      email: verifiedUser.schoolEmail,
+      ver: updated.tokenVersion,
+    });
 
-    return NextResponse.json({ error: 'Invalid action' }, { status: 400 });
+    const res = NextResponse.json({ token, user: verifiedUser });
+    attachSessionCookie(res, token);
+    return res;
   } catch (error) {
-    console.error('POST /api/auth/school-verify error:', error);
-    return NextResponse.json(
-      { error: 'Verification service error.' },
-      { status: 500 }
-    );
+    logger.error('POST /api/auth/school-verify error', { requestId, error });
+    return apiError('verification_service_error', 500, {
+      message: 'Verification service error.',
+      requestId,
+    });
   }
 }

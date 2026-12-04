@@ -8,202 +8,116 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { APIProvider, useMapsLibrary } from '@vis.gl/react-google-maps';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   Car,
-  Clock,
-  Loader2,
+  Check,
   MapPin,
   Navigation,
   Pause,
   Play,
-  Radio,
+  RefreshCw,
   RotateCcw,
-  Star,
+  Users,
+  X,
 } from 'lucide-react';
+import type {
+  PlannedRouteSummary,
+  RideOffer,
+  RouteOption,
+  SchoolItem,
+  ThemeMode,
+} from './types';
 import {
   Map as MapcnMap,
   MapControls,
   MapMarker,
   MapRoute,
   MarkerContent,
-  MarkerLabel,
   MarkerPopup,
-  MarkerTooltip,
-  RouteMarker,
-  RouteProgress,
-  useMap as useMapcnMap,
+  useMap,
 } from '@/components/ui/map';
 import { Slider } from '@/components/ui/slider';
-import { cn } from '@/lib/utils';
-import type { Locale } from '../lib/ridemate-rules';
-import {
-  QUEBEC_CAMPUS_SPOTS,
-  computeHaversineKm,
-  estimateDrivingMinutes,
-} from '../lib/ridemate-rules';
-import { formatRideDate, formatRideTime24 } from '../lib/i18n';
+import { Spinner } from '@/components/ui/spinner';
+import { Button } from '@/components/ui/button';
+import { Tooltip } from '@/components/Tooltip';
+import { getMapPalette } from '@/lib/design/tokens';
 import {
   computeLiveTrackingMetrics,
+  computeRouteBearing,
+  decodeEncodedPolylineToLngLat,
   fetchRealRoadRoute,
-  getCachedRoadRoute,
-} from '../lib/route-client';
-import { getQuickDriverRating } from '../lib/driver-track-record';
-import type {
-  DriverReview,
-  PlannedRouteSummary,
-  PublicAuthor,
-  RideOffer,
-  RouteOption,
-  ThemeMode,
-} from './types';
+} from '@/lib/route-client';
+import {
+  findMatchingSpotCoords,
+  QUEBEC_CAMPUS_SPOTS,
+  stripDiacritics,
+  type Locale,
+} from '@/lib/ridemate-rules';
+import { formatRideTime24, type Translations } from '@/lib/i18n';
+import { cn } from '@/lib/utils';
 
-// Section 8 Case A: Tier 1 global Maps JS API quota detection
-let quotaListenersInstalled = false;
-function installMapsQuotaListeners() {
-  if (typeof window === 'undefined' || quotaListenersInstalled) return;
-  quotaListenersInstalled = true;
+const DEFAULT_CENTER: [number, number] = [-73.58, 45.73];
 
-  (window as unknown as { gm_authFailure?: () => void }).gm_authFailure = () => {
-    window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
-  };
+/* =========================================================================
+ * Localized Map Error Boundary (Zero WebGL crash / clean list fallback)
+ * ========================================================================= */
 
-  const origError = console.error;
-  console.error = (...args: unknown[]) => {
-    origError.apply(console, args);
-    const msg = args.map((a) => String(a)).join(' ');
-    if (
-      msg.includes('OverQuotaMapError') ||
-      msg.includes('QuotaExceededError')
-    ) {
-      window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
-    }
-  };
-}
-
-export function MapsQuotaBanner() {
-  const [quotaReached, setQuotaReached] = useState(false);
-
-  useEffect(() => {
-    installMapsQuotaListeners();
-    const handler = () => setQuotaReached(true);
-    window.addEventListener('gmp-quota-exceeded', handler);
-    return () => window.removeEventListener('gmp-quota-exceeded', handler);
-  }, []);
-
-  if (!quotaReached) return null;
-
-  return (
-    <div
-      role="status"
-      className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm"
-    >
-      <span>
-        Google Maps Platform quota reached. If you are the app owner, visit{' '}
-        <a
-          href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="underline font-semibold text-amber-950 hover:text-amber-800"
-        >
-          maps developer site
-        </a>{' '}
-        for instructions to update your account.
-      </span>
-    </div>
-  );
-}
-
-export function MapsProviderShell({
-  apiKey,
-  locale,
-  children,
-}: {
-  apiKey: string;
-  locale: Locale;
+interface MapBoundaryProps {
+  title: string;
+  body: string;
+  reloadLabel: string;
   children: React.ReactNode;
-}) {
-  useEffect(() => {
-    installMapsQuotaListeners();
-  }, []);
-
-  if (!apiKey) {
-    return <>{children}</>;
-  }
-
-  return (
-    <APIProvider apiKey={apiKey} language={locale} region="CA">
-      {children}
-    </APIProvider>
-  );
 }
 
-/** Graceful error boundary if WebGL2 is unavailable or a stale dev chunk triggers ChunkLoadError */
-class MapErrorBoundary extends Component<
-  { fallbackLabel: string; heightClass: string; children: React.ReactNode },
-  { hasError: boolean; isChunkError: boolean; retryKey: number }
-> {
-  constructor(props: {
-    fallbackLabel: string;
-    heightClass: string;
-    children: React.ReactNode;
-  }) {
-    super(props);
-    this.state = { hasError: false, isChunkError: false, retryKey: 0 };
-  }
+interface MapBoundaryState {
+  hasError: boolean;
+  retryKey: number;
+}
 
-  static getDerivedStateFromError(error: Error) {
-    const msg = `${error?.name ?? ''} ${error?.message ?? ''}`.toLowerCase();
-    const isChunkError =
-      msg.includes('chunkloaderror') ||
-      msg.includes('loading chunk') ||
-      msg.includes("unexpected token '<'");
-    return { hasError: true, isChunkError };
+export class MapErrorBoundary extends Component<
+  MapBoundaryProps,
+  MapBoundaryState
+> {
+  state: MapBoundaryState = { hasError: false, retryKey: 0 };
+
+  static getDerivedStateFromError(): Partial<MapBoundaryState> {
+    return { hasError: true };
   }
 
   componentDidCatch(error: Error) {
-    const msg = `${error?.name ?? ''} ${error?.message ?? ''}`.toLowerCase();
-    const isChunkError =
-      msg.includes('chunkloaderror') ||
-      msg.includes('loading chunk') ||
-      msg.includes("unexpected token '<'");
-    if (isChunkError && typeof window !== 'undefined') {
-      try {
-        const key = 'ridemate_chunk_reload_once';
-        if (!window.sessionStorage.getItem(key)) {
-          window.sessionStorage.setItem(key, '1');
-          window.location.reload();
-        }
-      } catch {
-        // ignore storage errors
-      }
-    }
+    console.warn('[RideMate MapBoundary]', error.message);
   }
 
   render() {
     if (this.state.hasError) {
       return (
-        <div
-          className={`w-full ${this.props.heightClass} rounded-2xl border border-border bg-surface flex flex-col items-center justify-center gap-3 p-6 text-center text-sm text-ink-soft`}
-        >
-          <p className="max-w-sm">{this.props.fallbackLabel}</p>
-          <button
-            type="button"
-            onClick={() => {
-              if (this.state.isChunkError && typeof window !== 'undefined') {
-                window.location.reload();
-              } else {
-                this.setState((s) => ({
-                  hasError: false,
-                  isChunkError: false,
-                  retryKey: s.retryKey + 1,
-                }));
-              }
-            }}
-            className="min-h-[38px] px-4 py-1.5 rounded-xl bg-brand hover:bg-brand-hover text-brand-fg text-xs font-semibold transition-colors"
+        <div className="flex min-h-[260px] flex-col items-center justify-center rounded-[var(--radius-container)] border border-border bg-surface p-6 text-center">
+          <MapPin
+            className="h-6 w-6 text-ink-soft"
+            strokeWidth={1.75}
+            aria-hidden="true"
+          />
+          <p className="mt-3 font-display text-lg font-semibold text-ink">
+            {this.props.title}
+          </p>
+          <p className="mt-1 max-w-sm text-sm text-ink-soft">
+            {this.props.body}
+          </p>
+          <Button
+            variant="outline"
+            size="compact"
+            className="mt-4"
+            onClick={() =>
+              this.setState((s) => ({
+                hasError: false,
+                retryKey: s.retryKey + 1,
+              }))
+            }
           >
-            Recharger la carte
-          </button>
+            <RefreshCw className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+            {this.props.reloadLabel}
+          </Button>
         </div>
       );
     }
@@ -211,1335 +125,882 @@ class MapErrorBoundary extends Component<
   }
 }
 
-/** Center coordinates for Greater Montreal in [longitude, latitude] order */
-const MONTREAL_CENTER_LNG_LAT: [number, number] = [-73.587, 45.512];
+/* =========================================================================
+ * Map Helpers: Auto-Resize & Gentle FitBounds
+ * ========================================================================= */
 
-/** Decode Google Encoded Polyline Algorithm format into [lng, lat] pairs */
-export function decodeEncodedPolylineToLngLat(
-  encoded: string
-): [number, number][] {
-  const path: [number, number][] = [];
-  let index = 0;
-  let lat = 0;
-  let lng = 0;
-
-  while (index < encoded.length) {
-    let shift = 0;
-    let result = 0;
-    let b: number;
-    do {
-      b = encoded.charCodeAt(index++) - 63;
-      result |= (b & 0x1f) << shift;
-      shift += 5;
-    } while (b >= 0x20);
-    lat += result & 1 ? ~(result >> 1) : result >> 1;
-
-    shift = 0;
-    result = 0;
-    do {
-      b = encoded.charCodeAt(index++) - 63;
-      result |= (b & 0x1f) << shift;
-      shift += 5;
-    } while (b >= 0x20);
-    lng += result & 1 ? ~(result >> 1) : result >> 1;
-
-    path.push([lng / 1e5, lat / 1e5]);
-  }
-  return path;
+function MapAutoResize() {
+  const { map } = useMap();
+  useEffect(() => {
+    if (!map) return;
+    const container = map.getContainer();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      try {
+        map.resize();
+      } catch {
+        // Ignore resize race on unmount
+      }
+    });
+    ro.observe(container);
+    return () => ro.disconnect();
+  }, [map]);
+  return null;
 }
 
-/** Automatically fits the MapLibre camera to a set of [lng, lat] coordinates */
-function FitBoundsToCoords({
-  coordinates,
+function FitBoundsOnce({
+  coords,
+  boundsId,
   padding = 56,
 }: {
-  coordinates: [number, number][];
+  coords: [number, number][];
+  boundsId: string;
   padding?: number;
 }) {
-  const { map, isLoaded } = useMapcnMap();
-  const boundsKey = useMemo(() => {
-    if (coordinates.length === 0) return '';
-    const first = coordinates[0];
-    const last = coordinates[coordinates.length - 1];
-    return `${coordinates.length}:${first[0].toFixed(4)},${first[1].toFixed(4)}:${last[0].toFixed(4)},${last[1].toFixed(4)}`;
-  }, [coordinates]);
+  const { map, isLoaded } = useMap();
+  const lastFittedRef = useRef<string>('');
 
   useEffect(() => {
-    if (!map || !isLoaded || coordinates.length === 0) return;
+    if (!map || !isLoaded || coords.length === 0) return;
+    if (lastFittedRef.current === boundsId) return;
+    lastFittedRef.current = boundsId;
 
-    if (coordinates.length === 1) {
-      map.flyTo({ center: coordinates[0], zoom: 13, duration: 450 });
+    if (coords.length === 1) {
+      map.easeTo({ center: coords[0], zoom: 13, duration: 240 });
       return;
     }
-
-    let minLng = Infinity;
-    let maxLng = -Infinity;
-    let minLat = Infinity;
-    let maxLat = -Infinity;
-
-    for (const [lng, lat] of coordinates) {
+    let minLng = coords[0][0];
+    let maxLng = coords[0][0];
+    let minLat = coords[0][1];
+    let maxLat = coords[0][1];
+    for (const [lng, lat] of coords) {
       if (lng < minLng) minLng = lng;
       if (lng > maxLng) maxLng = lng;
       if (lat < minLat) minLat = lat;
       if (lat > maxLat) maxLat = lat;
     }
-
-    if (
-      Number.isFinite(minLng) &&
-      Number.isFinite(maxLng) &&
-      Number.isFinite(minLat) &&
-      Number.isFinite(maxLat)
-    ) {
+    try {
       map.fitBounds(
         [
           [minLng, minLat],
           [maxLng, maxLat],
         ],
-        { padding, maxZoom: 13.8, duration: 450 }
+        { padding, maxZoom: 14, duration: 260 }
       );
+    } catch {
+      // Ignore fitBounds error on rapid unmount
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [map, isLoaded, boundsKey, padding]);
+  }, [map, isLoaded, coords, boundsId, padding]);
 
   return null;
 }
 
-/**
- * Interactive Offers Map built with mapcn (MapLibre GL + CARTO basemap)
- * Fetches real OpenStreetMap road routes for hovered/selected rides — NEVER draws straight lines!
- */
+function interpolatePoint(
+  coords: [number, number][],
+  progress: number
+): [number, number] {
+  if (coords.length === 0) return DEFAULT_CENTER;
+  if (coords.length === 1) return coords[0];
+  const clamped = Math.max(0, Math.min(1, progress));
+  const scaled = clamped * (coords.length - 1);
+  const idx = Math.min(coords.length - 2, Math.floor(scaled));
+  const frac = scaled - idx;
+  const [lng1, lat1] = coords[idx];
+  const [lng2, lat2] = coords[idx + 1];
+  return [lng1 + (lng2 - lng1) * frac, lat1 + (lat2 - lat1) * frac];
+}
+
+/* =========================================================================
+ * Isolated 60fps rAF Live Vehicle Marker (Zero parent re-renders!)
+ * ========================================================================= */
+
+function LiveVehicleMarker({
+  coordinates,
+  playing,
+  speed,
+  seedProgress,
+  routeKey,
+  theme,
+  onHudTick,
+  onArrived,
+}: {
+  coordinates: [number, number][];
+  playing: boolean;
+  speed: 1 | 2;
+  seedProgress: number;
+  routeKey: string;
+  theme: ThemeMode;
+  onHudTick: (progress: number) => void;
+  onArrived: () => void;
+}) {
+  const palette = getMapPalette(theme);
+  const [animState, setAnimState] = useState<{ key: string; progress: number }>({
+    key: routeKey,
+    progress: seedProgress,
+  });
+  const progressRef = useRef(seedProgress);
+  const lastHudSyncRef = useRef(0);
+
+  // Sync ref when user scrubs slider or resets
+  useEffect(() => {
+    progressRef.current = seedProgress;
+    const timer = window.setTimeout(() => {
+      setAnimState({ key: routeKey, progress: seedProgress });
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [seedProgress, routeKey]);
+
+  useEffect(() => {
+    if (!playing || coordinates.length < 2) return;
+    let rafId = 0;
+    let lastTs = performance.now();
+    const durationMs = speed === 2 ? 9_000 : 18_000;
+
+    const tick = (now: number) => {
+      const dt = now - lastTs;
+      lastTs = now;
+      const next = Math.min(1, progressRef.current + dt / durationMs);
+      progressRef.current = next;
+      setAnimState({ key: routeKey, progress: next });
+
+      if (now - lastHudSyncRef.current >= 220 || next >= 1) {
+        lastHudSyncRef.current = now;
+        onHudTick(next);
+      }
+
+      if (next >= 1) {
+        onArrived();
+        return;
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [playing, speed, coordinates.length, routeKey, onHudTick, onArrived]);
+
+  const activeProgress =
+    animState.key === routeKey ? animState.progress : seedProgress;
+  if (activeProgress <= 0) return null;
+
+  const [lng, lat] = interpolatePoint(coordinates, activeProgress);
+  const bearing = computeRouteBearing(coordinates, activeProgress);
+
+  return (
+    <MapMarker longitude={lng} latitude={lat}>
+      <MarkerContent>
+        <div
+          className="flex h-9 w-9 items-center justify-center rounded-full border-2 shadow-[var(--shadow-elevated)]"
+          style={{
+            backgroundColor: palette.primary,
+            borderColor: palette.markerOutline,
+            color: palette.primaryFg,
+            transform: `rotate(${Math.round(bearing - 90)}deg)`,
+          }}
+        >
+          <Car className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+        </div>
+      </MarkerContent>
+    </MapMarker>
+  );
+}
+
+/* =========================================================================
+ * 1. CampusOffersMap — Hub-Clustered Discovery Map (Zero hover ping-pong!)
+ * ========================================================================= */
+
+interface HubCluster {
+  key: string;
+  lng: number;
+  lat: number;
+  offers: RideOffer[];
+}
+
 export function CampusOffersMap({
   offers,
-  locale,
-  theme = 'light',
+  hoveredOfferId,
   onSelectOffer,
-  onViewDriver,
-  customReviews = [],
-  highlightedOfferId = null,
-  heightClass = 'h-[480px]',
+  theme,
+  locale,
+  t,
+  heightClass = 'h-[420px] lg:h-[600px]',
 }: {
   offers: RideOffer[];
-  locale: Locale;
-  theme?: ThemeMode;
-  mapsApiKey?: string;
+  hoveredOfferId?: number | null;
   onSelectOffer: (offer: RideOffer) => void;
-  onViewDriver?: (author: PublicAuthor) => void;
-  customReviews?: DriverReview[];
-  highlightedOfferId?: number | null;
+  theme: ThemeMode;
+  locale: Locale;
+  t: Translations;
   heightClass?: string;
 }) {
-  const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [cachedRoadCoords, setCachedRoadCoords] = useState<
-    Record<number, [number, number][]>
-  >({});
-  const [routeMeta, setRouteMeta] = useState<
-    Record<number, { distanceKm: number; durationMinutes: number }>
-  >({});
-  const [loadingRouteId, setLoadingRouteId] = useState<number | null>(null);
+  const palette = getMapPalette(theme);
+  const [openHubKey, setOpenHubKey] = useState<string | null>(null);
+  const [previewRouteState, setPreviewRouteState] = useState<{
+    offerId: number;
+    coords: [number, number][];
+  } | null>(null);
 
-  const effectiveSelectedId = highlightedOfferId ?? selectedId;
-
-  const mappableOffers = useMemo(
-    () =>
-      offers.filter(
-        (o) =>
-          typeof o.departureLat === 'number' &&
-          typeof o.departureLng === 'number'
-      ),
-    [offers]
-  );
-
-  const activeOffer = useMemo(
-    () => mappableOffers.find((o) => o.id === effectiveSelectedId) ?? null,
-    [mappableOffers, effectiveSelectedId]
-  );
-
-  // Pre-warm the first 5 visible offers with real OpenStreetMap routes in the background
-  useEffect(() => {
-    let active = true;
-    const warmOffers = mappableOffers.slice(0, 6);
-    const run = async () => {
-      for (const offer of warmOffers) {
-        if (!active) break;
-        if (
-          typeof offer.departureLat !== 'number' ||
-          typeof offer.departureLng !== 'number' ||
-          typeof offer.destinationLat !== 'number' ||
-          typeof offer.destinationLng !== 'number'
-        ) {
-          continue;
-        }
-        const route = await fetchRealRoadRoute({
-          originLabel: offer.departure,
-          destinationLabel: offer.destination,
-          originLat: offer.departureLat,
-          originLng: offer.departureLng,
-          destinationLat: offer.destinationLat,
-          destinationLng: offer.destinationLng,
-        });
-        if (active && route?.coordinates && route.coordinates.length >= 2) {
-          setCachedRoadCoords((prev) =>
-            prev[offer.id] ? prev : { ...prev, [offer.id]: route.coordinates! }
-          );
-          setRouteMeta((prev) =>
-            prev[offer.id]
-              ? prev
-              : {
-                  ...prev,
-                  [offer.id]: {
-                    distanceKm: route.distanceKm,
-                    durationMinutes: route.durationMinutes,
-                  },
-                }
-          );
-        }
+  // Group rides sharing the same pickup hub (~100m bucket) to avoid overlapping pins
+  const hubs = useMemo<HubCluster[]>(() => {
+    const map = new Map<string, HubCluster>();
+    for (const offer of offers) {
+      const coords =
+        offer.departureLat != null && offer.departureLng != null
+          ? { lat: offer.departureLat, lng: offer.departureLng }
+          : findMatchingSpotCoords(offer.departure);
+      if (!coords) continue;
+      const key = `${coords.lat.toFixed(3)}_${coords.lng.toFixed(3)}`;
+      const existing = map.get(key);
+      if (existing) {
+        existing.offers.push(offer);
+      } else {
+        map.set(key, { key, lat: coords.lat, lng: coords.lng, offers: [offer] });
       }
-    };
-    void run();
-    return () => {
-      active = false;
-    };
-  }, [mappableOffers]);
-
-  // Ensure hovered / selected offer fetches its real OpenStreetMap street path immediately
-  useEffect(() => {
-    if (!activeOffer) return;
-    if (cachedRoadCoords[activeOffer.id]?.length >= 2) return;
-
-    const memCached = getCachedRoadRoute({
-      originLabel: activeOffer.departure,
-      destinationLabel: activeOffer.destination,
-      originLat: activeOffer.departureLat,
-      originLng: activeOffer.departureLng,
-      destinationLat: activeOffer.destinationLat,
-      destinationLng: activeOffer.destinationLng,
-    });
-    if (memCached?.coordinates && memCached.coordinates.length >= 2) {
-      queueMicrotask(() => {
-        setCachedRoadCoords((prev) => ({
-          ...prev,
-          [activeOffer.id]: memCached.coordinates!,
-        }));
-        setRouteMeta((prev) => ({
-          ...prev,
-          [activeOffer.id]: {
-            distanceKm: memCached.distanceKm,
-            durationMinutes: memCached.durationMinutes,
-          },
-        }));
-      });
-      return;
     }
+    return Array.from(map.values());
+  }, [offers]);
 
+  // Gently preview polyline for hovered or active-hub offer without moving the camera!
+  const previewTarget = useMemo(() => {
+    if (hoveredOfferId) {
+      return offers.find((o) => o.id === hoveredOfferId) ?? null;
+    }
+    if (openHubKey) {
+      const hub = hubs.find((h) => h.key === openHubKey);
+      return hub?.offers[0] ?? null;
+    }
+    return null;
+  }, [hoveredOfferId, openHubKey, offers, hubs]);
+
+  useEffect(() => {
+    if (!previewTarget) return;
     let cancelled = false;
-    queueMicrotask(() => {
-      if (!cancelled) setLoadingRouteId(activeOffer.id);
-    });
+    const targetId = previewTarget.id;
     void fetchRealRoadRoute({
-      originLabel: activeOffer.departure,
-      destinationLabel: activeOffer.destination,
-      originLat: activeOffer.departureLat,
-      originLng: activeOffer.departureLng,
-      destinationLat: activeOffer.destinationLat,
-      destinationLng: activeOffer.destinationLng,
+      originLabel: previewTarget.departure,
+      destinationLabel: previewTarget.destination,
+      originLat: previewTarget.departureLat,
+      originLng: previewTarget.departureLng,
+      destinationLat: previewTarget.destinationLat,
+      destinationLng: previewTarget.destinationLng,
     }).then((route) => {
       if (cancelled) return;
-      setLoadingRouteId((prev) => (prev === activeOffer.id ? null : prev));
-      if (route?.coordinates && route.coordinates.length >= 2) {
-        setCachedRoadCoords((prev) => ({
-          ...prev,
-          [activeOffer.id]: route.coordinates!,
-        }));
-        setRouteMeta((prev) => ({
-          ...prev,
-          [activeOffer.id]: {
-            distanceKm: route.distanceKm,
-            durationMinutes: route.durationMinutes,
-          },
-        }));
-      }
+      const coords =
+        route?.coordinates && route.coordinates.length >= 2
+          ? route.coordinates
+          : decodeEncodedPolylineToLngLat(route?.encodedPolyline);
+      setPreviewRouteState({ offerId: targetId, coords });
     });
-
     return () => {
       cancelled = true;
     };
-  }, [activeOffer, cachedRoadCoords]);
+  }, [previewTarget]);
 
-  // ONLY render real OpenStreetMap street paths (never a straight line across buildings!)
-  const previewRouteCoords = useMemo<[number, number][]>(() => {
-    if (!activeOffer) return [];
-    return cachedRoadCoords[activeOffer.id] ?? [];
-  }, [activeOffer, cachedRoadCoords]);
+  const loadingPreview = Boolean(
+    previewTarget && previewRouteState?.offerId !== previewTarget.id
+  );
+  const previewRoute =
+    previewTarget &&
+    previewRouteState?.offerId === previewTarget.id &&
+    previewRouteState.coords.length >= 2
+      ? previewRouteState.coords
+      : null;
 
-  const activeMeta = activeOffer ? routeMeta[activeOffer.id] ?? null : null;
-
-  const allPinCoords = useMemo<[number, number][]>(() => {
-    if (previewRouteCoords.length >= 2) {
-      return previewRouteCoords;
-    }
-    return mappableOffers.map((o) => [o.departureLng!, o.departureLat!]);
-  }, [mappableOffers, previewRouteCoords]);
+  const allHubCoords = useMemo<[number, number][]>(
+    () => hubs.map((h) => [h.lng, h.lat]),
+    [hubs]
+  );
+  const boundsId = useMemo(
+    () => `hubs-${hubs.map((h) => h.key).join('|')}`,
+    [hubs]
+  );
 
   return (
     <MapErrorBoundary
-      heightClass={heightClass}
-      fallbackLabel={
-        locale === 'fr'
-          ? 'La carte interactive nécessite WebGL2 dans votre navigateur.'
-          : 'Interactive map requires WebGL2 support in your browser.'
-      }
+      title={t.planner.mapFallbackTitle}
+      body={t.planner.mapFallbackBody}
+      reloadLabel={t.planner.reloadMap}
     >
-      <div className="rounded-2xl border border-border overflow-hidden bg-surface shadow-xs">
-        <div className={`relative w-full ${heightClass}`}>
-          <MapcnMap
-            theme={theme}
-            center={MONTREAL_CENTER_LNG_LAT}
-            zoom={10.8}
-          >
-            <MapControls position="bottom-right" showZoom showCompass showLocate />
-            {allPinCoords.length > 0 && (
-              <FitBoundsToCoords coordinates={allPinCoords} padding={48} />
-            )}
+      <div
+        className={cn(
+          'relative w-full overflow-hidden rounded-[var(--radius-container)] border border-border bg-surface',
+          heightClass
+        )}
+      >
+        <MapcnMap
+          center={DEFAULT_CENTER}
+          zoom={10.5}
+          theme={theme}
+          className="h-full w-full"
+        >
+          <MapAutoResize />
+          <FitBoundsOnce coords={allHubCoords} boundsId={boundsId} />
+          <MapControls position="bottom-right" showZoom showCompass />
 
-            {/* Real OpenStreetMap road preview on hover or pin click */}
-            {previewRouteCoords.length >= 2 && activeOffer && (
+          {loadingPreview && (
+            <div className="pointer-events-none absolute right-3 top-3 z-10 inline-flex items-center gap-1.5 rounded-full border border-border bg-surface/95 px-2.5 py-1 text-[11px] font-medium text-ink-soft shadow-sm">
+              <Spinner className="size-3 text-brand" />
+            </div>
+          )}
+
+          {previewRoute && previewRoute.length >= 2 && (
+            <>
               <MapRoute
-                id={`offer-osm-preview-${activeOffer.id}`}
-                coordinates={previewRouteCoords}
-                color={theme === 'dark' ? '#FF7A2F' : '#C2410C'}
-                width={4.5}
-                opacity={0.94}
+                id="offers-hover-preview-casing"
+                coordinates={previewRoute}
+                color={palette.markerOutline}
+                width={8}
+                opacity={0.9}
                 interactive={false}
+              />
+              <MapRoute
+                id="offers-hover-preview"
+                coordinates={previewRoute}
+                color={palette.primary}
+                width={4.5}
+                opacity={1}
+                interactive={false}
+              />
+            </>
+          )}
+
+          {hubs.map((hub) => {
+            const isHighlighted =
+              openHubKey === hub.key ||
+              (hoveredOfferId != null &&
+                hub.offers.some((o) => o.id === hoveredOfferId));
+            const count = hub.offers.length;
+
+            return (
+              <MapMarker
+                key={hub.key}
+                longitude={hub.lng}
+                latitude={hub.lat}
+                onClick={() =>
+                  setOpenHubKey((prev) => (prev === hub.key ? null : hub.key))
+                }
               >
-                <RouteMarker at="end">
-                  <MarkerContent>
-                    <div className="flex size-6 items-center justify-center rounded-full border-2 border-white bg-[#1A1D21] text-[11px] font-bold text-white shadow-md">
-                      B
-                    </div>
-                  </MarkerContent>
-                  <MarkerTooltip>{activeOffer.destination}</MarkerTooltip>
-                </RouteMarker>
-              </MapRoute>
-            )}
+                <MarkerContent>
+                  <button
+                    type="button"
+                    aria-label={t.planner.hubClusterLabel(count)}
+                    className={cn(
+                      'flex min-h-[36px] min-w-[36px] items-center justify-center gap-1 rounded-full border-2 px-2.5 font-mono text-xs font-semibold shadow-[var(--shadow-elevated)] transition-[transform,background-color,color,box-shadow] duration-150 hover:scale-105 active:scale-95',
+                      isHighlighted && 'scale-110'
+                    )}
+                    style={{
+                      backgroundColor: isHighlighted
+                        ? palette.primary
+                        : palette.markerNeutralBg,
+                      color: isHighlighted
+                        ? palette.primaryFg
+                        : palette.markerNeutralFg,
+                      borderColor: palette.markerOutline,
+                    }}
+                  >
+                    <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{count}</span>
+                  </button>
+                </MarkerContent>
 
-            {mappableOffers.map((offer) => {
-              const isHighlighted = effectiveSelectedId === offer.id;
-              const stats = getQuickDriverRating(offer.author, customReviews);
-              return (
-                <MapMarker
-                  key={offer.id}
-                  longitude={offer.departureLng!}
-                  latitude={offer.departureLat!}
-                  onClick={() => setSelectedId(offer.id)}
-                >
-                  <MarkerContent>
-                    <div
-                      className={cn(
-                        'flex items-center gap-1 rounded-full border-2 border-white px-2.5 py-1 text-[11px] font-bold text-white shadow-md transition-transform',
-                        isHighlighted
-                          ? 'bg-[#EA580C] scale-110 ring-2 ring-[#C2410C]/40'
-                          : 'bg-[#C2410C] hover:scale-105'
-                      )}
-                    >
-                      <Car className="size-3 shrink-0" />
-                      <span>{offer.seats}</span>
-                    </div>
-                  </MarkerContent>
-
-                  <MarkerTooltip>
-                    <span className="font-semibold">{offer.departure}</span> →{' '}
-                    {offer.destination}
-                  </MarkerTooltip>
-
+                {openHubKey === hub.key && (
                   <MarkerPopup
                     closeButton
-                    className="w-[262px] bg-surface border-border text-ink"
+                    className="w-72 rounded-[var(--radius-container)] border border-border bg-surface p-4 text-ink shadow-[var(--shadow-elevated)]"
                   >
-                    <div className="space-y-1.5 pr-4">
-                      <p className="text-[11px] font-mono tabular-nums text-brand font-semibold">
-                        {formatRideDate(offer.departureTime, locale)} ·{' '}
-                        {formatRideTime24(offer.departureTime, locale)}
-                      </p>
-                      <p className="font-display text-sm font-semibold text-ink leading-snug">
-                        {offer.departure}
-                      </p>
-                      <p className="text-xs text-ink-soft">
-                        → {offer.destination}
-                      </p>
-                      <div className="flex items-center justify-between gap-2 pt-0.5">
-                        {onViewDriver ? (
-                          <button
-                            type="button"
-                            onClick={() => onViewDriver(offer.author)}
-                            className="text-xs font-semibold text-ink hover:text-brand hover:underline inline-flex items-center gap-1 truncate"
-                          >
-                            <span>{offer.author.firstName}</span>
-                            <span className="inline-flex items-center gap-0.5 text-highlight font-mono">
-                              <Star className="w-3 h-3 fill-highlight text-highlight" />
-                              {stats.rating.toFixed(1)}
+                    <p className="text-xs font-semibold uppercase tracking-[0.05em] text-ink-soft">
+                      {t.planner.hubClusterLabel(count)}
+                    </p>
+                    <ul className="mt-2 max-h-56 space-y-2 overflow-y-auto">
+                      {hub.offers.map((offer) => (
+                        <li
+                          key={offer.id}
+                          className="rounded-[var(--radius-control)] border border-border bg-bg p-3 transition-colors duration-150 hover:border-brand/40"
+                        >
+                          <p className="truncate text-sm font-semibold text-ink">
+                            → {offer.destination}
+                          </p>
+                          <div className="mt-1 flex items-center justify-between text-xs text-ink-soft">
+                            <span className="truncate font-mono tabular-nums">
+                              {offer.author.firstName} ·{' '}
+                              {formatRideTime24(offer.departureTime, locale)}
                             </span>
-                          </button>
-                        ) : (
-                          <span className="text-xs text-ink-soft">
-                            {offer.author.firstName} · ★ {stats.rating.toFixed(1)}
-                          </span>
-                        )}
-                        <span className="text-[11px] text-ink-soft truncate">
-                          {offer.author.schoolName}
-                        </span>
-                      </div>
-                      {offer.vehicleModel && (
-                        <p className="text-[11px] text-ink font-medium flex items-center gap-1">
-                          <Car className="size-3 text-brand shrink-0" />
-                          <span>{offer.vehicleModel}</span>
-                        </p>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => onSelectOffer(offer)}
-                        className="mt-2 w-full min-h-[38px] px-3 py-1.5 text-xs font-semibold text-brand-fg bg-brand hover:bg-brand-hover rounded-lg transition-colors"
-                      >
-                        {locale === 'fr'
-                          ? 'Voir le trajet & contacter →'
-                          : 'View ride & contact →'}
-                      </button>
-                    </div>
+                            <span className="inline-flex shrink-0 items-center gap-1">
+                              <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                              {t.offers.seatsLabel(offer.seats)}
+                            </span>
+                          </div>
+                          <Button
+                            variant="outline"
+                            size="compact"
+                            className="mt-2 w-full"
+                            onClick={() => onSelectOffer(offer)}
+                          >
+                            {t.offers.viewDetails}
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
                   </MarkerPopup>
-                </MapMarker>
-              );
-            })}
-          </MapcnMap>
-
-          {/* Subtle Top-Left Route Status Badge */}
-          {activeOffer && (
-            <div className="absolute top-3 left-3 z-10 max-w-[270px] rounded-xl border border-border bg-surface/95 px-3 py-2 shadow-md backdrop-blur-sm text-xs">
-              <div className="flex items-center gap-2">
-                {loadingRouteId === activeOffer.id ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 text-brand animate-spin shrink-0" />
-                    <span className="text-ink font-medium">
-                      {locale === 'fr'
-                        ? 'Tracé routier OpenStreetMap…'
-                        : 'Loading OpenStreetMap road route…'}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <Navigation className="w-3.5 h-3.5 text-brand shrink-0" />
-                    <span className="font-semibold text-ink truncate">
-                      {activeOffer.departure}
-                    </span>
-                  </>
                 )}
-              </div>
-              {activeMeta && (
-                <p className="mt-0.5 text-[11px] text-ink-soft font-mono tabular-nums">
-                  {activeMeta.durationMinutes} min · {activeMeta.distanceKm} km (OSM)
-                </p>
-              )}
-            </div>
-          )}
-        </div>
+              </MapMarker>
+            );
+          })}
+        </MapcnMap>
       </div>
     </MapErrorBoundary>
   );
 }
 
-/**
- * Interactive Ride Detail Map built with mapcn (MapLibre GL + MapRoute + RouteProgress + Live Tracking)
- * Always displays the real OpenStreetMap street path (never straight lines) with interactive
- * real-time live trip tracking playback.
- */
-export function RideDetailMap({
-  offer,
-  locale,
-  theme = 'light',
-  heightClass = 'h-[420px]',
-  encodedPolyline = null,
-  routeCoordinates = null,
-  routeDistanceKm = null,
-  routeDurationMin = null,
-  routeLoading = false,
-}: {
-  offer: RideOffer;
-  locale: Locale;
-  theme?: ThemeMode;
-  heightClass?: string;
-  mapsApiKey?: string;
-  encodedPolyline?: string | null;
-  routeCoordinates?: [number, number][] | null;
-  routeDistanceKm?: number | null;
-  routeDurationMin?: number | null;
-  routeLoading?: boolean;
-}) {
-  const [liveTracking, setLiveTracking] = useState(false);
-  const [speedMultiplier, setSpeedMultiplier] = useState<1 | 2>(1);
-  const [progress, setProgress] = useState(0);
+/* =========================================================================
+ * 2. RouteStudioMap — Shared Route & Smooth rAF Live-Tracking Map
+ *    Used by both OfferDetail and TripPlannerView!
+ * ========================================================================= */
 
-  const hasDep =
-    typeof offer.departureLat === 'number' &&
-    typeof offer.departureLng === 'number';
-  const hasDest =
-    typeof offer.destinationLat === 'number' &&
-    typeof offer.destinationLng === 'number';
-
-  // ONLY render genuine road geometry (never draw a 2-point straight line across buildings)
-  const polylineCoords = useMemo<[number, number][]>(() => {
-    if (routeCoordinates && routeCoordinates.length >= 2) {
-      return routeCoordinates;
-    }
-    if (encodedPolyline) {
-      return decodeEncodedPolylineToLngLat(encodedPolyline);
-    }
-    return [];
-  }, [routeCoordinates, encodedPolyline]);
-
-  // Smooth real-time tracking playback along the actual OpenStreetMap road geometry
-  useEffect(() => {
-    if (!liveTracking || polylineCoords.length < 2) return;
-    const stepDelta = speedMultiplier === 2 ? 0.022 : 0.011;
-    const interval = window.setInterval(() => {
-      setProgress((prev) => {
-        if (prev >= 1) return 0.04;
-        return Math.min(1, Number((prev + stepDelta).toFixed(3)));
-      });
-    }, 180);
-    return () => window.clearInterval(interval);
-  }, [liveTracking, polylineCoords.length, speedMultiplier]);
-
-  const fallbackKm =
-    hasDep && hasDest
-      ? Math.round(
-          computeHaversineKm(
-            { lat: offer.departureLat!, lng: offer.departureLng! },
-            { lat: offer.destinationLat!, lng: offer.destinationLng! }
-          ) *
-            1.24 *
-            10
-        ) / 10
-      : 12;
-
-  const totalKm = routeDistanceKm ?? fallbackKm;
-  const totalMin = routeDurationMin ?? estimateDrivingMinutes(totalKm);
-  const telemetry = computeLiveTrackingMetrics({
-    progress,
-    totalDistanceKm: totalKm,
-    totalDurationMinutes: totalMin,
-  });
-
-  const phaseLabel =
-    locale === 'fr'
-      ? telemetry.phase === 'pickup'
-        ? 'Départ du point de rencontre'
-        : telemetry.phase === 'arrived'
-          ? 'Arrivé au campus'
-          : telemetry.phase === 'arriving'
-            ? 'Arrivée imminente au campus'
-            : 'En route sur le corridor'
-      : telemetry.phase === 'pickup'
-        ? 'Departing pickup hub'
-        : telemetry.phase === 'arrived'
-          ? 'Arrived at campus'
-          : telemetry.phase === 'arriving'
-            ? 'Approaching campus drop-off'
-            : 'En route along corridor';
-
-  const initialCenter: [number, number] = hasDep
-    ? [offer.departureLng!, offer.departureLat!]
-    : hasDest
-      ? [offer.destinationLng!, offer.destinationLat!]
-      : MONTREAL_CENTER_LNG_LAT;
-
-  const fitTarget = useMemo<[number, number][]>(() => {
-    if (polylineCoords.length >= 2) return polylineCoords;
-    const pts: [number, number][] = [];
-    if (hasDep) pts.push([offer.departureLng!, offer.departureLat!]);
-    if (hasDest) pts.push([offer.destinationLng!, offer.destinationLat!]);
-    return pts;
-  }, [
-    polylineCoords,
-    hasDep,
-    hasDest,
-    offer.departureLng,
-    offer.departureLat,
-    offer.destinationLng,
-    offer.destinationLat,
-  ]);
-
-  const primaryHex = theme === 'dark' ? '#FF7A2F' : '#C2410C';
-
-  return (
-    <MapErrorBoundary
-      heightClass={heightClass}
-      fallbackLabel={
-        locale === 'fr'
-          ? 'Carte du trajet indisponible sur cet appareil.'
-          : 'Route map unavailable on this device.'
-      }
-    >
-      <div className="rounded-2xl border border-border overflow-hidden bg-surface">
-        <div className={`relative w-full ${heightClass}`}>
-          <MapcnMap
-            theme={theme}
-            center={initialCenter}
-            zoom={11.5}
-            loading={routeLoading && polylineCoords.length === 0}
-          >
-            <MapControls position="bottom-right" showZoom showCompass showFullscreen />
-            {fitTarget.length > 0 && (
-              <FitBoundsToCoords coordinates={fitTarget} padding={52} />
-            )}
-
-            {polylineCoords.length >= 2 ? (
-              <MapRoute
-                id={`ride-detail-${offer.id}`}
-                coordinates={polylineCoords}
-                active={true}
-                progress={progress}
-                activeColor="#8E97A2"
-                activeWidth={4.5}
-                activeOpacity={0.5}
-                activeDashArray={[1.5, 1.5]}
-              >
-                <RouteProgress color={primaryHex} width={5.5} opacity={1} />
-
-                <RouteMarker at="start">
-                  <MarkerContent>
-                    <div className="flex size-7 items-center justify-center rounded-full border-2 border-white bg-[#C2410C] text-[11px] font-bold text-white shadow-md">
-                      A
-                    </div>
-                  </MarkerContent>
-                  <MarkerTooltip>{offer.departure}</MarkerTooltip>
-                </RouteMarker>
-
-                <RouteMarker at="progress">
-                  <MarkerContent>
-                    <div
-                      className={cn(
-                        'grid size-8 place-items-center rounded-full bg-[#1A1D21] shadow-lg ring-2 ring-white',
-                        liveTracking && 'ring-[#FF7A2F]'
-                      )}
-                    >
-                      <Car className="size-4 text-white" />
-                    </div>
-                    <MarkerLabel
-                      position="top"
-                      className="bg-surface/95 border border-border text-ink rounded-md px-2 py-0.5 tabular-nums shadow-sm font-semibold"
-                    >
-                      {liveTracking
-                        ? `${telemetry.remainingMinutes} min`
-                        : `${telemetry.progressPercent}%`}
-                    </MarkerLabel>
-                  </MarkerContent>
-                </RouteMarker>
-
-                <RouteMarker at="end">
-                  <MarkerContent>
-                    <div className="flex size-7 items-center justify-center rounded-full border-2 border-white bg-[#1A1D21] text-[11px] font-bold text-white shadow-md">
-                      B
-                    </div>
-                  </MarkerContent>
-                  <MarkerTooltip>{offer.destination}</MarkerTooltip>
-                </RouteMarker>
-              </MapRoute>
-            ) : (
-              <>
-                {hasDep && (
-                  <MapMarker
-                    longitude={offer.departureLng!}
-                    latitude={offer.departureLat!}
-                  >
-                    <MarkerContent>
-                      <div className="flex size-7 items-center justify-center rounded-full border-2 border-white bg-[#C2410C] text-[11px] font-bold text-white shadow-md">
-                        A
-                      </div>
-                    </MarkerContent>
-                    <MarkerTooltip>{offer.departure}</MarkerTooltip>
-                  </MapMarker>
-                )}
-                {hasDest && (
-                  <MapMarker
-                    longitude={offer.destinationLng!}
-                    latitude={offer.destinationLat!}
-                  >
-                    <MarkerContent>
-                      <div className="flex size-7 items-center justify-center rounded-full border-2 border-white bg-[#1A1D21] text-[11px] font-bold text-white shadow-md">
-                        B
-                      </div>
-                    </MarkerContent>
-                    <MarkerTooltip>{offer.destination}</MarkerTooltip>
-                  </MapMarker>
-                )}
-              </>
-            )}
-          </MapcnMap>
-
-          {/* Top-Left Live Tracking Status Badge */}
-          <div className="absolute top-3 left-3 z-10 rounded-xl border border-border bg-surface/95 px-3.5 py-2.5 shadow-md backdrop-blur-sm">
-            <div className="flex items-center gap-2 text-xs">
-              <Radio
-                className={cn(
-                  'w-3.5 h-3.5 shrink-0',
-                  liveTracking ? 'text-success animate-pulse' : 'text-brand'
-                )}
-              />
-              <span className="font-semibold text-ink">{phaseLabel}</span>
-            </div>
-            <p className="text-[11px] text-ink-soft font-mono tabular-nums mt-0.5">
-              {locale === 'fr' ? 'Restant :' : 'Remaining:'}{' '}
-              <strong className="text-ink">
-                {telemetry.remainingKm} km · {telemetry.remainingMinutes} min
-              </strong>
-            </p>
-          </div>
-        </div>
-
-        {/* Real-Time Tracking Controls Bar */}
-        <div className="px-4 sm:px-5 py-3.5 bg-bg border-t border-border space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  if (progress >= 0.99) setProgress(0);
-                  setLiveTracking((v) => !v);
-                }}
-                disabled={polylineCoords.length < 2}
-                className={cn(
-                  'min-h-[40px] px-4 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-2 transition-colors disabled:opacity-50',
-                  liveTracking
-                    ? 'bg-success text-white hover:opacity-95'
-                    : 'bg-brand hover:bg-brand-hover text-brand-fg'
-                )}
-              >
-                {liveTracking ? (
-                  <>
-                    <Pause className="w-3.5 h-3.5" />
-                    <span>
-                      {locale === 'fr'
-                        ? 'Suivi en direct (Pause)'
-                        : 'Live tracking (Pause)'}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <Play className="w-3.5 h-3.5" />
-                    <span>
-                      {locale === 'fr'
-                        ? 'Suivre le trajet en temps réel'
-                        : 'Track trip in real time'}
-                    </span>
-                  </>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setSpeedMultiplier((s) => (s === 1 ? 2 : 1))}
-                aria-label={locale === 'fr' ? 'Vitesse de simulation' : 'Tracking speed'}
-                className="min-h-[40px] px-2.5 py-1.5 rounded-xl border border-border bg-surface hover:border-brand text-xs font-mono font-semibold text-ink transition-colors"
-              >
-                {speedMultiplier}×
-              </button>
-
-              {progress > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLiveTracking(false);
-                    setProgress(0);
-                  }}
-                  aria-label={locale === 'fr' ? 'Réinitialiser le suivi' : 'Reset tracking'}
-                  className="min-h-[40px] min-w-[40px] rounded-xl border border-border bg-surface hover:border-brand text-ink-soft hover:text-ink flex items-center justify-center transition-colors"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-
-            <span className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold text-ink tabular-nums">
-              <Clock className="w-3.5 h-3.5 text-brand" />
-              <span>
-                {totalKm} km · {totalMin} min
-              </span>
-            </span>
-          </div>
-
-          {polylineCoords.length >= 2 && (
-            <div className="flex items-center gap-3">
-              <span className="text-[11px] font-semibold text-brand">A</span>
-              <Slider
-                value={[progress]}
-                onValueChange={(vals) => {
-                  const next = Array.isArray(vals) ? vals[0] : Number(vals);
-                  if (Number.isFinite(next)) {
-                    setLiveTracking(false);
-                    setProgress(next);
-                  }
-                }}
-                min={0}
-                max={1}
-                step={0.01}
-                aria-label={
-                  locale === 'fr'
-                    ? 'Position en temps réel sur l’itinéraire'
-                    : 'Live vehicle position along route'
-                }
-              />
-              <span className="text-[11px] font-semibold text-highlight">B</span>
-              <span className="text-[11px] font-mono tabular-nums text-ink-soft w-9 text-right">
-                {telemetry.progressPercent}%
-              </span>
-            </div>
-          )}
-        </div>
-      </div>
-    </MapErrorBoundary>
-  );
-}
-
-/**
- * Full Interactive Trip Planner Map built with mapcn:
- * - Real MapLibre GL + OpenStreetMap road routing (never straight lines)
- * - Multi-route selector (OSRM alternatives with active highlight)
- * - Real-time live tracking Play/Pause + RouteProgress + Car RouteMarker + Slider
- * - Clickable matching student ride markers with driver ratings & dedicated ride link
- */
-export function TripPlannerMap({
+export function RouteStudioMap({
   route,
-  matchingOffers,
-  locale,
-  theme = 'light',
-  loading = false,
-  heightClass = 'h-[480px] lg:h-[580px]',
-  customReviews = [],
-  onSelectOffer,
-  onViewDriver,
+  selectedRouteIndex = 0,
+  onSelectRouteIndex,
+  theme,
+  t,
+  heightClass = 'h-[360px] sm:h-[440px]',
+  showLiveControls = true,
 }: {
   route: PlannedRouteSummary | null;
-  matchingOffers: RideOffer[];
-  locale: Locale;
-  theme?: ThemeMode;
-  mapsApiKey?: string;
-  loading?: boolean;
+  selectedRouteIndex?: number;
+  onSelectRouteIndex?: (index: number) => void;
+  theme: ThemeMode;
+  t: Translations;
   heightClass?: string;
-  customReviews?: DriverReview[];
-  onSelectOffer: (offer: RideOffer) => void;
-  onViewDriver?: (author: PublicAuthor) => void;
+  showLiveControls?: boolean;
 }) {
-  const [selectedRouteIndex, setSelectedRouteIndex] = useState(0);
-  const [progress, setProgress] = useState(0);
-  const [liveTracking, setLiveTracking] = useState(false);
-  const [speedMultiplier, setSpeedMultiplier] = useState<1 | 2>(1);
+  const palette = getMapPalette(theme);
+  const [speed, setSpeed] = useState<1 | 2>(1);
+  const [playback, setPlayback] = useState<{
+    key: string;
+    playing: boolean;
+    seedProgress: number;
+    hudProgress: number;
+  }>({ key: '', playing: false, seedProgress: 0, hudProgress: 0 });
 
   const routeOptions = useMemo<RouteOption[]>(() => {
     if (!route) return [];
     if (route.alternatives && route.alternatives.length > 0) {
-      return route.alternatives.filter((a) => a.coordinates.length >= 2);
+      return route.alternatives;
     }
-    if (route.coordinates && route.coordinates.length >= 2) {
+    const coords =
+      route.coordinates && route.coordinates.length >= 2
+        ? route.coordinates
+        : decodeEncodedPolylineToLngLat(route.encodedPolyline);
+    if (coords.length >= 2) {
       return [
         {
-          coordinates: route.coordinates,
+          coordinates: coords,
           distanceKm: route.distanceKm,
           durationMinutes: route.durationMinutes,
         },
       ];
     }
-    if (route.encodedPolyline) {
-      const decoded = decodeEncodedPolylineToLngLat(route.encodedPolyline);
-      if (decoded.length >= 2) {
-        return [
-          {
-            coordinates: decoded,
-            distanceKm: route.distanceKm,
-            durationMinutes: route.durationMinutes,
-          },
-        ];
-      }
-    }
-    return [];
+    return [
+      {
+        coordinates: [
+          [route.origin.lng, route.origin.lat],
+          [route.destination.lng, route.destination.lat],
+        ],
+        distanceKm: route.distanceKm,
+        durationMinutes: route.durationMinutes,
+      },
+    ];
   }, [route]);
 
-  const safeSelectedIdx =
-    selectedRouteIndex < routeOptions.length ? selectedRouteIndex : 0;
-  const activeOption = routeOptions[safeSelectedIdx] ?? null;
+  const safeIndex = Math.min(
+    Math.max(0, selectedRouteIndex),
+    Math.max(0, routeOptions.length - 1)
+  );
+  const activeOption = routeOptions[safeIndex] ?? null;
+  const activeCoords = useMemo<[number, number][]>(
+    () => activeOption?.coordinates ?? [],
+    [activeOption]
+  );
 
-  // Smooth real-time vehicle tracking along the selected OpenStreetMap road route
-  useEffect(() => {
-    if (!liveTracking || !activeOption) return;
-    const stepDelta = speedMultiplier === 2 ? 0.022 : 0.011;
-    const interval = window.setInterval(() => {
-      setProgress((prev) => {
-        if (prev >= 1) return 0.03;
-        return Math.min(1, Number((prev + stepDelta).toFixed(3)));
-      });
-    }, 180);
-    return () => window.clearInterval(interval);
-  }, [liveTracking, activeOption, speedMultiplier]);
+  // Derived playback resets cleanly whenever route or selected alternative changes (zero effect!)
+  const routeKey = route
+    ? `${route.origin.lat.toFixed(4)}_${route.origin.lng.toFixed(4)}_${route.destination.lat.toFixed(4)}_${route.destination.lng.toFixed(4)}_${safeIndex}`
+    : 'none';
+  const playing = playback.key === routeKey ? playback.playing : false;
+  const seedProgress = playback.key === routeKey ? playback.seedProgress : 0;
+  const progress = playback.key === routeKey ? playback.hudProgress : 0;
+
+  const handleHudTick = useCallback(
+    (nextProgress: number) => {
+      setPlayback((prev) =>
+        prev.key === routeKey ? { ...prev, hudProgress: nextProgress } : prev
+      );
+    },
+    [routeKey]
+  );
+
+  const handleArrived = useCallback(() => {
+    setPlayback({
+      key: routeKey,
+      playing: false,
+      seedProgress: 1,
+      hudProgress: 1,
+    });
+  }, [routeKey]);
+
+  const metrics = useMemo(() => {
+    if (!activeOption) return null;
+    return computeLiveTrackingMetrics(
+      activeOption.durationMinutes,
+      activeOption.distanceKm,
+      progress
+    );
+  }, [activeOption, progress]);
+
+  const handleTogglePlay = useCallback(() => {
+    setPlayback((prev) => {
+      const curPlaying = prev.key === routeKey ? prev.playing : false;
+      const curProgress = prev.key === routeKey ? prev.hudProgress : 0;
+      if (curProgress >= 0.99) {
+        return {
+          key: routeKey,
+          playing: true,
+          seedProgress: 0.001,
+          hudProgress: 0.001,
+        };
+      }
+      const nextSeed = curProgress <= 0 ? 0.001 : curProgress;
+      return {
+        key: routeKey,
+        playing: !curPlaying,
+        seedProgress: nextSeed,
+        hudProgress: nextSeed,
+      };
+    });
+  }, [routeKey]);
 
   const fitCoords = useMemo<[number, number][]>(() => {
-    if (activeOption && activeOption.coordinates.length >= 2) {
-      return activeOption.coordinates;
-    }
+    if (activeCoords.length >= 2) return activeCoords;
     if (route) {
       return [
         [route.origin.lng, route.origin.lat],
         [route.destination.lng, route.destination.lat],
       ];
     }
-    return [MONTREAL_CENTER_LNG_LAT];
-  }, [activeOption, route]);
+    return [];
+  }, [activeCoords, route]);
 
-  const mappableOffers = useMemo(
-    () =>
-      matchingOffers.filter(
-        (o) =>
-          typeof o.departureLat === 'number' &&
-          typeof o.departureLng === 'number'
-      ),
-    [matchingOffers]
-  );
-
-  const liveMetrics = activeOption
-    ? computeLiveTrackingMetrics({
-        progress,
-        totalDistanceKm: activeOption.distanceKm,
-        totalDurationMinutes: activeOption.durationMinutes,
-      })
+  const originCoord: [number, number] | null = route
+    ? [route.origin.lng, route.origin.lat]
     : null;
-
-  const primaryHex = theme === 'dark' ? '#FF7A2F' : '#C2410C';
+  const destCoord: [number, number] | null = route
+    ? [route.destination.lng, route.destination.lat]
+    : null;
 
   return (
     <MapErrorBoundary
-      heightClass={heightClass}
-      fallbackLabel={
-        locale === 'fr'
-          ? 'La carte interactive nécessite WebGL2 dans votre navigateur.'
-          : 'Interactive map requires WebGL2 support in your browser.'
-      }
+      title={t.planner.mapFallbackTitle}
+      body={t.planner.mapFallbackBody}
+      reloadLabel={t.planner.reloadMap}
     >
-      <div className="rounded-3xl border border-border overflow-hidden bg-surface shadow-xs">
-        <div className={`relative w-full ${heightClass}`}>
+      <div className="overflow-hidden rounded-[var(--radius-container)] border border-border bg-surface">
+        <div className={cn('relative w-full', heightClass)}>
           <MapcnMap
-            theme={theme}
-            center={MONTREAL_CENTER_LNG_LAT}
+            center={originCoord ?? DEFAULT_CENTER}
             zoom={11}
-            loading={loading}
+            theme={theme}
+            className="h-full w-full"
           >
-            <MapControls
-              position="bottom-right"
-              showZoom
-              showCompass
-              showLocate
-              showFullscreen
+            <MapAutoResize />
+            <FitBoundsOnce
+              coords={fitCoords}
+              boundsId={`${routeKey}_${route?.source ?? 'none'}_${activeCoords.length}`}
             />
+            <MapControls position="bottom-right" showZoom showCompass />
 
-            {fitCoords.length >= 2 && (
-              <FitBoundsToCoords coordinates={fitCoords} padding={56} />
+            {/* Unselected alternatives rendered first with subtle casing */}
+            {routeOptions.map((opt, idx) => {
+              if (idx === safeIndex || opt.coordinates.length < 2) return null;
+              return (
+                <React.Fragment key={`alt-${idx}`}>
+                  <MapRoute
+                    id={`route-alt-${idx}-casing`}
+                    coordinates={opt.coordinates}
+                    color={palette.markerOutline}
+                    width={6.5}
+                    opacity={0.75}
+                    interactive={false}
+                  />
+                  <MapRoute
+                    id={`route-alt-${idx}`}
+                    coordinates={opt.coordinates}
+                    color={palette.routeAlt}
+                    width={3.5}
+                    opacity={0.8}
+                    interactive={Boolean(onSelectRouteIndex)}
+                    onClick={
+                      onSelectRouteIndex
+                        ? () => onSelectRouteIndex(idx)
+                        : undefined
+                    }
+                  />
+                </React.Fragment>
+              );
+            })}
+
+            {/* Selected active route — Waze/Uber double-cased crisp blue line */}
+            {activeCoords.length >= 2 && (
+              <>
+                <MapRoute
+                  id="route-active-casing"
+                  coordinates={activeCoords}
+                  color={palette.markerOutline}
+                  width={9}
+                  opacity={0.95}
+                  interactive={false}
+                />
+                <MapRoute
+                  id="route-active"
+                  coordinates={activeCoords}
+                  color={palette.primary}
+                  width={5}
+                  opacity={1}
+                  interactive={false}
+                />
+              </>
             )}
 
-            {/* Real OpenStreetMap Alternative & Active Driving Routes */}
-            {routeOptions.map((opt, idx) => {
-              const isActive = idx === safeSelectedIdx;
-              return (
-                <MapRoute
-                  key={`planner-route-${idx}-${opt.distanceKm}`}
-                  id={`planner-route-${idx}`}
-                  coordinates={opt.coordinates}
-                  active={isActive}
-                  progress={isActive ? progress : undefined}
-                  color="#94a3b8"
-                  width={4.5}
-                  opacity={0.45}
-                  activeColor="#8E97A2"
-                  activeWidth={5}
-                  activeOpacity={0.6}
-                  activeDashArray={[1.5, 1.5]}
-                  onClick={() => setSelectedRouteIndex(idx)}
-                >
-                  {isActive && (
-                    <>
-                      <RouteProgress color={primaryHex} width={5.5} opacity={1} />
-
-                      <RouteMarker at="start">
-                        <MarkerContent>
-                          <div className="flex size-7 items-center justify-center rounded-full border-2 border-white bg-[#C2410C] text-[11px] font-bold text-white shadow-md">
-                            A
-                          </div>
-                        </MarkerContent>
-                        <MarkerTooltip>
-                          {route?.originLabel || 'Départ'}
-                        </MarkerTooltip>
-                      </RouteMarker>
-
-                      <RouteMarker at="progress">
-                        <MarkerContent>
-                          <div
-                            className={cn(
-                              'grid size-8 place-items-center rounded-full bg-[#1A1D21] shadow-md ring-2 ring-white',
-                              liveTracking && 'ring-[#FF7A2F]'
-                            )}
-                          >
-                            <Car className="size-4 text-white" />
-                          </div>
-                          <MarkerLabel
-                            position="top"
-                            className="bg-surface/95 border border-border text-ink rounded-md px-1.5 py-0.5 tabular-nums shadow-sm font-semibold"
-                          >
-                            {liveTracking && liveMetrics
-                              ? `${liveMetrics.remainingMinutes} min`
-                              : `${Math.round(progress * 100)}%`}
-                          </MarkerLabel>
-                        </MarkerContent>
-                      </RouteMarker>
-
-                      <RouteMarker at="end">
-                        <MarkerContent>
-                          <div className="flex size-7 items-center justify-center rounded-full border-2 border-white bg-[#1A1D21] text-[11px] font-bold text-white shadow-md">
-                            B
-                          </div>
-                        </MarkerContent>
-                        <MarkerTooltip>
-                          {route?.destinationLabel || 'Campus'}
-                        </MarkerTooltip>
-                      </RouteMarker>
-                    </>
-                  )}
-                </MapRoute>
-              );
-            })}
-
-            {/* Matching Student Ride Markers */}
-            {mappableOffers.map((offer) => {
-              const stats = getQuickDriverRating(offer.author, customReviews);
-              return (
-                <MapMarker
-                  key={`match-${offer.id}`}
-                  longitude={offer.departureLng!}
-                  latitude={offer.departureLat!}
-                >
-                  <MarkerContent>
-                    <div className="flex size-6 items-center justify-center rounded-full border-2 border-white bg-[#E07A3F] text-[10px] font-bold text-white shadow-md hover:scale-110 transition-transform">
-                      {offer.seats}
-                    </div>
-                  </MarkerContent>
-                  <MarkerTooltip>
-                    {offer.author.firstName} (★ {stats.rating.toFixed(1)}) ·{' '}
-                    {offer.departure}
-                  </MarkerTooltip>
-                  <MarkerPopup
-                    closeButton
-                    className="w-[248px] bg-surface border-border text-ink"
-                  >
-                    <div className="space-y-1.5 pr-4">
-                      <p className="text-[11px] font-mono text-brand font-semibold">
-                        {formatRideDate(offer.departureTime, locale)} ·{' '}
-                        {formatRideTime24(offer.departureTime, locale)}
-                      </p>
-                      <p className="font-display text-xs font-semibold text-ink">
-                        {offer.departure} → {offer.destination}
-                      </p>
-                      <div className="flex items-center justify-between gap-2 text-xs">
-                        {onViewDriver ? (
-                          <button
-                            type="button"
-                            onClick={() => onViewDriver(offer.author)}
-                            className="font-semibold text-ink hover:text-brand hover:underline inline-flex items-center gap-1"
-                          >
-                            <span>{offer.author.firstName}</span>
-                            <span className="inline-flex items-center gap-0.5 text-highlight font-mono">
-                              <Star className="w-3 h-3 fill-highlight text-highlight" />
-                              {stats.rating.toFixed(1)}
-                            </span>
-                          </button>
-                        ) : (
-                          <span className="text-ink-soft">
-                            {offer.author.firstName} · ★ {stats.rating.toFixed(1)}
-                          </span>
-                        )}
-                        {offer.vehicleModel && (
-                          <span className="text-[11px] text-ink-soft truncate">
-                            {offer.vehicleModel}
-                          </span>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => onSelectOffer(offer)}
-                        className="mt-1.5 w-full min-h-[36px] px-3 py-1.5 text-xs font-semibold text-brand-fg bg-brand hover:bg-brand-hover rounded-lg"
-                      >
-                        {locale === 'fr'
-                          ? 'Voir le trajet & contacter →'
-                          : 'View ride & contact →'}
-                      </button>
-                    </div>
-                  </MarkerPopup>
-                </MapMarker>
-              );
-            })}
-          </MapcnMap>
-
-          {/* Top-Left Route Options Selector */}
-          {routeOptions.length > 0 && (
-            <div
-              role="radiogroup"
-              aria-label={
-                locale === 'fr' ? 'Options d’itinéraire' : 'Route options'
-              }
-              className="absolute top-3 left-3 z-10 w-60 space-y-1 rounded-2xl border border-border bg-surface/95 p-2 shadow-md backdrop-blur-sm"
-            >
-              <div className="px-2 pt-0.5 pb-1 flex items-center gap-1.5 text-[11px] font-semibold text-ink-soft">
-                <Navigation className="size-3.5 text-brand" />
-                <span>
-                  {routeOptions.length > 1
-                    ? locale === 'fr'
-                      ? 'Itinéraires OpenStreetMap'
-                      : 'OpenStreetMap routes'
-                    : locale === 'fr'
-                      ? 'Itinéraire routier OSM'
-                      : 'OSM road route'}
-                </span>
-              </div>
-              {routeOptions.map((opt, idx) => {
-                const isActive = idx === safeSelectedIdx;
-                return (
-                  <button
-                    key={idx}
-                    type="button"
-                    role="radio"
-                    aria-checked={isActive}
-                    onClick={() => setSelectedRouteIndex(idx)}
-                    className={cn(
-                      'flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left transition-colors',
-                      isActive ? 'bg-surface-muted' : 'hover:bg-bg'
-                    )}
-                  >
-                    <span
-                      className="h-4 w-1 shrink-0 rounded-full"
-                      style={{
-                        backgroundColor: primaryHex,
-                        opacity: isActive ? 1 : 0.3,
-                      }}
-                    />
-                    <span
-                      className={cn(
-                        'text-xs font-semibold tabular-nums',
-                        isActive ? 'text-ink' : 'text-ink-soft'
-                      )}
-                    >
-                      {opt.durationMinutes} min
-                    </span>
-                    <span className="ml-auto text-[11px] text-ink-soft font-mono tabular-nums">
-                      {opt.distanceKm} km
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Bottom-Left Amplified Real-Time Tracking + Speed Toggle + Slider */}
-          {activeOption && liveMetrics && (
-            <div className="absolute bottom-3 left-3 z-10 min-w-[296px] max-w-[360px] rounded-2xl border border-border bg-surface/95 p-3.5 shadow-md backdrop-blur-sm space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (progress >= 0.99) setProgress(0);
-                      setLiveTracking((v) => !v);
+            {/* Origin A Marker — always shown even when estimated */}
+            {originCoord && (
+              <MapMarker longitude={originCoord[0]} latitude={originCoord[1]}>
+                <MarkerContent>
+                  <div
+                    className="flex h-8 w-8 items-center justify-center rounded-full border-2 font-mono text-xs font-bold shadow-[var(--shadow-elevated)]"
+                    style={{
+                      backgroundColor: palette.markerNeutralBg,
+                      color: palette.markerNeutralFg,
+                      borderColor: palette.markerOutline,
                     }}
-                    className={cn(
-                      'min-h-[34px] px-3 py-1.5 rounded-xl text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors',
-                      liveTracking
-                        ? 'bg-success text-white hover:opacity-95'
-                        : 'bg-brand text-brand-fg hover:bg-brand-hover'
-                    )}
                   >
-                    {liveTracking ? (
-                      <>
-                        <Pause className="w-3 h-3 shrink-0" />
-                        <span>
-                          {locale === 'fr' ? 'En direct' : 'Live'}
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <Play className="w-3 h-3 shrink-0" />
-                        <span>
-                          {locale === 'fr' ? 'Suivi temps réel' : 'Live track'}
-                        </span>
-                      </>
-                    )}
-                  </button>
+                    A
+                  </div>
+                </MarkerContent>
+              </MapMarker>
+            )}
 
-                  <button
-                    type="button"
-                    onClick={() => setSpeedMultiplier((s) => (s === 1 ? 2 : 1))}
-                    aria-label={locale === 'fr' ? 'Vitesse de suivi' : 'Tracking speed'}
-                    className="min-h-[34px] px-2 py-1 rounded-xl border border-border bg-bg text-[11px] font-mono font-semibold text-ink hover:border-brand transition-colors"
+            {/* Destination B Marker */}
+            {destCoord && (
+              <MapMarker longitude={destCoord[0]} latitude={destCoord[1]}>
+                <MarkerContent>
+                  <div
+                    className="flex h-8 w-8 items-center justify-center rounded-full border-2 font-mono text-xs font-bold shadow-[var(--shadow-elevated)]"
+                    style={{
+                      backgroundColor: palette.primary,
+                      color: palette.primaryFg,
+                      borderColor: palette.markerOutline,
+                    }}
                   >
-                    {speedMultiplier}×
-                  </button>
+                    B
+                  </div>
+                </MarkerContent>
+              </MapMarker>
+            )}
 
-                  {progress > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setLiveTracking(false);
-                        setProgress(0);
-                      }}
-                      aria-label={locale === 'fr' ? 'Réinitialiser' : 'Reset'}
-                      className="min-h-[34px] min-w-[34px] rounded-xl border border-border bg-bg text-ink-soft hover:text-ink flex items-center justify-center transition-colors"
-                    >
-                      <RotateCcw className="w-3 h-3" />
-                    </button>
+            {/* Live animated vehicle marker */}
+            {showLiveControls && activeCoords.length >= 2 && (
+              <LiveVehicleMarker
+                coordinates={activeCoords}
+                playing={playing}
+                speed={speed}
+                seedProgress={seedProgress}
+                routeKey={routeKey}
+                theme={theme}
+                onHudTick={handleHudTick}
+                onArrived={handleArrived}
+              />
+            )}
+          </MapcnMap>
+        </div>
+
+        {/* Non-overlapping docked control bar below map (zero collision on 375px!) */}
+        {showLiveControls && activeOption && metrics && (
+          <div className="border-t border-border bg-surface px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="compact"
+                  onClick={handleTogglePlay}
+                >
+                  {playing ? (
+                    <Pause className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                  ) : (
+                    <Play className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                   )}
-                </div>
+                  <span>
+                    {playing
+                      ? t.planner.liveTrackingPause
+                      : progress >= 0.99
+                        ? t.planner.liveTrackingReset
+                        : t.planner.liveTrackingPlay}
+                  </span>
+                </Button>
 
-                <span className="text-[11px] text-ink font-mono tabular-nums font-semibold whitespace-nowrap shrink-0">
-                  {liveMetrics.remainingKm} km · {liveMetrics.remainingMinutes} min
-                </span>
+                <Tooltip content={t.planner.liveTrackingSpeed}>
+                  <Button
+                    variant="ghost"
+                    size="compact"
+                    aria-label={t.planner.liveTrackingSpeed}
+                    onClick={() => setSpeed((s) => (s === 1 ? 2 : 1))}
+                    className="font-mono text-xs"
+                  >
+                    {speed}×
+                  </Button>
+                </Tooltip>
+
+                {progress > 0 && (
+                  <Tooltip content={t.planner.liveTrackingReset}>
+                    <Button
+                      variant="ghost"
+                      size="compact"
+                      aria-label={t.planner.liveTrackingReset}
+                      onClick={() =>
+                        setPlayback({
+                          key: routeKey,
+                          playing: false,
+                          seedProgress: 0,
+                          hudProgress: 0,
+                        })
+                      }
+                    >
+                      <RotateCcw className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                    </Button>
+                  </Tooltip>
+                )}
               </div>
+
+              <div className="flex items-center gap-2 font-mono text-xs tabular-nums text-ink-soft">
+                {progress > 0 && progress < 1 && (
+                  <span className="rounded-full bg-surface-muted px-2 py-0.5 text-[11px] font-semibold text-ink">
+                    {Math.round(progress * 100)}%
+                  </span>
+                )}
+                {metrics.status === 'arrived' ? (
+                  <span className="inline-flex items-center gap-1 font-semibold text-success">
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    {t.planner.liveTrackingArrived}
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1">
+                    <Navigation className="h-3.5 w-3.5 text-brand" aria-hidden="true" />
+                    {t.planner.remainingLabel(
+                      metrics.remainingMinutes,
+                      metrics.remainingKm
+                    )}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="mt-2">
               <Slider
-                value={[progress]}
-                onValueChange={(vals) => {
-                  const next = Array.isArray(vals) ? vals[0] : Number(vals);
-                  if (Number.isFinite(next)) {
-                    setLiveTracking(false);
-                    setProgress(next);
-                  }
-                }}
+                value={[Math.round(progress * 100)]}
                 min={0}
-                max={1}
-                step={0.01}
-                aria-label={
-                  locale === 'fr'
-                    ? 'Progression en temps réel sur l’itinéraire'
-                    : 'Live route progress'
-                }
+                max={100}
+                aria-label={t.planner.liveTrackingPlay}
+                onValueChange={(val) => {
+                  const num = Array.isArray(val) ? val[0] : val;
+                  const nextVal = Math.max(0, Math.min(1, num / 100));
+                  setPlayback({
+                    key: routeKey,
+                    playing: false,
+                    seedProgress: nextVal,
+                    hudProgress: nextVal,
+                  });
+                }}
               />
             </div>
-          )}
-        </div>
+
+            {route?.source === 'estimated' && (
+              <p className="mt-2 text-xs text-ink-soft">
+                {t.planner.estimatedBanner}
+              </p>
+            )}
+          </div>
+        )}
       </div>
     </MapErrorBoundary>
   );
 }
 
-// Modern Places API (New) Autocomplete using AutocompleteSuggestion + AutocompleteSessionToken
-function PlacesSuggestionList({
-  query,
-  mapsApiKey,
-  onPickPlace,
-}: {
-  query: string;
-  mapsApiKey: string;
-  onPickPlace: (label: string, lat: number | null, lng: number | null) => void;
-}) {
-  const placesLib = useMapsLibrary('places');
-  const sessionTokenRef =
-    useRef<google.maps.places.AutocompleteSessionToken | null>(null);
-  const [suggestions, setSuggestions] = useState<
-    google.maps.places.AutocompleteSuggestion[]
-  >([]);
+/* =========================================================================
+ * 3. LocationAutocompleteField — Universal Place, Street & CSSDA Picker
+ * ========================================================================= */
 
-  useEffect(() => {
-    if (!mapsApiKey || !placesLib) return;
-    const trimmed = query.trim();
-    if (trimmed.length < 3) {
-      return;
-    }
+interface PlaceSuggestion {
+  key: string;
+  label: string;
+  subtitle: string;
+  lat: number | null;
+  lng: number | null;
+}
 
-    let cancelled = false;
-    const timer = setTimeout(async () => {
-      try {
-        const { AutocompleteSessionToken, AutocompleteSuggestion } = placesLib;
-        if (!sessionTokenRef.current) {
-          sessionTokenRef.current = new AutocompleteSessionToken();
-        }
-        const res = await AutocompleteSuggestion.fetchAutocompleteSuggestions({
-          input: trimmed,
-          sessionToken: sessionTokenRef.current,
-          includedRegionCodes: ['ca'],
-        });
-        if (!cancelled) {
-          setSuggestions(res.suggestions ?? []);
-        }
-      } catch (err: unknown) {
-        const msg = String(err);
-        if (
-          msg.includes('RESOURCE_EXHAUSTED') ||
-          msg.includes('OVER_QUERY_LIMIT')
-        ) {
-          window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
-        }
-        if (!cancelled) setSuggestions([]);
-      }
-    }, 280);
+interface NominatimAddress {
+  house_number?: string;
+  road?: string;
+  city?: string;
+  town?: string;
+  village?: string;
+  municipality?: string;
+  county?: string;
+  state?: string;
+}
 
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [placesLib, query, mapsApiKey]);
+interface NominatimResultItem {
+  place_id?: number;
+  name?: string;
+  display_name?: string;
+  lat?: string;
+  lon?: string;
+  address?: NominatimAddress;
+}
 
-  const handleSelect = useCallback(
-    async (suggestion: google.maps.places.AutocompleteSuggestion) => {
-      if (!suggestion.placePrediction) return;
-      const fallbackText = suggestion.placePrediction.text.text;
-      try {
-        const place = suggestion.placePrediction.toPlace();
-        await place.fetchFields({
-          fields: ['displayName', 'formattedAddress', 'location'],
-        });
-        const loc = place.location;
-        const label =
-          place.displayName && place.formattedAddress
-            ? `${place.displayName} — ${place.formattedAddress}`
-            : place.formattedAddress || fallbackText;
-        onPickPlace(label, loc ? loc.lat() : null, loc ? loc.lng() : null);
-      } catch (err: unknown) {
-        const msg = String(err);
-        if (
-          msg.includes('RESOURCE_EXHAUSTED') ||
-          msg.includes('OVER_QUERY_LIMIT')
-        ) {
-          window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
-        }
-        onPickPlace(fallbackText, null, null);
-      } finally {
-        sessionTokenRef.current = null;
-        setSuggestions([]);
-      }
-    },
-    [onPickPlace]
+function formatNominatimSuggestion(item: NominatimResultItem): PlaceSuggestion | null {
+  const lat = item.lat ? Number(item.lat) : Number.NaN;
+  const lng = item.lon ? Number(item.lon) : Number.NaN;
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+
+  const addr = item.address ?? {};
+  const city = addr.city || addr.town || addr.village || addr.municipality || '';
+  const street = addr.road
+    ? `${addr.house_number ? `${addr.house_number} ` : ''}${addr.road}`
+    : '';
+  const firstSegment = (item.display_name || '').split(',')[0]?.trim() || '';
+  const baseLabel = item.name?.trim() || street || firstSegment;
+  if (!baseLabel) return null;
+
+  const label =
+    city && !baseLabel.toLowerCase().includes(city.toLowerCase())
+      ? `${baseLabel}, ${city}`
+      : baseLabel;
+  const subtitleParts = [city || addr.county || '', addr.state || ''].filter(
+    Boolean
   );
+  const fallbackSub = (item.display_name || '')
+    .split(',')
+    .slice(1, 3)
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .join(', ');
 
-  const visibleSuggestions = query.trim().length >= 3 ? suggestions : [];
-  if (visibleSuggestions.length === 0) return null;
-
-  return (
-    <ul
-      role="listbox"
-      className="absolute z-30 left-0 right-0 mt-1 bg-surface border border-border rounded-xl shadow-lg max-h-56 overflow-y-auto divide-y divide-border"
-    >
-      {visibleSuggestions.slice(0, 5).map((s, idx) => (
-        <li key={idx}>
-          <button
-            type="button"
-            onClick={() => void handleSelect(s)}
-            className="w-full text-left px-3.5 py-2.5 text-sm text-ink hover:bg-bg flex items-center gap-2 min-h-[44px]"
-          >
-            <MapPin className="w-4 h-4 text-brand shrink-0" />
-            <span className="truncate">{s.placePrediction?.text.text}</span>
-          </button>
-        </li>
-      ))}
-    </ul>
-  );
+  return {
+    key: `osm-${item.place_id ?? `${lat}-${lng}`}`,
+    label,
+    subtitle: subtitleParts.join(', ') || fallbackSub || 'Québec',
+    lat,
+    lng,
+  };
 }
 
 export function LocationAutocompleteField({
@@ -1547,82 +1008,317 @@ export function LocationAutocompleteField({
   label,
   value,
   placeholder,
-  error,
-  mapsApiKey,
-  quickPickLabel,
   onChange,
+  onBlur,
+  schools = [],
+  error,
+  required = true,
+  optionalTag,
 }: {
   id: string;
   label: string;
   value: string;
   placeholder: string;
+  onChange: (
+    nextLabel: string,
+    coords?: { lat: number | null; lng: number | null }
+  ) => void;
+  onBlur?: () => void;
+  schools?: SchoolItem[];
   error?: string;
-  mapsApiKey: string;
-  quickPickLabel: string;
-  onChange: (val: string, lat: number | null, lng: number | null) => void;
+  required?: boolean;
+  optionalTag?: string;
 }) {
-  const [focused, setFocused] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const [searchingQuery, setSearchingQuery] = useState<string | null>(null);
+  const [remoteState, setRemoteState] = useState<{
+    query: string;
+    items: PlaceSuggestion[];
+  }>({ query: '', items: [] });
+  const inputRef = useRef<HTMLInputElement>(null);
+  const listboxId = `${id}-listbox`;
 
-  const matchingPresets = QUEBEC_CAMPUS_SPOTS.filter((spot) => {
-    const q = value.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      spot.label.toLowerCase().includes(q) ||
-      spot.shortLabel.toLowerCase().includes(q)
-    );
-  }).slice(0, 4);
+  useEffect(() => {
+    const q = value.trim();
+    if (!open || q.length < 3) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      setSearchingQuery(q);
+      const url =
+        `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=5&countrycodes=ca` +
+        `&viewbox=-74.8,46.4,-72.5,45.0&q=${encodeURIComponent(q)}`;
+      fetch(url, {
+        signal: controller.signal,
+        headers: { Accept: 'application/json' },
+      })
+        .then((res) => (res.ok ? res.json() : []))
+        .then((raw: NominatimResultItem[]) => {
+          const parsed = Array.isArray(raw)
+            ? raw
+                .map(formatNominatimSuggestion)
+                .filter((x): x is PlaceSuggestion => x !== null)
+            : [];
+          setRemoteState({ query: q, items: parsed });
+        })
+        .catch(() => {
+          // Keep local suggestions silently on abort/network errors
+        })
+        .finally(() => {
+          setSearchingQuery((cur) => (cur === q ? null : cur));
+        });
+    }, 300);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [open, value]);
+
+  const searchingRemote =
+    open && value.trim().length >= 3 && searchingQuery === value.trim();
+
+  const localSuggestions = useMemo(() => {
+    const q = stripDiacritics(value);
+    const pool: PlaceSuggestion[] = [
+      ...QUEBEC_CAMPUS_SPOTS.map((s) => ({
+        key: `spot-${s.id}`,
+        label: s.label,
+        subtitle: s.transitNote ?? s.city,
+        lat: s.lat,
+        lng: s.lng,
+      })),
+      ...schools.map((s) => ({
+        key: `school-${s.id}`,
+        label: s.name,
+        subtitle: s.campusLocation,
+        lat: s.lat,
+        lng: s.lng,
+      })),
+    ];
+
+    const seen = new Set<string>();
+    const deduped = pool.filter((item) => {
+      const k = stripDiacritics(item.label);
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+
+    if (!q) return deduped.slice(0, 6);
+    return deduped
+      .filter(
+        (item) =>
+          stripDiacritics(item.label).includes(q) ||
+          stripDiacritics(item.subtitle).includes(q)
+      )
+      .slice(0, 4);
+  }, [value, schools]);
+
+  const suggestions = useMemo(() => {
+    const trimmed = value.trim();
+    const remoteItems =
+      trimmed.length >= 3 && remoteState.query === trimmed
+        ? remoteState.items
+        : [];
+    if (remoteItems.length === 0) return localSuggestions;
+
+    const seen = new Set(localSuggestions.map((l) => stripDiacritics(l.label)));
+    const merged = [...localSuggestions];
+    for (const r of remoteItems) {
+      const norm = stripDiacritics(r.label);
+      if (!seen.has(norm)) {
+        seen.add(norm);
+        merged.push(r);
+      }
+      if (merged.length >= 7) break;
+    }
+    return merged;
+  }, [localSuggestions, remoteState, value]);
 
   return (
-    <div className="relative">
-      <label
-        htmlFor={id}
-        className="block text-xs font-semibold text-ink mb-1.5"
-      >
-        {label}
-      </label>
-      <input
-        id={id}
-        type="text"
-        value={value}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setTimeout(() => setFocused(false), 180)}
-        onChange={(e) => onChange(e.target.value, null, null)}
-        placeholder={placeholder}
-        autoComplete="off"
-        aria-invalid={Boolean(error)}
-        className={`w-full min-h-[46px] px-3.5 py-2.5 text-sm rounded-xl border bg-bg text-ink placeholder:text-ink-soft/60 transition-colors focus:outline-none ${
-          error
-            ? 'border-danger focus:border-danger'
-            : 'border-border focus:border-brand'
-        }`}
-      />
-      {focused && mapsApiKey && value.trim().length >= 3 && (
-        <PlacesSuggestionList
-          query={value}
-          mapsApiKey={mapsApiKey}
-          onPickPlace={(lbl, lat, lng) => {
-            onChange(lbl, lat, lng);
-            setFocused(false);
-          }}
-        />
-      )}
-      <div className="mt-2">
-        <p className="text-[11px] text-ink-soft mb-1.5">{quickPickLabel}</p>
-        <div className="flex flex-wrap gap-1.5">
-          {matchingPresets.map((spot) => (
-            <button
-              key={spot.shortLabel}
-              type="button"
-              onClick={() => onChange(spot.label, spot.lat, spot.lng)}
-              className="text-xs px-2.5 py-1.5 rounded-lg border border-border bg-bg hover:border-brand hover:text-brand text-ink-soft transition-colors whitespace-nowrap"
-            >
-              {spot.shortLabel}
-            </button>
-          ))}
-        </div>
+    <div className="relative space-y-2">
+      <div className="flex items-baseline justify-between gap-2">
+        <label htmlFor={id} className="block text-sm font-medium text-ink">
+          {label}
+        </label>
+        {!required && optionalTag && (
+          <span className="text-xs text-ink-soft">{optionalTag}</span>
+        )}
       </div>
+
+      <div className="relative">
+        <MapPin
+          className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-soft"
+          strokeWidth={1.75}
+          aria-hidden="true"
+        />
+        <input
+          ref={inputRef}
+          id={id}
+          type="text"
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={open && suggestions.length > 0}
+          aria-controls={listboxId}
+          aria-activedescendant={
+            open && activeIndex >= 0 && suggestions[activeIndex]
+              ? `${id}-option-${activeIndex}`
+              : undefined
+          }
+          value={value}
+          placeholder={placeholder}
+          autoComplete="off"
+          aria-invalid={Boolean(error) || undefined}
+          aria-describedby={error ? `${id}-error` : undefined}
+          onFocus={() => {
+            setOpen(true);
+            setActiveIndex(-1);
+          }}
+          onBlur={() => {
+            setTimeout(() => {
+              setOpen(false);
+              setActiveIndex(-1);
+            }, 160);
+            onBlur?.();
+          }}
+          onKeyDown={(e) => {
+            if (!open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+              setOpen(true);
+              setActiveIndex(0);
+              e.preventDefault();
+              return;
+            }
+            if (!open || suggestions.length === 0) return;
+            if (e.key === 'ArrowDown') {
+              e.preventDefault();
+              setActiveIndex((prev) => (prev + 1) % suggestions.length);
+            } else if (e.key === 'ArrowUp') {
+              e.preventDefault();
+              setActiveIndex((prev) =>
+                prev <= 0 ? suggestions.length - 1 : prev - 1
+              );
+            } else if (e.key === 'Enter' && activeIndex >= 0) {
+              const selected = suggestions[activeIndex];
+              if (selected) {
+                e.preventDefault();
+                onChange(selected.label, {
+                  lat: selected.lat,
+                  lng: selected.lng,
+                });
+                setOpen(false);
+                setActiveIndex(-1);
+              }
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              setOpen(false);
+              setActiveIndex(-1);
+            }
+          }}
+          onChange={(e) => {
+            const next = e.target.value;
+            const matched = findMatchingSpotCoords(next);
+            onChange(next, {
+              lat: matched?.lat ?? null,
+              lng: matched?.lng ?? null,
+            });
+            setOpen(true);
+            setActiveIndex(-1);
+          }}
+          className={cn(
+            'h-10 w-full rounded-[var(--radius-control)] border bg-surface pl-9 pr-8 text-sm text-ink placeholder:text-ink-soft/75 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+            error ? 'border-danger' : 'border-border'
+          )}
+        />
+        {searchingRemote ? (
+          <Spinner
+            className="pointer-events-none absolute right-2.5 top-1/2 size-3.5 -translate-y-1/2 text-brand"
+            aria-hidden="true"
+          />
+        ) : (
+          value.length > 0 && (
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-label={`${label}: ×`}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                onChange('', { lat: null, lng: null });
+                setActiveIndex(-1);
+                setOpen(true);
+                inputRef.current?.focus();
+              }}
+              className="absolute right-2 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-[var(--radius-control)] text-ink-soft transition-[transform,background-color,color] duration-150 hover:bg-surface-muted hover:text-ink active:scale-90"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          )
+        )}
+      </div>
+
+      <AnimatePresence initial={false}>
+        {open && suggestions.length > 0 && (
+          <motion.ul
+            id={listboxId}
+            role="listbox"
+            aria-label={label}
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.14, ease: 'easeOut' }}
+            className="absolute left-0 right-0 z-30 mt-1 max-h-60 overflow-y-auto rounded-[var(--radius-control)] border border-border bg-surface p-1 shadow-[var(--shadow-elevated)]"
+          >
+            {suggestions.map((item, idx) => {
+              const isHighlighted = idx === activeIndex;
+              return (
+                <li
+                  key={item.key}
+                  id={`${id}-option-${idx}`}
+                  role="option"
+                  aria-selected={isHighlighted}
+                >
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      onChange(item.label, { lat: item.lat, lng: item.lng });
+                      setOpen(false);
+                      setActiveIndex(-1);
+                    }}
+                    onMouseEnter={() => setActiveIndex(idx)}
+                    className={cn(
+                      'flex min-h-[40px] w-full items-start gap-2.5 rounded-[var(--radius-control)] px-2.5 py-1.5 text-left transition-[transform,background-color] duration-150 active:scale-[0.99]',
+                      isHighlighted ? 'bg-brand/10' : 'hover:bg-surface-muted'
+                    )}
+                  >
+                    <MapPin
+                      className={cn(
+                        'mt-0.5 h-3.5 w-3.5 shrink-0 transition-colors duration-150',
+                        isHighlighted ? 'text-brand' : 'text-ink-soft'
+                      )}
+                      aria-hidden="true"
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-medium text-ink">
+                        {item.label}
+                      </span>
+                      <span className="block text-xs text-ink-soft">
+                        {item.subtitle}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </motion.ul>
+        )}
+      </AnimatePresence>
+
       {error && (
-        <p role="alert" className="mt-1.5 text-xs text-danger font-medium">
+        <p id={`${id}-error`} role="alert" className="text-xs font-medium text-danger">
           {error}
         </p>
       )}

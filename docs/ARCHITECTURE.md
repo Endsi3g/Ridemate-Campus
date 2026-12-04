@@ -1,71 +1,50 @@
-# Architecture technique — RideMate Campus
+# Architecture Technique — RideMate Campus
 
-Ce document présente l’architecture globale de **RideMate Campus** pour permettre à tout développeur de comprendre rapidement les flux entre le frontend, les routes API Next.js, les services externes (OpenStreetMap/OSRM, Firebase) et PostgreSQL (Cloud SQL).
+Ce document présente l'architecture **Next.js 15 App Router** de RideMate Campus et la frontière `RideMateApiClient` permettant de basculer sans réécriture entre le mode **Mock autonome (`localStorage`)** et le **Backend réel (PostgreSQL + Firebase + OSRM + Gemini)**.
 
 ---
 
-## 1. Vue d’ensemble du flux de données
+## 1. Flux de données & Frontière API unique
 
 ```text
 [Navigateur / PWA]
    │
-   ├─ Chargement initial (SSR) ──► app/page.tsx
-   │                                  └─ listAllSchools() + listPublicOffers()
-   │                                  └─ Hydrate <RideMateApp initialSchools initialOffers />
+   ├─ app/layout.tsx (Zero-FOUC Theme Script + Fonts + AppProviders)
+   │    └─ AppShell (Sticky Header, Tablet/Mobile Safe-Area Nav, FullScreenMenu, DemoPersonaBar)
+   │         └─ Routes App Router (/offers, /offers/[id], /planner, /publish, /my-offers, /messages, ...)
    │
-   ├─ Interactions client ────────► /app/api/* (Next.js Route Handlers)
-   │   (Bearer Token en mémoire)      ├─ resolveAuthFromRequest() (Firebase Admin / session pilote)
-   │                                  ├─ Validation pure (lib/ridemate-rules.ts)
-   │                                  └─ Drizzle ORM + withDbRetry() ──► PostgreSQL (Cloud SQL)
+   ├─ Store & Hooks réactifs (RideMateStoreProvider + ToastProvider + AnalyticsProvider)
+   │    └─ RideMateApiClient (lib/api/client.ts)
+   │         ├─ [NEXT_PUBLIC_USE_MOCK_DATA !== 'false'] ──► MockApiClient ──► ridemate_mock_store_v3 (localStorage)
+   │         └─ [NEXT_PUBLIC_USE_MOCK_DATA === 'false'] ──► HttpApiClient ──► /app/api/* + Firebase Auth
+   │                                                                             └─ Drizzle ORM + withDbRetry() ──► PostgreSQL
    │
-   └─ Cartographie & Routage ─────► /api/routes (OSRM + calibration Montréal)
-                                      └─ Rendu MapLibre GL (components/MapsWorkspace.tsx)
+   └─ Cartographie offline-ready
+        └─ MapLibre GL + worker local (/maplibre-gl-worker.mjs) + polylignes pré-calculées / OSRM
 ```
 
 ---
 
 ## 2. Séparation des responsabilités
 
-### Couche métier pure (`lib/`)
-Toute logique déterministe est volontairement découplée de React et de PostgreSQL afin de rester testable instantanément via `node:test` :
-- **`lib/ridemate-rules.ts`** : validation des courriels scolaires, validation des offres (`validateOfferInput`), expiration automatique (`computeEffectiveOfferStatus`), blocages, limite horaire anti-spam, masquage PII (`sanitizePublicUser`), calcul Haversine & ETA calibré, étapes d’onboarding adaptatif (`getAdaptiveOnboardingSteps`) et identifiants de dossiers de sécurité (`formatSafetyCaseReference`).
-- **`lib/route-client.ts`** : appels à `/api/routes`, cache mémoire par corridor, calcul de télémétrie pour le suivi temps réel (`computeLiveTrackingMetrics`).
-- **`lib/i18n.ts`** : dictionnaire complet français / anglais et formatage localisé 24h / dates.
-
-### Couche serveur (`src/` & `app/api/`)
-- **`src/db/index.ts`** : gère le singleton `pg.Pool` sur `global._postgresPool`, configuré pour la mise en veille automatique (**scale-to-zero**) de Cloud SQL, avec le wrapper `withDbRetry()` qui retente automatiquement toute requête frappée par une reconnexion froide.
-- **`src/db/repository.ts`** : encapsule les requêtes composées (offres publiques filtrées par blocages, expiration automatique des trajets passés, mise à jour automatique des dates pilotes si les trajets de démonstration sont expirés).
-- **`src/lib/auth-server.ts`** : valide le header `Authorization: Bearer <token>` (Firebase ID token ou jeton signé du compte pilote).
-
-### Couche interface (`components/`)
-- **`components/RideMateApp.tsx`** est l’orchestrateur d’état applicatif (vues, session en mémoire, favoris, messagerie, thème clair/sombre, langue FR/EN).
-- Chaque parcours critique dispose de sa propre vue dédiée pleine page (`auth`, `onboarding`, `publish`, `offer-detail`, `contact-flow`, `report-flow`, `mobile-app`, `planner`).
+1. **Règles métier pures (`lib/ridemate-rules.ts`)** :
+   - Validation d'offres, machine à états des réservations (`validateBookingRequest`, `applyBookingTransition`, `classifyCancellationTiming`), éligibilité d'avis vérifié (`canLeaveVerifiedReview`), estimation transparente d'essence SAAQ (`estimateFuelShareCad`), blocages, anti-spam, masquage PII (`sanitizePublicUser`), géographie Haversine et calibration Montréal.
+   - Partagées à l'identique entre `MockApiClient`, les composants et les routes API serveur.
+2. **Frontière API (`lib/api/` & `lib/mock/`)** :
+   - `lib/api/types.ts` et `lib/api/client.ts` exposent l'interface unique `RideMateApiClient`.
+   - `lib/mock/store.ts` maintient un store relationnel versionné (`v3`), sûr côté SSR, avec récupération de corruption JSON, auto-renouvellement des offres pilotes et simulateur de latence / erreur / hors ligne.
+   - `lib/api/http-client.ts` appelle `/app/api/*` avec rafraîchissement Firebase `onIdTokenChanged`.
+3. **Couche UI (`app/*`, `components/*`)** :
+   - 16 routes dédiées App Router avec URLs partageables, filtres synchronisés dans les query params et métadonnées SEO/OG.
+   - Aucun composant UI ne dépend de PostgreSQL, Firebase, Google Maps JS ni Gemini.
+4. **Couche serveur (`src/` & `app/api/`)** :
+   - Pool PostgreSQL Cloud SQL résilient (`withDbRetry()`), Drizzle ORM et vérification Bearer token (`src/lib/auth-server.ts`).
 
 ---
 
-## 3. Authentification & Confidentialité (Loi 25)
+## 3. Sécurité, Confidentialité (Loi 25) & Résilience
 
-1. **Zéro secret côté client** : aucun mot de passe ni clé secrète n’est stocké dans `localStorage`. Le jeton Bearer est conservé strictement dans l’état React en mémoire (`authToken`).
-2. **Providers pris en charge** :
-   - Google OAuth & Apple Sign-In via Firebase Auth (`src/lib/firebase.ts`).
-   - Inscription par courriel (scolaire ou personnel ; les domaines académiques `.ca`, `.qc.ca`, `.edu` obtiennent automatiquement le badge vérifié).
-   - Compte pilote étudiant (`Alex · Université de Montréal`) pour tester instantanément l’application sans friction.
-3. **Minimisation des données** : `sanitizePublicUser()` garantit qu’aucune adresse courriel, UID Firebase ou identifiant sensible n’est retourné dans les réponses publiques d’offres ou de profils conducteurs.
-4. **Droit à l’effacement** : `DELETE /api/auth/me` anonymise/supprime le compte et révoque les offres actives conformément à la Loi 25.
-
----
-
-## 4. Cartographie, itinéraires réels & résilience
-
-- **Tracé routier réel** : `/api/routes` interroge OSRM (`router.project-osrm.org`) avec `alternatives=true` et applique une calibration de durée adaptée à la circulation urbaine de Montréal (ponts Jacques-Cartier / Samuel-De Champlain, axes métropolitains) pour éviter les ETA irréalistes (ex. ~36 min pour `Métro Longueuil → UdeM Roger-Gaudry`).
-- **Chargement MapLibre sans `ChunkLoadError`** : `components/ui/map.tsx` charge `maplibre-gl` avec `import(/* webpackMode: "eager" */ "maplibre-gl")` afin d’éviter toute requête de chunk asynchrone obsolète après un redémarrage ou un déploiement.
-- **Filet de sécurité UI** : `MapErrorBoundary` (`components/MapsWorkspace.tsx`) capture les erreurs WebGL2 ou de chunk, propose un bouton *« Recharger la carte »* et exécute au plus un rechargement automatique en cas de `ChunkLoadError`.
-
----
-
-## 5. Feuille de route suggérée pour continuer
-
-- **Temps réel WebSockets / SSE** : remplacer le polling ponctuel de la messagerie (`MessagesView`) par un canal temps réel (ex. Ably, Pusher ou Server-Sent Events) pour les messages instantanés.
-- **Notifications courriel & push Web** : connecter `nurturing_leads` et `messages.emailNotified` à un fournisseur transactionnel (Resend / Postmark) et au Service Worker PWA.
-- **Paiement / Partage de frais informatif** : conserver l’absence de paiement intégré (cadre non lucratif du covoiturage au Québec) tout en ajoutant un calculateur transparent d’essence partagée par passager.
-- **Modération admin** : enrichir la vue de gestion des signalements (`reports`) avec filtrage par statut (`open` / `reviewed` / `resolved`) et journal d’audit.
+- **Zéro fuite de clé serveur** : `app/page.tsx` ne transmet jamais `GOOGLE_MAPS_API_KEY` ni `GEMINI_API_KEY` aux composants client.
+- **Zéro PII publique** : `sanitizePublicUser()` filtre systématiquement courriel, UID et champs sensibles.
+- **Droit à la portabilité & à l'effacement (Loi 25)** : export JSON complet en 1 clic et suppression/anonymisation du compte (avec annulation des réservations actives et restitution des places).
+- **Cartographie résiliente** : worker MapLibre auto-hébergé dans `public/maplibre-gl-worker.mjs`, `MapErrorBoundary` + gestion `map.on('error')` et fallback liste clair en mode hors ligne.
