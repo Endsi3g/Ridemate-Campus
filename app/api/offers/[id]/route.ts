@@ -2,7 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../../../../src/db/index.ts';
-import { bookings, messages, offers } from '../../../../src/db/schema.ts';
+import {
+  bookings,
+  messages,
+  offers,
+  offerWaitlist,
+} from '../../../../src/db/schema.ts';
 import { resolveAuthFromRequest } from '../../../../src/lib/auth-server.ts';
 import { getSerializedOfferById } from '../../../../src/db/repository.ts';
 import {
@@ -108,10 +113,17 @@ export async function PATCH(
     if (!parsed.ok) return parsed.response;
     const body = parsed.data;
 
-    // 1. Complete ride atomically (marks offer completed/expired, completes accepted bookings, expires pending)
+    // 1. Complete ride atomically (locks offer, completes accepted bookings, expires pending/waitlist)
     if (body.action === 'complete') {
       const now = new Date();
       await db.transaction(async (tx) => {
+        await tx
+          .select({ id: offers.id })
+          .from(offers)
+          .where(eq(offers.id, offerId))
+          .for('update')
+          .limit(1);
+
         await tx
           .update(offers)
           .set({
@@ -128,23 +140,30 @@ export async function PATCH(
             and(eq(bookings.offerId, offerId), eq(bookings.status, 'accepted'))
           );
 
-        for (const b of acceptedBookings) {
+        if (acceptedBookings.length > 0) {
           await tx
             .update(bookings)
             .set({ status: 'completed', updatedAt: now })
-            .where(eq(bookings.id, b.id));
-          await tx.insert(messages).values({
-            conversationId: b.conversationId,
-            senderId: authUser.id,
-            body: 'Trajet marqué terminé.',
-            messageType: 'system_booking',
-            systemMeta: {
-              event: 'ride_completed',
-              bookingId: b.id,
-              seatsRequested: b.seatsRequested,
-              actorName: authUser.firstName,
-            },
-          });
+            .where(
+              inArray(
+                bookings.id,
+                acceptedBookings.map((b) => b.id)
+              )
+            );
+          await tx.insert(messages).values(
+            acceptedBookings.map((b) => ({
+              conversationId: b.conversationId,
+              senderId: authUser.id,
+              body: 'Trajet marqué terminé.',
+              messageType: 'system_booking',
+              systemMeta: {
+                event: 'ride_completed' as const,
+                bookingId: b.id,
+                seatsRequested: b.seatsRequested,
+                actorName: authUser.firstName,
+              },
+            }))
+          );
         }
 
         await tx
@@ -153,14 +172,27 @@ export async function PATCH(
           .where(
             and(eq(bookings.offerId, offerId), eq(bookings.status, 'pending'))
           );
+
+        await tx
+          .update(offerWaitlist)
+          .set({ status: 'expired' })
+          .where(
+            and(
+              eq(offerWaitlist.offerId, offerId),
+              eq(offerWaitlist.status, 'waiting')
+            )
+          );
       });
 
       const offer = await getSerializedOfferById(offerId, authUser.id);
       return NextResponse.json({ offer });
     }
 
-    // 2. Atomic seatDelta adjustment (-1 | +1)
+    // 2. Atomic seatDelta adjustment (-1 | +1) — reject finished/expired rides
     if (body.seatDelta !== undefined) {
+      if (existing.status === 'expired' || existing.completedAt !== null) {
+        return apiError('offer_expired', 409, { requestId });
+      }
       const delta = body.seatDelta;
       await db
         .update(offers)
@@ -322,6 +354,13 @@ export async function DELETE(
 
     await db.transaction(async (tx) => {
       await tx
+        .select({ id: offers.id })
+        .from(offers)
+        .where(eq(offers.id, offerId))
+        .for('update')
+        .limit(1);
+
+      await tx
         .update(offers)
         .set({ status: 'deleted', updatedAt: now })
         .where(eq(offers.id, offerId));
@@ -336,7 +375,7 @@ export async function DELETE(
           )
         );
 
-      for (const b of affectedBookings) {
+      if (affectedBookings.length > 0) {
         await tx
           .update(bookings)
           .set({
@@ -344,22 +383,39 @@ export async function DELETE(
             cancellationKind,
             updatedAt: now,
           })
-          .where(eq(bookings.id, b.id));
+          .where(
+            inArray(
+              bookings.id,
+              affectedBookings.map((b) => b.id)
+            )
+          );
 
-        await tx.insert(messages).values({
-          conversationId: b.conversationId,
-          senderId: authUser.id,
-          body: 'Trajet annulé par le conducteur.',
-          messageType: 'system_booking',
-          systemMeta: {
-            event: 'booking_cancelled',
-            bookingId: b.id,
-            seatsRequested: b.seatsRequested,
-            cancellationKind,
-            actorName: authUser.firstName,
-          },
-        });
+        await tx.insert(messages).values(
+          affectedBookings.map((b) => ({
+            conversationId: b.conversationId,
+            senderId: authUser.id,
+            body: 'Trajet annulé par le conducteur.',
+            messageType: 'system_booking',
+            systemMeta: {
+              event: 'booking_cancelled' as const,
+              bookingId: b.id,
+              seatsRequested: b.seatsRequested,
+              cancellationKind,
+              actorName: authUser.firstName,
+            },
+          }))
+        );
       }
+
+      await tx
+        .update(offerWaitlist)
+        .set({ status: 'expired' })
+        .where(
+          and(
+            eq(offerWaitlist.offerId, offerId),
+            eq(offerWaitlist.status, 'waiting')
+          )
+        );
     });
 
     return NextResponse.json({ deleted: true });

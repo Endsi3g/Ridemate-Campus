@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, gte } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../../../../src/db/index.ts';
 import { driverLedgerEntries } from '../../../../src/db/schema.ts';
@@ -60,23 +60,27 @@ export async function GET(req: NextRequest) {
     const period: 'month' | 'term' | 'all' =
       rawPeriod === 'month' || rawPeriod === 'term' ? rawPeriod : 'all';
 
+    const cutoffMs =
+      period === 'month'
+        ? Date.now() - 30 * 86_400_000
+        : period === 'term'
+          ? Date.now() - 120 * 86_400_000
+          : null;
+
     const rows = await db
       .select()
       .from(driverLedgerEntries)
-      .where(eq(driverLedgerEntries.driverId, authUser.id))
+      .where(
+        cutoffMs !== null
+          ? and(
+              eq(driverLedgerEntries.driverId, authUser.id),
+              gte(driverLedgerEntries.completedAt, new Date(cutoffMs))
+            )
+          : eq(driverLedgerEntries.driverId, authUser.id)
+      )
       .orderBy(desc(driverLedgerEntries.completedAt));
 
-    const nowMs = Date.now();
-    const cutoffMs =
-      period === 'month'
-        ? nowMs - 30 * 86_400_000
-        : period === 'term'
-          ? nowMs - 120 * 86_400_000
-          : 0;
-
-    const entries = rows
-      .filter((r) => r.completedAt.getTime() >= cutoffMs)
-      .map(serializeLedgerRow);
+    const entries = rows.map(serializeLedgerRow);
     const summary = summarizeDriverLedger(entries);
 
     return NextResponse.json({ entries, summary });
