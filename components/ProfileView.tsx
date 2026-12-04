@@ -1,279 +1,550 @@
 'use client';
 
-import React, { useState } from 'react';
-import { motion } from 'motion/react';
+import React, { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
+  Bell,
+  BellOff,
+  Camera,
   CheckCircle2,
-  LogIn,
-  LogOut,
-  Mail,
-  Shield,
+  Download,
+  ExternalLink,
+  Lock,
+  Plus,
+  ShieldAlert,
   ShieldCheck,
-  Sparkles,
+  Smartphone,
+  Snowflake,
   Trash2,
-  UserCheck,
-  UserPlus,
+  X,
 } from 'lucide-react';
-import type { Locale } from '../lib/ridemate-rules';
-import type { Translations } from '../lib/i18n';
 import type {
-  AdminReportItem,
-  BlockedUserItem,
-  SchoolItem,
+  FavoriteCorridor,
+  TrunkCapacity,
   UserProfile,
-} from './types';
+  VehicleBodyType,
+  VehiclePowertrain,
+} from '@/components/types';
+import { useThemeLocale } from '@/components/providers/ThemeLocaleProvider';
+import { useRideMateStore } from '@/components/providers/RideMateStoreProvider';
+import { useToast } from '@/components/providers/ToastProvider';
+import { useAnalytics } from '@/components/providers/AnalyticsProvider';
+import { DriverReadinessCard } from '@/components/driver/DriverReadinessCard';
+import { DriverRegularsPanel } from '@/components/driver/DriverRegularsPanel';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorBanner } from '@/components/ui/error-banner';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Separator } from '@/components/ui/separator';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Switch } from '@/components/ui/switch';
+import { Textarea } from '@/components/ui/textarea';
+import { Tooltip } from '@/components/Tooltip';
+import { getApiClient, type ApiError } from '@/lib/api/client';
+import {
+  findMatchingSpotCoords,
+  groupSchoolsByCategory,
+  localizeSchoolName,
+  RIDE_PREFERENCE_KEYS,
+  type ReportReason,
+  type RidePreferenceKey,
+} from '@/lib/ridemate-rules';
+import { formatRideDate } from '@/lib/i18n';
+import {
+  dispatchAppNotification,
+  getBrowserNotificationState,
+  isIosNonStandaloneSafari,
+  isLocalNotificationPreferenceOn,
+  requestDeviceNotificationPermission,
+  setLocalNotificationPreference,
+  type BrowserNotificationState,
+} from '@/lib/notifications';
+import { cn } from '@/lib/utils';
 
-export function ProfileView({
-  user,
-  schools,
-  blockedUsers,
-  adminReports,
-  locale,
-  t,
-  onLocaleChange,
-  onUpdateProfile,
-  onUnblockUser,
-  onUpdateReportStatus,
-  onDeleteAccount,
-  onSignOut,
-  onOpenAuth,
-  onPilotSignIn,
-}: {
-  user: UserProfile | null;
-  schools: SchoolItem[];
-  blockedUsers: BlockedUserItem[];
-  adminReports: AdminReportItem[];
-  locale: Locale;
-  t: Translations;
-  onLocaleChange: (loc: Locale) => void;
-  onUpdateProfile: (payload: {
-    firstName: string;
-    schoolId: number;
-    commuteRole: 'driver' | 'passenger' | 'both';
-    nurturingOptIn: boolean;
-  }) => Promise<void>;
-  onUnblockUser: (blockedId: number) => Promise<void>;
-  onUpdateReportStatus: (
-    id: number,
-    status: 'reviewed' | 'resolved'
-  ) => Promise<void>;
-  onDeleteAccount: () => Promise<void>;
-  onSignOut: () => Promise<void>;
-  onOpenAuth: (mode: 'signin' | 'signup') => void;
-  onPilotSignIn: () => Promise<void>;
-}) {
-  const isDemoMode = !user;
+export function ProfileView() {
+  const router = useRouter();
+  const { t } = useThemeLocale();
+  const { currentUser, sessionReady } = useRideMateStore();
 
-  const [firstName, setFirstName] = useState(
-    user?.firstName ?? 'Alex (Aperçu)'
-  );
+  if (!sessionReady) {
+    return (
+      <div className="mx-auto max-w-[720px] space-y-6 px-4 py-12 sm:px-6">
+        <Skeleton className="h-9 w-48" />
+        <Skeleton className="h-56 w-full" />
+        <Skeleton className="h-48 w-full" />
+      </div>
+    );
+  }
+
+  if (!currentUser) {
+    return (
+      <div className="mx-auto max-w-[720px] px-4 py-16 sm:px-6">
+        <EmptyState
+          variant="no-permission"
+          title={t.errors.signInRequiredTitle}
+          body={t.errors.signInRequiredBody}
+          actionLabel={t.errors.signInCta}
+          onAction={() => router.push('/auth?next=/profile')}
+        />
+      </div>
+    );
+  }
+
+  return <ProfileViewContent key={currentUser.id} currentUser={currentUser} />;
+}
+
+function ProfileViewContent({ currentUser }: { currentUser: UserProfile }) {
+  const router = useRouter();
+  const { t, locale, setLocale, theme, setTheme } = useThemeLocale();
+  const { schools, blockedUsers, adminReports, refreshAll } =
+    useRideMateStore();
+  const { pushToast } = useToast();
+  const { track } = useAnalytics();
+  const api = getApiClient();
+
+  const [firstName, setFirstName] = useState(currentUser.firstName);
   const [schoolId, setSchoolId] = useState<number>(
-    user?.schoolId ?? schools[0]?.id ?? 1
+    currentUser.schoolId ?? schools[0]?.id ?? 1
   );
-  const [commuteRole, setCommuteRole] = useState<
-    'driver' | 'passenger' | 'both'
-  >(user?.commuteRole ?? 'both');
-  const [nurturingOptIn, setNurturingOptIn] = useState<boolean>(
-    user?.nurturingOptIn ?? true
+  const [commuteRole, setCommuteRole] = useState<'driver' | 'passenger' | 'both'>(
+    currentUser.commuteRole ?? 'both'
   );
+  const [nurturingOptIn, setNurturingOptIn] = useState(
+    currentUser.nurturingOptIn ?? true
+  );
+  const [showSchoolOnProfile, setShowSchoolOnProfile] = useState(
+    currentUser.showSchoolOnProfile ?? true
+  );
+  const [allowDirectMessages, setAllowDirectMessages] = useState(
+    currentUser.allowDirectMessages ?? true
+  );
+  const [sameSchoolOnly, setSameSchoolOnly] = useState(
+    currentUser.sameSchoolOnly ?? false
+  );
+  const [hideAvatarPublicly, setHideAvatarPublicly] = useState(
+    currentUser.hideAvatarPublicly ?? false
+  );
+  const [vehicleModel, setVehicleModel] = useState(
+    currentUser.vehicleModel ?? ''
+  );
+  const [vehicleColor, setVehicleColor] = useState(
+    currentUser.vehicleColor ?? ''
+  );
+  const [vehicleBodyType, setVehicleBodyType] = useState<VehicleBodyType>(
+    currentUser.vehicleBodyType ?? 'sedan'
+  );
+  const [vehiclePowertrain, setVehiclePowertrain] = useState<VehiclePowertrain>(
+    currentUser.vehiclePowertrain ?? 'gas'
+  );
+  const [trunkCapacity, setTrunkCapacity] = useState<TrunkCapacity>(
+    currentUser.trunkCapacity ?? 'medium'
+  );
+  const [winterTiresEquipped, setWinterTiresEquipped] = useState(
+    Boolean(currentUser.winterTiresEquipped)
+  );
+  const [licensePlate, setLicensePlate] = useState(
+    currentUser.licensePlate ?? ''
+  );
+  const [revealFullPlateAtPickup, setRevealFullPlateAtPickup] = useState(
+    Boolean(currentUser.revealFullPlateAtPickup)
+  );
+  const [driverAttestationAccepted, setDriverAttestationAccepted] = useState(
+    Boolean(currentUser.driverAttestationAcceptedAt)
+  );
+  const [favoriteCorridors, setFavoriteCorridors] = useState<FavoriteCorridor[]>(
+    currentUser.favoriteCorridors ?? []
+  );
+  const [corridorOrigin, setCorridorOrigin] = useState('');
+  const [corridorDest, setCorridorDest] = useState('');
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(
+    currentUser.avatarUrl ?? null
+  );
+  const [defaultSeats, setDefaultSeats] = useState(
+    currentUser.defaultSeats ?? 3
+  );
+  const [preferredAmenities, setPreferredAmenities] = useState<string[]>(
+    currentUser.preferredAmenities ?? []
+  );
+  const [bio, setBio] = useState(currentUser.bio ?? '');
+
   const [saving, setSaving] = useState(false);
-  const [savedNotice, setSavedNotice] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [unblockBusyId, setUnblockBusyId] = useState<number | null>(null);
+  const [reportFilter, setReportFilter] = useState<
+    'all' | 'open' | 'reviewed' | 'resolved'
+  >('all');
+  const [reportBusyId, setReportBusyId] = useState<number | null>(null);
+  const [notifState, setNotifState] = useState<BrowserNotificationState>(() =>
+    getBrowserNotificationState()
+  );
+  const [notifEnabled, setNotifEnabled] = useState<boolean>(() =>
+    isLocalNotificationPreferenceOn()
+  );
+  const [iosNonStandalone, setIosNonStandalone] = useState(false);
+
+  useEffect(() => {
+    const sync = () => {
+      setNotifState(getBrowserNotificationState());
+      setNotifEnabled(isLocalNotificationPreferenceOn());
+      setIosNonStandalone(isIosNonStandaloneSafari());
+    };
+    sync();
+    window.addEventListener('ridemate-notif-pref-changed', sync);
+    return () =>
+      window.removeEventListener('ridemate-notif-pref-changed', sync);
+  }, []);
+
+  const handleEnableNotifications = async () => {
+    const res = await requestDeviceNotificationPermission();
+    setNotifState(res);
+    setNotifEnabled(res === 'granted');
+    if (res === 'granted') {
+      pushToast({
+        message: t.profile.notificationsSection.enabledToast,
+        variant: 'success',
+      });
+      void dispatchAppNotification({
+        title: t.profile.notificationsSection.testNotifTitle,
+        body: t.profile.notificationsSection.testNotifBody,
+      });
+    }
+  };
+
+  const handleTogglePauseNotifications = () => {
+    const next = !notifEnabled;
+    setLocalNotificationPreference(next);
+    setNotifEnabled(next);
+    pushToast({
+      message: next
+        ? t.profile.notificationsSection.enabledToast
+        : t.profile.notificationsSection.disabledToast,
+      variant: next ? 'success' : 'info',
+    });
+  };
+
+  const handleSendTestNotification = async () => {
+    await dispatchAppNotification({
+      title: t.profile.notificationsSection.testNotifTitle,
+      body: t.profile.notificationsSection.testNotifBody,
+    });
+  };
+
+  const filteredReports = useMemo(() => {
+    if (reportFilter === 'all') return adminReports;
+    return adminReports.filter((r) => r.status === reportFilter);
+  }, [adminReports, reportFilter]);
+
+  const toggleAmenity = (key: string) => {
+    setPreferredAmenities((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+    );
+  };
+
+  const handleAvatarFile = (file: File | undefined) => {
+    if (!file || !file.type.startsWith('image/')) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new window.Image();
+      img.onload = () => {
+        const maxDim = 320;
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.fillStyle = 'white';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        setAvatarUrl(canvas.toDataURL('image/jpeg', 0.85));
+      };
+      if (typeof reader.result === 'string') {
+        img.src = reader.result;
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleAddCorridor = () => {
+    const orig = corridorOrigin.trim();
+    const dest = corridorDest.trim();
+    if (orig.length < 2 || dest.length < 2) return;
+    const oCoords = findMatchingSpotCoords(orig);
+    const dCoords = findMatchingSpotCoords(dest);
+    const next: FavoriteCorridor = {
+      id: `cor-${Date.now()}`,
+      label: `${orig} → ${dest}`,
+      origin: orig,
+      destination: dest,
+      originLat: oCoords?.lat ?? null,
+      originLng: oCoords?.lng ?? null,
+      destinationLat: dCoords?.lat ?? null,
+      destinationLng: dCoords?.lng ?? null,
+    };
+    setFavoriteCorridors((prev) => [...prev.slice(0, 5), next]);
+    setCorridorOrigin('');
+    setCorridorDest('');
+  };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isDemoMode) {
-      onOpenAuth('signup');
-      return;
-    }
-    if (!firstName.trim()) return;
     setSaving(true);
-    setSavedNotice(false);
+    setSaveError(null);
     try {
-      await onUpdateProfile({
-        firstName: firstName.trim(),
+      await api.updateProfile({
+        firstName,
         schoolId,
         commuteRole,
         nurturingOptIn,
+        showSchoolOnProfile,
+        allowDirectMessages,
+        sameSchoolOnly,
+        hideAvatarPublicly,
+        avatarUrl,
+        vehicleModel,
+        vehicleColor,
+        vehicleBodyType,
+        vehiclePowertrain,
+        trunkCapacity,
+        winterTiresEquipped,
+        licensePlate: licensePlate.trim().toUpperCase(),
+        revealFullPlateAtPickup,
+        driverAttestationAccepted,
+        favoriteCorridors,
+        defaultSeats,
+        preferredAmenities,
+        bio,
       });
-      setSavedNotice(true);
-      setTimeout(() => setSavedNotice(false), 3000);
+      await refreshAll();
+      track('driver_readiness_updated', {
+        commuteRole,
+        winterTiresEquipped,
+        powertrain: vehiclePowertrain,
+      });
+      pushToast({ message: t.profile.savedMessage, variant: 'success' });
+    } catch (err) {
+      const apiErr = err as ApiError;
+      setSaveError(
+        apiErr.isOffline ? t.errors.offlineAction : t.errors.networkAction
+      );
     } finally {
       setSaving(false);
     }
   };
 
-  const nurturingTimeline =
-    locale === 'fr'
-      ? [
-          {
-            day: 'Jour 0',
-            title: 'Bienvenue & guide sécurité campus',
-            status: 'Envoyé',
-          },
-          {
-            day: 'Jour +2',
-            title: 'Corridors actifs vers votre établissement',
-            status: 'Planifié',
-          },
-          {
-            day: 'Jour +5',
-            title: 'Points de rencontre publics & Loi 25',
-            status: 'Planifié',
-          },
-          {
-            day: 'Jour +10',
-            title: 'Astuces application mobile & cohorte',
-            status: 'Planifié',
-          },
-        ]
-      : [
-          {
-            day: 'Day 0',
-            title: 'Welcome & campus safety checklist',
-            status: 'Sent',
-          },
-          {
-            day: 'Day +2',
-            title: 'Active corridors near your campus',
-            status: 'Scheduled',
-          },
-          {
-            day: 'Day +5',
-            title: 'Safe public pickup spots & Law 25',
-            status: 'Scheduled',
-          },
-          {
-            day: 'Day +10',
-            title: 'Mobile app tips & classmate invites',
-            status: 'Scheduled',
-          },
-        ];
+  const handleExportLaw25 = async () => {
+    setExporting(true);
+    try {
+      const data = await api.exportPersonalData();
+      const blob = new Blob([JSON.stringify(data, null, 2)], {
+        type: 'application/json',
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `ridemate-law25-${currentUser.id}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      track('law25_export', { userId: currentUser.id });
+      pushToast({ message: t.profile.exportDataSuccess, variant: 'success' });
+    } catch (err) {
+      const apiErr = err as ApiError;
+      pushToast({
+        message: apiErr.isOffline
+          ? t.errors.offlineAction
+          : t.errors.networkAction,
+        variant: 'error',
+      });
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    setDeleting(true);
+    try {
+      await api.deleteAccount();
+      await refreshAll();
+      setDeleteOpen(false);
+      router.push('/');
+    } catch (err) {
+      const apiErr = err as ApiError;
+      pushToast({
+        message: apiErr.isOffline
+          ? t.errors.offlineAction
+          : t.errors.networkAction,
+        variant: 'error',
+      });
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const livePreviewUser: UserProfile = {
+    ...currentUser,
+    commuteRole,
+    avatarUrl,
+    bio,
+    vehicleModel,
+    vehicleColor,
+    vehicleBodyType,
+    vehiclePowertrain,
+    trunkCapacity,
+    winterTiresEquipped,
+    licensePlate,
+    revealFullPlateAtPickup,
+    driverAttestationAcceptedAt: driverAttestationAccepted
+      ? (currentUser.driverAttestationAcceptedAt ?? 'accepted')
+      : null,
+    favoriteCorridors,
+  };
+
+  const focusSection = (
+    key: 'email' | 'vehicle' | 'attestation' | 'profile_or_corridor' | 'winter_tires'
+  ) => {
+    const idMap: Record<typeof key, string> = {
+      email: 'profile-email',
+      vehicle: 'profile-vehicle',
+      attestation: 'profile-attestation',
+      profile_or_corridor: 'profile-bio',
+      winter_tires: 'profile-winter-tires',
+    };
+    const el = document.getElementById(idMap[key]);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el.focus();
+    }
+  };
 
   return (
-    <section className="max-w-3xl mx-auto px-4 sm:px-6 py-8 space-y-8">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-semibold text-ink tracking-tight">
-            {t.profile.heading}
-          </h1>
-          <p className="text-sm text-ink-soft mt-1">{t.profile.subheading}</p>
+    <div className="mx-auto max-w-[720px] px-4 py-8 sm:px-6 lg:py-12">
+      <header className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="font-display text-3xl font-bold text-ink sm:text-4xl">
+              {t.profile.heading}
+            </h1>
+            <Badge variant={currentUser.emailVerified ? 'success' : 'warning'}>
+              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+              {currentUser.emailVerified
+                ? t.auth.verifiedBadge
+                : t.auth.unverifiedBadge}
+            </Badge>
+          </div>
+          {commuteRole !== 'passenger' && (
+            <Tooltip content={t.driver.vehicle.viewPublicDriverProfile}>
+              <Link
+                href={`/drivers/${currentUser.id}`}
+                className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-medium text-brand hover:underline"
+              >
+                <span>{t.driver.vehicle.viewPublicDriverProfile}</span>
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            </Tooltip>
+          )}
         </div>
+        <p className="text-base text-ink-soft">{t.profile.subheading}</p>
+      </header>
 
-        {user && (
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.97 }}
-            onClick={() => void onSignOut()}
-            className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-danger bg-surface border border-danger/30 hover:bg-danger/10 rounded-xl transition-colors whitespace-nowrap self-start sm:self-auto"
-          >
-            <LogOut className="w-4 h-4" />
-            <span>{t.auth.signOut}</span>
-          </motion.button>
-        )}
-      </div>
-
-      {/* Interactive Demo Mode Banner */}
-      {isDemoMode && (
-        <div className="p-5 rounded-2xl bg-brand/8 border border-brand/25 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <Sparkles className="w-5 h-5 text-brand shrink-0 mt-0.5" />
-            <div className="text-xs sm:text-sm space-y-0.5">
-              <p className="font-semibold text-ink">
-                {locale === 'fr'
-                  ? 'Aperçu du profil étudiant (Mode démo)'
-                  : 'Student Profile Preview (Demo Mode)'}
-              </p>
-              <p className="text-ink-soft">
-                {locale === 'fr'
-                  ? 'Connectez-vous ou inscrivez-vous pour personnaliser votre profil, enregistrer votre école et gérer vos préférences Loi 25.'
-                  : 'Sign in or create an account to save your campus profile, custom school, and Law 25 preferences.'}
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.97 }}
-              onClick={() => onOpenAuth('signin')}
-              className="min-h-[40px] px-3.5 py-2 text-xs font-semibold text-brand-fg bg-brand hover:bg-brand-hover rounded-lg inline-flex items-center gap-1.5"
-            >
-              <LogIn className="w-3.5 h-3.5" />
-              <span>{t.nav.signIn}</span>
-            </motion.button>
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.97 }}
-              onClick={() => onOpenAuth('signup')}
-              className="min-h-[40px] px-3.5 py-2 text-xs font-semibold text-ink bg-surface border border-border hover:border-brand rounded-lg inline-flex items-center gap-1.5"
-            >
-              <UserPlus className="w-3.5 h-3.5" />
-              <span>{locale === 'fr' ? 'S’inscrire' : 'Sign up'}</span>
-            </motion.button>
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.97 }}
-              onClick={() => void onPilotSignIn()}
-              className="min-h-[40px] px-3.5 py-2 text-xs font-semibold text-ink bg-surface-muted hover:bg-border/60 rounded-lg inline-flex items-center gap-1.5"
-            >
-              <ShieldCheck className="w-3.5 h-3.5 text-brand" />
-              <span>{locale === 'fr' ? 'Pilote' : 'Pilot'}</span>
-            </motion.button>
-          </div>
+      {commuteRole !== 'passenger' && (
+        <div className="mt-8">
+          <DriverReadinessCard
+            user={livePreviewUser}
+            onSelectItem={focusSection}
+            showPublishLink
+          />
         </div>
       )}
 
-      {/* Profile Form */}
-      <form
-        onSubmit={handleSave}
-        className="bg-surface border border-border rounded-2xl p-6 space-y-5 shadow-xs"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs font-semibold text-success">
-            <UserCheck className="w-4 h-4" />
-            <span>
-              {isDemoMode
-                ? locale === 'fr'
-                  ? 'Exemple de profil étudiant vérifié'
-                  : 'Sample verified student profile'
-                : user.emailVerified
-                  ? t.auth.verifiedBadge
-                  : locale === 'fr'
-                    ? 'Compte étudiant actif'
-                    : 'Active student account'}
-            </span>
-          </div>
-          {user?.authProvider && (
-            <span className="text-[11px] font-mono text-ink-soft">
-              {locale === 'fr' ? 'Méthode :' : 'Provider:'} {user.authProvider}
-            </span>
-          )}
-        </div>
+      {/* Single-Column Form — Identity & Vehicle Defaults */}
+      <form onSubmit={handleSave} className="mt-10 space-y-10" noValidate>
+        {saveError && (
+          <ErrorBanner
+            whatHappened={t.errors.whatHappenedDefault}
+            whatToDo={saveError}
+          />
+        )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label
-              htmlFor="profile-firstname"
-              className="block text-sm font-medium text-ink mb-1.5"
-            >
+        <section className="space-y-6">
+          <h2 className="font-display text-2xl font-semibold text-ink">
+            {t.profile.identitySectionTitle}
+          </h2>
+
+          {/* Avatar Upload / Remove */}
+          <div className="flex flex-wrap items-center gap-4">
+            <Avatar className="h-16 w-16 shrink-0 border border-border">
+              {avatarUrl && <AvatarImage src={avatarUrl} alt={firstName} />}
+              <AvatarFallback className="bg-surface-muted font-display text-xl font-semibold text-ink">
+                {(firstName || 'E').slice(0, 1).toUpperCase()}
+              </AvatarFallback>
+            </Avatar>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[var(--radius-control)] border border-border bg-surface px-4 text-sm font-medium text-ink transition-colors duration-150 hover:bg-surface-muted focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand">
+                <Camera className="h-4 w-4 text-ink-soft" aria-hidden="true" />
+                <span>{t.driver.vehicle.avatarUploadLabel}</span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="sr-only"
+                  onChange={(e) => handleAvatarFile(e.target.files?.[0])}
+                />
+              </label>
+              {avatarUrl && (
+                <Button
+                  variant="ghost"
+                  size="compact"
+                  onClick={() => setAvatarUrl(null)}
+                >
+                  {t.driver.vehicle.avatarRemoveLabel}
+                </Button>
+              )}
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="profile-email" className="text-sm font-medium text-ink">
+              {t.profile.emailLabel}
+            </Label>
+            <Input
+              id="profile-email"
+              type="email"
+              readOnly
+              value={currentUser.schoolEmail}
+              className="h-11 border-border bg-surface-muted px-4 text-sm text-ink-soft"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="profile-firstname" className="text-sm font-medium text-ink">
               {t.profile.firstNameLabel}
-            </label>
-            <input
+            </Label>
+            <Input
               id="profile-firstname"
               type="text"
               required
               maxLength={60}
               value={firstName}
               onChange={(e) => setFirstName(e.target.value)}
-              className="w-full min-h-[44px] px-3.5 py-2 text-sm rounded-xl border border-border bg-bg text-ink focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
+              className="h-11 border-border bg-surface px-4 text-sm text-ink"
             />
           </div>
 
-          <div>
+          <div className="space-y-2">
             <label
               htmlFor="profile-school"
-              className="block text-sm font-medium text-ink mb-1.5"
+              className="block text-sm font-medium text-ink"
             >
               {t.profile.schoolLabel}
             </label>
@@ -281,323 +552,875 @@ export function ProfileView({
               id="profile-school"
               value={schoolId}
               onChange={(e) => setSchoolId(Number(e.target.value))}
-              className="w-full min-h-[44px] px-3.5 py-2 text-sm rounded-xl border border-border bg-bg text-ink focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
+              className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-surface px-3 text-sm text-ink"
             >
-              {schools.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
+              {groupSchoolsByCategory(schools, locale).map((group) => (
+                <optgroup key={group.key} label={group.label}>
+                  {group.schools.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {localizeSchoolName(s.nameFr ?? s.name, locale)}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
           </div>
-        </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label
-              htmlFor="profile-email"
-              className="block text-sm font-medium text-ink mb-1.5"
+          <div className="space-y-2">
+            <span className="block text-sm font-medium text-ink">
+              {t.profile.commuteRoleLabel}
+            </span>
+            <div className="grid grid-cols-3 gap-2">
+              {(['passenger', 'driver', 'both'] as const).map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  aria-pressed={commuteRole === r}
+                  onClick={() => setCommuteRole(r)}
+                  className={cn(
+                    'min-h-[44px] rounded-[var(--radius-control)] border px-3 text-sm font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.97]',
+                    commuteRole === r
+                      ? 'border-brand bg-brand/10 text-brand'
+                      : 'border-border bg-surface text-ink-soft hover:text-ink'
+                  )}
+                >
+                  {t.onboarding.roles[r].title}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <span className="block text-sm font-medium text-ink">
+                {t.profile.languageLabel}
+              </span>
+              <div className="flex gap-2">
+                {(['fr', 'en'] as const).map((lang) => (
+                  <button
+                    key={lang}
+                    type="button"
+                    aria-pressed={locale === lang}
+                    onClick={() => setLocale(lang)}
+                    className={cn(
+                      'min-h-[44px] flex-1 rounded-[var(--radius-control)] border px-3 text-sm font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.97]',
+                      locale === lang
+                        ? 'border-brand bg-brand/10 text-brand'
+                        : 'border-border bg-surface text-ink-soft hover:text-ink'
+                    )}
+                  >
+                    {lang === 'fr' ? 'Français' : 'English'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <span className="block text-sm font-medium text-ink">
+                {t.profile.themeLabel}
+              </span>
+              <div className="flex gap-2">
+                {(['light', 'dark'] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    aria-pressed={theme === mode}
+                    onClick={() => setTheme(mode)}
+                    className={cn(
+                      'min-h-[44px] flex-1 rounded-[var(--radius-control)] border px-3 text-sm font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.97]',
+                      theme === mode
+                        ? 'border-brand bg-brand/10 text-brand'
+                        : 'border-border bg-surface text-ink-soft hover:text-ink'
+                    )}
+                  >
+                    {mode === 'light' ? t.nav.themeLight : t.nav.themeDark}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-baseline justify-between">
+              <Label htmlFor="profile-bio" className="text-sm font-medium text-ink">
+                {t.profile.bioLabel}
+              </Label>
+              <span className="text-xs text-ink-soft">
+                {t.common.optionalTag}
+              </span>
+            </div>
+            <Textarea
+              id="profile-bio"
+              rows={3}
+              maxLength={300}
+              value={bio}
+              onChange={(e) => setBio(e.target.value)}
+              placeholder={t.profile.bioPlaceholder}
+              className="border-border bg-surface p-3 text-sm text-ink"
+            />
+          </div>
+        </section>
+
+        <Separator />
+
+        {/* Vehicle & Driving Defaults */}
+        <section className="space-y-6">
+          <h2 className="font-display text-2xl font-semibold text-ink">
+            {t.profile.vehicleSectionTitle}
+          </h2>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="profile-vehicle" className="text-sm font-medium text-ink">
+                {t.publish.vehicleModelLabel}
+              </Label>
+              <Input
+                id="profile-vehicle"
+                type="text"
+                maxLength={80}
+                value={vehicleModel}
+                onChange={(e) => setVehicleModel(e.target.value)}
+                placeholder={t.publish.vehicleModelPlaceholder}
+                className="h-11 border-border bg-surface px-4 text-sm text-ink"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="profile-color" className="text-sm font-medium text-ink">
+                {t.publish.vehicleColorLabel}
+              </Label>
+              <Input
+                id="profile-color"
+                type="text"
+                maxLength={40}
+                value={vehicleColor}
+                onChange={(e) => setVehicleColor(e.target.value)}
+                placeholder={t.publish.vehicleColorPlaceholder}
+                className="h-11 border-border bg-surface px-4 text-sm text-ink"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <label
+                htmlFor="profile-bodytype"
+                className="block text-sm font-medium text-ink"
+              >
+                {t.driver.vehicle.bodyTypeLabel}
+              </label>
+              <select
+                id="profile-bodytype"
+                value={vehicleBodyType}
+                onChange={(e) =>
+                  setVehicleBodyType(e.target.value as VehicleBodyType)
+                }
+                className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-surface px-3 text-sm text-ink"
+              >
+                {(
+                  ['compact', 'sedan', 'hatchback', 'suv', 'minivan'] as const
+                ).map((bt) => (
+                  <option key={bt} value={bt}>
+                    {t.driver.vehicle.bodyTypes[bt]}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-2">
+              <label
+                htmlFor="profile-trunk"
+                className="block text-sm font-medium text-ink"
+              >
+                {t.driver.vehicle.trunkLabel}
+              </label>
+              <select
+                id="profile-trunk"
+                value={trunkCapacity}
+                onChange={(e) =>
+                  setTrunkCapacity(e.target.value as TrunkCapacity)
+                }
+                className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-surface px-3 text-sm text-ink"
+              >
+                {(['backpacks', 'medium', 'large'] as const).map((cap) => (
+                  <option key={cap} value={cap}>
+                    {t.driver.vehicle.trunks[cap]}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <span className="block text-sm font-medium text-ink">
+                {t.driver.vehicle.powertrainLabel}
+              </span>
+              <div className="grid grid-cols-3 gap-2">
+                {(['gas', 'hybrid', 'ev'] as const).map((pt) => (
+                  <button
+                    key={pt}
+                    type="button"
+                    aria-pressed={vehiclePowertrain === pt}
+                    onClick={() => setVehiclePowertrain(pt)}
+                    className={cn(
+                      'min-h-[44px] rounded-[var(--radius-control)] border px-2 text-xs font-medium transition-colors duration-150',
+                      vehiclePowertrain === pt
+                        ? 'border-brand bg-brand/10 text-brand'
+                        : 'border-border bg-surface text-ink-soft hover:text-ink'
+                    )}
+                  >
+                    {t.driver.vehicle.powertrains[pt]}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="profile-seats" className="text-sm font-medium text-ink">
+                {t.onboarding.defaultSeatsLabel}
+              </Label>
+              <select
+                id="profile-seats"
+                value={defaultSeats}
+                onChange={(e) => setDefaultSeats(Number(e.target.value))}
+                className="h-11 w-32 rounded-[var(--radius-control)] border border-border bg-surface px-3 text-sm text-ink"
+              >
+                {[1, 2, 3, 4, 5, 6].map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="flex min-h-[44px] items-center justify-between gap-4 rounded-[var(--radius-control)] border border-border bg-surface p-3.5">
+            <Label
+              htmlFor="profile-winter-tires"
+              className="flex cursor-pointer flex-col items-start gap-0.5"
             >
-              {t.profile.emailLabel}
-            </label>
-            <input
-              id="profile-email"
-              type="email"
-              readOnly
-              value={user?.schoolEmail ?? 'alex.pilote@umontreal.ca'}
-              className="w-full min-h-[44px] px-3.5 py-2 text-sm rounded-xl border border-border bg-surface-muted/70 text-ink-soft"
+              <span className="flex items-center gap-1.5 text-sm font-medium text-ink">
+                <Snowflake className="h-4 w-4 text-brand" aria-hidden="true" />
+                {t.driver.vehicle.winterTiresLabel}
+              </span>
+              <span className="text-xs font-normal text-ink-soft">
+                {t.driver.vehicle.winterTiresHint}
+              </span>
+            </Label>
+            <Switch
+              id="profile-winter-tires"
+              checked={winterTiresEquipped}
+              onCheckedChange={setWinterTiresEquipped}
             />
           </div>
 
-          <div>
-            <label
-              htmlFor="profile-commute-role"
-              className="block text-sm font-medium text-ink mb-1.5"
-            >
-              {locale === 'fr' ? 'Rôle de covoiturage' : 'Carpool role'}
-            </label>
-            <select
-              id="profile-commute-role"
-              value={commuteRole}
-              onChange={(e) =>
-                setCommuteRole(
-                  e.target.value as 'driver' | 'passenger' | 'both'
-                )
-              }
-              className="w-full min-h-[44px] px-3.5 py-2 text-sm rounded-xl border border-border bg-bg text-ink focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
-            >
-              <option value="both">
-                {locale === 'fr'
-                  ? 'Conducteur & Passager'
-                  : 'Driver & Passenger'}
-              </option>
-              <option value="passenger">
-                {locale === 'fr' ? 'Passager' : 'Passenger'}
-              </option>
-              <option value="driver">
-                {locale === 'fr' ? 'Conducteur' : 'Driver'}
-              </option>
-            </select>
-          </div>
-        </div>
+          {/* Confidential License Plate (Law 25) */}
+          <div className="space-y-3 rounded-[var(--radius-control)] border border-border bg-surface-muted p-4">
+            <div className="space-y-2">
+              <div className="flex items-baseline justify-between gap-2">
+                <label
+                  htmlFor="profile-plate"
+                  className="flex items-center gap-1.5 text-sm font-medium text-ink"
+                >
+                  <Lock className="h-3.5 w-3.5 text-ink-soft" aria-hidden="true" />
+                  {t.driver.vehicle.plateLabel}
+                </label>
+                <span className="text-xs text-ink-soft">
+                  {t.common.optionalTag}
+                </span>
+              </div>
+              <input
+                id="profile-plate"
+                type="text"
+                maxLength={12}
+                value={licensePlate}
+                onChange={(e) => setLicensePlate(e.target.value.toUpperCase())}
+                placeholder={t.driver.vehicle.platePlaceholder}
+                className="h-11 w-full max-w-[240px] rounded-[var(--radius-control)] border border-border bg-surface px-4 font-mono text-sm uppercase tracking-wider text-ink"
+              />
+              <p className="text-xs leading-relaxed text-ink-soft">
+                {t.driver.vehicle.platePrivacyNote}
+              </p>
+            </div>
 
-        <div>
-          <span className="block text-sm font-medium text-ink mb-2">
-            {t.profile.languageLabel}
-          </span>
-          <div className="inline-flex p-1 bg-surface-muted rounded-lg border border-border">
-            <button
-              type="button"
-              onClick={() => onLocaleChange('fr')}
-              className={`min-h-[38px] px-4 py-1.5 text-xs font-semibold rounded-md transition-colors ${
-                locale === 'fr'
-                  ? 'bg-surface text-ink shadow-xs'
-                  : 'text-ink-soft hover:text-ink'
-              }`}
-            >
-              Français (FR)
-            </button>
-            <button
-              type="button"
-              onClick={() => onLocaleChange('en')}
-              className={`min-h-[38px] px-4 py-1.5 text-xs font-semibold rounded-md transition-colors ${
-                locale === 'en'
-                  ? 'bg-surface text-ink shadow-xs'
-                  : 'text-ink-soft hover:text-ink'
-              }`}
-            >
-              English (EN)
-            </button>
-          </div>
-        </div>
-
-        {/* Nurturing Email Sequence Opt-in */}
-        <label className="flex items-start gap-3 p-3.5 rounded-xl bg-surface-muted/60 border border-border cursor-pointer">
-          <input
-            type="checkbox"
-            checked={nurturingOptIn}
-            onChange={(e) => setNurturingOptIn(e.target.checked)}
-            className="mt-0.5 h-4 w-4 accent-[var(--primary)]"
-          />
-          <span className="text-xs text-ink leading-relaxed">
-            {locale === 'fr'
-              ? 'Recevoir les courriels de bienvenue et les corridors populaires de mon établissement.'
-              : 'Receive student onboarding emails and active commute digests for my campus.'}
-          </span>
-        </label>
-
-        <div className="flex items-center justify-between gap-3 pt-2">
-          <div>
-            {savedNotice && (
-              <span
-                role="status"
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-success"
-              >
-                <CheckCircle2 className="w-4 h-4" />
-                {t.profile.savedMessage}
-              </span>
+            {licensePlate.trim().length > 0 && (
+              <label className="flex min-h-[44px] cursor-pointer items-center gap-3">
+                <input
+                  type="checkbox"
+                  checked={revealFullPlateAtPickup}
+                  onChange={(e) => setRevealFullPlateAtPickup(e.target.checked)}
+                  className="h-4 w-4 accent-brand"
+                />
+                <span className="text-sm text-ink">
+                  {t.driver.vehicle.revealFullPlateLabel}
+                </span>
+              </label>
             )}
           </div>
-          <motion.button
-            type="submit"
-            whileTap={{ scale: 0.97 }}
-            disabled={saving}
-            className="min-h-[44px] px-5 py-2.5 text-sm font-semibold text-brand-fg bg-brand hover:bg-brand-hover disabled:opacity-60 rounded-xl transition-colors whitespace-nowrap"
-          >
-            {isDemoMode
-              ? locale === 'fr'
-                ? 'Créer mon vrai profil'
-                : 'Create my real profile'
-              : saving
-                ? t.common.loading
-                : t.profile.saveButton}
-          </motion.button>
+
+          {/* Driver Non-Profit CSSDA Attestation */}
+          <div className="space-y-2 rounded-[var(--radius-control)] border border-border bg-surface p-4">
+            <p className="text-sm font-semibold text-ink">
+              {t.driver.vehicle.attestationTitle}
+            </p>
+            <div className="flex min-h-[44px] items-center justify-between gap-4">
+              <Label
+                htmlFor="profile-attestation"
+                className="cursor-pointer text-sm font-normal text-ink"
+              >
+                {t.driver.vehicle.attestationLabel}
+              </Label>
+              <Switch
+                id="profile-attestation"
+                checked={driverAttestationAccepted}
+                onCheckedChange={setDriverAttestationAccepted}
+              />
+            </div>
+          </div>
+
+          {/* Regular Corridors */}
+          <div className="space-y-3">
+            <span className="block text-sm font-medium text-ink">
+              {t.driver.vehicle.corridorsTitle}
+            </span>
+            {favoriteCorridors.length === 0 ? (
+              <p className="text-xs text-ink-soft">
+                {t.driver.vehicle.corridorsEmpty}
+              </p>
+            ) : (
+              <ul className="space-y-2">
+                {favoriteCorridors.map((cor) => (
+                  <li
+                    key={cor.id}
+                    className="flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-border bg-surface px-3.5 py-2.5 text-sm text-ink"
+                  >
+                    <span className="truncate font-medium">{cor.label}</span>
+                    <button
+                      type="button"
+                      aria-label={t.driver.vehicle.removeCorridorAria}
+                      onClick={() =>
+                        setFavoriteCorridors((prev) =>
+                          prev.filter((c) => c.id !== cor.id)
+                        )
+                      }
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-ink-soft transition-colors duration-150 hover:bg-surface-muted hover:text-ink"
+                    >
+                      <X className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_auto]">
+              <input
+                type="text"
+                value={corridorOrigin}
+                onChange={(e) => setCorridorOrigin(e.target.value)}
+                placeholder={t.driver.vehicle.corridorOriginPlaceholder}
+                aria-label={t.driver.vehicle.corridorOriginPlaceholder}
+                className="h-11 rounded-[var(--radius-control)] border border-border bg-surface px-3 text-sm text-ink"
+              />
+              <input
+                type="text"
+                value={corridorDest}
+                onChange={(e) => setCorridorDest(e.target.value)}
+                placeholder={t.driver.vehicle.corridorDestPlaceholder}
+                aria-label={t.driver.vehicle.corridorDestPlaceholder}
+                className="h-11 rounded-[var(--radius-control)] border border-border bg-surface px-3 text-sm text-ink"
+              />
+              <Button
+                variant="outline"
+                disabled={
+                  corridorOrigin.trim().length < 2 ||
+                  corridorDest.trim().length < 2
+                }
+                onClick={handleAddCorridor}
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                {t.driver.vehicle.addCorridorCta}
+              </Button>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <span className="block text-sm font-medium text-ink">
+              {t.onboarding.amenitiesLabel}
+            </span>
+            <div className="flex flex-wrap gap-2">
+              {RIDE_PREFERENCE_KEYS.map((prefKey: RidePreferenceKey) => {
+                const active = preferredAmenities.includes(prefKey);
+                return (
+                  <button
+                    key={prefKey}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => toggleAmenity(prefKey)}
+                    className={cn(
+                      'min-h-[40px] rounded-[var(--radius-control)] border px-3 text-sm font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.97]',
+                      preferredAmenities.includes(prefKey)
+                        ? 'border-brand bg-brand/10 text-brand'
+                        : 'border-border bg-surface text-ink-soft hover:text-ink'
+                    )}
+                  >
+                    {t.prefs[prefKey]}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <label className="flex min-h-[44px] cursor-pointer items-center gap-3">
+            <input
+              type="checkbox"
+              checked={nurturingOptIn}
+              onChange={(e) => setNurturingOptIn(e.target.checked)}
+              className="h-4 w-4 accent-brand"
+            />
+            <span className="text-sm text-ink">
+              {t.profile.nurturingOptInLabel}
+            </span>
+          </label>
+        </section>
+
+        {/* Mobile & Browser Push Notifications */}
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-display text-2xl font-semibold text-ink">
+              {t.profile.notificationsSection.title}
+            </h2>
+            <Badge
+              variant={
+                notifState === 'granted' && notifEnabled
+                  ? 'success'
+                  : notifState === 'denied'
+                    ? 'danger'
+                    : 'neutral'
+              }
+            >
+              {notifState === 'granted' && notifEnabled
+                ? t.profile.notificationsSection.statusEnabled
+                : notifState === 'denied'
+                  ? t.profile.notificationsSection.statusDenied
+                  : notifState === 'unsupported'
+                    ? t.profile.notificationsSection.statusUnsupported
+                    : t.profile.notificationsSection.statusPrompt}
+            </Badge>
+          </div>
+          <p className="text-sm text-ink-soft">
+            {t.profile.notificationsSection.subtitle}
+          </p>
+
+          <div className="space-y-3 rounded-[var(--radius-container)] border border-border bg-surface p-4">
+            {iosNonStandalone && notifState === 'unsupported' && (
+              <div className="flex items-start gap-2.5 rounded-[var(--radius-control)] border border-border bg-bg p-3 text-xs leading-relaxed text-ink-soft">
+                <Smartphone
+                  className="mt-0.5 h-4 w-4 shrink-0 text-brand"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+                <span>{t.profile.notificationsSection.iosPwaHint}</span>
+              </div>
+            )}
+
+            {notifState === 'denied' && (
+              <p className="text-xs leading-relaxed text-danger">
+                {t.profile.notificationsSection.deniedHelp}
+              </p>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              {notifState !== 'granted' ? (
+                <Tooltip content={t.profile.notificationsSection.enableButton}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={
+                      notifState === 'denied' || notifState === 'unsupported'
+                    }
+                    onClick={() => void handleEnableNotifications()}
+                  >
+                    <Bell
+                      className="h-4 w-4 text-brand"
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                    />
+                    {t.profile.notificationsSection.enableButton}
+                  </Button>
+                </Tooltip>
+              ) : (
+                <>
+                  <Tooltip
+                    content={
+                      notifEnabled
+                        ? t.profile.notificationsSection.disableButton
+                        : t.profile.notificationsSection.enableButton
+                    }
+                  >
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={handleTogglePauseNotifications}
+                    >
+                      {notifEnabled ? (
+                        <BellOff
+                          className="h-4 w-4 text-ink-soft"
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <Bell
+                          className="h-4 w-4 text-brand"
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                        />
+                      )}
+                      {notifEnabled
+                        ? t.profile.notificationsSection.disableButton
+                        : t.profile.notificationsSection.enableButton}
+                    </Button>
+                  </Tooltip>
+
+                  {notifEnabled && (
+                    <Tooltip content={t.profile.notificationsSection.testButton}>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="compact"
+                        onClick={() => void handleSendTestNotification()}
+                      >
+                        {t.profile.notificationsSection.testButton}
+                      </Button>
+                    </Tooltip>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* Law 25 Privacy Controls */}
+        <section className="space-y-4 rounded-[var(--radius-container)] border border-border bg-surface p-6">
+          <div className="space-y-1">
+            <h2 className="font-display text-xl font-semibold text-ink">
+              {t.profile.privacySectionTitle}
+            </h2>
+            <p className="text-sm text-ink-soft">
+              {t.profile.privacySectionSubtitle}
+            </p>
+          </div>
+
+          <div className="divide-y divide-border">
+            <div className="flex items-start justify-between gap-4 py-3 first:pt-0">
+              <div className="space-y-0.5">
+                <Label
+                  htmlFor="privacy-show-school"
+                  className="text-sm font-medium text-ink"
+                >
+                  {t.profile.showSchoolOnProfileLabel}
+                </Label>
+                <p className="text-xs text-ink-soft">
+                  {t.profile.showSchoolOnProfileDesc}
+                </p>
+              </div>
+              <Switch
+                id="privacy-show-school"
+                checked={showSchoolOnProfile}
+                onCheckedChange={setShowSchoolOnProfile}
+              />
+            </div>
+
+            <div className="flex items-start justify-between gap-4 py-3">
+              <div className="space-y-0.5">
+                <Label
+                  htmlFor="privacy-allow-dm"
+                  className="text-sm font-medium text-ink"
+                >
+                  {t.profile.allowDirectMessagesLabel}
+                </Label>
+                <p className="text-xs text-ink-soft">
+                  {t.profile.allowDirectMessagesDesc}
+                </p>
+              </div>
+              <Switch
+                id="privacy-allow-dm"
+                checked={allowDirectMessages}
+                onCheckedChange={setAllowDirectMessages}
+              />
+            </div>
+
+            <div className="flex items-start justify-between gap-4 py-3">
+              <div className="space-y-0.5">
+                <Label
+                  htmlFor="privacy-same-school"
+                  className="text-sm font-medium text-ink"
+                >
+                  {t.profile.sameSchoolOnlyLabel}
+                </Label>
+                <p className="text-xs text-ink-soft">
+                  {t.profile.sameSchoolOnlyDesc}
+                </p>
+              </div>
+              <Switch
+                id="privacy-same-school"
+                checked={sameSchoolOnly}
+                onCheckedChange={setSameSchoolOnly}
+              />
+            </div>
+
+            <div className="flex items-start justify-between gap-4 py-3 last:pb-0">
+              <div className="space-y-0.5">
+                <Label
+                  htmlFor="privacy-hide-avatar"
+                  className="text-sm font-medium text-ink"
+                >
+                  {t.profile.hideAvatarPubliclyLabel}
+                </Label>
+                <p className="text-xs text-ink-soft">
+                  {t.profile.hideAvatarPubliclyDesc}
+                </p>
+              </div>
+              <Switch
+                id="privacy-hide-avatar"
+                checked={hideAvatarPublicly}
+                onCheckedChange={setHideAvatarPublicly}
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* Single Primary Button aligned left directly below form */}
+        <div>
+          <Button type="submit" variant="primary" size="touch" loading={saving}>
+            <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+            {t.profile.saveButton}
+          </Button>
         </div>
       </form>
 
-      {/* Active Student Email Nurturing Sequence */}
-      <div className="bg-surface border border-border rounded-2xl p-6 space-y-4 shadow-xs">
-        <div className="flex items-center gap-2">
-          <Mail className="w-4 h-4 text-brand" />
-          <h2 className="font-display text-lg font-semibold text-ink">
-            {locale === 'fr'
-              ? 'Séquence courriel étudiante (4 étapes)'
-              : 'Student Onboarding Email Sequence (4 Steps)'}
-          </h2>
+      {/* Driver Regular Riders */}
+      {commuteRole !== 'passenger' && (
+        <div className="mt-12 border-t border-border pt-10">
+          <DriverRegularsPanel />
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {nurturingTimeline.map((item) => (
-            <div
-              key={item.day}
-              className="p-3.5 rounded-xl bg-surface-muted/60 border border-border flex items-start justify-between gap-3"
-            >
-              <div>
-                <p className="text-[11px] font-mono font-semibold text-brand">
-                  {item.day}
-                </p>
-                <p className="text-xs font-semibold text-ink mt-0.5">
-                  {item.title}
-                </p>
-              </div>
-              <span className="text-[11px] font-medium text-ink-soft shrink-0">
-                {item.status}
-              </span>
-            </div>
-          ))}
-        </div>
-      </div>
+      )}
 
-      {/* Blocked Users Section */}
-      {user && (
-        <div className="bg-surface border border-border rounded-2xl p-6 space-y-4 shadow-xs">
-          <h2 className="font-display text-lg font-semibold text-ink">
-            {t.profile.blockedSectionTitle}
-          </h2>
-          {blockedUsers.length === 0 ? (
-            <p className="text-sm text-ink-soft">{t.profile.blockedEmpty}</p>
-          ) : (
-            <ul className="divide-y divide-border">
-              {blockedUsers.map((b) => (
-                <li
-                  key={b.id}
-                  className="py-3 flex items-center justify-between gap-3"
+      {/* Blocked Users */}
+      <section className="mt-12 space-y-4 border-t border-border pt-10">
+        <h2 className="font-display text-2xl font-semibold text-ink">
+          {t.profile.blockedSectionTitle}
+        </h2>
+        {blockedUsers.length === 0 ? (
+          <p className="text-sm text-ink-soft">{t.profile.blockedEmpty}</p>
+        ) : (
+          <ul className="space-y-2">
+            {blockedUsers.map((b) => (
+              <li
+                key={b.id}
+                className="flex items-center justify-between gap-4 rounded-[var(--radius-control)] border border-border bg-surface px-4 py-3"
+              >
+                <div>
+                  <p className="text-sm font-semibold text-ink">{b.firstName}</p>
+                  <p className="text-xs text-ink-soft">{b.schoolName}</p>
+                </div>
+                <Button
+                  variant="outline"
+                  size="compact"
+                  loading={unblockBusyId === b.id}
+                  onClick={async () => {
+                    setUnblockBusyId(b.id);
+                    try {
+                      await api.unblockUser(b.id);
+                      await refreshAll();
+                    } finally {
+                      setUnblockBusyId(null);
+                    }
+                  }}
                 >
-                  <div>
-                    <p className="text-sm font-medium text-ink">
-                      {b.firstName}
-                    </p>
-                    <p className="text-xs text-ink-soft">{b.schoolName}</p>
+                  {t.profile.unblockButton}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {/* Admin Moderation Queue */}
+      {currentUser.role === 'admin' && (
+        <section className="mt-12 space-y-4 border-t border-border pt-10">
+          <div className="space-y-1">
+            <h2 className="flex items-center gap-2 font-display text-2xl font-semibold text-ink">
+              <ShieldAlert className="h-5 w-5 text-brand" aria-hidden="true" />
+              {t.profile.moderationTitle}
+            </h2>
+            <p className="text-sm text-ink-soft">
+              {t.profile.moderationSubtitle}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                { id: 'all', label: t.profile.filterAll },
+                { id: 'open', label: t.profile.filterOpen },
+                { id: 'reviewed', label: t.profile.filterReviewed },
+                { id: 'resolved', label: t.profile.filterResolved },
+              ] as const
+            ).map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                aria-pressed={reportFilter === f.id}
+                onClick={() => setReportFilter(f.id)}
+                className={cn(
+                  'min-h-[36px] rounded-[var(--radius-control)] border px-3 text-xs font-medium transition-colors duration-150',
+                  reportFilter === f.id
+                    ? 'border-brand bg-brand/10 text-brand'
+                    : 'border-border bg-surface text-ink-soft hover:text-ink'
+                )}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+
+          {filteredReports.length === 0 ? (
+            <p className="text-sm text-ink-soft">{t.profile.moderationEmpty}</p>
+          ) : (
+            <ul className="space-y-3">
+              {filteredReports.map((rep) => (
+                <li
+                  key={rep.id}
+                  className="space-y-3 rounded-[var(--radius-container)] border border-border bg-surface p-5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge
+                        variant={
+                          rep.status === 'open'
+                            ? 'danger'
+                            : rep.status === 'reviewed'
+                              ? 'warning'
+                              : 'success'
+                        }
+                      >
+                        {rep.status}
+                      </Badge>
+                      <span className="font-mono text-xs text-ink-soft">
+                        #{rep.id} · {formatRideDate(rep.createdAt, locale)}
+                      </span>
+                    </div>
+                    {rep.targetType === 'offer' && (
+                      <Link
+                        href={`/trajets/${rep.targetId}`}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-brand hover:underline"
+                      >
+                        {t.myOffers.viewOffer}
+                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                      </Link>
+                    )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => void onUnblockUser(b.id)}
-                    className="min-h-[40px] px-3.5 py-1.5 text-xs font-medium text-ink hover:bg-surface-muted border border-border rounded-lg"
-                  >
-                    {t.profile.unblockButton}
-                  </button>
+
+                  <p className="text-sm font-semibold text-ink">
+                    {t.report.reasons[rep.reason as ReportReason] ?? rep.reason}
+                  </p>
+                  {rep.details && (
+                    <p className="text-sm text-ink-soft">{rep.details}</p>
+                  )}
+
+                  {rep.status !== 'resolved' && (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {rep.status === 'open' && (
+                        <Button
+                          variant="outline"
+                          size="compact"
+                          loading={reportBusyId === rep.id}
+                          onClick={async () => {
+                            setReportBusyId(rep.id);
+                            try {
+                              await api.updateReportStatus(rep.id, 'reviewed');
+                              await refreshAll();
+                            } finally {
+                              setReportBusyId(null);
+                            }
+                          }}
+                        >
+                          {t.profile.markReviewed}
+                        </Button>
+                      )}
+                      <Button
+                        variant="outline"
+                        size="compact"
+                        loading={reportBusyId === rep.id}
+                        onClick={async () => {
+                          setReportBusyId(rep.id);
+                          try {
+                            await api.updateReportStatus(rep.id, 'resolved');
+                            await refreshAll();
+                          } finally {
+                            setReportBusyId(null);
+                          }
+                        }}
+                      >
+                        {t.profile.markResolved}
+                      </Button>
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
           )}
-        </div>
+        </section>
       )}
 
-      {/* Admin Moderation Queue */}
-      {user?.role === 'admin' && (
-        <div className="bg-surface border border-border rounded-2xl p-6 space-y-4 shadow-xs">
-          <div className="flex items-center gap-2">
-            <Shield className="w-4 h-4 text-brand" />
-            <h2 className="font-display text-lg font-semibold text-ink">
-              {t.profile.moderationTitle}
-            </h2>
-          </div>
-          <p className="text-xs text-ink-soft">
-            {t.profile.moderationSubtitle}
-          </p>
+      {/* Quebec Law 25 — Portability & Erasure */}
+      <section className="mt-12 space-y-6 border-t border-border pt-10">
+        <h2 className="font-display text-2xl font-semibold text-ink">
+          {t.profile.law25SectionTitle}
+        </h2>
 
-          {adminReports.length === 0 ? (
-            <p className="text-sm text-ink-soft">
-              {t.profile.moderationEmpty}
-            </p>
-          ) : (
-            <div className="divide-y divide-border">
-              {adminReports.map((rep) => (
-                <div
-                  key={rep.id}
-                  className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                >
-                  <div className="space-y-0.5 text-sm">
-                    <p className="font-medium text-ink">
-                      {rep.targetType} #{rep.targetId} · {rep.reason}
-                    </p>
-                    <p className="text-xs text-ink-soft">
-                      {rep.details || '—'} · {rep.reporterFirstName} ·{' '}
-                      <span className="font-mono">{rep.status}</span>
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void onUpdateReportStatus(rep.id, 'reviewed')
-                      }
-                      className="min-h-[38px] px-3 py-1.5 text-xs font-medium text-ink border border-border hover:bg-surface-muted rounded-lg"
-                    >
-                      {t.profile.markReviewed}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void onUpdateReportStatus(rep.id, 'resolved')
-                      }
-                      className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-brand-fg bg-brand hover:bg-brand-hover rounded-lg"
-                    >
-                      {t.profile.markResolved}
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Law 25 Account & Data Deletion */}
-      {user && (
-        <div className="bg-surface border border-danger/35 rounded-2xl p-6 space-y-4 shadow-xs">
-          <div className="space-y-1">
-            <h2 className="font-display text-lg font-semibold text-danger">
-              {t.profile.dangerZoneTitle}
-            </h2>
-            <p className="text-xs text-ink-soft leading-relaxed">
-              {t.profile.dangerZoneDesc}
-            </p>
-          </div>
-
-          {!confirmDelete ? (
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.97 }}
-              onClick={() => setConfirmDelete(true)}
-              className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-danger hover:bg-danger/10 border border-danger/40 rounded-lg transition-colors whitespace-nowrap"
+        <div className="space-y-3 rounded-[var(--radius-container)] border border-border bg-surface p-6">
+          <h3 className="text-base font-semibold text-ink">
+            {t.profile.exportDataTitle}
+          </h3>
+          <p className="text-sm text-ink-soft">{t.profile.exportDataDesc}</p>
+          <Tooltip content={t.profile.exportDataDesc}>
+            <Button
+              variant="outline"
+              loading={exporting}
+              onClick={() => void handleExportLaw25()}
             >
-              <Trash2 className="w-4 h-4" />
-              {t.profile.deleteAccountButton}
-            </motion.button>
-          ) : (
-            <div className="p-4 rounded-xl bg-danger/10 border border-danger/30 space-y-3">
-              <p className="text-sm font-semibold text-danger">
-                {t.profile.deleteConfirmTitle}
-              </p>
-              <p className="text-xs text-ink">{t.profile.deleteConfirmDesc}</p>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  disabled={deleting}
-                  onClick={async () => {
-                    setDeleting(true);
-                    try {
-                      await onDeleteAccount();
-                    } finally {
-                      setDeleting(false);
-                    }
-                  }}
-                  className="min-h-[44px] px-4 py-2 text-xs font-semibold text-white bg-danger hover:opacity-90 rounded-lg"
-                >
-                  {deleting ? t.common.loading : t.profile.confirmDeleteAccount}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmDelete(false)}
-                  className="min-h-[44px] px-4 py-2 text-xs font-medium text-ink hover:bg-surface rounded-lg"
-                >
-                  {t.common.cancel}
-                </button>
-              </div>
-            </div>
-          )}
+              <Download className="h-4 w-4" aria-hidden="true" />
+              {t.profile.exportDataButton}
+            </Button>
+          </Tooltip>
         </div>
-      )}
-    </section>
+
+        <div className="space-y-3 rounded-[var(--radius-container)] border border-danger/30 bg-surface p-6">
+          <h3 className="text-base font-semibold text-danger">
+            {t.profile.dangerZoneTitle}
+          </h3>
+          <p className="text-sm text-ink-soft">{t.profile.dangerZoneDesc}</p>
+          <Button
+            variant="destructive"
+            onClick={() => setDeleteOpen(true)}
+          >
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
+            {t.profile.deleteAccountButton}
+          </Button>
+        </div>
+      </section>
+
+      <ConfirmDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title={t.profile.deleteConfirmTitle}
+        description={t.profile.deleteConfirmDesc}
+        confirmLabel={t.profile.confirmDeleteAccount}
+        cancelLabel={t.common.cancel}
+        loading={deleting}
+        onConfirm={handleDeleteAccount}
+      />
+    </div>
   );
 }

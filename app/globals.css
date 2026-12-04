@@ -1,114 +1,154 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+@plugin "@tailwindcss/typography";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  /* Editorial Warm Light Theme Tokens */
-  --bg: #FAF7F2;
+  /* Section 0 — RideMate Campus Editorial Light Theme Tokens */
+  --bg: #F7F8FA;
   --surface: #FFFFFF;
-  --surface-muted: #F2EEE6;
-  --ink: #1A1D21;
-  --ink-soft: #5B6470;
-  --border: #E4E0D8;
+  --surface-muted: #EEF0F4;
+  --ink: #0F172A;
+  --ink-soft: #5B6577;
+  --border: #E2E5EB;
 
-  --primary: #C2410C;
-  --primary-hover: #9A3412;
+  /* Single Accent Color (primary action & active states only) */
+  --primary: #2563EB;
+  --primary-hover: #1D4ED8;
   --primary-foreground: #FFFFFF;
 
-  --accent: #EA580C;
-  --accent-foreground: #FFFFFF;
+  /* Neutral interactive hover accent (keeps shadcn & map controls neutral) */
+  --accent: #EEF0F4;
+  --accent-foreground: #0F172A;
 
+  /* Semantic Status Tokens (status & validation only) */
   --success: #1F7A4D;
+  --success-foreground: #FFFFFF;
   --warning: #B26A00;
+  --warning-foreground: #FFFFFF;
   --danger: #B3261E;
+  --danger-foreground: #FFFFFF;
 
-  /* Mapped shadcn / Radix tokens */
-  --background: #FAF7F2;
-  --foreground: #1A1D21;
+  /* Corner Radii (crisp 0.375rem precision from design system) */
+  --radius: 0.375rem;
+  --radius-control: 0.375rem;
+  --radius-container: 0.5rem;
+
+  /* Single Elevation Shadow Token (popovers, modals, menus, toasts only) */
+  --shadow-elevated: 0 10px 28px -6px rgba(26, 29, 33, 0.12), 0 2px 8px -2px rgba(26, 29, 33, 0.06);
+
+  /* Mapped shadcn / Base UI tokens */
+  --background: #F7F8FA;
+  --foreground: #0F172A;
   --card: #FFFFFF;
-  --card-foreground: #1A1D21;
+  --card-foreground: #0F172A;
   --popover: #FFFFFF;
-  --popover-foreground: #1A1D21;
-  --secondary: #F2EEE6;
-  --secondary-foreground: #1A1D21;
-  --muted: #F2EEE6;
-  --muted-foreground: #5B6470;
+  --popover-foreground: #0F172A;
+  --secondary: #EEF0F4;
+  --secondary-foreground: #0F172A;
+  --muted: #EEF0F4;
+  --muted-foreground: #5B6577;
   --destructive: #B3261E;
-  --input: #E4E0D8;
-  --ring: #C2410C;
-  --radius: 0.75rem;
+  --input: #E2E5EB;
+  --ring: #2563EB;
 
-  --chart-1: #C2410C;
-  --chart-2: #EA580C;
-  --chart-3: #1F7A4D;
-  --chart-4: #B26A00;
-  --chart-5: #5B6470;
+  --chart-1: #60a5fa;
+  --chart-2: #3b82f6;
+  --chart-3: #2563eb;
+  --chart-4: #1d4ed8;
+  --chart-5: #1e40af;
 
-  --sidebar: #FAF7F2;
-  --sidebar-foreground: #1A1D21;
-  --sidebar-primary: #C2410C;
+  --sidebar: #F7F8FA;
+  --sidebar-foreground: #0F172A;
+  --sidebar-primary: #2563EB;
   --sidebar-primary-foreground: #FFFFFF;
-  --sidebar-accent: #F2EEE6;
-  --sidebar-accent-foreground: #1A1D21;
-  --sidebar-border: #E4E0D8;
-  --sidebar-ring: #C2410C;
+  --sidebar-accent: #EEF0F4;
+  --sidebar-accent-foreground: #0F172A;
+  --sidebar-border: #E2E5EB;
+  --sidebar-ring: #2563EB;
 }
 
 .dark {
-  /* Editorial Dark Mode Variant */
-  --bg: #121417;
-  --surface: #1B1F24;
-  --surface-muted: #22272E;
-  --ink: #F4F1EA;
-  --ink-soft: #A6AFB8;
-  --border: #2A3036;
+  /* Section 0 — RideMate Campus Dark Theme Tokens (aligned to blueprint) */
+  --bg: #171717;
+  --surface: #262626;
+  --surface-muted: #1f1f1f;
+  --ink: #F5F5F5;
+  --ink-soft: #A3A3A3;
+  --border: #404040;
 
-  --primary: #FF7A2F;
-  --primary-hover: #FF9252;
-  --primary-foreground: #121417;
+  /* Single Accent Color (dark mode WCAG AA compliant) */
+  --primary: #3b82f6;
+  --primary-hover: #60a5fa;
+  --primary-foreground: #FFFFFF;
 
-  --accent: #FFA35C;
-  --accent-foreground: #121417;
+  /* Neutral interactive hover accent */
+  --accent: #1e3a8a;
+  --accent-foreground: #EFF6FF;
 
+  /* Semantic Status Tokens */
   --success: #4AC285;
+  --success-foreground: #171717;
   --warning: #E8A63C;
-  --danger: #F06D65;
+  --warning-foreground: #171717;
+  --danger: #ef4444;
+  --danger-foreground: #FFFFFF;
 
-  /* Mapped shadcn / Radix tokens */
-  --background: #121417;
-  --foreground: #F4F1EA;
-  --card: #1B1F24;
-  --card-foreground: #F4F1EA;
-  --popover: #1B1F24;
-  --popover-foreground: #F4F1EA;
-  --secondary: #22272E;
-  --secondary-foreground: #F4F1EA;
-  --muted: #22272E;
-  --muted-foreground: #A6AFB8;
-  --destructive: #F06D65;
-  --input: #2A3036;
-  --ring: #FF7A2F;
+  --shadow-elevated: 0 12px 32px -6px rgba(0, 0, 0, 0.56), 0 4px 12px -2px rgba(0, 0, 0, 0.36);
 
-  --sidebar: #121417;
-  --sidebar-foreground: #F4F1EA;
-  --sidebar-primary: #FF7A2F;
-  --sidebar-primary-foreground: #121417;
-  --sidebar-accent: #22272E;
-  --sidebar-accent-foreground: #F4F1EA;
-  --sidebar-border: #2A3036;
-  --sidebar-ring: #FF7A2F;
+  /* Mapped shadcn / Base UI tokens */
+  --background: #171717;
+  --foreground: #F5F5F5;
+  --card: #262626;
+  --card-foreground: #F5F5F5;
+  --popover: #262626;
+  --popover-foreground: #F5F5F5;
+  --secondary: #262626;
+  --secondary-foreground: #F5F5F5;
+  --muted: #1f1f1f;
+  --muted-foreground: #A3A3A3;
+  --destructive: #ef4444;
+  --input: #404040;
+  --ring: #3b82f6;
+
+  --chart-1: #60a5fa;
+  --chart-2: #3b82f6;
+  --chart-3: #2563eb;
+  --chart-4: #1d4ed8;
+  --chart-5: #1e40af;
+
+  --sidebar: #171717;
+  --sidebar-foreground: #F5F5F5;
+  --sidebar-primary: #3b82f6;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #1e3a8a;
+  --sidebar-accent-foreground: #EFF6FF;
+  --sidebar-border: #404040;
+  --sidebar-ring: #3b82f6;
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --ink-soft: #3D444E;
+    --border: #AEB4C0;
+  }
+  .dark {
+    --ink-soft: #CBD2D9;
+    --border: #4A525C;
+  }
 }
 
 @theme inline {
-  --font-display: var(--font-display), "Fraunces", Georgia, serif;
+  --font-display: var(--font-sans), "Inter", system-ui, sans-serif;
   --font-sans: var(--font-sans), "Inter", system-ui, sans-serif;
   --font-body: var(--font-sans), "Inter", system-ui, sans-serif;
+  --font-serif: var(--font-serif), "Source Serif 4", Georgia, serif;
   --font-mono: var(--font-mono), "JetBrains Mono", ui-monospace, monospace;
-  --font-heading: var(--font-display), "Fraunces", Georgia, serif;
+  --font-heading: var(--font-sans), "Inter", system-ui, sans-serif;
 
-  /* Semantic editorial palette utilities (bg-bg, bg-surface, text-ink, bg-brand, text-highlight, etc.) */
+  /* Semantic editorial palette utilities */
   --color-bg: var(--bg);
   --color-surface: var(--surface);
   --color-surface-muted: var(--surface-muted);
@@ -117,11 +157,21 @@
   --color-brand: var(--primary);
   --color-brand-hover: var(--primary-hover);
   --color-brand-fg: var(--primary-foreground);
-  --color-highlight: var(--accent);
-  --color-highlight-fg: var(--accent-foreground);
+  --color-highlight: var(--primary);
+  --color-highlight-fg: var(--primary-foreground);
   --color-success: var(--success);
+  --color-success-fg: var(--success-foreground);
   --color-warning: var(--warning);
+  --color-warning-fg: var(--warning-foreground);
   --color-danger: var(--danger);
+  --color-danger-fg: var(--danger-foreground);
+
+  /* Single shadow token */
+  --shadow-elevated: var(--shadow-elevated);
+
+  /* Controlled radii */
+  --radius-control: var(--radius-control);
+  --radius-container: var(--radius-container);
 
   /* shadcn standard tokens */
   --color-sidebar-ring: var(--sidebar-ring);
@@ -159,26 +209,27 @@
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  --radius-xl: var(--radius-container);
+  --radius-2xl: var(--radius-container);
 }
 
 @layer base {
   html {
     font-family: var(--font-sans), "Inter", system-ui, sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
     background-color: var(--bg);
     color: var(--ink);
   }
 
   h1, h2, h3, h4 {
-    font-family: var(--font-display), "Fraunces", Georgia, serif;
+    font-family: var(--font-sans), "Inter", system-ui, sans-serif;
+    font-weight: 600;
     text-wrap: balance;
-    letter-spacing: -0.015em;
+    line-height: 1.18;
+    letter-spacing: -0.02em;
   }
 
-  /* Optical compensation for Fraunces serif strokes on dark backgrounds */
   .dark h1,
   .dark h2,
   .dark h3,
@@ -206,6 +257,16 @@
   body {
     background-color: var(--bg);
     color: var(--ink);
+    overflow-x: clip;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 
   .maplibregl-popup-content {
@@ -215,7 +276,7 @@
     @apply hidden!;
   }
   .maplibregl-ctrl-attrib {
-    @apply bg-surface! text-ink-soft! border-border! rounded-md! border! shadow-sm!;
+    @apply bg-surface! text-ink-soft! border-border! rounded-md! border!;
   }
   .maplibregl-ctrl-attrib a {
     @apply text-ink-soft!;
@@ -225,5 +286,52 @@
   }
   .maplibregl-ctrl-attrib-button {
     @apply bg-transparent! dark:invert;
+  }
+
+  .no-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  ::selection {
+    background-color: color-mix(in srgb, var(--primary) 18%, transparent);
+    color: var(--ink);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  *::-webkit-scrollbar-thumb {
+    background-color: var(--border);
+    border-radius: 9999px;
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: var(--ink-soft);
+  }
+
+  @media print {
+    header,
+    nav,
+    aside,
+    [data-slot="sidebar"],
+    [data-demo-bar="true"],
+    button {
+      display: none !important;
+    }
+    body {
+      background: #ffffff !important;
+      color: #000000 !important;
+    }
   }
 }

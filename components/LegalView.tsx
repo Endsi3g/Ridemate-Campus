@@ -1,289 +1,203 @@
 'use client';
 
-import React from 'react';
-import { motion } from 'motion/react';
-import { ArrowLeft } from 'lucide-react';
-import type { Locale } from '../lib/ridemate-rules';
-import type { Translations } from '../lib/i18n';
+import React, { useState } from 'react';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { AnimatePresence, motion } from 'motion/react';
+import { ArrowLeft, Printer } from 'lucide-react';
+import { useThemeLocale } from '@/components/providers/ThemeLocaleProvider';
+import { useRideMateStore } from '@/components/providers/RideMateStoreProvider';
+import { Button } from '@/components/ui/button';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tooltip } from '@/components/Tooltip';
 
-export function LegalView({
-  mode,
-  locale,
-  t,
-  onBack,
-}: {
-  mode: 'terms' | 'privacy';
-  locale: Locale;
-  t: Translations;
-  onBack: () => void;
-}) {
+export function LegalView() {
+  const searchParams = useSearchParams();
+  const { t, locale } = useThemeLocale();
+  const { currentUser } = useRideMateStore();
+  const tabParam =
+    searchParams.get('tab') === 'privacy' ? 'privacy' : 'terms';
+  const [override, setOverride] = useState<{
+    param: 'terms' | 'privacy';
+    value: 'terms' | 'privacy';
+  } | null>(null);
+  const tab = override?.param === tabParam ? override.value : tabParam;
+  const setTab = (value: 'terms' | 'privacy') =>
+    setOverride({ param: tabParam, value });
+
   return (
-    <article className="max-w-3xl mx-auto py-8 px-4 sm:px-6">
-      <motion.button
-        type="button"
-        whileHover={{ x: -2 }}
-        whileTap={{ scale: 0.97 }}
-        onClick={onBack}
-        className="inline-flex items-center gap-2 text-sm font-medium text-ink-soft hover:text-ink min-h-[44px]"
-      >
-        <ArrowLeft className="w-4 h-4" />
-        {t.legal.backToApp}
-      </motion.button>
+    <div className="mx-auto max-w-[720px] px-4 py-10 sm:px-6 lg:py-14">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Link
+          href={currentUser ? '/' : '/auth'}
+          className="inline-flex min-h-[44px] items-center gap-2 text-sm font-medium text-ink-soft hover:text-ink"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          {t.legal.backToApp}
+        </Link>
 
-      <div className="mt-6 bg-surface border border-border rounded-2xl p-6 sm:p-8 space-y-6 shadow-xs">
-        <header className="border-b border-border pb-5">
-          <p className="text-xs font-mono text-ink-soft">
-            {locale === 'fr'
-              ? 'Version pilote 1.1 · 27 novembre 2026'
-              : 'Pilot Version 1.1 · November 27, 2026'}
-          </p>
-          <h1 className="font-display text-2xl sm:text-3xl font-semibold text-ink mt-2">
-            {mode === 'terms' ? t.legal.termsTitle : t.legal.privacyTitle}
+        <Tooltip content={t.legal.printButton}>
+          <Button
+            variant="outline"
+            size="compact"
+            onClick={() => typeof window !== 'undefined' && window.print()}
+          >
+            <Printer className="h-4 w-4" aria-hidden="true" />
+            {t.legal.printButton}
+          </Button>
+        </Tooltip>
+      </div>
+
+      <Tabs
+        value={tab}
+        onValueChange={(v) => {
+          if (v === 'terms' || v === 'privacy') setTab(v);
+        }}
+        className="mt-6"
+      >
+        <TabsList className="grid h-11 w-full grid-cols-2 rounded-[var(--radius-control)] bg-surface-muted p-1">
+          <TabsTrigger value="terms" className="h-9 text-sm font-medium">
+            {t.legal.termsTab}
+          </TabsTrigger>
+          <TabsTrigger value="privacy" className="h-9 text-sm font-medium">
+            {t.legal.privacyTab}
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
+
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.article
+          key={tab}
+          role="tabpanel"
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -4 }}
+          transition={{ duration: 0.15, ease: 'easeOut' }}
+          className="mt-8 space-y-6"
+        >
+        <header className="space-y-2 border-b border-border pb-6">
+          <h1 className="font-display text-3xl font-bold text-ink">
+            {tab === 'terms' ? t.legal.termsTitle : t.legal.privacyTitle}
           </h1>
+          <p className="font-mono text-xs text-ink-soft">
+            {t.legal.lastUpdated}
+          </p>
         </header>
 
-        {mode === 'terms' ? (
+        {tab === 'terms' ? (
           locale === 'fr' ? (
-            <div className="space-y-5 text-sm leading-relaxed text-ink-soft">
-              <section className="space-y-2">
-                <h2 className="font-display text-base font-semibold text-ink">
-                  1. Objet du service (mise en relation uniquement)
-                </h2>
-                <p>
-                  RideMate Campus est une plateforme gratuite de mise en
-                  relation entre élèves et étudiants d’établissements
-                  d’enseignement autorisés. L’application ne fournit aucun
-                  service de transport, ne fixe aucun tarif, ne traite aucun
-                  paiement et n’effectue aucune réservation.
-                </p>
-              </section>
-              <section className="space-y-2">
-                <h2 className="font-display text-base font-semibold text-ink">
-                  2. Partage des frais sans but lucratif
-                </h2>
-                <p>
-                  Le covoiturage publié sur RideMate Campus vise strictement le
-                  partage équitable des frais réels de déplacement (carburant,
-                  stationnement, usure), sans recherche de profit. Toute
-                  activité commerciale ou de transport rémunéré est interdite et
-                  peut être signalée.
-                </p>
-              </section>
-              <section className="space-y-2">
-                <h2 className="font-display text-base font-semibold text-ink">
-                  3. Responsabilité, permis et sécurité
-                </h2>
-                <p>
-                  La version 1 ne procède pas à la vérification du permis de
-                  conduire ni de l’assurance automobile. Chaque conducteur
-                  s’engage à détenir un permis valide et une couverture
-                  d’assurance conforme aux lois applicables au Québec et au
-                  Canada. Nous recommandons à chaque membre de fixer le
-                  rendez-vous dans un lieu public du campus et de partager les
-                  détails de son trajet avec un proche.
-                </p>
-              </section>
-              <section className="space-y-2">
-                <h2 className="font-display text-base font-semibold text-ink">
-                  4. Modération et respect
-                </h2>
-                <p>
-                  Tout membre peut signaler une offre ou un message et bloquer
-                  un utilisateur immédiatement. Les signalements sont traités
-                  par un modérateur humain en moins de 24 heures.
-                </p>
-              </section>
-              <section className="space-y-2">
-                <h2 className="font-display text-base font-semibold text-ink">
-                  5. Services tiers (Google Maps Platform)
-                </h2>
-                <p>
-                  Cette application intègre des fonctionnalités de cartographie
-                  et de recherche de lieux Google Maps. En utilisant ces
-                  fonctions, vous acceptez les{' '}
-                  <a
-                    href="https://maps.google.com/help/terms_maps/?utm_campaign=gmp_mcp_codeassist_v1_aistudio"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="underline text-brand hover:text-brand-hover"
-                  >
-                    Conditions supplémentaires d’utilisation de Google Maps
-                  </a>{' '}
-                  et la{' '}
-                  <a
-                    href="https://policies.google.com/privacy?utm_campaign=gmp_mcp_codeassist_v1_aistudio"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="underline text-brand hover:text-brand-hover"
-                  >
-                    Politique de confidentialité de Google
-                  </a>
-                  .
-                </p>
-              </section>
+            <div className="prose max-w-none text-ink dark:prose-invert">
+              <h2>1. Réseau fermé CSSDA</h2>
+              <p>
+                RideMate CSSDA est réservé exclusivement aux élèves (
+                <code>@ele.cssda.gouv.qc.ca</code>) et au personnel (
+                <code>@cssda.gouv.qc.ca</code>) du Centre de services scolaire
+                des Affluents. Il s&apos;agit d&apos;un réseau d&apos;entraide
+                sans but lucratif : les trajets ne donnent lieu à aucun
+                paiement.
+              </p>
+              <h2>2. Inscription via Microsoft Teams</h2>
+              <p>
+                Les demandes d&apos;inscription passent par l&apos;équipe
+                Microsoft Teams officielle du CSSDA afin de confirmer
+                l&apos;appartenance à un établissement (CFP des Riverains, CFP
+                des Moulins, centres d&apos;adultes ou écoles secondaires).
+              </p>
+              <h2>3. Sécurité, points de rencontre et conduite</h2>
+              <p>
+                Chaque conducteur demeure responsable de son permis valide, de
+                l&apos;état mécanique de son véhicule et de son assurance
+                automobile. Privilégiez les points de rencontre publics et
+                éclairés (gares Exo, terminus, entrées d&apos;établissement).
+              </p>
+              <h2>4. Réservations, annulations et modération</h2>
+              <p>
+                Toute annulation à moins de 2 heures du départ est signalée
+                comme tardive. Les comportements dangereux ou toute demande
+                d&apos;argent peuvent être signalés et entraîner une suspension.
+              </p>
             </div>
           ) : (
-            <div className="space-y-5 text-sm leading-relaxed text-ink-soft">
-              <section className="space-y-2">
-                <h2 className="font-display text-base font-semibold text-ink">
-                  1. Purpose of Service (Peer-to-Peer Matching Only)
-                </h2>
-                <p>
-                  RideMate Campus is a free campus carpool matching tool for
-                  verified students. The application does not provide
-                  transportation services, set fares, process payments, or
-                  manage formal bookings.
-                </p>
-              </section>
-              <section className="space-y-2">
-                <h2 className="font-display text-base font-semibold text-ink">
-                  2. Non-Profit Cost Sharing Only
-                </h2>
-                <p>
-                  Rides posted on RideMate Campus are strictly intended for
-                  sharing actual trip expenses without profit. Commercial
-                  driving or for-profit solicitation is strictly prohibited and
-                  subject to removal.
-                </p>
-              </section>
-              <section className="space-y-2">
-                <h2 className="font-display text-base font-semibold text-ink">
-                  3. Safety, Licensing, and Responsibility
-                </h2>
-                <p>
-                  Version 1 does not verify driver’s licenses or vehicle
-                  insurance. Each driver confirms they hold a valid license and
-                  adequate coverage under Quebec and Canadian law. Users are
-                  encouraged to meet in public campus locations and share trip
-                  details with someone they trust.
-                </p>
-              </section>
-              <section className="space-y-2">
-                <h2 className="font-display text-base font-semibold text-ink">
-                  4. Reporting & Blocking
-                </h2>
-                <p>
-                  Members can report any listing or message and immediately
-                  block another user. All safety reports are reviewed by a human
-                  moderator within 24 hours.
-                </p>
-              </section>
-              <section className="space-y-2">
-                <h2 className="font-display text-base font-semibold text-ink">
-                  5. Third-Party Services (Google Maps Platform)
-                </h2>
-                <p>
-                  This application integrates Google Maps features and place
-                  autocomplete. By using them, you are bound by the{' '}
-                  <a
-                    href="https://maps.google.com/help/terms_maps/?utm_campaign=gmp_mcp_codeassist_v1_aistudio"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="underline text-brand hover:text-brand-hover"
-                  >
-                    Google Maps/Google Earth Additional Terms of Service
-                  </a>{' '}
-                  and the{' '}
-                  <a
-                    href="https://policies.google.com/privacy?utm_campaign=gmp_mcp_codeassist_v1_aistudio"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="underline text-brand hover:text-brand-hover"
-                  >
-                    Google Privacy Policy
-                  </a>
-                  .
-                </p>
-              </section>
+            <div className="prose max-w-none text-ink dark:prose-invert">
+              <h2>1. Closed CSSDA Network</h2>
+              <p>
+                RideMate CSSDA is exclusively reserved for students (
+                <code>@ele.cssda.gouv.qc.ca</code>) and staff (
+                <code>@cssda.gouv.qc.ca</code>) of the Centre de services
+                scolaire des Affluents. It is a non-profit mutual-aid network:
+                rides involve no payments.
+              </p>
+              <h2>2. Registration via Microsoft Teams</h2>
+              <p>
+                New member registrations go through the official CSSDA Microsoft
+                Teams channel to verify affiliation with a CSSDA centre or
+                secondary school.
+              </p>
+              <h2>3. Safety, Meeting Points, and Driver Responsibility</h2>
+              <p>
+                Drivers remain responsible for holding a valid license, safe
+                vehicle condition, and active personal auto insurance. Always
+                use well-lit public meeting points (Exo stations, bus terminals,
+                school entrances).
+              </p>
+              <h2>4. Bookings, Cancellations, and Moderation</h2>
+              <p>
+                Cancelling less than 2 hours before departure is marked late.
+                Unsafe behavior or requesting money can be reported and may
+                result in suspension.
+              </p>
             </div>
           )
         ) : locale === 'fr' ? (
-          <div className="space-y-5 text-sm leading-relaxed text-ink-soft">
-            <section className="space-y-2">
-              <h2 className="font-display text-base font-semibold text-ink">
-                1. Collecte minimale des renseignements personnels (Loi 25)
-              </h2>
-              <p>
-                Conformément à la Loi 25 du Québec et aux lois canadiennes sur
-                la protection des renseignements personnels, RideMate Campus ne
-                collecte que le strict nécessaire : votre courriel scolaire (à
-                des fins de vérification uniquement), votre prénom et votre
-                établissement. Aucun numéro de téléphone, adresse domiciliaire
-                ni donnée bancaire n’est demandé.
-              </p>
-            </section>
-            <section className="space-y-2">
-              <h2 className="font-display text-base font-semibold text-ink">
-                2. Confidentialité des coordonnées
-              </h2>
-              <p>
-                Votre courriel scolaire n’est jamais affiché aux autres
-                utilisateurs, que ce soit sur vos offres ou dans la messagerie
-                intégrée. Les échanges s’effectuent exclusivement dans
-                l’application.
-              </p>
-            </section>
-            <section className="space-y-2">
-              <h2 className="font-display text-base font-semibold text-ink">
-                3. Conservation, consentement et suppression sur demande
-              </h2>
-              <p>
-                Les offres expirent automatiquement après l’heure de départ
-                prévue. Vous pouvez supprimer votre compte et vos données
-                personnelles en tout temps depuis l’onglet « Profil et
-                paramètres ». Les utilisateurs mineurs doivent obtenir le
-                consentement parental requis par la loi.
-              </p>
-            </section>
-            <section className="space-y-2">
-              <h2 className="font-display text-base font-semibold text-ink">
-                4. Responsable de la protection des renseignements personnels
-              </h2>
-              <p>
-                Pour toute question relative à vos données ou exercer vos droits
-                d’accès et de rectification, contactez l’équipe pilote RideMate
-                Campus via votre espace Profil.
-              </p>
-            </section>
+          <div className="prose max-w-none text-ink dark:prose-invert">
+            <h2>1. Minimisation des données (Loi 25 du Québec)</h2>
+            <p>
+              Conformément à la <strong>Loi 25 du Québec</strong>, RideMate
+              CSSDA collecte uniquement les renseignements nécessaires à la mise
+              en relation (prénom, établissement CSSDA, courriel vérifié,
+              préférences de trajet). Votre courriel et votre plaque ne sont
+              jamais affichés publiquement.
+            </p>
+            <h2>2. Stockage et services tiers</h2>
+            <p>
+              En mode démonstration local, les données restent dans votre
+              navigateur (<code>localStorage</code>). En mode serveur connecté,
+              la cartographie s&apos;appuie sur OpenStreetMap / OSRM et MapLibre
+              GL, sans aucun fournisseur OAuth tiers (ni Apple ni Google).
+            </p>
+            <h2>3. Portabilité et effacement</h2>
+            <p>
+              Depuis votre page <Link href="/profile">Profil</Link>, vous pouvez
+              exporter une archive JSON complète de vos données ou supprimer
+              définitivement votre compte à tout moment.
+            </p>
           </div>
         ) : (
-          <div className="space-y-5 text-sm leading-relaxed text-ink-soft">
-            <section className="space-y-2">
-              <h2 className="font-display text-base font-semibold text-ink">
-                1. Minimal Personal Data Collection (Quebec Law 25)
-              </h2>
-              <p>
-                In compliance with Quebec Law 25 and Canadian privacy
-                legislation, RideMate Campus collects only the minimum required
-                data: your school email (for verification only), your first
-                name, and your school. No phone number, home address, or payment
-                information is collected.
-              </p>
-            </section>
-            <section className="space-y-2">
-              <h2 className="font-display text-base font-semibold text-ink">
-                2. Contact Information Protection
-              </h2>
-              <p>
-                Your school email address is never displayed to other members on
-                ride listings or inside messages. All coordination stays inside
-                in-app messaging.
-              </p>
-            </section>
-            <section className="space-y-2">
-              <h2 className="font-display text-base font-semibold text-ink">
-                3. Retention, Consent, and On-Demand Deletion
-              </h2>
-              <p>
-                Ride listings automatically expire once their departure time
-                passes. You may permanently delete your account and personal
-                data at any time from the “Profile & Settings” screen. Minors
-                must obtain parental consent as required by law.
-              </p>
-            </section>
+          <div className="prose max-w-none text-ink dark:prose-invert">
+            <h2>1. Data Minimization (Quebec Law 25)</h2>
+            <p>
+              Under <strong>Quebec Law 25</strong>, RideMate CSSDA collects only
+              the minimum data needed for carpooling (first name, CSSDA
+              establishment, verified email, and ride preferences). Your email
+              and plate are never displayed publicly.
+            </p>
+            <h2>2. Storage and Services</h2>
+            <p>
+              In local demo mode, data stays inside your browser (
+              <code>localStorage</code>). In live server mode, mapping uses
+              OpenStreetMap / OSRM and MapLibre GL, with zero third-party
+              Google or Apple OAuth tracking.
+            </p>
+            <h2>3. Portability and Erasure</h2>
+            <p>
+              From your <Link href="/profile">Profile</Link> page, you can
+              download a full JSON archive of your data or permanently erase
+              your account at any time.
+            </p>
           </div>
         )}
-      </div>
-    </article>
+        </motion.article>
+      </AnimatePresence>
+    </div>
   );
 }

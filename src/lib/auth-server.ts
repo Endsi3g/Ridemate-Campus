@@ -1,22 +1,43 @@
 import crypto from 'node:crypto';
-import { NextRequest } from 'next/server';
-import { eq } from 'drizzle-orm';
-import { getAdminAuth } from './firebase-admin.ts';
-import { db } from '../db/index.ts';
+import { NextRequest, NextResponse } from 'next/server';
+import { eq, sql } from 'drizzle-orm';
+import { db, withDbRetry } from '../db/index.ts';
 import { schools, users } from '../db/schema.ts';
 import {
-  ADMIN_EMAILS,
   isAuthorizedSchoolEmail,
+  isCssdaEmail,
   normalizeEmail,
 } from '../../lib/ridemate-rules.ts';
+import type {
+  FavoriteCorridor,
+  TrunkCapacity,
+  VehicleBodyType,
+  VehiclePowertrain,
+} from '../../components/types';
+import { getAdminEmails } from './env.ts';
+import { logger } from './logger.ts';
+
+export const SESSION_COOKIE_NAME = 'rm_session';
+const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
 
 const globalForAuth = globalThis as unknown as {
   __ridemateSessionSecret?: string;
 };
 
 function getSigningSecret(): string {
-  if (process.env.SESSION_SIGNING_SECRET) {
-    return process.env.SESSION_SIGNING_SECRET;
+  const configured = process.env.SESSION_SIGNING_SECRET?.trim();
+  if (configured) {
+    if (process.env.NODE_ENV === 'production' && configured.length < 32) {
+      throw new Error(
+        'SESSION_SIGNING_SECRET must be at least 32 characters in production.'
+      );
+    }
+    return configured;
+  }
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(
+      'SESSION_SIGNING_SECRET is required in production. Generate with: openssl rand -hex 32'
+    );
   }
   if (!globalForAuth.__ridemateSessionSecret) {
     globalForAuth.__ridemateSessionSecret = crypto
@@ -38,12 +59,64 @@ export interface AuthenticatedUser {
   avatarUrl: string | null;
   commuteRole: 'driver' | 'passenger' | 'both';
   nurturingOptIn: boolean;
+  showSchoolOnProfile: boolean;
+  allowDirectMessages: boolean;
+  sameSchoolOnly: boolean;
+  hideAvatarPublicly: boolean;
   emailVerified: boolean;
+  vehicleModel: string;
+  vehicleColor: string;
+  vehicleBodyType: VehicleBodyType;
+  vehiclePowertrain: VehiclePowertrain;
+  fuelLPer100Km: number;
+  winterTiresEquipped: boolean;
+  trunkCapacity: TrunkCapacity;
+  licensePlate: string;
+  revealFullPlateAtPickup: boolean;
+  driverAttestationAcceptedAt: string | null;
+  favoriteCorridors: FavoriteCorridor[];
+  defaultSeats: number;
+  preferredAmenities: string[];
+  bio: string;
+  memberSince: string;
 }
 
-export function signAppToken(payload: { uid: string; email: string }): string {
+export function generateSecureOtpCode(): string {
+  return String(crypto.randomInt(100_000, 1_000_000));
+}
+
+export function hashOtpCode(uid: string, code: string): string {
+  return crypto
+    .createHmac('sha256', getSigningSecret())
+    .update(`${uid}:${code.trim()}`)
+    .digest('hex');
+}
+
+export function verifyOtpCodeHash(
+  uid: string,
+  code: string,
+  storedHash: string | null
+): boolean {
+  if (!storedHash || !code.trim()) return false;
+  const candidate = hashOtpCode(uid, code);
+  const a = Buffer.from(candidate);
+  const b = Buffer.from(storedHash);
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+export function signAppToken(payload: {
+  uid: string;
+  email: string;
+  ver?: number;
+}): string {
   const data = Buffer.from(
-    JSON.stringify({ ...payload, exp: Date.now() + 1000 * 60 * 60 * 24 * 7 })
+    JSON.stringify({
+      uid: payload.uid,
+      email: payload.email,
+      ver: payload.ver ?? 1,
+      exp: Date.now() + SESSION_TTL_SECONDS * 1000,
+    })
   ).toString('base64url');
   const sig = crypto
     .createHmac('sha256', getSigningSecret())
@@ -54,16 +127,21 @@ export function signAppToken(payload: { uid: string; email: string }): string {
 
 export function verifyAppToken(
   token: string
-): { uid: string; email: string } | null {
+): { uid: string; email: string; ver: number } | null {
   if (!token.startsWith('rm_')) return null;
   const raw = token.slice(3);
   const parts = raw.split('.');
   if (parts.length !== 2) return null;
   const [data, sig] = parts;
-  const expectedSig = crypto
-    .createHmac('sha256', getSigningSecret())
-    .update(data)
-    .digest('base64url');
+  let expectedSig: string;
+  try {
+    expectedSig = crypto
+      .createHmac('sha256', getSigningSecret())
+      .update(data)
+      .digest('base64url');
+  } catch {
+    return null;
+  }
   const sigBuf = Buffer.from(sig);
   const expectedBuf = Buffer.from(expectedSig);
   if (
@@ -78,10 +156,121 @@ export function verifyAppToken(
     if (typeof parsed.uid !== 'string' || typeof parsed.email !== 'string') {
       return null;
     }
-    return { uid: parsed.uid, email: parsed.email };
+    const ver = typeof parsed.ver === 'number' ? parsed.ver : 1;
+    return { uid: parsed.uid, email: parsed.email, ver };
   } catch {
     return null;
   }
+}
+
+export function attachSessionCookie(res: NextResponse, token: string): void {
+  res.cookies.set(SESSION_COOKIE_NAME, token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+    maxAge: SESSION_TTL_SECONDS,
+  });
+}
+
+export function clearSessionCookie(res: NextResponse): void {
+  res.cookies.set(SESSION_COOKIE_NAME, '', {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+    maxAge: 0,
+  });
+}
+
+function mapUserRowToAuthenticated(
+  userRow: typeof users.$inferSelect,
+  schoolName: string | null,
+  adminEmails: string[]
+): AuthenticatedUser {
+  const isAdmin =
+    userRow.role === 'admin' ||
+    adminEmails.includes(normalizeEmail(userRow.schoolEmail));
+  return {
+    id: userRow.id,
+    uid: userRow.uid,
+    schoolEmail: userRow.schoolEmail,
+    firstName: userRow.firstName,
+    schoolId: userRow.schoolId,
+    schoolName,
+    role: isAdmin ? 'admin' : 'student',
+    authProvider:
+      (userRow.authProvider as AuthenticatedUser['authProvider']) || 'email',
+    avatarUrl: userRow.avatarUrl ?? null,
+    commuteRole:
+      (userRow.commuteRole as AuthenticatedUser['commuteRole']) || 'both',
+    nurturingOptIn: userRow.nurturingOptIn,
+    showSchoolOnProfile: userRow.showSchoolOnProfile ?? true,
+    allowDirectMessages: userRow.allowDirectMessages ?? true,
+    sameSchoolOnly: userRow.sameSchoolOnly ?? false,
+    hideAvatarPublicly: userRow.hideAvatarPublicly ?? false,
+    emailVerified: userRow.emailVerified,
+    vehicleModel: userRow.vehicleModel || '',
+    vehicleColor: userRow.vehicleColor || '',
+    vehicleBodyType:
+      (userRow.vehicleBodyType as VehicleBodyType) || 'sedan',
+    vehiclePowertrain:
+      (userRow.vehiclePowertrain as VehiclePowertrain) || 'gas',
+    fuelLPer100Km: userRow.fuelLPer100Km ?? 8.2,
+    winterTiresEquipped: userRow.winterTiresEquipped ?? false,
+    trunkCapacity: (userRow.trunkCapacity as TrunkCapacity) || 'medium',
+    licensePlate: userRow.licensePlate || '',
+    revealFullPlateAtPickup: userRow.revealFullPlateAtPickup ?? false,
+    driverAttestationAcceptedAt: userRow.driverAttestationAcceptedAt
+      ? userRow.driverAttestationAcceptedAt.toISOString()
+      : null,
+    favoriteCorridors: Array.isArray(userRow.favoriteCorridors)
+      ? userRow.favoriteCorridors
+      : [],
+    defaultSeats: userRow.defaultSeats ?? 3,
+    preferredAmenities: userRow.preferredAmenities
+      ? userRow.preferredAmenities.split(',').filter(Boolean)
+      : [],
+    bio: userRow.bio || '',
+    memberSince: userRow.createdAt.toISOString(),
+  };
+}
+
+async function loadSchoolName(
+  schoolId: number | null | undefined
+): Promise<string | null> {
+  if (!schoolId) return null;
+  const rows = await withDbRetry(() =>
+    db
+      .select({ name: schools.name })
+      .from(schools)
+      .where(eq(schools.id, schoolId))
+      .limit(1)
+  );
+  return rows[0]?.name ?? null;
+}
+
+export async function getActiveDbUserByUid(
+  uid: string,
+  expectedTokenVersion?: number
+): Promise<AuthenticatedUser | null> {
+  const existing = await withDbRetry(() =>
+    db.select().from(users).where(eq(users.uid, uid)).limit(1)
+  );
+
+  if (existing.length === 0) return null;
+  const userRow = existing[0];
+  // Never resurrect soft-deleted (Law 25 erased) accounts!
+  if (userRow.deletedAt) return null;
+  if (
+    expectedTokenVersion !== undefined &&
+    userRow.tokenVersion !== expectedTokenVersion
+  ) {
+    return null;
+  }
+
+  const schoolName = await loadSchoolName(userRow.schoolId);
+  return mapUserRowToAuthenticated(userRow, schoolName, getAdminEmails());
 }
 
 export async function getOrCreateDbUser(params: {
@@ -94,14 +283,30 @@ export async function getOrCreateDbUser(params: {
   avatarUrl?: string | null;
   commuteRole?: 'driver' | 'passenger' | 'both';
   nurturingOptIn?: boolean;
+  allowReactivateDeleted?: boolean;
 }): Promise<AuthenticatedUser> {
   const normalized = normalizeEmail(params.email);
-  const isAdmin = ADMIN_EMAILS.includes(normalized);
+  const adminEmails = getAdminEmails();
+  const isAdmin = adminEmails.includes(normalized);
   const domainCheck = isAuthorizedSchoolEmail(normalized);
+
+  const existing = await withDbRetry(() =>
+    db.select().from(users).where(eq(users.uid, params.uid)).limit(1)
+  );
+
+  if (existing.length > 0 && existing[0].deletedAt && params.allowReactivateDeleted === false) {
+    throw new Error('ACCOUNT_DELETED');
+  }
+
+  if (existing.length > 0 && !existing[0].deletedAt) {
+    const userRow = existing[0];
+    const schoolName = await loadSchoolName(userRow.schoolId);
+    return mapUserRowToAuthenticated(userRow, schoolName, adminEmails);
+  }
 
   let defaultSchoolId = params.schoolId ?? null;
   if (!defaultSchoolId) {
-    const allSchools = await db.select().from(schools);
+    const allSchools = await withDbRetry(() => db.select().from(schools));
     if (allSchools.length > 0) {
       const matched = allSchools.find((s) =>
         s.emailDomains
@@ -123,142 +328,76 @@ export async function getOrCreateDbUser(params: {
   const formattedFirstName =
     fallbackFirstName.charAt(0).toUpperCase() + fallbackFirstName.slice(1);
 
-  const existing = await db
-    .select()
-    .from(users)
-    .where(eq(users.uid, params.uid))
-    .limit(1);
-
-  if (existing.length > 0 && !existing[0].deletedAt) {
-    const userRow = existing[0];
-    const schoolRow = userRow.schoolId
-      ? (
-          await db
-            .select()
-            .from(schools)
-            .where(eq(schools.id, userRow.schoolId))
-            .limit(1)
-        )[0]
-      : null;
-
-    return {
-      id: userRow.id,
-      uid: userRow.uid,
-      schoolEmail: userRow.schoolEmail,
-      firstName: userRow.firstName,
-      schoolId: userRow.schoolId,
-      schoolName: schoolRow?.name ?? null,
-      role: userRow.role === 'admin' || isAdmin ? 'admin' : 'student',
-      authProvider:
-        (userRow.authProvider as AuthenticatedUser['authProvider']) || 'email',
-      avatarUrl: userRow.avatarUrl ?? null,
-      commuteRole:
-        (userRow.commuteRole as AuthenticatedUser['commuteRole']) || 'both',
-      nurturingOptIn: userRow.nurturingOptIn,
-      emailVerified: userRow.emailVerified,
-    };
-  }
-
-  const [upserted] = await db
-    .insert(users)
-    .values({
-      uid: params.uid,
-      schoolEmail: normalized,
-      firstName: formattedFirstName,
-      schoolId: defaultSchoolId,
-      role: isAdmin ? 'admin' : 'student',
-      authProvider: params.authProvider ?? 'email',
-      avatarUrl: params.avatarUrl ?? null,
-      commuteRole: params.commuteRole ?? 'both',
-      nurturingOptIn: params.nurturingOptIn ?? true,
-      emailVerified: params.emailVerified ?? domainCheck.valid,
-      deletedAt: null,
-    })
-    .onConflictDoUpdate({
-      target: users.uid,
-      set: {
+  const [upserted] = await withDbRetry(() =>
+    db
+      .insert(users)
+      .values({
+        uid: params.uid,
         schoolEmail: normalized,
+        firstName: formattedFirstName,
+        schoolId: defaultSchoolId,
+        role: isAdmin ? 'admin' : 'student',
+        authProvider: params.authProvider ?? 'email',
+        avatarUrl: params.avatarUrl ?? null,
+        commuteRole: params.commuteRole ?? 'both',
+        nurturingOptIn: params.nurturingOptIn ?? true,
+        emailVerified: params.emailVerified ?? false,
+        tokenVersion: 1,
         deletedAt: null,
-      },
-    })
-    .returning();
+      })
+      .onConflictDoUpdate({
+        target: users.uid,
+        set: {
+          schoolEmail: normalized,
+          firstName: formattedFirstName,
+          schoolId: defaultSchoolId,
+          emailVerified: params.emailVerified ?? false,
+          tokenVersion: sql`${users.tokenVersion} + 1`,
+          deletedAt: null,
+          updatedAt: new Date(),
+        },
+      })
+      .returning()
+  );
 
-  const schoolRow = upserted.schoolId
-    ? (
-        await db
-          .select()
-          .from(schools)
-          .where(eq(schools.id, upserted.schoolId))
-          .limit(1)
-      )[0]
-    : null;
+  const schoolName = await loadSchoolName(upserted.schoolId);
+  return mapUserRowToAuthenticated(upserted, schoolName, adminEmails);
+}
 
-  return {
-    id: upserted.id,
-    uid: upserted.uid,
-    schoolEmail: upserted.schoolEmail,
-    firstName: upserted.firstName,
-    schoolId: upserted.schoolId,
-    schoolName: schoolRow?.name ?? null,
-    role: upserted.role === 'admin' || isAdmin ? 'admin' : 'student',
-    authProvider:
-      (upserted.authProvider as AuthenticatedUser['authProvider']) || 'email',
-    avatarUrl: upserted.avatarUrl ?? null,
-    commuteRole:
-      (upserted.commuteRole as AuthenticatedUser['commuteRole']) || 'both',
-    nurturingOptIn: upserted.nurturingOptIn,
-    emailVerified: upserted.emailVerified,
-  };
+function extractRequestToken(req: NextRequest): string | null {
+  const authHeader = req.headers.get('authorization');
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    const bearer = authHeader.slice('Bearer '.length).trim();
+    if (bearer) return bearer;
+  }
+  const cookieToken = req.cookies.get(SESSION_COOKIE_NAME)?.value?.trim();
+  return cookieToken || null;
 }
 
 export async function resolveAuthFromRequest(
   req: NextRequest
 ): Promise<AuthenticatedUser | null> {
-  const authHeader = req.headers.get('authorization');
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return null;
-  }
-  const token = authHeader.slice('Bearer '.length).trim();
+  const token = extractRequestToken(req);
   if (!token) return null;
 
-  // 1. Check HMAC-signed email/pilot session token
-  if (token.startsWith('rm_')) {
-    const verified = verifyAppToken(token);
-    if (!verified) return null;
-    try {
-      return await getOrCreateDbUser({
-        uid: verified.uid,
-        email: verified.email,
-      });
-    } catch (err) {
-      console.error('Failed to resolve app session user:', err);
-      return null;
-    }
+  // Strictly enforce HMAC-signed CSSDA session tokens (no third-party Google/Apple OAuth)
+  if (!token.startsWith('rm_')) {
+    return null;
   }
 
-  // 2. Verify Firebase Auth ID Token (Google or Apple Sign-In) via Firebase Admin SDK
+  const verified = verifyAppToken(token);
+  if (!verified || !isCssdaEmail(verified.email)) {
+    return null;
+  }
+
   try {
-    const decoded = await getAdminAuth().verifyIdToken(token);
-    const email = decoded.email || `${decoded.uid}@student.ridemate.campus`;
-    const firstName = decoded.name ? decoded.name.split(' ')[0] : undefined;
-    const domainCheck = isAuthorizedSchoolEmail(email);
-    const signInProvider = decoded.firebase?.sign_in_provider ?? '';
-    const authProvider: AuthenticatedUser['authProvider'] =
-      signInProvider.includes('apple')
-        ? 'apple'
-        : signInProvider.includes('google')
-          ? 'google'
-          : 'email';
-    return await getOrCreateDbUser({
-      uid: decoded.uid,
-      email,
-      firstName,
-      authProvider,
-      avatarUrl: typeof decoded.picture === 'string' ? decoded.picture : null,
-      emailVerified: domainCheck.valid || Boolean(decoded.email_verified),
-    });
+    const user = await getActiveDbUserByUid(verified.uid, verified.ver);
+    if (!user || !isCssdaEmail(user.schoolEmail)) {
+      return null;
+    }
+    return user;
   } catch (err) {
-    console.error('Firebase token verification failed:', err);
+    logger.error('Failed to resolve app session user', { error: err });
     return null;
   }
 }

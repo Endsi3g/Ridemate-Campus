@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { asc, eq } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
+import { z } from 'zod';
 import { db } from '../../../../../src/db/index.ts';
 import {
+  bookings,
   conversations,
   messages,
   offers,
@@ -9,8 +11,19 @@ import {
 } from '../../../../../src/db/schema.ts';
 import { resolveAuthFromRequest } from '../../../../../src/lib/auth-server.ts';
 import { getBlockedUserIdsFor } from '../../../../../src/db/repository.ts';
+import {
+  apiError,
+  getRequestId,
+  parseJsonBody,
+  parsePositiveIntId,
+} from '../../../../../src/lib/api-utils.ts';
+import { logger } from '../../../../../src/lib/logger.ts';
 
 export const dynamic = 'force-dynamic';
+
+const SendMessageSchema = z.object({
+  body: z.string().trim().min(1).max(1000),
+});
 
 async function loadConversationForParticipant(
   conversationId: number,
@@ -44,16 +57,17 @@ export async function GET(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const requestId = getRequestId(req);
   try {
     const authUser = await resolveAuthFromRequest(req);
     if (!authUser) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      return apiError('unauthorized', 401, { requestId });
     }
 
     const { id } = await context.params;
-    const conversationId = Number(id);
-    if (!Number.isInteger(conversationId) || conversationId <= 0) {
-      return NextResponse.json({ error: 'Invalid ID' }, { status: 400 });
+    const conversationId = parsePositiveIntId(id);
+    if (!conversationId) {
+      return apiError('invalid_conversation_id', 400, { requestId });
     }
 
     const access = await loadConversationForParticipant(
@@ -61,14 +75,19 @@ export async function GET(
       authUser.id
     );
     if (access === null) {
-      return NextResponse.json({ error: 'Not found' }, { status: 404 });
+      return apiError('not_found', 404, { requestId });
     }
     if (access === 'forbidden') {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      return apiError('forbidden', 403, { requestId });
     }
 
+    const rawLimit = Number(req.nextUrl.searchParams.get('limit') ?? 100);
+    const limit = Number.isFinite(rawLimit)
+      ? Math.min(200, Math.max(1, Math.floor(rawLimit)))
+      : 100;
+
     const blockedSet = await getBlockedUserIdsFor(authUser.id);
-    const msgRows = await db
+    const recentDesc = await db
       .select({
         message: messages,
         sender: users,
@@ -76,7 +95,10 @@ export async function GET(
       .from(messages)
       .innerJoin(users, eq(messages.senderId, users.id))
       .where(eq(messages.conversationId, conversationId))
-      .orderBy(asc(messages.sentAt));
+      .orderBy(desc(messages.sentAt), desc(messages.id))
+      .limit(limit);
+
+    const msgRows = recentDesc.reverse();
 
     return NextResponse.json({
       isBlocked: blockedSet.has(access.peerId),
@@ -86,16 +108,25 @@ export async function GET(
         senderId: message.senderId,
         senderFirstName: sender.firstName,
         body: message.body,
+        messageType:
+          message.messageType === 'system_booking' ? 'system_booking' : 'text',
+        systemMeta: message.systemMeta ?? null,
         emailNotified: message.emailNotified,
+        readAt: message.readAt ? message.readAt.toISOString() : null,
+        editedAt: message.editedAt ? message.editedAt.toISOString() : null,
+        deletedAt: message.deletedAt ? message.deletedAt.toISOString() : null,
         sentAt: message.sentAt.toISOString(),
       })),
     });
   } catch (error) {
-    console.error('GET /api/conversations/[id]/messages error:', error);
-    return NextResponse.json(
-      { error: 'Unable to load messages.' },
-      { status: 500 }
-    );
+    logger.error('GET /api/conversations/[id]/messages error', {
+      requestId,
+      error,
+    });
+    return apiError('messages_load_failed', 500, {
+      message: 'Unable to load messages.',
+      requestId,
+    });
   }
 }
 
@@ -103,16 +134,17 @@ export async function POST(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const requestId = getRequestId(req);
   try {
     const authUser = await resolveAuthFromRequest(req);
     if (!authUser) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      return apiError('unauthorized', 401, { requestId });
     }
 
     const { id } = await context.params;
-    const conversationId = Number(id);
-    if (!Number.isInteger(conversationId) || conversationId <= 0) {
-      return NextResponse.json({ error: 'Invalid ID' }, { status: 400 });
+    const conversationId = parsePositiveIntId(id);
+    if (!conversationId) {
+      return apiError('invalid_conversation_id', 400, { requestId });
     }
 
     const access = await loadConversationForParticipant(
@@ -120,33 +152,61 @@ export async function POST(
       authUser.id
     );
     if (access === null) {
-      return NextResponse.json({ error: 'Not found' }, { status: 404 });
+      return apiError('not_found', 404, { requestId });
     }
     if (access === 'forbidden') {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      return apiError('forbidden', 403, { requestId });
     }
 
     const blockedSet = await getBlockedUserIdsFor(authUser.id);
     if (blockedSet.has(access.peerId)) {
-      return NextResponse.json({ error: 'user_blocked' }, { status: 403 });
+      return apiError('user_blocked', 403, { requestId });
     }
 
-    const payload = await req.json();
-    const text = typeof payload.body === 'string' ? payload.body.trim() : '';
-    if (text.length < 1 || text.length > 1000) {
-      return NextResponse.json(
-        { error: 'Message must be between 1 and 1000 characters.' },
-        { status: 400 }
-      );
+    const [peerRow] = await db
+      .select({
+        allowDirectMessages: users.allowDirectMessages,
+        deletedAt: users.deletedAt,
+      })
+      .from(users)
+      .where(eq(users.id, access.peerId))
+      .limit(1);
+
+    if (!peerRow || peerRow.deletedAt) {
+      return apiError('recipient_unavailable', 404, { requestId });
     }
+
+    if (peerRow.allowDirectMessages === false) {
+      // Allow coordination messages only when an active accepted booking links both participants
+      const activeBooking = await db
+        .select({ id: bookings.id })
+        .from(bookings)
+        .where(
+          and(
+            eq(bookings.conversationId, conversationId),
+            inArray(bookings.status, ['accepted'])
+          )
+        )
+        .limit(1);
+      if (activeBooking.length === 0) {
+        return apiError('messages_disabled_by_user', 403, {
+          message: 'This member has disabled direct messages.',
+          requestId,
+        });
+      }
+    }
+
+    const parsed = await parseJsonBody(req, SendMessageSchema);
+    if (!parsed.ok) return parsed.response;
 
     const [created] = await db
       .insert(messages)
       .values({
         conversationId,
         senderId: authUser.id,
-        body: text,
-        emailNotified: true,
+        body: parsed.data.body,
+        messageType: 'text',
+        emailNotified: false,
       })
       .returning();
 
@@ -158,17 +218,25 @@ export async function POST(
           senderId: created.senderId,
           senderFirstName: authUser.firstName,
           body: created.body,
+          messageType: 'text' as const,
+          systemMeta: null,
           emailNotified: created.emailNotified,
+          readAt: null,
+          editedAt: null,
+          deletedAt: null,
           sentAt: created.sentAt.toISOString(),
         },
       },
       { status: 201 }
     );
   } catch (error) {
-    console.error('POST /api/conversations/[id]/messages error:', error);
-    return NextResponse.json(
-      { error: 'Unable to send message.' },
-      { status: 500 }
-    );
+    logger.error('POST /api/conversations/[id]/messages error', {
+      requestId,
+      error,
+    });
+    return apiError('message_send_failed', 500, {
+      message: 'Unable to send message.',
+      requestId,
+    });
   }
 }

@@ -1,187 +1,252 @@
 'use client';
 
-import React from 'react';
-import { motion } from 'motion/react';
+import React, { useMemo, useState } from 'react';
+import Link from 'next/link';
+import { useAppRouter } from '@/components/layout/RouteTransitionProvider';
+import { AnimatePresence, motion } from 'motion/react';
 import {
-  ArrowRight,
   Bookmark,
-  BookmarkCheck,
-  Search,
-  Star,
+  Calendar,
+  Clock,
+  Route,
+  Trash2,
+  Users,
 } from 'lucide-react';
-import type { Locale } from '../lib/ridemate-rules';
-import {
-  formatRideDate,
-  formatRideTime24,
-  type Translations,
-} from '../lib/i18n';
-import { getQuickDriverRating } from '../lib/driver-track-record';
-import type { DriverReview, PublicAuthor, RideOffer } from './types';
+import { useThemeLocale } from '@/components/providers/ThemeLocaleProvider';
+import { useRideMateStore } from '@/components/providers/RideMateStoreProvider';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Separator } from '@/components/ui/separator';
+import { Spinner } from '@/components/ui/spinner';
+import { Tooltip } from '@/components/Tooltip';
+import { estimateOfferDistanceKm } from '@/lib/ridemate-rules';
+import { formatRideDate, formatRideTime24 } from '@/lib/i18n';
 
-export function FavoritesView({
-  offers,
-  loading,
-  locale,
-  t,
-  customReviews = [],
-  onSelectOffer,
-  onViewDriver,
-  onToggleFavorite,
-  onBrowseOffers,
-}: {
-  offers: RideOffer[];
-  loading: boolean;
-  locale: Locale;
-  t: Translations;
-  customReviews?: DriverReview[];
-  onSelectOffer: (offer: RideOffer) => void;
-  onViewDriver?: (author: PublicAuthor) => void;
-  onToggleFavorite: (offer: RideOffer) => Promise<void>;
-  onBrowseOffers: () => void;
-}) {
+export function FavoritesView() {
+  const router = useAppRouter();
+  const { t, locale } = useThemeLocale();
+  const {
+    currentUser,
+    favorites,
+    toggleFavorite,
+    cleanExpiredFavorites,
+  } = useRideMateStore();
+  const [busyId, setBusyId] = useState<number | null>(null);
+  const [cleaning, setCleaning] = useState(false);
+
+  const expiredCount = useMemo(
+    () => favorites.filter((o) => o.status === 'expired').length,
+    [favorites]
+  );
+
+  if (!currentUser) {
+    return (
+      <div className="mx-auto max-w-[720px] px-4 py-16 sm:px-6">
+        <EmptyState
+          variant="no-permission"
+          title={t.errors.signInRequiredTitle}
+          body={t.favorites.signInToSave}
+          actionLabel={t.errors.signInCta}
+          onAction={() => router.push('/auth?next=/favorites')}
+        />
+      </div>
+    );
+  }
+
   return (
-    <section className="max-w-5xl mx-auto px-4 sm:px-6 py-8 space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-semibold text-ink tracking-tight">
+    <div className="w-full px-4 py-4 sm:px-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="space-y-1">
+          <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
             {t.favorites.heading}
           </h1>
-          <p className="text-sm text-ink-soft mt-1">{t.favorites.subheading}</p>
+          <p className="text-sm text-ink-soft">
+            {t.favorites.subheading} · {t.favorites.countLabel(favorites.length)}
+          </p>
         </div>
 
-        {offers.length > 0 && (
-          <p className="text-xs font-mono tabular-nums text-ink-soft shrink-0">
-            {t.favorites.countLabel(offers.length)}
-          </p>
+        {expiredCount > 0 && (
+          <Button
+            variant="outline"
+            loading={cleaning}
+            onClick={async () => {
+              setCleaning(true);
+              try {
+                await cleanExpiredFavorites();
+              } finally {
+                setCleaning(false);
+              }
+            }}
+          >
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
+            {t.favorites.cleanExpiredButton} ({expiredCount})
+          </Button>
         )}
       </div>
 
-      {loading && offers.length === 0 ? (
-        <div className="space-y-3" aria-busy="true">
-          {[1, 2].map((n) => (
-            <div
-              key={n}
-              className="h-28 rounded-xl border border-border bg-surface animate-pulse p-5"
-            />
-          ))}
-        </div>
-      ) : offers.length === 0 ? (
-        <div className="bg-surface border border-border rounded-2xl p-10 text-center max-w-xl mx-auto shadow-xs">
-          <Bookmark className="w-7 h-7 text-ink-soft mx-auto mb-3" />
-          <h2 className="font-display text-lg font-semibold text-ink">
-            {t.favorites.emptyTitle}
-          </h2>
-          <p className="text-sm text-ink-soft mt-2">{t.favorites.emptyBody}</p>
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.97 }}
-            onClick={onBrowseOffers}
-            className="mt-6 min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-brand-fg bg-brand hover:bg-brand-hover rounded-xl transition-colors whitespace-nowrap"
-          >
-            <Search className="w-4 h-4" />
-            {t.favorites.emptyCta}
-          </motion.button>
-        </div>
-      ) : (
-        <div className="divide-y divide-border bg-surface border border-border rounded-2xl overflow-hidden shadow-xs">
-          {offers.map((offer) => {
-            const isOpen = offer.status === 'open';
-            const quickRating = getQuickDriverRating(
-              offer.author,
-              customReviews
-            );
-            return (
-              <article
-                key={offer.id}
-                className="p-5 sm:p-6 hover:bg-surface-muted/50 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-              >
-                <div className="space-y-1.5 min-w-0">
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-ink-soft font-mono tabular-nums">
-                    <span className="font-semibold text-brand">
-                      {formatRideDate(offer.departureTime, locale)}
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-semibold text-ink">
-                      {formatRideTime24(offer.departureTime, locale)}
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-sans text-ink font-medium">
-                      {t.offers.seatsLabel(offer.seats)}
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <button
-                      type="button"
-                      onClick={() => onViewDriver?.(offer.author)}
-                      aria-label={
-                        locale === 'fr'
-                          ? `Voir le profil public de ${offer.author.firstName}`
-                          : `View ${offer.author.firstName}'s public profile`
-                      }
-                      className="font-sans text-ink hover:text-brand font-medium inline-flex items-center gap-1 underline-offset-2 hover:underline transition-colors"
-                    >
-                      <span>
-                        {offer.author.firstName} ({offer.author.schoolName})
-                      </span>
-                      <span className="inline-flex items-center gap-0.5 text-highlight font-semibold">
-                        <Star className="w-3 h-3 fill-current" />
-                        {quickRating.rating.toFixed(1)}
-                      </span>
-                    </button>
-                    <span aria-hidden="true">·</span>
-                    <span
-                      className={`font-sans font-semibold ${
-                        isOpen ? 'text-success' : 'text-ink-soft'
-                      }`}
-                    >
-                      {t.offers.status[offer.status]}
-                    </span>
-                  </div>
+      <div className="mt-5">
+        {favorites.length === 0 ? (
+          <EmptyState
+            variant="first-run"
+            title={t.favorites.emptyTitle}
+            body={t.favorites.emptyBody}
+            actionLabel={t.favorites.emptyCta}
+            onAction={() => router.push('/trajets')}
+          />
+        ) : (
+          <ul className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
+            <AnimatePresence mode="popLayout" initial={false}>
+              {favorites.map((offer) => {
+                const km = offer.estimatedKm ?? estimateOfferDistanceKm(offer);
+                const isOpen = offer.status === 'open' && offer.seats > 0;
 
-                  <h2 className="font-display text-base sm:text-lg font-semibold text-ink leading-snug">
-                    {offer.departure}{' '}
-                    <span className="text-ink-soft font-normal mx-1">→</span>{' '}
-                    {offer.destination}
-                  </h2>
-
-                  {offer.description && (
-                    <p className="text-sm text-ink-soft line-clamp-2 max-w-2xl">
-                      {offer.description}
-                    </p>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.92 }}
-                    onClick={() => void onToggleFavorite(offer)}
-                    aria-pressed={true}
-                    aria-label={`${t.offers.removeFavorite} — ${offer.departure} → ${offer.destination}`}
-                    title={t.offers.removeFavorite}
-                    className="min-h-[44px] px-3 py-2 inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-brand bg-brand/10 hover:bg-brand/15 border border-brand/30 rounded-lg transition-colors whitespace-nowrap"
+                return (
+                  <motion.li
+                    key={offer.id}
+                    layout
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.96 }}
+                    transition={{ duration: 0.16, ease: 'easeOut' }}
                   >
-                    <BookmarkCheck className="w-4 h-4" />
-                    <span className="hidden sm:inline">
-                      {t.offers.savedLabel}
-                    </span>
-                  </motion.button>
+                    <Card className="relative h-full rounded-[var(--radius-container)] border border-border bg-surface shadow-none transition-[transform,border-color,box-shadow] duration-150 hover:-translate-y-[1px] hover:border-brand/50 hover:shadow-[var(--shadow-elevated)]">
+                      <CardContent className="p-4 sm:p-5">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div className="flex flex-wrap items-center gap-3 font-mono text-sm tabular-nums text-ink">
+                            <span className="inline-flex items-center gap-1.5 font-semibold">
+                              <Clock className="h-4 w-4 text-brand" aria-hidden="true" />
+                              {formatRideTime24(offer.departureTime, locale)}
+                            </span>
+                            <span className="inline-flex items-center gap-1.5 text-ink-soft">
+                              <Calendar className="h-4 w-4" aria-hidden="true" />
+                              {formatRideDate(offer.departureTime, locale)}
+                            </span>
+                          </div>
 
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.97 }}
-                    onClick={() => onSelectOffer(offer)}
-                    aria-label={`${t.offers.viewDetails} — ${offer.departure} → ${offer.destination}`}
-                    className="min-h-[44px] flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-semibold text-ink bg-surface border border-border hover:border-brand hover:text-brand rounded-lg transition-colors whitespace-nowrap"
-                  >
-                    {t.offers.viewDetails}
-                    <ArrowRight className="w-4 h-4" />
-                  </motion.button>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      )}
-    </section>
+                          <div className="relative z-10 flex items-center gap-2">
+                            <Badge
+                              variant={
+                                offer.status === 'open'
+                                  ? 'success'
+                                  : offer.status === 'full'
+                                    ? 'warning'
+                                    : 'neutral'
+                              }
+                            >
+                              {t.offers.status[offer.status]} ·{' '}
+                              {t.offers.seatsLabel(offer.seats)}
+                            </Badge>
+
+                            <Tooltip content={t.offers.removeFavorite}>
+                              <button
+                                type="button"
+                                disabled={busyId === offer.id}
+                                aria-label={t.offers.removeFavorite}
+                                onClick={async () => {
+                                  setBusyId(offer.id);
+                                  try {
+                                    await toggleFavorite(offer.id);
+                                  } finally {
+                                    setBusyId(null);
+                                  }
+                                }}
+                                className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-control)] border border-brand bg-brand/10 text-brand transition-[transform,background-color] duration-150 hover:bg-brand/15 active:scale-90 disabled:opacity-50"
+                              >
+                                {busyId === offer.id ? (
+                                  <Spinner className="size-4" aria-hidden="true" />
+                                ) : (
+                                  <Bookmark
+                                    className="h-4 w-4"
+                                    fill="currentColor"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                              </button>
+                            </Tooltip>
+                          </div>
+                        </div>
+
+                        <div className="mt-3.5 flex items-stretch gap-3">
+                          <div
+                            className="flex flex-col items-center py-1"
+                            aria-hidden="true"
+                          >
+                            <span className="h-2.5 w-2.5 rounded-full border-2 border-ink bg-surface" />
+                            <span className="my-1 w-px flex-1 bg-border" />
+                            <span className="h-2.5 w-2.5 rounded-full bg-brand" />
+                          </div>
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <h2 className="font-sans text-base font-semibold leading-snug text-ink">
+                              <Link
+                                href={`/trajets/${offer.id}`}
+                                className="after:absolute after:inset-0 focus-visible:outline-none"
+                              >
+                                {offer.departure}
+                              </Link>
+                            </h2>
+                            <p className="text-sm font-medium leading-snug text-ink-soft">
+                              {offer.destination}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="mt-3 flex items-center gap-2 text-xs text-ink-soft">
+                          <Avatar size="sm">
+                            {offer.author.avatarUrl && (
+                              <AvatarImage
+                                src={offer.author.avatarUrl}
+                                alt={offer.author.firstName}
+                              />
+                            )}
+                            <AvatarFallback className="bg-surface-muted font-mono text-[10px] font-semibold">
+                              {offer.author.firstName.slice(0, 2).toUpperCase()}
+                            </AvatarFallback>
+                          </Avatar>
+                          <span className="truncate">
+                            {offer.author.firstName} · {offer.author.schoolName} ·{' '}
+                            {offer.vehicleModel}
+                          </span>
+                        </div>
+
+                        <Separator className="my-3.5" />
+
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div className="flex items-center gap-4 font-mono text-xs tabular-nums text-ink-soft">
+                            <span className="inline-flex items-center gap-1">
+                              <Route className="h-3.5 w-3.5" aria-hidden="true" />
+                              {km} {t.common.kmUnit}
+                            </span>
+                            <span className="inline-flex items-center gap-1">
+                              <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                              {t.offers.seatsLabel(offer.seats)}
+                            </span>
+                          </div>
+
+                          {isOpen && (
+                            <Button
+                              variant="outline"
+                              size="compact"
+                              className="relative z-10"
+                              onClick={() =>
+                                router.push(`/trajets/${offer.id}/contact`)
+                              }
+                            >
+                              {t.offers.requestSeat}
+                            </Button>
+                          )}
+                        </div>
+                      </CardContent>
+                    </Card>
+                  </motion.li>
+                );
+              })}
+            </AnimatePresence>
+          </ul>
+        )}
+      </div>
+    </div>
   );
 }

@@ -1,9 +1,13 @@
-import { drizzle } from 'drizzle-orm/node-postgres';
-import { Pool } from 'pg';
+import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { Pool, type PoolConfig } from 'pg';
 import * as schema from './schema.ts';
+import { logger } from '../lib/logger.ts';
+
+type DrizzleDb = NodePgDatabase<typeof schema>;
 
 declare global {
   var _postgresPool: Pool | undefined;
+  var _drizzleDb: DrizzleDb | undefined;
 }
 
 const TRANSIENT_DB_ERROR_PATTERNS = [
@@ -36,40 +40,129 @@ export function isTransientDbError(error: unknown): boolean {
   return false;
 }
 
-export const createPool = () => {
-  if (!global._postgresPool) {
-    global._postgresPool = new Pool({
-      host: process.env.SQL_HOST,
-      user: process.env.SQL_USER,
-      password: process.env.SQL_PASSWORD,
-      database: process.env.SQL_DB_NAME,
-      max: 10,
-      idleTimeoutMillis: 10_000,
-      connectionTimeoutMillis: 20_000,
-      keepAlive: true,
-      keepAliveInitialDelayMillis: 10_000,
-      allowExitOnIdle: true,
-    });
+export function isCloudflareWorkersRuntime(): boolean {
+  return (
+    typeof navigator !== 'undefined' &&
+    navigator.userAgent === 'Cloudflare-Workers'
+  );
+}
 
-    // Cloud SQL Developer edition scales to zero when idle; pg.Pool automatically
-    // removes terminated idle clients and opens fresh connections on the next query.
-    global._postgresPool.on('error', (err) => {
-      if (isTransientDbError(err)) {
-        console.warn('[db] Idle SQL client closed by server; pool will reconnect on next query.');
-      } else {
-        console.warn('[db] SQL pool client error:', err.message);
+function buildSslOption(): PoolConfig['ssl'] {
+  const mode = (process.env.PGSSLMODE ?? '').toLowerCase();
+  if (mode === 'disable' || mode === 'false') return false;
+  if (mode === 'verify-full') return { rejectUnauthorized: true };
+  if (mode === 'require' || process.env.NODE_ENV === 'production') {
+    return { rejectUnauthorized: false };
+  }
+  return undefined;
+}
+
+function buildPoolConfig(): PoolConfig {
+  const ssl = buildSslOption();
+  const inWorkers = isCloudflareWorkersRuntime();
+  const baseLimits: Partial<PoolConfig> = inWorkers
+    ? {
+        max: 5,
+        idleTimeoutMillis: 100,
+        connectionTimeoutMillis: 15_000,
+        keepAlive: false,
+        allowExitOnIdle: true,
       }
-    });
+    : {
+        max: 10,
+        idleTimeoutMillis: 10_000,
+        connectionTimeoutMillis: 20_000,
+        keepAlive: true,
+        keepAliveInitialDelayMillis: 10_000,
+        allowExitOnIdle: true,
+      };
+
+  if (process.env.DATABASE_URL) {
+    return {
+      connectionString: process.env.DATABASE_URL,
+      ssl,
+      ...baseLimits,
+    };
+  }
+
+  const parsedPort = process.env.SQL_PORT ? Number(process.env.SQL_PORT) : 5432;
+  return {
+    host: process.env.SQL_HOST,
+    port: Number.isFinite(parsedPort) ? parsedPort : 5432,
+    user: process.env.SQL_USER,
+    password: process.env.SQL_PASSWORD,
+    database: process.env.SQL_DB_NAME,
+    ssl,
+    ...baseLimits,
+  };
+}
+
+function attachPoolErrorHandler(targetPool: Pool): void {
+  targetPool.on('error', (err) => {
+    if (isTransientDbError(err)) {
+      logger.warn('Idle SQL client closed; pool will reconnect on next query.');
+    } else {
+      logger.error('Unexpected SQL pool client error', { error: err });
+    }
+  });
+}
+
+export const createPool = (): Pool => {
+  // In Cloudflare Workers, sockets cannot be shared across requests.
+  if (isCloudflareWorkersRuntime()) {
+    const workerPool = new Pool(buildPoolConfig());
+    attachPoolErrorHandler(workerPool);
+    return workerPool;
+  }
+
+  if (!global._postgresPool) {
+    global._postgresPool = new Pool(buildPoolConfig());
+    attachPoolErrorHandler(global._postgresPool);
   }
   return global._postgresPool;
 };
 
-const pool = createPool();
-
-export const db = drizzle(pool, { schema });
+function getDbInstance(): DrizzleDb {
+  if (isCloudflareWorkersRuntime()) {
+    return drizzle(createPool(), { schema });
+  }
+  if (!global._drizzleDb) {
+    global._drizzleDb = drizzle(createPool(), { schema });
+  }
+  return global._drizzleDb;
+}
 
 /**
- * Runs a DB operation with automatic transparent retry when Cloud SQL
+ * Lazy Drizzle client proxy: defers pool construction until an actual query
+ * runs so builds never open sockets and Cloudflare Workers read per-request env.
+ */
+export const db: DrizzleDb = new Proxy({} as DrizzleDb, {
+  get(_target, prop) {
+    const instance = getDbInstance();
+    const value = Reflect.get(instance, prop, instance);
+    return typeof value === 'function' ? value.bind(instance) : value;
+  },
+});
+
+export async function checkDbHealth(): Promise<{ ok: boolean; latencyMs: number }> {
+  const started = Date.now();
+  const inWorkers = isCloudflareWorkersRuntime();
+  const healthPool = createPool();
+  try {
+    await healthPool.query('SELECT 1');
+    return { ok: true, latencyMs: Date.now() - started };
+  } catch (error) {
+    logger.warn('Database health check failed', { error });
+    return { ok: false, latencyMs: Date.now() - started };
+  } finally {
+    if (inWorkers) {
+      await healthPool.end().catch(() => {});
+    }
+  }
+}
+
+/**
+ * Runs a DB operation with automatic transparent retry when serverless/Cloud SQL
  * wakes up from scale-to-zero and closes a previously idle socket.
  */
 export async function withDbRetry<T>(
@@ -83,11 +176,24 @@ export async function withDbRetry<T>(
     } catch (error) {
       lastError = error;
       if (attempt < maxRetries && isTransientDbError(error)) {
-        await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
+        await new Promise((resolve) =>
+          setTimeout(resolve, 250 * (attempt + 1))
+        );
         continue;
       }
       throw error;
     }
   }
   throw lastError;
+}
+
+/**
+ * Closes the shared PostgreSQL pool cleanly (used in test teardown).
+ */
+export async function closePool(): Promise<void> {
+  if (global._postgresPool) {
+    await global._postgresPool.end();
+    global._postgresPool = undefined;
+  }
+  global._drizzleDb = undefined;
 }

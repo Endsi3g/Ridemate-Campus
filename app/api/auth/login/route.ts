@@ -1,0 +1,85 @@
+import { NextRequest } from 'next/server';
+import { z } from 'zod';
+import { ensureSeedData } from '../../../../src/db/repository.ts';
+import { apiError, getRequestId, parseJsonBody } from '../../../../src/lib/api-utils.ts';
+import {
+  executePilotLogin,
+  issueEmailOtpChallenge,
+  validateCssdaEmailInput,
+  verifyEmailOtpChallenge,
+} from '../../../../src/lib/auth-flows.ts';
+import { logger } from '../../../../src/lib/logger.ts';
+
+export const dynamic = 'force-dynamic';
+
+const LoginSchema = z.discriminatedUnion('provider', [
+  z.object({ provider: z.literal('pilot') }),
+  z.object({
+    provider: z.literal('google'),
+    idToken: z.string().optional(),
+  }),
+  z.object({
+    provider: z.literal('apple'),
+    idToken: z.string().optional(),
+  }),
+  z.object({
+    provider: z.literal('email'),
+    email: z.string().min(3).max(160),
+    code: z.string().min(4).max(12).optional(),
+    firstName: z.string().max(60).optional(),
+    schoolId: z.number().int().positive().nullable().optional(),
+    commuteRole: z.enum(['driver', 'passenger', 'both']).optional(),
+    nurturingOptIn: z.boolean().optional(),
+    locale: z.enum(['fr', 'en']).optional(),
+  }),
+]);
+
+export async function POST(req: NextRequest) {
+  const requestId = getRequestId(req);
+  try {
+    await ensureSeedData();
+    const parsed = await parseJsonBody(req, LoginSchema);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.data;
+
+    if (body.provider === 'google' || body.provider === 'apple') {
+      return apiError('oauth_provider_disabled', 403, {
+        message:
+          'Accès réservé aux membres du CSSDA via courriel scolaire (@cssda.gouv.qc.ca ou @ele.cssda.gouv.qc.ca).',
+        requestId,
+      });
+    }
+
+    if (body.provider === 'pilot') {
+      return executePilotLogin({ requestId, includeBlockedUsers: true });
+    }
+
+    const emailCheck = validateCssdaEmailInput(body.email, requestId);
+    if (!emailCheck.ok) return emailCheck.response;
+
+    if (!body.code) {
+      return issueEmailOtpChallenge({
+        email: emailCheck.email,
+        isCampusDomain: emailCheck.isCampusDomain,
+        firstName: body.firstName,
+        schoolId: body.schoolId,
+        commuteRole: body.commuteRole,
+        nurturingOptIn: body.nurturingOptIn,
+        locale: body.locale,
+      });
+    }
+
+    return verifyEmailOtpChallenge({
+      email: emailCheck.email,
+      rawCode: body.code,
+      requestId,
+      includeBlockedUsers: true,
+    });
+  } catch (error) {
+    logger.error('POST /api/auth/login error', { requestId, error });
+    return apiError('login_failed', 500, {
+      message: 'Authentication service error.',
+      requestId,
+    });
+  }
+}
