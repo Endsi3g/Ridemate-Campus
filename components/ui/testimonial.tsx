@@ -1,7 +1,6 @@
 'use client';
 
 import React from 'react';
-import Image from 'next/image';
 import { motion } from 'motion/react';
 import { cn } from '@/lib/utils';
 
@@ -10,8 +9,22 @@ export interface TestimonialItem {
   author: string;
   role: string;
   school: string;
-  imageUrl: string;
+  imageUrl?: string;
 }
+
+function initialsOf(name: string): string {
+  const parts = name
+    .replace(/[^\p{L}\s-]/gu, ' ')
+    .split(/[\s-]+/)
+    .filter(Boolean);
+  return (parts[0]?.[0] ?? 'R').concat(parts[1]?.[0] ?? '').toUpperCase();
+}
+
+const AVATAR_TONES = [
+  'bg-brand/15 text-brand',
+  'bg-success/15 text-success',
+  'bg-warning/15 text-warning',
+];
 
 export function TrustedByPill({
   label,
@@ -19,7 +32,7 @@ export function TrustedByPill({
   className,
 }: {
   label: string;
-  avatars: Array<{ src: string; alt: string }>;
+  avatars: Array<{ src?: string; alt: string }>;
   className?: string;
 }) {
   return (
@@ -29,16 +42,17 @@ export function TrustedByPill({
         className
       )}
     >
-      <div className="flex shrink-0 items-center -space-x-2">
-        {avatars.slice(0, 3).map((avatar) => (
-          <Image
-            key={avatar.src}
-            src={avatar.src}
-            alt={avatar.alt}
-            width={24}
-            height={24}
-            className="size-6 rounded-full object-cover object-top ring-2 ring-surface transition-transform duration-150 hover:z-10 hover:scale-110"
-          />
+      <div className="flex shrink-0 items-center -space-x-2" aria-hidden="true">
+        {avatars.slice(0, 3).map((avatar, idx) => (
+          <span
+            key={avatar.alt}
+            className={cn(
+              'flex size-6 items-center justify-center rounded-full font-mono text-[10px] font-semibold ring-2 ring-surface',
+              AVATAR_TONES[idx % AVATAR_TONES.length]
+            )}
+          >
+            {initialsOf(avatar.alt)}
+          </span>
         ))}
       </div>
       <span className="truncate">{label}</span>
@@ -63,18 +77,14 @@ export function TestimonialGrid({
           transition={{ duration: 0.16, delay: idx * 0.04, ease: 'easeOut' }}
           className="group overflow-hidden rounded-[var(--radius-container)] border border-border bg-surface transition-[transform,border-color,box-shadow] duration-150 hover:-translate-y-0.5 hover:border-brand/50 hover:shadow-[var(--shadow-elevated)]"
         >
-          <div className="relative h-56 w-full overflow-hidden bg-surface-muted">
-            <Image
-              src={item.imageUrl}
-              alt={item.author}
-              fill
-              sizes="(max-width: 768px) 100vw, 33vw"
-              className="object-cover object-top transition-transform duration-200 group-hover:scale-[1.03]"
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-surface via-surface/35 to-transparent"
-            />
+          <div
+            aria-hidden="true"
+            className={cn(
+              'flex h-28 w-full items-center justify-center font-display text-4xl font-semibold',
+              AVATAR_TONES[idx % AVATAR_TONES.length]
+            )}
+          >
+            {initialsOf(item.author)}
           </div>
 
           <div className="px-4 pt-3 pb-4">
