@@ -290,15 +290,30 @@ export async function POST(req: NextRequest) {
 
     let conv = existingConv[0];
     if (!conv) {
-      const [created] = await db
+      const inserted = await db
         .insert(conversations)
         .values({
           offerId,
           initiatorId: authUser.id,
           lastReadByInitiatorAt: new Date(),
         })
+        .onConflictDoNothing()
         .returning();
-      conv = created;
+      if (inserted.length > 0) {
+        conv = inserted[0];
+      } else {
+        const [raced] = await db
+          .select()
+          .from(conversations)
+          .where(
+            and(
+              eq(conversations.offerId, offerId),
+              eq(conversations.initiatorId, authUser.id)
+            )
+          )
+          .limit(1);
+        conv = raced;
+      }
     }
 
     if (initialMessage.length > 0) {

@@ -94,3 +94,16 @@ export function sanitizePromptInput(input: string, maxLen = 140): string {
     .trim()
     .slice(0, maxLen);
 }
+
+/**
+ * Detects PostgreSQL unique constraint violations (SQLSTATE 23505), including wrapped Drizzle causes.
+ */
+export function isUniqueViolationError(error: unknown): boolean {
+  let current: unknown = error;
+  for (let depth = 0; depth < 4 && current && typeof current === 'object'; depth++) {
+    const code = (current as { code?: unknown }).code;
+    if (code === '23505') return true;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return false;
+}

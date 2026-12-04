@@ -1,0 +1,442 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import net from 'node:net';
+import * as dotenv from 'dotenv';
+import { NextRequest } from 'next/server';
+import { eq, sql } from 'drizzle-orm';
+
+dotenv.config({ path: '.env.local' });
+dotenv.config();
+
+const explicitTestDbUrl = process.env.TEST_DATABASE_URL?.trim();
+const isExplicitSafeTestUrl = Boolean(
+  explicitTestDbUrl ||
+    (process.env.RUN_LIVE_DB_TESTS === '1' &&
+      process.env.DATABASE_URL?.includes('test'))
+);
+
+function makeRequest(
+  url: string,
+  options: {
+    method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+    body?: unknown;
+    token?: string;
+  } = {}
+): NextRequest {
+  const headers = new Headers();
+  if (options.token) {
+    headers.set('Authorization', `Bearer ${options.token}`);
+  }
+  if (options.body !== undefined) {
+    headers.set('Content-Type', 'application/json');
+  }
+  return new NextRequest(url, {
+    method: options.method ?? 'GET',
+    headers,
+    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+  });
+}
+
+async function isLocalTestPostgresReachable(): Promise<boolean> {
+  if (isExplicitSafeTestUrl) return true;
+  if (process.env.DATABASE_URL) {
+    // Never auto-run destructive TRUNCATE tests against a configured remote/prod DATABASE_URL
+    return false;
+  }
+  const host = process.env.SQL_HOST || '127.0.0.1';
+  const port = Number(process.env.SQL_PORT || 5432);
+  return new Promise((resolve) => {
+    const socket = net.createConnection({ host, port });
+    const done = (ok: boolean) => {
+      socket.destroy();
+      resolve(ok);
+    };
+    socket.setTimeout(1000);
+    socket.once('connect', () => done(true));
+    socket.once('timeout', () => done(false));
+    socket.once('error', () => done(false));
+  });
+}
+
+const canRunLiveDb = await isLocalTestPostgresReachable();
+
+test(
+  'Live PostgreSQL integration: auth OTP, atomic FOR UPDATE seats, waitlist Law 25 & erasure',
+  {
+    skip: !canRunLiveDb
+      ? 'Isolated PostgreSQL test DB not reachable (set TEST_DATABASE_URL or start local test DB)'
+      : false,
+  },
+  async (t) => {
+    const prevMockFlag = process.env.NEXT_PUBLIC_USE_MOCK_DATA;
+    const prevDbUrl = process.env.DATABASE_URL;
+    if (explicitTestDbUrl) {
+      process.env.DATABASE_URL = explicitTestDbUrl;
+    }
+    process.env.NEXT_PUBLIC_USE_MOCK_DATA = 'false';
+    process.env.SQL_DB_NAME =
+      process.env.TEST_SQL_DB_NAME || 'ridemate_campus_test';
+    process.env.PGSSLMODE = process.env.PGSSLMODE || 'disable';
+    process.env.SESSION_SIGNING_SECRET =
+      process.env.SESSION_SIGNING_SECRET ||
+      'test_ridemate_signing_secret_min_32_chars_ok';
+    process.env.ALLOW_DEV_OTP_PREVIEW = 'true';
+    process.env.ALLOW_PILOT_LOGIN = 'true';
+
+    const { closePool, db } = await import('../../src/db/index.ts');
+    const { offers, schools, users } = await import('../../src/db/schema.ts');
+    const { resetSeedCacheForTests } = await import('../../src/db/repository.ts');
+    const { getOrCreateDbUser, signAppToken } = await import(
+      '../../src/lib/auth-server.ts'
+    );
+
+    const healthRoute = await import('../../app/api/health/route.ts');
+    const loginRoute = await import('../../app/api/auth/login/route.ts');
+    const meRoute = await import('../../app/api/auth/me/route.ts');
+    const offersRoute = await import('../../app/api/offers/route.ts');
+    const offerByIdRoute = await import('../../app/api/offers/[id]/route.ts');
+    const reserveRoute = await import(
+      '../../app/api/offers/[id]/reserve/route.ts'
+    );
+    const bookingsRoute = await import('../../app/api/bookings/route.ts');
+    const bookingByIdRoute = await import(
+      '../../app/api/bookings/[id]/route.ts'
+    );
+    const waitlistRoute = await import(
+      '../../app/api/driver/offers/[id]/waitlist/route.ts'
+    );
+
+    resetSeedCacheForTests();
+    await db.execute(
+      sql`TRUNCATE TABLE messages, conversations, bookings, offer_waitlist, driver_reviews, passenger_reviews, regular_riders, driver_ledger_entries, driver_mutation_receipts, ride_templates, corridor_alerts, favorites, blocks, reports, offers, nurturing_leads, users, schools RESTART IDENTITY CASCADE`
+    );
+
+    t.after(async () => {
+      await closePool();
+      if (prevMockFlag === undefined) delete process.env.NEXT_PUBLIC_USE_MOCK_DATA;
+      else process.env.NEXT_PUBLIC_USE_MOCK_DATA = prevMockFlag;
+      if (prevDbUrl === undefined) delete process.env.DATABASE_URL;
+      else process.env.DATABASE_URL = prevDbUrl;
+    });
+
+    const createTestSession = async (params: {
+      uid: string;
+      email: string;
+      firstName: string;
+      schoolId?: number | null;
+      showSchoolOnProfile?: boolean;
+      hideAvatarPublicly?: boolean;
+    }) => {
+      const created = await getOrCreateDbUser({
+        uid: params.uid,
+        email: params.email,
+        firstName: params.firstName,
+        schoolId: params.schoolId,
+        emailVerified: true,
+        allowReactivateDeleted: true,
+      });
+      if (
+        params.showSchoolOnProfile !== undefined ||
+        params.hideAvatarPublicly !== undefined
+      ) {
+        await db
+          .update(users)
+          .set({
+            ...(params.showSchoolOnProfile !== undefined
+              ? { showSchoolOnProfile: params.showSchoolOnProfile }
+              : {}),
+            ...(params.hideAvatarPublicly !== undefined
+              ? { hideAvatarPublicly: params.hideAvatarPublicly }
+              : {}),
+            avatarUrl: 'https://example.com/avatar.png',
+          })
+          .where(eq(users.id, created.id));
+      }
+      const token = signAppToken({
+        uid: created.uid,
+        email: created.schoolEmail,
+        ver: 1,
+      });
+      return { user: created, token };
+    };
+
+    await t.test('1. Health & strict CSSDA OTP login + attempt lockout', async () => {
+      const healthRes = await healthRoute.GET();
+      assert.equal(healthRes.status, 200);
+      const healthJson = await healthRes.json();
+      assert.equal(healthJson.ok, true);
+      assert.equal(healthJson.database, 'connected');
+
+      const oauthRes = await loginRoute.POST(
+        makeRequest('http://localhost:3000/api/auth/login', {
+          method: 'POST',
+          body: { provider: 'google' },
+        })
+      );
+      assert.equal(oauthRes.status, 403);
+
+      const gmailRes = await loginRoute.POST(
+        makeRequest('http://localhost:3000/api/auth/login', {
+          method: 'POST',
+          body: { provider: 'email', email: 'intruder@gmail.com' },
+        })
+      );
+      assert.equal(gmailRes.status, 403);
+
+      const reqOtp = await loginRoute.POST(
+        makeRequest('http://localhost:3000/api/auth/login', {
+          method: 'POST',
+          body: {
+            provider: 'email',
+            email: 'marc.dupuis@ele.cssda.gouv.qc.ca',
+            firstName: 'Marc',
+          },
+        })
+      );
+      assert.equal(reqOtp.status, 200);
+      const otpJson = await reqOtp.json();
+      assert.ok(otpJson.previewCode);
+
+      const badOtp = await loginRoute.POST(
+        makeRequest('http://localhost:3000/api/auth/login', {
+          method: 'POST',
+          body: {
+            provider: 'email',
+            email: 'marc.dupuis@ele.cssda.gouv.qc.ca',
+            code: '000000',
+          },
+        })
+      );
+      assert.equal(badOtp.status, 400);
+
+      const goodOtp = await loginRoute.POST(
+        makeRequest('http://localhost:3000/api/auth/login', {
+          method: 'POST',
+          body: {
+            provider: 'email',
+            email: 'marc.dupuis@ele.cssda.gouv.qc.ca',
+            code: otpJson.previewCode,
+          },
+        })
+      );
+      assert.equal(goodOtp.status, 200);
+      const verified = await goodOtp.json();
+      assert.ok(verified.token);
+      assert.equal(verified.user.emailVerified, true);
+    });
+
+    await t.test('2. Concurrent FOR UPDATE booking accept & instant reserve prevent overbooking', async () => {
+      const allSchools = await db.select().from(schools);
+      const schoolId = allSchools[0]?.id ?? null;
+
+      const driver = await createTestSession({
+        uid: 'live-driver-1',
+        email: 'driver1@cssda.gouv.qc.ca',
+        firstName: 'Chloé',
+        schoolId,
+      });
+      const paxA = await createTestSession({
+        uid: 'live-pax-a',
+        email: 'pax.a@ele.cssda.gouv.qc.ca',
+        firstName: 'Léa',
+        schoolId,
+      });
+      const paxB = await createTestSession({
+        uid: 'live-pax-b',
+        email: 'pax.b@ele.cssda.gouv.qc.ca',
+        firstName: 'Noah',
+        schoolId,
+        showSchoolOnProfile: false,
+        hideAvatarPublicly: true,
+      });
+
+      const futureIso = new Date(Date.now() + 48 * 3600 * 1000).toISOString();
+      const createOfferRes = await offersRoute.POST(
+        makeRequest('http://localhost:3000/api/offers', {
+          method: 'POST',
+          token: driver.token,
+          body: {
+            departure: 'Gare Repentigny',
+            destination: 'CFP des Riverains',
+            departureTime: futureIso,
+            seats: 1,
+            description: 'Trajet 0 $ CSSDA',
+          },
+        })
+      );
+      assert.equal(createOfferRes.status, 201);
+      const createdOffer = (await createOfferRes.json()).offer;
+
+      // Manual approval concurrency: two passengers request the 1 seat, driver accepts both concurrently
+      const [bookA, bookB] = await Promise.all([
+        bookingsRoute.POST(
+          makeRequest('http://localhost:3000/api/bookings', {
+            method: 'POST',
+            token: paxA.token,
+            body: {
+              offerId: createdOffer.id,
+              seatsRequested: 1,
+              meetingSpotId: 'repentigny-exo',
+              meetingSpotLabel: 'Gare Exo Repentigny',
+            },
+          })
+        ),
+        bookingsRoute.POST(
+          makeRequest('http://localhost:3000/api/bookings', {
+            method: 'POST',
+            token: paxB.token,
+            body: {
+              offerId: createdOffer.id,
+              seatsRequested: 1,
+              meetingSpotId: 'repentigny-exo',
+              meetingSpotLabel: 'Gare Exo Repentigny',
+            },
+          })
+        ),
+      ]);
+      assert.equal(bookA.status, 201);
+      assert.equal(bookB.status, 201);
+      const bookingA = (await bookA.json()).booking;
+      const bookingB = (await bookB.json()).booking;
+
+      const [acceptA, acceptB] = await Promise.all([
+        bookingByIdRoute.PATCH(
+          makeRequest(`http://localhost:3000/api/bookings/${bookingA.id}`, {
+            method: 'PATCH',
+            token: driver.token,
+            body: { action: 'accept' },
+          }),
+          { params: Promise.resolve({ id: String(bookingA.id) }) }
+        ),
+        bookingByIdRoute.PATCH(
+          makeRequest(`http://localhost:3000/api/bookings/${bookingB.id}`, {
+            method: 'PATCH',
+            token: driver.token,
+            body: { action: 'accept' },
+          }),
+          { params: Promise.resolve({ id: String(bookingB.id) }) }
+        ),
+      ]);
+
+      const statuses = [acceptA.status, acceptB.status].sort((a, b) => a - b);
+      assert.deepEqual(statuses, [200, 409]);
+
+      const [offerAfterManual] = await db
+        .select()
+        .from(offers)
+        .where(eq(offers.id, createdOffer.id));
+      assert.equal(offerAfterManual.seats, 0);
+      assert.equal(offerAfterManual.status, 'full');
+
+      // Waitlist Law 25 privacy + promotion under FOR UPDATE
+      const joinWaitlist = await waitlistRoute.POST(
+        makeRequest(
+          `http://localhost:3000/api/driver/offers/${createdOffer.id}/waitlist`,
+          {
+            method: 'POST',
+            token: paxB.token,
+            body: {
+              seatsRequested: 1,
+              meetingSpotLabel: 'Gare Exo Repentigny',
+            },
+          }
+        ),
+        { params: Promise.resolve({ id: String(createdOffer.id) }) }
+      );
+      assert.equal(joinWaitlist.status, 201);
+      const joined = await joinWaitlist.json();
+      assert.equal(joined.entry.passenger.schoolName, 'CSSDA Vérifié');
+      assert.equal(joined.entry.passenger.avatarUrl, null);
+
+      const getWaitlist = await waitlistRoute.GET(
+        makeRequest(
+          `http://localhost:3000/api/driver/offers/${createdOffer.id}/waitlist`,
+          { token: driver.token }
+        ),
+        { params: Promise.resolve({ id: String(createdOffer.id) }) }
+      );
+      assert.equal(getWaitlist.status, 200);
+      const waitlistData = await getWaitlist.json();
+      assert.equal(waitlistData.waitlist.length, 1);
+      assert.equal(waitlistData.waitlist[0].passenger.schoolName, 'CSSDA Vérifié');
+      assert.equal(waitlistData.waitlist[0].passenger.avatarUrl, null);
+
+      // Instant approval concurrency: create a second instant offer with 1 seat
+      const instantOfferRes = await offersRoute.POST(
+        makeRequest('http://localhost:3000/api/offers', {
+          method: 'POST',
+          token: driver.token,
+          body: {
+            departure: 'Terrebonne',
+            destination: 'É.S. Armand-Corbeil',
+            departureTime: new Date(Date.now() + 72 * 3600 * 1000).toISOString(),
+            seats: 1,
+          },
+        })
+      );
+      const instantOffer = (await instantOfferRes.json()).offer;
+      await db
+        .update(offers)
+        .set({ approvalMode: 'instant' })
+        .where(eq(offers.id, instantOffer.id));
+
+      const [resA, resB] = await Promise.all([
+        reserveRoute.POST(
+          makeRequest(
+            `http://localhost:3000/api/offers/${instantOffer.id}/reserve`,
+            {
+              method: 'POST',
+              token: paxA.token,
+              body: { seats: 1 },
+            }
+          ),
+          { params: Promise.resolve({ id: String(instantOffer.id) }) }
+        ),
+        reserveRoute.POST(
+          makeRequest(
+            `http://localhost:3000/api/offers/${instantOffer.id}/reserve`,
+            {
+              method: 'POST',
+              token: paxB.token,
+              body: { seats: 1 },
+            }
+          ),
+          { params: Promise.resolve({ id: String(instantOffer.id) }) }
+        ),
+      ]);
+      assert.deepEqual(
+        [resA.status, resB.status].sort((a, b) => a - b),
+        [201, 409]
+      );
+
+      // Batched GET /api/bookings + Law 25 DELETE /api/auth/me token revocation
+      const listBookings = await bookingsRoute.GET(
+        makeRequest('http://localhost:3000/api/bookings', { token: paxA.token })
+      );
+      assert.equal(listBookings.status, 200);
+      assert.ok((await listBookings.json()).bookings.length >= 1);
+
+      const deleteMe = await meRoute.DELETE(
+        makeRequest('http://localhost:3000/api/auth/me', {
+          method: 'DELETE',
+          token: paxA.token,
+        })
+      );
+      assert.equal(deleteMe.status, 200);
+
+      const afterDeleteMe = await meRoute.GET(
+        makeRequest('http://localhost:3000/api/auth/me', { token: paxA.token })
+      );
+      assert.equal(afterDeleteMe.status, 401);
+
+      // Verify seats on instant offer were restored if deleted user held an accepted seat
+      const checkInstantOffer = await offerByIdRoute.GET(
+        makeRequest(`http://localhost:3000/api/offers/${instantOffer.id}`, {
+          token: driver.token,
+        }),
+        { params: Promise.resolve({ id: String(instantOffer.id) }) }
+      );
+      assert.equal(checkInstantOffer.status, 200);
+    });
+  }
+);

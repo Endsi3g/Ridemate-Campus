@@ -21,6 +21,7 @@ import {
 import {
   apiError,
   getRequestId,
+  isUniqueViolationError,
   parseJsonBody,
   parsePositiveIntId,
 } from '../../../../../src/lib/api-utils.ts';
@@ -99,69 +100,72 @@ export async function POST(
     if (!parsed.ok) return parsed.response;
     const seatsRequested = parsed.data.seats;
 
-    const offerRows = await db
-      .select()
-      .from(offers)
-      .where(eq(offers.id, offerId))
-      .limit(1);
-
-    if (offerRows.length === 0 || offerRows[0].status === 'deleted') {
-      return apiError('offer_not_found', 404, { requestId });
-    }
-    const offer = offerRows[0];
-
-    if (offer.authorId === authUser.id) {
-      return apiError('cannot_reserve_own_offer', 403, { requestId });
-    }
-
     const blocked = await getBlockedUserIdsFor(authUser.id);
-    if (blocked.has(offer.authorId)) {
-      return apiError('user_blocked', 403, { requestId });
-    }
-
-    const existingActive = await db
-      .select()
-      .from(bookings)
-      .where(
-        and(
-          eq(bookings.offerId, offerId),
-          eq(bookings.passengerId, authUser.id),
-          inArray(bookings.status, ['pending', 'accepted'])
-        )
-      )
-      .limit(1);
-
-    if (existingActive.length > 0) {
-      const serialized = await serializeBookingRow(existingActive[0]);
-      return NextResponse.json({
-        reserved: true,
-        alreadyReserved: true,
-        reservation: serialized,
-        booking: serialized,
-        seatsRemaining: offer.seats,
-        offerStatus: offer.status,
-      });
-    }
-
-    const effective = computeEffectiveOfferStatus(
-      offer.status as OfferStatus,
-      offer.departureTime
-    );
-    if (effective === 'expired' || offer.departureTime.getTime() <= Date.now()) {
-      return apiError('offer_expired', 400, { requestId });
-    }
-    if (effective !== 'open' || offer.seats < seatsRequested) {
-      return apiError('not_enough_seats', 409, { requestId });
-    }
-
-    const isInstant = offer.approvalMode === 'instant';
-    const nextSeats = isInstant
-      ? Math.max(0, offer.seats - seatsRequested)
-      : offer.seats;
-    const nextOfferStatus =
-      isInstant && nextSeats === 0 ? 'full' : offer.status;
 
     const txResult = await db.transaction(async (tx) => {
+      const offerRows = await tx
+        .select()
+        .from(offers)
+        .where(eq(offers.id, offerId))
+        .for('update')
+        .limit(1);
+
+      if (offerRows.length === 0 || offerRows[0].status === 'deleted') {
+        return { kind: 'error' as const, error: 'offer_not_found', status: 404 };
+      }
+      const offer = offerRows[0];
+
+      if (offer.authorId === authUser.id) {
+        return {
+          kind: 'error' as const,
+          error: 'cannot_reserve_own_offer',
+          status: 403,
+        };
+      }
+
+      if (blocked.has(offer.authorId)) {
+        return { kind: 'error' as const, error: 'user_blocked', status: 403 };
+      }
+
+      const existingActive = await tx
+        .select()
+        .from(bookings)
+        .where(
+          and(
+            eq(bookings.offerId, offerId),
+            eq(bookings.passengerId, authUser.id),
+            inArray(bookings.status, ['pending', 'accepted'])
+          )
+        )
+        .limit(1);
+
+      if (existingActive.length > 0) {
+        return {
+          kind: 'existing' as const,
+          bookingRow: existingActive[0],
+          seatsRemaining: offer.seats,
+          offerStatus: offer.status,
+        };
+      }
+
+      const effective = computeEffectiveOfferStatus(
+        offer.status as OfferStatus,
+        offer.departureTime
+      );
+      if (effective === 'expired' || offer.departureTime.getTime() <= Date.now()) {
+        return { kind: 'error' as const, error: 'offer_expired', status: 400 };
+      }
+      if (effective !== 'open' || offer.seats < seatsRequested) {
+        return { kind: 'error' as const, error: 'not_enough_seats', status: 409 };
+      }
+
+      const isInstant = offer.approvalMode === 'instant';
+      const nextSeats = isInstant
+        ? Math.max(0, offer.seats - seatsRequested)
+        : offer.seats;
+      const nextOfferStatus =
+        isInstant && nextSeats === 0 ? 'full' : offer.status;
+
       const existingConv = await tx
         .select()
         .from(conversations)
@@ -230,21 +234,45 @@ export async function POST(
         emailNotified: false,
       });
 
-      return created;
+      return {
+        kind: 'created' as const,
+        bookingRow: created,
+        nextSeats,
+        nextOfferStatus,
+      };
     });
 
-    const serialized = await serializeBookingRow(txResult);
+    if (txResult.kind === 'error') {
+      return apiError(txResult.error, txResult.status, { requestId });
+    }
+
+    if (txResult.kind === 'existing') {
+      const serialized = await serializeBookingRow(txResult.bookingRow);
+      return NextResponse.json({
+        reserved: true,
+        alreadyReserved: true,
+        reservation: serialized,
+        booking: serialized,
+        seatsRemaining: txResult.seatsRemaining,
+        offerStatus: txResult.offerStatus,
+      });
+    }
+
+    const serialized = await serializeBookingRow(txResult.bookingRow);
     return NextResponse.json(
       {
         reserved: true,
         reservation: serialized,
         booking: serialized,
-        seatsRemaining: nextSeats,
-        offerStatus: nextOfferStatus,
+        seatsRemaining: txResult.nextSeats,
+        offerStatus: txResult.nextOfferStatus,
       },
       { status: 201 }
     );
   } catch (error) {
+    if (isUniqueViolationError(error)) {
+      return apiError('already_reserved', 409, { requestId });
+    }
     logger.error('POST /api/offers/[id]/reserve error', { requestId, error });
     return apiError('reserve_failed', 500, { requestId });
   }
@@ -266,42 +294,44 @@ export async function DELETE(
       return apiError('invalid_offer_id', 400, { requestId });
     }
 
-    const active = await db
-      .select()
-      .from(bookings)
-      .where(
-        and(
-          eq(bookings.offerId, offerId),
-          eq(bookings.passengerId, authUser.id),
-          inArray(bookings.status, ['pending', 'accepted'])
+    const txResult = await db.transaction(async (tx) => {
+      const active = await tx
+        .select()
+        .from(bookings)
+        .where(
+          and(
+            eq(bookings.offerId, offerId),
+            eq(bookings.passengerId, authUser.id),
+            inArray(bookings.status, ['pending', 'accepted'])
+          )
         )
-      )
-      .limit(1);
+        .for('update')
+        .limit(1);
 
-    if (active.length === 0) {
-      return apiError('reservation_not_found', 404, { requestId });
-    }
+      if (active.length === 0) {
+        return { error: 'reservation_not_found' as const, status: 404 };
+      }
 
-    const booking = active[0];
-    const [offer] = await db
-      .select()
-      .from(offers)
-      .where(eq(offers.id, offerId))
-      .limit(1);
+      const booking = active[0];
+      const [offer] = await tx
+        .select()
+        .from(offers)
+        .where(eq(offers.id, offerId))
+        .for('update')
+        .limit(1);
 
-    const isAccepted = booking.status === 'accepted';
-    const nextSeats = offer
-      ? isAccepted
-        ? Math.min(MAX_SEATS, offer.seats + booking.seatsRequested)
-        : offer.seats
-      : 0;
-    const isFuture = offer ? offer.departureTime.getTime() > Date.now() : false;
-    const nextStatus =
-      offer && offer.status === 'full' && nextSeats > 0 && isFuture
-        ? 'open'
-        : offer?.status ?? 'open';
+      const isAccepted = booking.status === 'accepted';
+      const nextSeats = offer
+        ? isAccepted
+          ? Math.min(MAX_SEATS, offer.seats + booking.seatsRequested)
+          : offer.seats
+        : 0;
+      const isFuture = offer ? offer.departureTime.getTime() > Date.now() : false;
+      const nextStatus =
+        offer && offer.status === 'full' && nextSeats > 0 && isFuture
+          ? 'open'
+          : offer?.status ?? 'open';
 
-    await db.transaction(async (tx) => {
       await tx
         .update(bookings)
         .set({
@@ -336,13 +366,21 @@ export async function DELETE(
         },
         emailNotified: false,
       });
+
+      return { nextSeats, nextStatus };
     });
+
+    if ('error' in txResult) {
+      return apiError(txResult.error as string, txResult.status ?? 404, {
+        requestId,
+      });
+    }
 
     return NextResponse.json({
       reserved: false,
       cancelled: true,
-      seatsRemaining: nextSeats,
-      offerStatus: nextStatus,
+      seatsRemaining: txResult.nextSeats,
+      offerStatus: txResult.nextStatus,
     });
   } catch (error) {
     logger.error('DELETE /api/offers/[id]/reserve error', { requestId, error });
