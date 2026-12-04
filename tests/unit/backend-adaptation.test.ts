@@ -7,7 +7,10 @@ import {
   normalizeSchoolCategory,
 } from '@/lib/ridemate-rules';
 import { SEED_SCHOOLS } from '@/lib/mock/seed-data';
-import { paginateByCursor } from '../../src/db/repository.ts';
+import {
+  paginateByCursor,
+  sanitizePublicParticipant,
+} from '../../src/db/repository.ts';
 import { getOpenApiSpec } from '../../src/lib/openapi-spec.ts';
 import { applyCorsHeaders, resolveCorsOrigin } from '../../middleware.ts';
 
@@ -127,4 +130,34 @@ test('getOpenApiSpec produces a valid OpenAPI 3.1.0 specification covering unifi
   for (const p of requiredPaths) {
     assert.ok(p in spec.paths, `Expected OpenAPI path ${p}`);
   }
+});
+
+test('sanitizePublicParticipant enforces Law 25 school and avatar redaction', () => {
+  const hidden = sanitizePublicParticipant(
+    {
+      id: 7,
+      firstName: 'Camille',
+      emailVerified: true,
+      showSchoolOnProfile: false,
+      hideAvatarPublicly: true,
+      avatarUrl: 'https://example.com/avatar.png',
+    },
+    { name: 'CFP des Riverains (CFPR)' }
+  );
+  assert.equal(hidden.schoolName, 'CSSDA Vérifié');
+  assert.equal(hidden.avatarUrl, null);
+
+  const visible = sanitizePublicParticipant(
+    {
+      id: 8,
+      firstName: 'Alex',
+      emailVerified: true,
+      showSchoolOnProfile: true,
+      hideAvatarPublicly: false,
+      avatarUrl: 'https://example.com/alex.png',
+    },
+    { name: 'CFP des Riverains (CFPR)' }
+  );
+  assert.equal(visible.schoolName, 'CFP des Riverains (CFPR)');
+  assert.equal(visible.avatarUrl, 'https://example.com/alex.png');
 });

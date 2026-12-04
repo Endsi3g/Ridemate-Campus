@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { db, withDbRetry } from '../db/index.ts';
 import { schools, users } from '../db/schema.ts';
 import {
@@ -236,6 +236,20 @@ function mapUserRowToAuthenticated(
   };
 }
 
+async function loadSchoolName(
+  schoolId: number | null | undefined
+): Promise<string | null> {
+  if (!schoolId) return null;
+  const rows = await withDbRetry(() =>
+    db
+      .select({ name: schools.name })
+      .from(schools)
+      .where(eq(schools.id, schoolId))
+      .limit(1)
+  );
+  return rows[0]?.name ?? null;
+}
+
 export async function getActiveDbUserByUid(
   uid: string,
   expectedTokenVersion?: number
@@ -255,23 +269,8 @@ export async function getActiveDbUserByUid(
     return null;
   }
 
-  const schoolRow = userRow.schoolId
-    ? (
-        await withDbRetry(() =>
-          db
-            .select()
-            .from(schools)
-            .where(eq(schools.id, userRow.schoolId!))
-            .limit(1)
-        )
-      )[0]
-    : null;
-
-  return mapUserRowToAuthenticated(
-    userRow,
-    schoolRow?.name ?? null,
-    getAdminEmails()
-  );
+  const schoolName = await loadSchoolName(userRow.schoolId);
+  return mapUserRowToAuthenticated(userRow, schoolName, getAdminEmails());
 }
 
 export async function getOrCreateDbUser(params: {
@@ -301,22 +300,8 @@ export async function getOrCreateDbUser(params: {
 
   if (existing.length > 0 && !existing[0].deletedAt) {
     const userRow = existing[0];
-    const schoolRow = userRow.schoolId
-      ? (
-          await withDbRetry(() =>
-            db
-              .select()
-              .from(schools)
-              .where(eq(schools.id, userRow.schoolId!))
-              .limit(1)
-          )
-        )[0]
-      : null;
-    return mapUserRowToAuthenticated(
-      userRow,
-      schoolRow?.name ?? null,
-      adminEmails
-    );
+    const schoolName = await loadSchoolName(userRow.schoolId);
+    return mapUserRowToAuthenticated(userRow, schoolName, adminEmails);
   }
 
   let defaultSchoolId = params.schoolId ?? null;
@@ -366,6 +351,8 @@ export async function getOrCreateDbUser(params: {
           schoolEmail: normalized,
           firstName: formattedFirstName,
           schoolId: defaultSchoolId,
+          emailVerified: params.emailVerified ?? false,
+          tokenVersion: sql`${users.tokenVersion} + 1`,
           deletedAt: null,
           updatedAt: new Date(),
         },
@@ -373,23 +360,8 @@ export async function getOrCreateDbUser(params: {
       .returning()
   );
 
-  const schoolRow = upserted.schoolId
-    ? (
-        await withDbRetry(() =>
-          db
-            .select()
-            .from(schools)
-            .where(eq(schools.id, upserted.schoolId!))
-            .limit(1)
-        )
-      )[0]
-    : null;
-
-  return mapUserRowToAuthenticated(
-    upserted,
-    schoolRow?.name ?? null,
-    adminEmails
-  );
+  const schoolName = await loadSchoolName(upserted.schoolId);
+  return mapUserRowToAuthenticated(upserted, schoolName, adminEmails);
 }
 
 function extractRequestToken(req: NextRequest): string | null {

@@ -13,6 +13,7 @@ import {
 } from '@/src/lib/rate-limit';
 import {
   escapeLikePattern,
+  isUniqueViolationError,
   parsePositiveIntId,
   sanitizePromptInput,
 } from '@/src/lib/api-utils';
@@ -75,10 +76,22 @@ test('security: SlidingWindowRateLimiter enforces limits, resets after window, a
 
 test('security: rate-limit tier resolver assigns stricter quotas to auth and grounding endpoints', () => {
   assert.equal(resolveRateLimitTier('/api/auth/school-verify', 'POST').tier, 'auth');
+  assert.equal(resolveRateLimitTier('/api/auth/login', 'POST').tier, 'auth');
+  assert.equal(resolveRateLimitTier('/api/nurturing', 'POST').tier, 'auth');
   assert.equal(resolveRateLimitTier('/api/grounding/campus-info', 'POST').tier, 'grounding');
   assert.equal(resolveRateLimitTier('/api/routes/plan', 'POST').tier, 'routing');
   assert.equal(resolveRateLimitTier('/api/offers', 'POST').tier, 'mutation');
   assert.equal(resolveRateLimitTier('/api/offers', 'GET').tier, 'default');
+});
+
+test('security: isUniqueViolationError detects direct and nested PostgreSQL 23505 errors', () => {
+  assert.equal(isUniqueViolationError({ code: '23505' }), true);
+  assert.equal(
+    isUniqueViolationError(new Error('insert failed', { cause: { code: '23505' } })),
+    true
+  );
+  assert.equal(isUniqueViolationError({ code: '23503' }), false);
+  assert.equal(isUniqueViolationError(null), false);
 });
 
 test('security: SQL ILIKE escaping, ID parsing, prompt sanitization, and log PII redaction', () => {

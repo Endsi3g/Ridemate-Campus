@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { asc, eq } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../../../../../src/db/index.ts';
 import {
+  bookings,
   conversations,
   messages,
   offers,
@@ -80,8 +81,13 @@ export async function GET(
       return apiError('forbidden', 403, { requestId });
     }
 
+    const rawLimit = Number(req.nextUrl.searchParams.get('limit') ?? 100);
+    const limit = Number.isFinite(rawLimit)
+      ? Math.min(200, Math.max(1, Math.floor(rawLimit)))
+      : 100;
+
     const blockedSet = await getBlockedUserIdsFor(authUser.id);
-    const msgRows = await db
+    const recentDesc = await db
       .select({
         message: messages,
         sender: users,
@@ -89,7 +95,10 @@ export async function GET(
       .from(messages)
       .innerJoin(users, eq(messages.senderId, users.id))
       .where(eq(messages.conversationId, conversationId))
-      .orderBy(asc(messages.sentAt));
+      .orderBy(desc(messages.sentAt), desc(messages.id))
+      .limit(limit);
+
+    const msgRows = recentDesc.reverse();
 
     return NextResponse.json({
       isBlocked: blockedSet.has(access.peerId),
@@ -152,6 +161,39 @@ export async function POST(
     const blockedSet = await getBlockedUserIdsFor(authUser.id);
     if (blockedSet.has(access.peerId)) {
       return apiError('user_blocked', 403, { requestId });
+    }
+
+    const [peerRow] = await db
+      .select({
+        allowDirectMessages: users.allowDirectMessages,
+        deletedAt: users.deletedAt,
+      })
+      .from(users)
+      .where(eq(users.id, access.peerId))
+      .limit(1);
+
+    if (!peerRow || peerRow.deletedAt) {
+      return apiError('recipient_unavailable', 404, { requestId });
+    }
+
+    if (peerRow.allowDirectMessages === false) {
+      // Allow coordination messages only when an active accepted booking links both participants
+      const activeBooking = await db
+        .select({ id: bookings.id })
+        .from(bookings)
+        .where(
+          and(
+            eq(bookings.conversationId, conversationId),
+            inArray(bookings.status, ['accepted'])
+          )
+        )
+        .limit(1);
+      if (activeBooking.length === 0) {
+        return apiError('messages_disabled_by_user', 403, {
+          message: 'This member has disabled direct messages.',
+          requestId,
+        });
+      }
     }
 
     const parsed = await parseJsonBody(req, SendMessageSchema);

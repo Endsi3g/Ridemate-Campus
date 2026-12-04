@@ -61,6 +61,7 @@ export async function PATCH(
         .select()
         .from(bookings)
         .where(eq(bookings.id, bookingId))
+        .for('update')
         .limit(1);
 
       if (bookingRows.length === 0) {
@@ -72,6 +73,7 @@ export async function PATCH(
         .select()
         .from(offers)
         .where(eq(offers.id, bookingRow.offerId))
+        .for('update')
         .limit(1);
 
       if (offerRows.length === 0) {
