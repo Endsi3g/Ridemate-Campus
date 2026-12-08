@@ -20,6 +20,7 @@ export interface Translations {
     messages: string;
     profile: string;
     postOffer: string;
+    postOfferShort: string;
     ledger: string;
     report: string;
     signIn: string;

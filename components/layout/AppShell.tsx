@@ -591,7 +591,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const mobileLinks = [
     { href: '/', label: t.nav.home, icon: Home },
     { href: '/trajets', label: t.nav.offers, icon: Compass },
-    { href: '/publish', label: t.nav.postOffer, icon: PlusCircle },
+    { href: '/publish', label: t.nav.postOfferShort, icon: PlusCircle },
     {
       href: '/my-offers',
       label: t.nav.myOffers,

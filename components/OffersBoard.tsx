@@ -596,11 +596,11 @@ export function OffersBoard() {
                 render={
                   <Button
                     variant="outline"
-                    size="compact"
+                    size="sm"
                     role="combobox"
                     aria-expanded={schoolComboboxOpen}
                     className={cn(
-                      'max-w-[200px] justify-between gap-1.5 text-xs',
+                      'h-9 max-w-[200px] justify-between gap-1.5 text-xs',
                       campus &&
                         !QUICK_CAMPUSES.some((q) => q.key === campus) &&
                         'border-brand bg-brand/10 text-brand'
@@ -671,7 +671,7 @@ export function OffersBoard() {
                 aria-pressed={savedOnly}
                 onClick={() => setSavedOnly((prev) => !prev)}
                 className={cn(
-                  'inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] border px-2.5 text-xs font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.96]',
+                  'inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] border px-3 text-xs font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.96]',
                   savedOnly
                     ? 'border-brand bg-brand/10 text-brand'
                     : 'border-border bg-bg text-ink-soft hover:text-ink'
@@ -698,7 +698,7 @@ export function OffersBoard() {
               aria-pressed={date === todayIso}
               onClick={() => setDate(date === todayIso ? '' : todayIso)}
               className={cn(
-                'hidden h-8 shrink-0 items-center rounded-[var(--radius-control)] border px-2.5 text-xs font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.96] sm:inline-flex',
+                'hidden h-9 shrink-0 items-center rounded-[var(--radius-control)] border px-3 text-xs font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.96] sm:inline-flex',
                 date === todayIso
                   ? 'border-brand bg-brand/10 text-brand'
                   : 'border-border bg-bg text-ink-soft hover:text-ink'
@@ -711,7 +711,7 @@ export function OffersBoard() {
               aria-pressed={date === tomorrowIso}
               onClick={() => setDate(date === tomorrowIso ? '' : tomorrowIso)}
               className={cn(
-                'hidden h-8 shrink-0 items-center rounded-[var(--radius-control)] border px-2.5 text-xs font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.96] sm:inline-flex',
+                'hidden h-9 shrink-0 items-center rounded-[var(--radius-control)] border px-3 text-xs font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.96] sm:inline-flex',
                 date === tomorrowIso
                   ? 'border-brand bg-brand/10 text-brand'
                   : 'border-border bg-bg text-ink-soft hover:text-ink'
@@ -727,10 +727,10 @@ export function OffersBoard() {
                   render={
                     <Button
                       variant="outline"
-                      size="compact"
+                      size="sm"
                       aria-expanded={filtersOpen}
                       className={cn(
-                        'gap-1.5 text-xs',
+                        'h-9 gap-1.5 text-xs',
                         activeAdvancedCount > 0 && 'border-brand bg-brand/10 text-brand'
                       )}
                     >
@@ -926,7 +926,9 @@ export function OffersBoard() {
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <p className="text-sm font-medium text-ink-soft" aria-live="polite">
-            {t.offers.resultsCount(displayedOffers.length)}
+            {loading && displayedOffers.length === 0
+              ? t.common.loading
+              : t.offers.resultsCount(displayedOffers.length)}
           </p>
           {loading && (
             <Spinner className="size-3.5 text-brand" aria-hidden="true" />

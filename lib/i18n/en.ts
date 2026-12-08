@@ -13,6 +13,7 @@ export const EN_TRANSLATIONS: Translations = {
     messages: 'Messages',
     profile: 'Profile',
     postOffer: 'Post a ride',
+    postOfferShort: 'Publish',
     ledger: 'Impact log',
     report: 'Report',
     signIn: 'Sign in',
