@@ -1,6 +1,10 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
+import {
+  attemptStaleAssetReload,
+  isStaleAssetError,
+} from '@/lib/chunk-recovery';
 
 /**
  * Standalone root error boundary catching crashes inside RootLayout or Providers.
@@ -13,6 +17,13 @@ export default function GlobalError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const staleChunk = isStaleAssetError(error);
+
+  useEffect(() => {
+    if (staleChunk) {
+      attemptStaleAssetReload();
+    }
+  }, [staleChunk]);
   return (
     <html lang="fr">
       <body
@@ -88,7 +99,13 @@ export default function GlobalError({
           <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
             <button
               type="button"
-              onClick={() => reset()}
+              onClick={() => {
+                if (staleChunk && typeof window !== 'undefined') {
+                  window.location.reload();
+                  return;
+                }
+                reset();
+              }}
               style={{
                 minHeight: '44px',
                 padding: '0 20px',

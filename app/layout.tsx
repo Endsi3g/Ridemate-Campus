@@ -4,6 +4,7 @@ import './globals.css';
 import { cn } from '@/lib/utils';
 import { AppProviders } from '@/components/providers/AppProviders';
 import { AppShell } from '@/components/layout/AppShell';
+import { CHUNK_RECOVERY_INIT_SCRIPT } from '@/lib/chunk-recovery';
 import { getPublicAppUrl } from '@/src/lib/env';
 
 const inter = Inter({
@@ -110,6 +111,7 @@ export default function RootLayout({
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: CHUNK_RECOVERY_INIT_SCRIPT }} />
       </head>
       <body
         suppressHydrationWarning

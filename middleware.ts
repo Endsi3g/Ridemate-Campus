@@ -15,12 +15,11 @@ function getClientIp(req: NextRequest): string {
   return 'unknown';
 }
 
-function buildContentSecurityPolicy(isDev: boolean): string {
+export function buildContentSecurityPolicy(isDev: boolean): string {
   const scriptSrc = [
     "'self'",
     "'unsafe-inline'",
     ...(isDev ? ["'unsafe-eval'"] : []),
-    'https://apis.google.com',
   ].join(' ');
 
   return [
@@ -28,10 +27,10 @@ function buildContentSecurityPolicy(isDev: boolean): string {
     `script-src ${scriptSrc}`,
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com data:",
-    "img-src 'self' data: blob: https://*.basemaps.cartocdn.com https://tile.openstreetmap.org https://*.googleusercontent.com",
+    "img-src 'self' data: blob: https://*.basemaps.cartocdn.com https://tile.openstreetmap.org",
     "worker-src 'self' blob:",
     "child-src 'self' blob:",
-    "connect-src 'self' https://*.basemaps.cartocdn.com https://basemaps.cartocdn.com https://tiles.basemaps.cartocdn.com https://router.project-osrm.org https://nominatim.openstreetmap.org https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://*.firebaseio.com",
+    "connect-src 'self' wss://*.neon.tech https://*.neon.tech https://*.basemaps.cartocdn.com https://basemaps.cartocdn.com https://tiles.basemaps.cartocdn.com https://router.project-osrm.org https://nominatim.openstreetmap.org",
     "frame-ancestors 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -154,6 +153,7 @@ export function middleware(req: NextRequest) {
       'Content-Security-Policy',
       buildContentSecurityPolicy(process.env.NODE_ENV !== 'production')
     );
+    res.headers.set('Cache-Control', 'no-cache, no-store, must-revalidate');
   }
 
   return res;
