@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>RideMate CSSDA — Tutoriel complet</title>
+<style>
+  @page { size: Letter; margin: 18mm 16mm 20mm 16mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Inter, Arial, sans-serif; color: #0F172A; font-size: 10.5pt; line-height: 1.55; margin: 0; }
+  h1, h2, h3 { font-family: Georgia, "Times New Roman", serif; color: #0F172A; line-height: 1.2; }
+  h1 { font-size: 22pt; margin: 0 0 6mm; padding-bottom: 3mm; border-bottom: 2px solid #2563EB; page-break-before: always; }
+  h2 { font-size: 14pt; margin: 8mm 0 3mm; color: #1D4ED8; }
+  h3 { font-size: 11.5pt; margin: 5mm 0 2mm; }
+  p { margin: 0 0 3mm; }
+  ul, ol { margin: 0 0 4mm; padding-left: 6mm; }
+  li { margin-bottom: 1.2mm; }
+  code { font-family: Consolas, "JetBrains Mono", monospace; font-size: 9pt; background: #EEF0F4; padding: 0.4mm 1.2mm; border-radius: 3px; }
+  pre { background: #0F172A; color: #E2E8F0; padding: 4mm; border-radius: 6px; font-size: 8.6pt; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-wrap; page-break-inside: avoid; }
+  pre code { background: none; color: inherit; padding: 0; font-size: inherit; }
+  table { border-collapse: collapse; width: 100%; margin: 2mm 0 5mm; font-size: 9.5pt; page-break-inside: avoid; }
+  th, td { border: 1px solid #E2E5EB; padding: 2mm 2.5mm; text-align: left; vertical-align: top; }
+  th { background: #EEF0F4; }
+  .note, .warn, .tip { padding: 3mm 4mm; border-radius: 6px; margin: 3mm 0 5mm; page-break-inside: avoid; border-left: 4px solid; }
+  .note { background: #EFF6FF; border-color: #2563EB; }
+  .warn { background: #FFF7ED; border-color: #B26A00; }
+  .tip { background: #F0FDF4; border-color: #1F7A4D; }
+  .cover { height: 235mm; display: flex; flex-direction: column; justify-content: center; }
+  .cover .badge { width: 22mm; height: 22mm; background: #2563EB; border-radius: 6mm; margin-bottom: 10mm; }
+  .cover h1 { font-size: 34pt; border: 0; padding: 0; page-break-before: avoid; }
+  .cover .sub { font-size: 14pt; color: #5B6577; margin-bottom: 14mm; }
+  .cover .meta { color: #5B6577; font-size: 10pt; }
+  .toc { page-break-before: always; }
+  .toc h1 { page-break-before: avoid; }
+  .toc li { margin-bottom: 2mm; font-size: 11pt; }
+  .step { counter-increment: step; }
+</style>
+</head>
+<body>
+
+<section class="cover">
+  <div class="badge"></div>
+  <h1>RideMate CSSDA</h1>
+  <div class="sub">Tutoriel complet : utilisation, conception et migration vers un VPS</div>
+  <div class="meta">Covoiturage gratuit et bilingue du Centre de services scolaire des Affluents<br>
+  Version du document : décembre 2026 &middot; Application : https://ridemate-campus.theminervabrand.workers.dev</div>
+</section>
+
+<section class="toc">
+  <h1>Table des matières</h1>
+  <ol>
+    <li><b>Présentation</b> — à quoi sert l'application et qui peut l'utiliser</li>
+    <li><b>Guide d'utilisation</b> — connexion, passagers, conducteurs, messagerie, notifications, vie privée</li>
+    <li><b>Comment l'application a été créée</b> — architecture, technologies, règles du projet</li>
+    <li><b>Mise en route en local</b> — installer et lancer le projet</li>
+    <li><b>Migrer vers un VPS ou un serveur</b> — pas à pas</li>
+    <li><b>Exploitation</b> — sauvegardes, mises à jour, sécurité, dépannage</li>
+    <li><b>Aide-mémoire</b> — variables d'environnement et commandes</li>
+  </ol>
+</section>
+
+<!-- ===================================================================== -->
+<h1>1. Présentation</h1>
+<p><b>RideMate CSSDA</b> est une plateforme de covoiturage <b>100 % gratuite</b> (0 $) et <b>bilingue (FR / EN)</b>, réservée aux élèves et au personnel du Centre de services scolaire des Affluents (CSSDA) : 20 établissements (CFP, centres d'éducation des adultes, écoles secondaires) en Lanaudière-Sud.</p>
+
+<h2>Règles du produit</h2>
+<ul>
+  <li><b>Accès fermé</b> : seuls les courriels scolaires du CSSDA sont acceptés. Les autres domaines (par exemple <code>@gmail.com</code>) sont refusés avec l'erreur <code>cssda_domain_required</code>.</li>
+  <li><b>Aucune connexion Google ou Apple</b> : l'inscription des nouveaux membres passe par Microsoft Teams (validation de l'établissement et du statut).</li>
+  <li><b>Aucun prix</b> : pas de partage de frais dans l'application, pas de commission.</li>
+  <li><b>Loi 25 (Québec)</b> : contrôles de confidentialité, export JSON des données personnelles et suppression du compte.</li>
+</ul>
+
+<div class="note"><b>Domaines de courriel.</b> Aujourd'hui, le code accepte <code>cssda.gouv.qc.ca</code> et <code>ele.cssda.gouv.qc.ca</code> (et leurs sous-domaines). L'ajout de <code>cssda.ca</code> et <code>ele.cssda.ca</code> a été décidé mais <b>n'est pas encore appliqué</b> : voir la section « Changements prévus » à la fin de ce document.</div>
+
+<h2>Pages de l'application</h2>
+<table>
+<tr><th>Page</th><th>Rôle</th></tr>
+<tr><td><code>/</code></td><td>Accueil public (visiteur) ou accueil « Où allez-vous ? » (membre connecté)</td></tr>
+<tr><td><code>/auth</code></td><td>Connexion (courriel + code à 6 chiffres) et inscription via Teams</td></tr>
+<tr><td><code>/trajets</code></td><td>Recherche de trajets, filtres, liste et carte</td></tr>
+<tr><td><code>/trajets/[id]</code></td><td>Fiche d'un trajet, demande de place, liste d'attente, partage, export calendrier</td></tr>
+<tr><td><code>/planner</code></td><td>Planificateur d'itinéraire sur carte</td></tr>
+<tr><td><code>/publish</code></td><td>Publication d'un trajet (récurrence, aller-retour)</td></tr>
+<tr><td><code>/my-offers</code></td><td>Centre de contrôle du conducteur (demandes, places, republier)</td></tr>
+<tr><td><code>/messages</code></td><td>Messagerie : écrire, modifier, supprimer ses messages</td></tr>
+<tr><td><code>/favorites</code></td><td>Trajets sauvegardés</td></tr>
+<tr><td><code>/profile</code></td><td>Profil, véhicule, notifications, confidentialité, export et suppression</td></tr>
+<tr><td><code>/report</code></td><td>Signalement de sécurité</td></tr>
+<tr><td><code>/install</code></td><td>Installer l'application sur le téléphone (PWA)</td></tr>
+<tr><td><code>/legal</code></td><td>Conditions d'utilisation et politique de confidentialité</td></tr>
+</table>
+
+<!-- ===================================================================== -->
+<h1>2. Guide d'utilisation</h1>
+
+<h2>2.1 Se connecter</h2>
+<ol>
+  <li>Ouvrez la page <code>/auth</code> et choisissez l'onglet <b>Se connecter</b>.</li>
+  <li>Saisissez votre courriel scolaire du CSSDA, puis demandez le code.</li>
+  <li>Entrez le code à 6 chiffres (valide 15 minutes, 5 essais maximum).</li>
+</ol>
+<p><b>Nouveau membre ?</b> Utilisez l'onglet <b>S'inscrire (Teams)</b> : il ouvre le canal d'inscription du CSSDA dans Microsoft Teams. Une fois validé, revenez vous connecter avec votre courriel scolaire.</p>
+
+<div class="warn"><b>État actuel du code OTP.</b> Aucun service d'envoi de courriel n'est branché pour l'instant (<code>RESEND_API_KEY</code> est vide). L'application affiche donc le code à l'écran lorsque <code>ALLOW_DEV_OTP_PREVIEW=true</code>. Pour une vraie mise en production, configurez Resend et désactivez cet aperçu (voir la section 5.7).</div>
+
+<h2>2.2 Trouver un trajet (passager)</h2>
+<ul>
+  <li>Dans <code>/trajets</code>, choisissez le <b>Départ</b> et la <b>Destination</b> avec le sélecteur : recherche sans accents, filtres Gares &amp; Pôles / CFP / Adultes (CEA) / Secondaires, ou adresse libre.</li>
+  <li>Affinez par date, créneau horaire, nombre de places minimum, préférences à bord et tri.</li>
+  <li>Basculez entre <b>Liste</b> et <b>Carte</b>. Sur la carte, la molette zoome directement, sans touche <code>Ctrl</code>.</li>
+  <li>Enregistrez un trajet avec le marque-page, partagez-le ou exportez-le dans votre calendrier (<code>.ics</code>).</li>
+</ul>
+
+<h2>2.3 Demander une place</h2>
+<ol>
+  <li>Ouvrez la fiche du trajet puis choisissez <b>Demander une place</b>.</li>
+  <li>Indiquez le nombre de places, le point de rencontre et un message.</li>
+  <li>Le conducteur accepte ou refuse. Vous suivez l'état dans <code>/messages</code>.</li>
+</ol>
+
+<h3>Trajet complet : la liste d'attente</h3>
+<p>Quand un trajet est complet, la fiche affiche la carte <b>Liste d'attente</b>. Choisissez le nombre de places (1 ou 2) et le point de rencontre souhaité, puis <b>Rejoindre la liste d'attente</b>. Vous pouvez la <b>quitter</b> à tout moment. Si une place se libère, le conducteur peut vous l'attribuer en un geste.</p>
+
+<h2>2.4 Publier un trajet (conducteur)</h2>
+<ol>
+  <li>Allez dans <code>/publish</code>. L'assistant est guidé et sauvegarde un brouillon automatiquement.</li>
+  <li>Renseignez départ, destination, date et heure, nombre de places, véhicule et préférences.</li>
+  <li>Options : récurrence (lundi à vendredi) et trajet retour.</li>
+  <li>Gérez ensuite vos demandes depuis <code>/my-offers</code> : accepter, refuser, modifier le nombre de places, marquer complet, republier, lancer le suivi en direct.</li>
+</ol>
+
+<h2>2.5 Messagerie</h2>
+<ul>
+  <li>Chaque demande de place ouvre une conversation avec le conducteur.</li>
+  <li><b>Modifier ou supprimer un message</b> : survolez ou touchez votre propre message, puis utilisez le crayon ou la corbeille. Un message modifié affiche « modifié ». Un message supprimé est remplacé par « Message supprimé » pour les deux participants.</li>
+  <li>Les messages de réservation (acceptation, retard, arrivée, etc.) sont générés par le système et ne sont pas modifiables.</li>
+  <li>Des <b>modèles rapides</b> (arrivée, retard, point de rencontre, remerciements) sont disponibles via le bouton à gauche du champ de saisie.</li>
+</ul>
+
+<h2>2.6 Notifications</h2>
+<ol>
+  <li>Dans <code>/profile</code>, section <b>Notifications mobiles &amp; navigateur</b>, touchez <b>Autoriser les notifications</b>. Vous pouvez aussi utiliser la cloche dans <code>/messages</code>.</li>
+  <li>Sur <b>iPhone / iPad</b>, la permission n'est possible que si l'application est installée sur l'écran d'accueil : Safari &rarr; Partager &rarr; « Sur l'écran d'accueil », puis rouvrez l'application.</li>
+  <li>Si vous avez refusé, rouvrez les réglages du site dans votre navigateur pour réautoriser.</li>
+</ol>
+<div class="note">Les notifications actuelles sont <b>locales à l'appareil</b> : elles s'affichent quand l'application détecte un nouveau message non lu pendant qu'elle est ouverte ou en arrière-plan récent. Il n'y a pas encore de notifications « push » serveur (qui fonctionneraient application fermée).</div>
+
+<h2>2.7 Installer l'application sur le téléphone</h2>
+<p>La page <code>/install</code> explique l'installation pour iOS et Android et affiche un code QR. L'application est une PWA : aucune boutique d'applications n'est nécessaire.</p>
+
+<h2>2.8 Vie privée (Loi 25)</h2>
+<p>Dans <code>/profile</code>, vous contrôlez :</p>
+<ul>
+  <li>afficher ou non votre établissement sur vos trajets ;</li>
+  <li>autoriser ou non les nouveaux messages directs ;</li>
+  <li>limiter vos trajets à votre établissement ;</li>
+  <li>masquer votre photo publiquement.</li>
+</ul>
+<p>Vous pouvez <b>exporter vos données en JSON</b> et <b>supprimer votre compte</b>. Pour signaler un problème de sécurité, utilisez <code>/report</code> (ressources 911, 811 et Sécurité Campus).</p>
+
+<!-- ===================================================================== -->
+<h1>3. Comment l'application a été créée</h1>
+
+<h2>3.1 Technologies</h2>
+<table>
+<tr><th>Couche</th><th>Choix</th></tr>
+<tr><td>Framework</td><td>Next.js 15 (App Router), React 19, TypeScript strict</td></tr>
+<tr><td>Style et composants</td><td>Tailwind CSS v4, composants shadcn/ui (base-nova) sur <code>@base-ui/react</code>, icônes <code>lucide-react</code></td></tr>
+<tr><td>Cartes</td><td>MapLibre GL avec worker auto-hébergé (<code>public/maplibre-gl-worker.mjs</code>), tracés OSM</td></tr>
+<tr><td>Base de données</td><td>PostgreSQL avec Drizzle ORM et le pilote <code>pg</code></td></tr>
+<tr><td>Internationalisation</td><td>Dictionnaires FR/EN typés dans <code>lib/i18n/</code>, fuseau <code>America/Toronto</code></td></tr>
+<tr><td>Tests</td><td><code>bun test</code> (unitaires, intégration, parité FR/EN, contrats API)</td></tr>
+<tr><td>Hébergement actuel</td><td>Cloudflare Workers (via <code>vinext</code> et Wrangler) + services Neon</td></tr>
+</table>
+
+<h2>3.2 Architecture en 4 couches</h2>
+<pre><code>app/          Routes App Router, layouts, métadonnées, routes API serveur
+components/   Interface (aucun accès direct au backend)
+lib/          api/ (client unique), mock/ (store local), i18n/, règles métier pures
+src/          Serveur : PostgreSQL/Drizzle, authentification, courriel, services Neon
+docs/         Documentation d'architecture
+tests/        Tests unitaires, intégration, résilience</code></pre>
+
+<h2>3.3 La frontière API unique</h2>
+<p>C'est la décision la plus importante du projet. Aucun composant React n'appelle <code>fetch('/api/...')</code> directement : tout passe par <code>getApiClient()</code> (<code>lib/api/client.ts</code>), qui choisit entre deux implémentations du même contrat :</p>
+<ul>
+  <li><b>MockApiClient</b> : données persistées dans le navigateur (localStorage). L'application fonctionne sans aucun serveur.</li>
+  <li><b>HttpApiClient</b> : appelle les routes <code>/api/*</code> adossées à PostgreSQL.</li>
+</ul>
+<p>On bascule de l'un à l'autre avec une seule variable : <code>NEXT_PUBLIC_USE_MOCK_DATA=false</code>.</p>
+<div class="warn"><b>Attention.</b> Les variables <code>NEXT_PUBLIC_*</code> sont figées dans le code client au moment de la construction (<code>build</code>). Si vous changez <code>NEXT_PUBLIC_USE_MOCK_DATA</code>, vous devez <b>reconstruire</b> l'application.</div>
+
+<h2>3.4 Règles métier pures</h2>
+<p>Toute logique déterministe (validation d'une offre, machine à états des réservations, annulation précoce ou tardive, avis vérifiés, sécurité) vit dans <code>lib/ridemate-rules.ts</code>, sans effet de bord, et est couverte par des tests.</p>
+
+<h2>3.5 Backend et sécurité</h2>
+<ul>
+  <li><b>Authentification</b> : code à 6 chiffres haché, 5 essais maximum, session par cookie <code>HttpOnly</code> et jeton signé avec <code>SESSION_SIGNING_SECRET</code>, révocation par <code>tokenVersion</code>.</li>
+  <li><b>Intergiciel</b> (<code>middleware.ts</code>) : en-têtes de sécurité, limitation de débit par paliers, CORS.</li>
+  <li><b>Concurrence</b> : verrous <code>FOR UPDATE</code> sur les réservations et listes d'attente pour éviter la survente de places.</li>
+  <li><b>Vie privée</b> : les objets publics ne contiennent jamais de courriel ni d'identifiant interne ; les contrôles Loi 25 sont appliqués côté serveur.</li>
+</ul>
+
+<h2>3.6 Services Neon utilisés en ligne</h2>
+<table>
+<tr><th>Service</th><th>Usage</th><th>Équivalent sur un VPS</th></tr>
+<tr><td>Postgres</td><td>Base de données principale</td><td>PostgreSQL 16 (Docker ou paquet système)</td></tr>
+<tr><td>Object Storage</td><td>Téléversement d'images (<code>/api/storage/uploads</code>)</td><td>MinIO ou tout stockage compatible S3</td></tr>
+<tr><td>Realtime</td><td>Route <code>/api/realtime/offers</code> (flux d'offres)</td><td>Facultatif : désactivé si les variables sont absentes</td></tr>
+<tr><td>AI Gateway</td><td>Aide contextuelle (infos de trajet, points de rencontre)</td><td><code>GEMINI_API_KEY</code> ou texte de repli intégré</td></tr>
+<tr><td>Functions</td><td>Fonction de santé <code>hello.ts</code></td><td>Inutile sur un VPS</td></tr>
+</table>
+<p>Ces fonctions sont <b>optionnelles</b> : sans leurs variables, l'application répond proprement (par exemple, l'aide contextuelle bascule sur des textes de repli).</p>
+
+<h2>3.7 Flux de travail Git</h2>
+<ul>
+  <li>Branches personnelles <code>dev/frontend</code> et <code>dev/reda</code> &rarr; branche commune <code>dev/shared</code> &rarr; <code>main</code> par Pull Request.</li>
+  <li>Ne jamais pousser directement sur <code>main</code> ni utiliser <code>--force</code> sur <code>dev/shared</code>.</li>
+  <li>Avant tout envoi : <code>typecheck</code>, <code>lint</code>, <code>test</code> et <code>build</code> doivent passer.</li>
+</ul>
+
+<!-- ===================================================================== -->
+<h1>4. Mise en route en local</h1>
+
+<h2>4.1 Prérequis</h2>
+<ul>
+  <li>Node.js 20 ou plus récent et <b>Bun</b> (gestionnaire utilisé par le projet : fichier <code>bun.lock</code>).</li>
+  <li>Docker (pour PostgreSQL local) — facultatif en mode Mock.</li>
+  <li>Git.</li>
+</ul>
+
+<h2>4.2 Mode Mock (aucun serveur)</h2>
+<pre><code>git clone https://github.com/Endsi3g/Ridemate-Campus.git
+cd Ridemate-Campus
+bun install
+bun run dev            # http://localhost:3000</code></pre>
+<p>L'application fonctionne avec des données de démonstration enregistrées dans le navigateur. Aucune base de données, clé de carte ou clé d'IA n'est nécessaire.</p>
+
+<h2>4.3 Mode réel avec PostgreSQL local</h2>
+<pre><code>cp .env.example .env.local
+# Dans .env.local : NEXT_PUBLIC_USE_MOCK_DATA=false
+#                   SESSION_SIGNING_SECRET=&lt;openssl rand -hex 32&gt;
+docker compose up -d   # PostgreSQL 16 prêt avec la base ridemate_campus
+bun run db:push        # crée les tables
+bun run dev</code></pre>
+<p>Vérifiez ensuite <code>http://localhost:3000/api/health</code> : la réponse doit contenir <code>"database":"connected"</code>.</p>
+
+<h2>4.4 Contrôles de qualité</h2>
+<pre><code>bun x next typegen
+bun run typecheck
+bun run lint
+bun test
+bun run build</code></pre>
+<div class="tip"><b>Windows PowerShell.</b> Utilisez <code>npm.cmd</code> et <code>bun</code> plutôt que <code>npm</code> (la politique d'exécution bloque les scripts <code>.ps1</code>), et séparez les commandes par <code>;</code> (pas <code>&amp;&amp;</code>).</div>
+
+<!-- ===================================================================== -->
+<h1>5. Migrer vers un VPS ou un serveur</h1>
+<p>Cette section décrit une installation complète sur un VPS Linux (Ubuntu 22.04 ou 24.04), sans Cloudflare ni Neon. L'application tourne comme un serveur Node.js classique, derrière Nginx, avec PostgreSQL local.</p>
+
+<h2>5.1 Vue d'ensemble</h2>
+<pre><code>Internet ──&gt; Nginx (HTTPS, 443) ──&gt; Next.js (Node, port 3000) ──&gt; PostgreSQL (127.0.0.1:5432)
+                                        └──&gt; MinIO / S3 (images, facultatif)</code></pre>
+
+<h2>5.2 Choisir le serveur</h2>
+<table>
+<tr><th>Élément</th><th>Minimum conseillé</th></tr>
+<tr><td>Système</td><td>Ubuntu 22.04 / 24.04 LTS</td></tr>
+<tr><td>Ressources</td><td>2 vCPU, 2 Go de RAM, 20 Go de disque (pilote d'un campus)</td></tr>
+<tr><td>Réseau</td><td>IP publique, nom de domaine pointant vers le serveur (enregistrement A)</td></tr>
+<tr><td>Ports</td><td>22 (SSH), 80 et 443 uniquement ; <b>ne jamais ouvrir 5432</b></td></tr>
+</table>
+
+<h2>5.3 Préparer le serveur</h2>
+<pre><code>ssh root@VOTRE_IP
+adduser deploy &amp;&amp; usermod -aG sudo deploy
+apt update &amp;&amp; apt -y upgrade
+apt -y install git nginx ufw curl unzip ca-certificates
+ufw allow OpenSSH &amp;&amp; ufw allow 'Nginx Full' &amp;&amp; ufw enable
+
+# Node.js 20 et Bun
+curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+apt -y install nodejs
+curl -fsSL https://bun.sh/install | bash
+
+# Docker (pour PostgreSQL)
+curl -fsSL https://get.docker.com | sh
+usermod -aG docker deploy</code></pre>
+
+<h2>5.4 Installer PostgreSQL</h2>
+<p>Option recommandée : Docker, avec un mot de passe fort et un port lié à la machine locale uniquement.</p>
+<pre><code>mkdir -p /opt/ridemate &amp;&amp; cd /opt/ridemate
+cat &gt; docker-compose.db.yml &lt;&lt;'EOF'
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ridemate
+      POSTGRES_PASSWORD: CHANGEZ_MOI_MOT_DE_PASSE_LONG
+      POSTGRES_DB: ridemate_campus
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - ridemate_pgdata:/var/lib/postgresql/data
+volumes:
+  ridemate_pgdata:
+EOF
+docker compose -f docker-compose.db.yml up -d</code></pre>
+<div class="warn"><code>127.0.0.1:5432:5432</code> est essentiel : sans le préfixe <code>127.0.0.1</code>, Docker publie PostgreSQL sur Internet en contournant le pare-feu UFW.</div>
+
+<h2>5.5 Récupérer le code et construire</h2>
+<pre><code>cd /opt/ridemate
+git clone https://github.com/Endsi3g/Ridemate-Campus.git app
+cd app &amp;&amp; git checkout main
+bun install</code></pre>
+
+<h3>Fichier d'environnement de production</h3>
+<p>Créez <code>/opt/ridemate/app/.env.production</code> :</p>
+<pre><code>NODE_ENV=production
+NEXT_PUBLIC_USE_MOCK_DATA=false
+NEXT_PUBLIC_APP_URL=https://covoiturage.exemple.ca
+
+DATABASE_URL=postgres://ridemate:CHANGEZ_MOI_MOT_DE_PASSE_LONG@127.0.0.1:5432/ridemate_campus
+PGSSLMODE=disable
+
+SESSION_SIGNING_SECRET=&lt;sortie de: openssl rand -hex 32&gt;
+ADMIN_EMAILS=admin@cssda.gouv.qc.ca
+
+# Production : aucune connexion de contournement
+ALLOW_PILOT_LOGIN=false
+ALLOW_DEV_OTP_PREVIEW=false
+ALLOW_RUNTIME_SEED=true
+CORS_ALLOWED_ORIGINS=https://covoiturage.exemple.ca
+LOG_LEVEL=info
+
+RESEND_API_KEY=&lt;clé Resend&gt;
+MAIL_FROM="RideMate CSSDA &lt;no-reply@covoiturage.exemple.ca&gt;"</code></pre>
+<div class="warn"><b>Ne laissez pas</b> <code>ALLOW_DEV_OTP_PREVIEW=true</code> en production réelle : n'importe qui pourrait lire le code OTP à l'écran et se connecter avec n'importe quelle adresse du domaine. Sans <code>RESEND_API_KEY</code>, personne ne peut alors se connecter : configurez Resend d'abord (section 5.7).</div>
+
+<h3>Créer les tables puis construire</h3>
+<pre><code>set -a; source .env.production; set +a
+unset DATABASE_URL_UNPOOLED            # propre à Neon : à ne pas définir sur le VPS
+bun run db:push                        # crée / met à jour le schéma
+bun run build                          # produit .next/standalone</code></pre>
+<p><code>db:push</code> est préféré à <code>db:migrate</code> ici : le dossier <code>drizzle/</code> contient une migration initiale, mais les colonnes ajoutées plus tard (par exemple <code>edited_at</code> et <code>deleted_at</code> des messages) ne s'y trouvent pas forcément. <code>db:push</code> aligne la base sur <code>src/db/schema.ts</code>.</p>
+<p>Au premier démarrage, avec <code>ALLOW_RUNTIME_SEED=true</code>, l'application crée les 20 établissements CSSDA (comme sur la version Cloudflare).</p>
+
+<h2>5.6 Lancer l'application en service</h2>
+<p>La construction utilise <code>output: 'standalone'</code> : le serveur est un simple fichier Node. Il faut copier les fichiers statiques à côté.</p>
+<pre><code>cd /opt/ridemate/app
+cp -r public .next/standalone/public
+mkdir -p .next/standalone/.next &amp;&amp; cp -r .next/static .next/standalone/.next/static</code></pre>
+<p>Service systemd — <code>/etc/systemd/system/ridemate.service</code> :</p>
+<pre><code>[Unit]
+Description=RideMate CSSDA
+After=network.target docker.service
+
+[Service]
+User=deploy
+WorkingDirectory=/opt/ridemate/app/.next/standalone
+EnvironmentFile=/opt/ridemate/app/.env.production
+Environment=PORT=3000
+Environment=HOSTNAME=127.0.0.1
+ExecStart=/usr/bin/node server.js
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target</code></pre>
+<pre><code>sudo systemctl daemon-reload
+sudo systemctl enable --now ridemate
+curl -s http://127.0.0.1:3000/api/health</code></pre>
+
+<h2>5.7 Nginx et HTTPS</h2>
+<pre><code>sudo tee /etc/nginx/sites-available/ridemate &gt;/dev/null &lt;&lt;'EOF'
+server {
+  listen 80;
+  server_name covoiturage.exemple.ca;
+  client_max_body_size 4m;
+
+  location / {
+    proxy_pass http://127.0.0.1:3000;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+  }
+}
+EOF
+sudo ln -s /etc/nginx/sites-available/ridemate /etc/nginx/sites-enabled/
+sudo nginx -t &amp;&amp; sudo systemctl reload nginx
+sudo apt -y install certbot python3-certbot-nginx
+sudo certbot --nginx -d covoiturage.exemple.ca</code></pre>
+
+<h3>Courriels (code à 6 chiffres) avec Resend</h3>
+<ol>
+  <li>Créez un compte sur resend.com et ajoutez votre domaine d'envoi (enregistrements DNS SPF et DKIM).</li>
+  <li>Créez une clé API et placez-la dans <code>RESEND_API_KEY</code> ; réglez <code>MAIL_FROM</code> sur une adresse du domaine vérifié.</li>
+  <li>Redémarrez : <code>sudo systemctl restart ridemate</code>.</li>
+  <li>Testez avec une adresse CSSDA réelle : le courriel doit arriver et l'écran ne doit <b>pas</b> afficher le code.</li>
+</ol>
+
+<h2>5.8 Reprendre les données depuis Neon</h2>
+<p>Si vous voulez conserver les comptes, trajets et messages existants :</p>
+<pre><code># Sur votre poste (avec l'URL directe DATABASE_URL_UNPOOLED de Neon)
+pg_dump "$DATABASE_URL_UNPOOLED" --no-owner --no-privileges -Fc -f ridemate.dump
+scp ridemate.dump deploy@VOTRE_IP:/opt/ridemate/
+
+# Sur le VPS (la base doit déjà exister ; faites d'abord db:push)
+docker exec -i $(docker ps -qf name=postgres) \
+  pg_restore -U ridemate -d ridemate_campus --no-owner --clean --if-exists &lt; /opt/ridemate/ridemate.dump</code></pre>
+<div class="note">Faites l'export pendant une période calme, puis bloquez l'ancienne adresse (ou affichez une page de maintenance) pour éviter que des données s'ajoutent après la copie.</div>
+
+<h2>5.9 Remplacer les services Neon (facultatif)</h2>
+<h3>Images : MinIO (compatible S3)</h3>
+<p>Le code d'envoi d'images lit <code>AWS_ACCESS_KEY_ID</code>, <code>AWS_SECRET_ACCESS_KEY</code>, <code>AWS_ENDPOINT_URL_S3</code>, <code>AWS_REGION</code> et utilise le seau <code>uploads</code> (modifiable avec <code>NEON_STORAGE_BUCKET</code>). Il fonctionne donc avec n'importe quel stockage S3 sans modification du code.</p>
+<pre><code>docker run -d --name minio --restart unless-stopped \
+  -p 127.0.0.1:9000:9000 \
+  -e MINIO_ROOT_USER=ridemate -e MINIO_ROOT_PASSWORD=CHANGEZ_MOI_LONG \
+  -v /opt/ridemate/minio:/data minio/minio server /data
+# Créez le seau « uploads » (console MinIO ou client mc), puis dans .env.production :
+AWS_ACCESS_KEY_ID=ridemate
+AWS_SECRET_ACCESS_KEY=CHANGEZ_MOI_LONG
+AWS_ENDPOINT_URL_S3=http://127.0.0.1:9000
+AWS_REGION=us-east-1</code></pre>
+<h3>Realtime, AI Gateway, Functions</h3>
+<ul>
+  <li><b>Realtime</b> : laissez <code>NEON_REALTIME_URL</code> et <code>NEON_REALTIME_SECRET</code> vides. La route répond « non configuré » ; l'interface actuelle n'en dépend pas.</li>
+  <li><b>AI Gateway</b> : laissez <code>NEON_AI_GATEWAY_*</code> vides. Ajoutez <code>GEMINI_API_KEY</code> pour l'aide contextuelle, sinon les textes de repli intégrés sont utilisés.</li>
+  <li><b>Functions</b> : <code>hello.ts</code> et <code>neon.ts</code> ne servent qu'au déploiement Neon ; ignorez-les sur le VPS.</li>
+</ul>
+
+<h2>5.10 Mettre à jour l'application</h2>
+<pre><code>cd /opt/ridemate/app
+git pull --ff-only origin main
+bun install
+set -a; source .env.production; set +a
+bun run db:push
+bun run build
+cp -r public .next/standalone/ &amp;&amp; mkdir -p .next/standalone/.next &amp;&amp; cp -r .next/static .next/standalone/.next/
+sudo systemctl restart ridemate
+curl -s https://covoiturage.exemple.ca/api/health</code></pre>
+<p>Pour revenir en arrière : <code>git checkout &lt;commit précédent&gt;</code>, puis reconstruire et redémarrer.</p>
+
+<h2>5.11 Variante : tout dans Docker</h2>
+<p>Si vous préférez une seule commande, vous pouvez conteneuriser l'application. Exemple de <code>Dockerfile</code> à ajouter à la racine (non fourni dans le dépôt actuel) :</p>
+<pre><code>FROM oven/bun:1 AS build
+WORKDIR /app
+COPY . .
+RUN bun install --frozen-lockfile
+ARG NEXT_PUBLIC_USE_MOCK_DATA=false
+ARG NEXT_PUBLIC_APP_URL
+ENV NEXT_PUBLIC_USE_MOCK_DATA=$NEXT_PUBLIC_USE_MOCK_DATA NEXT_PUBLIC_APP_URL=$NEXT_PUBLIC_APP_URL
+RUN bun run build
+
+FROM node:20-alpine
+WORKDIR /app
+ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0
+COPY --from=build /app/.next/standalone ./
+COPY --from=build /app/.next/static ./.next/static
+COPY --from=build /app/public ./public
+EXPOSE 3000
+CMD ["node", "server.js"]</code></pre>
+<div class="note">Ce Dockerfile n'a pas été testé dans ce projet : traitez-le comme un point de départ et validez le démarrage et <code>/api/health</code> avant la mise en production.</div>
+
+<!-- ===================================================================== -->
+<h1>6. Exploitation</h1>
+
+<h2>6.1 Sauvegardes</h2>
+<pre><code># Sauvegarde quotidienne (cron, 3 h du matin)
+0 3 * * * docker exec $(docker ps -qf name=postgres) pg_dump -U ridemate -Fc ridemate_campus \
+  &gt; /opt/ridemate/backups/ridemate-$(date +\%F).dump
+# Conservez 14 jours et copiez régulièrement hors du serveur</code></pre>
+<p>Testez la restauration au moins une fois : une sauvegarde jamais restaurée n'est pas une sauvegarde.</p>
+
+<h2>6.2 Surveillance</h2>
+<ul>
+  <li><code>/api/health</code> : <code>database: "connected"</code> et état des services optionnels.</li>
+  <li>Journaux : <code>journalctl -u ridemate -f</code> (journaux structurés, avec masquage des données personnelles).</li>
+  <li>Surveillance externe gratuite (par exemple UptimeRobot) sur l'adresse <code>/api/health</code>.</li>
+</ul>
+
+<h2>6.3 Sécurité : liste de contrôle</h2>
+<ul>
+  <li>PostgreSQL et MinIO liés à <code>127.0.0.1</code> uniquement ; seuls 22, 80 et 443 sont ouverts.</li>
+  <li><code>SESSION_SIGNING_SECRET</code> long et aléatoire ; fichier <code>.env.production</code> en lecture limitée (<code>chmod 600</code>).</li>
+  <li><code>ALLOW_PILOT_LOGIN=false</code> et <code>ALLOW_DEV_OTP_PREVIEW=false</code>.</li>
+  <li>Connexion SSH par clé, mots de passe désactivés, <code>fail2ban</code> recommandé.</li>
+  <li>Mises à jour de sécurité automatiques : <code>apt install unattended-upgrades</code>.</li>
+  <li><code>CORS_ALLOWED_ORIGINS</code> limité à votre domaine (pas <code>*</code>).</li>
+</ul>
+
+<h2>6.4 Dépannage</h2>
+<table>
+<tr><th>Symptôme</th><th>Cause probable</th><th>Solution</th></tr>
+<tr><td><code>/api/health</code> : <code>unreachable</code></td><td>Mauvais <code>DATABASE_URL</code> ou TLS</td><td>Vérifier l'URL ; ajouter <code>PGSSLMODE=disable</code> pour un Postgres local</td></tr>
+<tr><td>Page blanche ou 502 Nginx</td><td>Service arrêté</td><td><code>systemctl status ridemate</code>, puis <code>journalctl -u ridemate</code></td></tr>
+<tr><td>Styles ou images manquants</td><td><code>public</code> ou <code>.next/static</code> non copiés</td><td>Refaire les copies de la section 5.6</td></tr>
+<tr><td>L'app reste en mode démonstration</td><td><code>NEXT_PUBLIC_USE_MOCK_DATA</code> changé sans reconstruire</td><td>Reconstruire avec <code>bun run build</code></td></tr>
+<tr><td>Impossible de se connecter</td><td>Resend non configuré et aperçu OTP désactivé</td><td>Configurer Resend (5.7)</td></tr>
+<tr><td>Erreur 429</td><td>Limitation de débit atteinte</td><td>Attendre ; ajuster <code>src/lib/rate-limit.ts</code> si nécessaire</td></tr>
+<tr><td>Téléversement d'image en erreur 503</td><td>Stockage S3 non configuré</td><td>Définir les variables <code>AWS_*</code> (5.9)</td></tr>
+</table>
+
+<!-- ===================================================================== -->
+<h1>7. Aide-mémoire</h1>
+
+<h2>7.1 Variables d'environnement</h2>
+<table>
+<tr><th>Variable</th><th>Obligatoire</th><th>Rôle</th></tr>
+<tr><td><code>NEXT_PUBLIC_USE_MOCK_DATA</code></td><td>Oui</td><td><code>false</code> pour la vraie base (figée au build)</td></tr>
+<tr><td><code>NEXT_PUBLIC_APP_URL</code></td><td>Oui</td><td>URL publique (partage, sitemap, OpenGraph)</td></tr>
+<tr><td><code>DATABASE_URL</code> ou <code>SQL_*</code></td><td>Oui</td><td>Connexion PostgreSQL</td></tr>
+<tr><td><code>PGSSLMODE</code></td><td>Local</td><td><code>disable</code> pour un Postgres sans TLS</td></tr>
+<tr><td><code>SESSION_SIGNING_SECRET</code></td><td>Oui</td><td>Signature des sessions (32 caractères ou plus)</td></tr>
+<tr><td><code>ADMIN_EMAILS</code></td><td>Oui</td><td>Administrateurs (modération)</td></tr>
+<tr><td><code>ALLOW_PILOT_LOGIN</code></td><td>Non</td><td>Connexion démo en un clic ; <code>false</code> en production</td></tr>
+<tr><td><code>ALLOW_DEV_OTP_PREVIEW</code></td><td>Non</td><td>Affiche le code à l'écran ; <code>false</code> en production</td></tr>
+<tr><td><code>ALLOW_RUNTIME_SEED</code></td><td>Non</td><td>Crée les 20 établissements au premier démarrage</td></tr>
+<tr><td><code>CORS_ALLOWED_ORIGINS</code></td><td>Oui</td><td>Origines autorisées pour <code>/api/*</code></td></tr>
+<tr><td><code>RESEND_API_KEY</code>, <code>MAIL_FROM</code></td><td>Production</td><td>Envoi du code à 6 chiffres</td></tr>
+<tr><td><code>GEMINI_API_KEY</code></td><td>Non</td><td>Aide contextuelle par IA</td></tr>
+<tr><td><code>AWS_*</code>, <code>NEON_STORAGE_BUCKET</code></td><td>Non</td><td>Stockage d'images compatible S3</td></tr>
+<tr><td><code>NEON_REALTIME_*</code>, <code>NEON_AI_GATEWAY_*</code></td><td>Non</td><td>Services Neon (laisser vides sur VPS)</td></tr>
+</table>
+
+<h2>7.2 Commandes</h2>
+<table>
+<tr><th>Commande</th><th>Effet</th></tr>
+<tr><td><code>bun run dev</code></td><td>Serveur de développement (port 3000)</td></tr>
+<tr><td><code>bun run build</code></td><td>Construction de production (Next.js)</td></tr>
+<tr><td><code>bun run typecheck</code> / <code>lint</code> / <code>test</code></td><td>Contrôles qualité</td></tr>
+<tr><td><code>bun run db:push</code></td><td>Aligne la base sur le schéma Drizzle</td></tr>
+<tr><td><code>bun run build:vinext</code> / <code>deploy:vinext</code></td><td>Construction et déploiement Cloudflare Workers</td></tr>
+<tr><td><code>docker compose up -d</code></td><td>PostgreSQL local de développement</td></tr>
+</table>
+
+<h2>7.3 Changements prévus (non encore appliqués)</h2>
+<ul>
+  <li>Acceptation des domaines <code>@cssda.ca</code> et <code>@ele.cssda.ca</code> en plus des domaines <code>gouv.qc.ca</code> (décision confirmée, code à modifier dans <code>lib/ridemate-rules.ts</code>).</li>
+  <li>Code OTP réel par courriel via Resend, sans affichage ni préremplissage à l'écran, avec un bouton « compte démo » séparé.</li>
+  <li>Refonte de la barre latérale (style Attio), pied de page SaaS et mise à l'échelle pour grands écrans.</li>
+  <li>Photos du CFP des Riverains (à fournir ou à valider : droits d'utilisation).</li>
+</ul>
+
+<p style="margin-top:10mm;color:#5B6577;font-size:9pt">Ce tutoriel décrit l'état du dépôt au moment de sa rédaction. Pour les détails techniques, consultez le dossier <code>docs/</code> (ARCHITECTURE, BACKEND, FRONTEND, DATA-MODEL, TEST-PLAN, GIT-WORKFLOW).</p>
+
+</body>
+</html>
