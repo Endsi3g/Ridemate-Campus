@@ -241,6 +241,11 @@ export async function issueEmailOtpChallenge(params: {
     process.env.NODE_ENV === 'test';
 
   if (!mailResult.delivered && !allowDevPreview) {
+    // Clear un-delivered challenge so the 45s resend cooldown does not lock retries
+    await db
+      .update(users)
+      .set({ verificationCode: null, verificationExpiresAt: null })
+      .where(eq(users.uid, uid));
     return apiError('email_delivery_unavailable', 503, {
       message:
         locale === 'en'

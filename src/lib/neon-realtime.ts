@@ -105,6 +105,8 @@ export async function sealConversationMessagesQuery(conversationId: number) {
       message_type: messages.messageType,
       system_meta: messages.systemMeta,
       read_at: messages.readAt,
+      edited_at: messages.editedAt,
+      deleted_at: messages.deletedAt,
       sent_at: messages.sentAt,
     })
     .from(messages)

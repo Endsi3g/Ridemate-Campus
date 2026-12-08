@@ -1096,6 +1096,10 @@ function ProfileViewContent({ currentUser }: { currentUser: UserProfile }) {
                 </>
               )}
             </div>
+
+            <p className="border-t border-border pt-3 text-xs leading-relaxed text-ink-soft">
+              {t.profile.notificationsSection.emailAlertsNote}
+            </p>
           </div>
         </section>
 

@@ -265,6 +265,9 @@ export const EN_TRANSLATIONS: Translations = {
     codeSentHint:
       'Check your CSSDA inbox (and spam folder) for the 6-digit verification code.',
     resendCodeButton: 'Send a new code',
+    resendCodeCooldown: (seconds) => `Resend (${seconds}s)`,
+    otpCooldownError: (seconds) =>
+      `A verification code was just sent. Please wait ${seconds}s before requesting another one.`,
     pilotQuickLabel: 'Or explore without a CSSDA inbox',
     pilotButton: 'Skip sign-in · Demo account (Alex)',
     pilotHelper:
@@ -681,6 +684,8 @@ export const EN_TRANSLATIONS: Translations = {
     sendButton: 'Send message',
     enterHint: 'Enter to send · Shift + Enter for a new line',
     emailNotifiedHint: 'In-app notification active · personal contact info stays hidden',
+    liveConnectedBadge: 'Live',
+    liveConnectedTooltip: 'Messages synced in real time',
     reportMessage: 'Report message',
     blockPerson: 'Block person',
     blockedNotice:
@@ -926,6 +931,8 @@ export const EN_TRANSLATIONS: Translations = {
       statusUnsupported: 'Home Screen install needed',
       deniedHelp:
         'Open your mobile browser site settings to re-allow notifications for RideMate CSSDA.',
+      emailAlertsNote:
+        'Email alerts for ride requests, confirmations, cancellations, and waitlist openings are sent automatically to your verified CSSDA address.',
       iosPwaHint:
         'On iPhone / iPad (Safari), tap Share → “Add to Home Screen”, then open RideMate CSSDA to enable push notifications.',
       enabledToast: 'Notifications enabled on this device.',
