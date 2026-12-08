@@ -90,7 +90,8 @@ export function LegalView() {
               <h2>1. Réseau fermé CSSDA</h2>
               <p>
                 RideMate CSSDA est réservé exclusivement aux élèves (
-                <code>@ele.cssda.gouv.qc.ca</code>) et au personnel (
+                <code>@ele.cssda.ca</code>, <code>@ele.cssda.gouv.qc.ca</code>)
+                et au personnel (<code>@cssda.ca</code>,{' '}
                 <code>@cssda.gouv.qc.ca</code>) du Centre de services scolaire
                 des Affluents. Il s&apos;agit d&apos;un réseau d&apos;entraide
                 sans but lucratif : les trajets ne donnent lieu à aucun
@@ -122,7 +123,8 @@ export function LegalView() {
               <h2>1. Closed CSSDA Network</h2>
               <p>
                 RideMate CSSDA is exclusively reserved for students (
-                <code>@ele.cssda.gouv.qc.ca</code>) and staff (
+                <code>@ele.cssda.ca</code>, <code>@ele.cssda.gouv.qc.ca</code>)
+                and staff (<code>@cssda.ca</code>,{' '}
                 <code>@cssda.gouv.qc.ca</code>) of the Centre de services
                 scolaire des Affluents. It is a non-profit mutual-aid network:
                 rides involve no payments.

@@ -8,6 +8,7 @@ import {
   BarChart3,
   Bookmark,
   Car,
+  ChevronDown,
   ChevronsUpDown,
   Compass,
   Globe,
@@ -17,6 +18,7 @@ import {
   Menu,
   MessageSquare,
   Moon,
+  Plus,
   PlusCircle,
   Search,
   ShieldAlert,
@@ -81,6 +83,7 @@ import {
   useRouteTransition,
 } from '@/components/layout/RouteTransitionProvider';
 import { cn } from '@/lib/utils';
+import { computeDriverReadiness } from '@/lib/ridemate-rules';
 
 const PUBLIC_ROUTES = ['/auth', '/legal'];
 const FOCUSED_MOBILE_PREFIXES = ['/auth', '/legal', '/onboarding', '/report'];
@@ -186,7 +189,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         {!isLiveDrivingRoute && (
           <header className="sticky top-0 z-40 border-b border-border bg-bg/95 backdrop-blur-sm">
-            <div className="mx-auto flex h-12 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+            <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8 2xl:max-w-[1440px] 2xl:px-10">
               <Link
                 href="/"
                 className="flex min-h-[40px] items-center gap-2 text-sm font-semibold tracking-tight text-ink transition-colors duration-150 hover:text-brand"
@@ -397,27 +400,157 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </main>
 
         {isPublicLanding && (
-          <footer className="border-t border-border bg-surface/60">
-            <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-              <div className="flex items-center gap-2 text-xs text-ink-soft">
-                <span className="font-semibold text-ink">{t.brand}</span>
-                <span>·</span>
-                <span>{t.tagline}</span>
+          <footer className="border-t border-border bg-surface">
+            <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 2xl:max-w-[1440px] 2xl:px-10">
+              <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-12">
+                {/* Brand & Mission */}
+                <div className="space-y-4 lg:col-span-4">
+                  <Link
+                    href="/"
+                    className="inline-flex items-center gap-2.5 text-base font-semibold tracking-tight text-ink"
+                  >
+                    <RideMateLogo className="size-7" />
+                    <span className="font-display">{t.brand}</span>
+                  </Link>
+                  <p className="max-w-sm text-sm leading-relaxed text-ink-soft">
+                    {t.nav.footer.mission}
+                  </p>
+                  <div className="inline-flex items-center gap-2 rounded-full border border-border bg-surface-muted px-3 py-1 text-xs font-medium text-ink">
+                    <span
+                      className="size-1.5 rounded-full bg-success"
+                      aria-hidden="true"
+                    />
+                    <span>{t.nav.footer.freeBadge}</span>
+                  </div>
+                </div>
+
+                {/* Platform */}
+                <div className="space-y-3 lg:col-span-2">
+                  <h2 className="text-xs font-semibold uppercase tracking-[0.06em] text-ink">
+                    {t.nav.footer.platformHeading}
+                  </h2>
+                  <ul className="space-y-2.5 text-sm text-ink-soft">
+                    <li>
+                      <Link href="/auth" className="transition-colors hover:text-ink">
+                        {t.nav.signIn}
+                      </Link>
+                    </li>
+                    <li>
+                      <Link
+                        href="/auth?mode=signup"
+                        className="transition-colors hover:text-ink"
+                      >
+                        {t.nav.signUp}
+                      </Link>
+                    </li>
+                    <li>
+                      <Link
+                        href="/#how-it-works"
+                        className="transition-colors hover:text-ink"
+                      >
+                        {t.nav.footer.howLink}
+                      </Link>
+                    </li>
+                    <li>
+                      <Link
+                        href="/install"
+                        className="transition-colors hover:text-ink"
+                      >
+                        {t.nav.installApp}
+                      </Link>
+                    </li>
+                  </ul>
+                </div>
+
+                {/* CSSDA Network */}
+                <div className="space-y-3 lg:col-span-3">
+                  <h2 className="text-xs font-semibold uppercase tracking-[0.06em] text-ink">
+                    {t.nav.footer.networkHeading}
+                  </h2>
+                  <ul className="space-y-2.5 text-sm text-ink-soft">
+                    <li>
+                      <Link href="/auth" className="transition-colors hover:text-ink">
+                        {t.nav.footer.riverains}
+                      </Link>
+                    </li>
+                    <li>
+                      <Link href="/auth" className="transition-colors hover:text-ink">
+                        {t.nav.footer.moulins}
+                      </Link>
+                    </li>
+                    <li>
+                      <Link href="/auth" className="transition-colors hover:text-ink">
+                        {t.nav.footer.adultCentres}
+                      </Link>
+                    </li>
+                    <li>
+                      <Link href="/auth" className="transition-colors hover:text-ink">
+                        {t.nav.footer.secondarySchools}
+                      </Link>
+                    </li>
+                  </ul>
+                </div>
+
+                {/* Trust & Preferences */}
+                <div className="space-y-3 lg:col-span-3">
+                  <h2 className="text-xs font-semibold uppercase tracking-[0.06em] text-ink">
+                    {t.nav.footer.trustHeading}
+                  </h2>
+                  <ul className="space-y-2.5 text-sm text-ink-soft">
+                    <li>
+                      <Link
+                        href="/legal?tab=terms"
+                        className="transition-colors hover:text-ink"
+                      >
+                        {t.legal.termsLink}
+                      </Link>
+                    </li>
+                    <li>
+                      <Link
+                        href="/legal?tab=privacy"
+                        className="transition-colors hover:text-ink"
+                      >
+                        {t.legal.privacyLink}
+                      </Link>
+                    </li>
+                    <li>
+                      <Link
+                        href="/report"
+                        className="transition-colors hover:text-ink"
+                      >
+                        {t.nav.report}
+                      </Link>
+                    </li>
+                  </ul>
+                  <div className="flex flex-wrap items-center gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={toggleLocale}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-control)] border border-border bg-bg px-2.5 font-mono text-xs font-medium text-ink transition-colors hover:bg-surface-muted"
+                    >
+                      <Globe className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+                      <span>{locale === 'fr' ? 'EN' : 'FR'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={toggleTheme}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-control)] border border-border bg-bg px-2.5 text-xs font-medium text-ink transition-colors hover:bg-surface-muted"
+                    >
+                      {theme === 'dark' ? (
+                        <Sun className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+                      ) : (
+                        <Moon className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+                      )}
+                      <span>{theme === 'dark' ? t.nav.themeLight : t.nav.themeDark}</span>
+                    </button>
+                  </div>
+                </div>
               </div>
-              <nav
-                aria-label="Footer navigation"
-                className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-ink-soft"
-              >
-                <Link href="/auth" className="hover:text-ink">
-                  {t.nav.signIn}
-                </Link>
-                <Link href="/legal?tab=terms" className="hover:text-ink">
-                  {t.legal.termsLink}
-                </Link>
-                <Link href="/legal?tab=privacy" className="hover:text-ink">
-                  {t.legal.privacyLink}
-                </Link>
-              </nav>
+
+              <div className="mt-10 flex flex-col gap-2 border-t border-border pt-6 text-xs text-ink-soft sm:flex-row sm:items-center sm:justify-between">
+                <p>{t.nav.footer.copyright}</p>
+                <p className="font-mono text-[11px]">{t.nav.footer.territory}</p>
+              </div>
             </div>
           </footer>
         )}
@@ -474,6 +607,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   ];
 
   const initials = (currentUser?.firstName || 'RM').slice(0, 2).toUpperCase();
+  const readiness = computeDriverReadiness(currentUser);
+  const readinessDone = readiness.items.filter((i) => i.done).length;
+  const readinessTotal = readiness.items.length;
 
   return (
     <SidebarProvider defaultOpen={true}>
@@ -484,50 +620,172 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {t.skipToMain}
       </a>
 
-      {/* Desktop Linear-style collapsible Sidebar */}
+      {/* Desktop Attio-style collapsible Sidebar */}
       <Sidebar collapsible="icon" variant="sidebar" className="border-r border-border">
-        <SidebarHeader className="h-12 shrink-0 justify-center border-b border-border px-2 py-0">
-          <SidebarMenu>
-            <SidebarMenuItem>
-              <SidebarMenuButton
-                render={<Link href="/" />}
-                tooltip={t.brand}
-                className="h-9 px-1.5 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-0!"
+        {/* Top Workspace Header (Brand Dropdown + Collapse Toggle) */}
+        <SidebarHeader className="gap-2 border-b border-border/70 px-2.5 py-2.5">
+          <div className="flex items-center justify-between gap-1 group-data-[collapsible=icon]:justify-center">
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <button
+                    type="button"
+                    className="flex min-w-0 flex-1 items-center gap-2 rounded-[var(--radius-control)] px-1.5 py-1 text-left transition-colors duration-150 hover:bg-surface-muted group-data-[collapsible=icon]:flex-none group-data-[collapsible=icon]:p-0.5"
+                  >
+                    <RideMateLogo className="size-7 shrink-0" />
+                    <span className="truncate font-display text-sm font-bold tracking-tight text-ink group-data-[collapsible=icon]:hidden">
+                      {t.brand}
+                    </span>
+                    <ChevronDown
+                      className="size-3.5 shrink-0 text-ink-soft group-data-[collapsible=icon]:hidden"
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                    />
+                  </button>
+                }
+              />
+              <DropdownMenuContent side="bottom" align="start" className="min-w-52">
+                <DropdownMenuLabel className="font-normal">
+                  <p className="text-xs font-semibold text-ink">{t.brand}</p>
+                  <p className="text-[11px] text-ink-soft">{t.nav.networkBadge}</p>
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => router.push('/profile')}>
+                  <User className="size-4" strokeWidth={1.75} />
+                  <span>{t.nav.profile}</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={toggleTheme}>
+                  {theme === 'dark' ? (
+                    <Sun className="size-4" strokeWidth={1.75} />
+                  ) : (
+                    <Moon className="size-4" strokeWidth={1.75} />
+                  )}
+                  <span>
+                    {theme === 'dark' ? t.nav.themeLight : t.nav.themeDark}
+                  </span>
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={toggleLocale}>
+                  <Globe className="size-4" strokeWidth={1.75} />
+                  <span>{t.nav.switchLang}</span>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  variant="destructive"
+                  onClick={() => void signOut()}
+                >
+                  <LogOut className="size-4" strokeWidth={1.75} />
+                  <span>{t.auth.signOut}</span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+            <Tooltip content={t.nav.sidebarToggleHint} side="right">
+              <SidebarTrigger
+                aria-label={t.nav.sidebarToggle}
+                className="size-7 shrink-0 text-ink-soft hover:bg-surface-muted hover:text-ink group-data-[collapsible=icon]:hidden"
+              />
+            </Tooltip>
+          </div>
+
+          {/* Attio Search + Quick Action Row */}
+          <div className="flex items-center gap-1.5 group-data-[collapsible=icon]:justify-center">
+            <Tooltip content={t.nav.commandTrigger} side="right">
+              <button
+                type="button"
+                onClick={() => setCommandOpen(true)}
+                aria-label={t.nav.commandTrigger}
+                className="flex h-8 min-w-0 flex-1 items-center justify-between gap-2 rounded-[var(--radius-control)] border border-border bg-surface px-2.5 text-xs text-ink-soft transition-colors duration-150 hover:bg-surface-muted hover:text-ink group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:flex-none group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
               >
-                <RideMateLogo className="size-7" />
-                <div className="grid flex-1 text-left leading-tight">
-                  <span className="truncate font-display text-sm font-bold text-ink">
-                    {t.brand}
+                <span className="flex min-w-0 items-center gap-2">
+                  <Search className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                  <span className="truncate group-data-[collapsible=icon]:hidden">
+                    {t.nav.sidebarSearchPlaceholder}
                   </span>
-                  <span className="truncate text-[11px] text-ink-soft">
-                    {t.nav.networkBadge}
-                  </span>
-                </div>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          </SidebarMenu>
+                </span>
+                <Kbd className="group-data-[collapsible=icon]:hidden">⌘K</Kbd>
+              </button>
+            </Tooltip>
+
+            <Tooltip content={t.nav.sidebarQuickPublish} side="right">
+              <Link
+                href="/publish"
+                aria-label={t.nav.sidebarQuickPublish}
+                className="inline-flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-border bg-surface text-ink-soft transition-colors duration-150 hover:border-brand/50 hover:bg-surface-muted hover:text-brand group-data-[collapsible=icon]:hidden"
+              >
+                <PlusCircle className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+              </Link>
+            </Tooltip>
+          </div>
         </SidebarHeader>
 
-        <SidebarContent className="gap-0">
+        <SidebarContent className="gap-1 py-1.5">
+          {/* Flat Primary Links (Attio top rail) */}
           <NavGroup
             label={t.nav.groupExplore}
             items={exploreLinks}
             isActive={isActive}
+            hideHeader={true}
           />
+
+          {/* Collapsible Records-style Badged Group (Drive + Network) */}
           <NavGroup
             label={t.nav.groupDrive}
-            items={driveLinks}
+            items={[...driveLinks, ...networkLinks]}
             isActive={isActive}
+            badgedIcons={true}
           />
-          <NavGroup
-            label={t.nav.groupNetwork}
-            items={networkLinks}
-            isActive={isActive}
-            defaultOpen={false}
-          />
+
+          {/* Attio Quick Action Rows (+ New ride / + New message) */}
+          <div className="space-y-3 px-3 pt-2 group-data-[collapsible=icon]:hidden">
+            <div className="space-y-1.5">
+              <p className="px-1 text-xs font-medium text-ink-soft">
+                {t.nav.sidebarQuickLists}
+              </p>
+              <Link
+                href="/publish"
+                className="flex h-8 w-full items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-dashed border-border bg-surface/70 text-xs font-medium text-ink-soft transition-colors duration-150 hover:border-brand/50 hover:bg-surface-muted hover:text-ink"
+              >
+                <Plus className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+                <span>{t.nav.sidebarNewRide}</span>
+              </Link>
+            </div>
+
+            <div className="space-y-1.5">
+              <p className="px-1 text-xs font-medium text-ink-soft">
+                {t.nav.sidebarQuickChats}
+              </p>
+              <Link
+                href="/messages"
+                className="flex h-8 w-full items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-dashed border-border bg-surface/70 text-xs font-medium text-ink-soft transition-colors duration-150 hover:border-brand/50 hover:bg-surface-muted hover:text-ink"
+              >
+                <Plus className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+                <span>{t.nav.sidebarNewMessage}</span>
+              </Link>
+            </div>
+          </div>
         </SidebarContent>
 
-        <SidebarFooter className="border-t border-border p-2">
+        <SidebarFooter className="gap-2 border-t border-border/70 p-2.5">
+          {/* Attio-style Getting Started / Campus Profile Progress Pill */}
+          {currentUser && (
+            <Link
+              href="/profile"
+              className="group/pill block overflow-hidden rounded-full border border-border bg-surface px-3.5 py-2 text-center transition-colors duration-150 hover:border-brand/40 hover:bg-surface-muted/50 group-data-[collapsible=icon]:hidden"
+            >
+              <div className="flex items-center justify-center gap-1.5 text-xs">
+                <span className="font-semibold text-ink">
+                  {t.nav.sidebarProfileProgress(readinessDone, readinessTotal)}
+                </span>
+              </div>
+              <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-surface-muted">
+                <div
+                  className="h-full rounded-full bg-brand transition-[width] duration-200"
+                  style={{ width: `${Math.max(12, readiness.score)}%` }}
+                />
+              </div>
+            </Link>
+          )}
+
           {currentUser && (
             <SidebarMenu>
               <SidebarMenuItem>

@@ -102,7 +102,7 @@ export function AuthFlowView() {
         locale,
       });
       setPreviewCode(res.previewCode ?? null);
-      if (res.previewCode) setCode(res.previewCode);
+      setCode('');
       setCodeStep(true);
     } catch (err) {
       const apiErr = err as ApiError;
@@ -111,9 +111,11 @@ export function AuthFlowView() {
           ? t.auth.cssdaDomainError
           : apiErr.code === 'invalid_email'
             ? t.auth.invalidEmailError
-            : apiErr.isOffline
-              ? t.errors.offlineAction
-              : t.errors.networkAction
+            : apiErr.code === 'email_delivery_unavailable'
+              ? t.auth.emailDeliveryUnavailableError
+              : apiErr.isOffline
+                ? t.errors.offlineAction
+                : t.errors.networkAction
       );
     } finally {
       setFormBusy(false);
@@ -133,11 +135,13 @@ export function AuthFlowView() {
       setErrorMsg(
         apiErr.code === 'cssda_domain_required'
           ? t.auth.cssdaDomainError
-          : apiErr.code === 'invalid_code'
-            ? t.auth.invalidCodeError
-            : apiErr.isOffline
-              ? t.errors.offlineAction
-              : t.errors.networkAction
+          : apiErr.code === 'too_many_attempts'
+            ? t.auth.tooManyAttemptsError
+            : apiErr.code === 'invalid_code'
+              ? t.auth.invalidCodeError
+              : apiErr.isOffline
+                ? t.errors.offlineAction
+                : t.errors.networkAction
       );
     } finally {
       setFormBusy(false);
@@ -146,7 +150,7 @@ export function AuthFlowView() {
 
   return (
     <div className="flex min-h-[calc(100vh-8rem)] flex-col items-center justify-center px-4 py-10 sm:px-6">
-      <div className="w-full max-w-sm">
+      <div className="w-full max-w-md">
         <LoginForm
           mode={mode}
           onModeChange={setMode}
