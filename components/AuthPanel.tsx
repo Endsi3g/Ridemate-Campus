@@ -307,9 +307,9 @@ export function AuthPanel() {
    * ----------------------------------------------------------------------- */
   if (!currentUser) {
     return (
-      <div className="mx-auto max-w-6xl px-4 sm:px-6">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 2xl:max-w-[1440px] 2xl:px-10">
         {/* Hero Split */}
-        <section className="grid grid-cols-1 items-center gap-8 py-10 lg:grid-cols-12 lg:py-14">
+        <section className="grid grid-cols-1 items-center gap-8 py-10 lg:grid-cols-12 lg:gap-10 lg:py-16 xl:py-20">
           <div className="space-y-5 lg:col-span-6">
             <div className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-ink-soft">
               <span
@@ -319,18 +319,18 @@ export function AuthPanel() {
               <span>{t.hero.kicker}</span>
             </div>
 
-            <h1 className="text-3xl font-semibold leading-[1.08] tracking-tight text-ink sm:text-4xl lg:text-[42px]">
+            <h1 className="text-3xl font-semibold leading-[1.08] tracking-tight text-ink sm:text-4xl lg:text-[44px] xl:text-5xl">
               {t.hero.title}
             </h1>
 
-            <p className="max-w-[52ch] text-sm leading-relaxed text-ink-soft sm:text-base">
+            <p className="max-w-[54ch] text-sm leading-relaxed text-ink-soft sm:text-base xl:text-lg">
               {t.hero.subtitle}
             </p>
 
             <div className="flex flex-wrap items-center gap-2.5 pt-1">
               <Link
                 href="/auth"
-                className="inline-flex h-10 min-h-[40px] items-center justify-center gap-2 rounded-[var(--radius-control)] bg-brand px-4 text-sm font-medium text-brand-fg transition-colors duration-150 hover:bg-brand-hover"
+                className="inline-flex h-11 min-h-[44px] items-center justify-center gap-2 rounded-[var(--radius-control)] bg-brand px-5 text-sm font-medium text-brand-fg transition-colors duration-150 hover:bg-brand-hover"
               >
                 <span>{t.nav.signIn}</span>
                 <ArrowRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
@@ -338,13 +338,13 @@ export function AuthPanel() {
 
               <Link
                 href="/auth?mode=signup"
-                className="inline-flex h-10 min-h-[40px] items-center justify-center gap-2 rounded-[var(--radius-control)] border border-border bg-surface px-4 text-sm font-medium text-ink transition-colors duration-150 hover:bg-surface-muted"
+                className="inline-flex h-11 min-h-[44px] items-center justify-center gap-2 rounded-[var(--radius-control)] border border-border bg-surface px-5 text-sm font-medium text-ink transition-colors duration-150 hover:bg-surface-muted"
               >
                 <MicrosoftTeamsLogo className="h-4 w-4" />
                 <span>{t.nav.signUp}</span>
               </Link>
 
-              {mockMode && (
+              {(mockMode || process.env.NEXT_PUBLIC_ALLOW_PILOT_LOGIN === 'true') && (
                 <Button
                   variant="ghost"
                   size="sm"
@@ -389,34 +389,124 @@ export function AuthPanel() {
               route={landingRoute}
               theme={theme}
               t={t}
-              heightClass="h-[300px] sm:h-[360px]"
+              heightClass="h-[300px] sm:h-[380px] lg:h-[420px]"
               showLiveControls={false}
             />
+          </div>
+        </section>
+
+        {/* Flagship Campus Showcase — CFP des Riverains (Real local photos) */}
+        <section
+          id="cfp-riverains"
+          className="scroll-mt-16 border-t border-border py-12 lg:py-16"
+        >
+          <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
+            <div className="space-y-4 lg:col-span-5">
+              <div className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-ink-soft">
+                <MapPin className="size-3.5 text-brand" strokeWidth={1.75} aria-hidden="true" />
+                <span>{t.hero.riverainsShowcase.badge}</span>
+              </div>
+              <h2 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
+                {t.hero.riverainsShowcase.title}
+              </h2>
+              <p className="text-sm leading-relaxed text-ink-soft sm:text-base">
+                {t.hero.riverainsShowcase.subtitle}
+              </p>
+
+              <div className="rounded-[var(--radius-container)] border border-border bg-surface p-4 space-y-2.5">
+                <div className="flex items-center gap-2 font-mono text-xs font-medium text-ink">
+                  <Building2 className="size-4 shrink-0 text-brand" strokeWidth={1.75} aria-hidden="true" />
+                  <span>{t.hero.riverainsShowcase.address}</span>
+                </div>
+                <div className="flex items-center gap-2 font-mono text-xs text-ink-soft">
+                  <Route className="size-4 shrink-0 text-ink-soft" strokeWidth={1.75} aria-hidden="true" />
+                  <span>{t.hero.riverainsShowcase.corridorTag}</span>
+                </div>
+              </div>
+
+              <ul className="space-y-2 text-sm text-ink-soft">
+                {[
+                  t.hero.riverainsShowcase.highlightMeeting,
+                  t.hero.riverainsShowcase.highlightTransit,
+                  t.hero.riverainsShowcase.highlightCommunity,
+                ].map((point) => (
+                  <li key={point} className="flex items-start gap-2.5">
+                    <span
+                      className="mt-2 size-1.5 shrink-0 rounded-full bg-brand"
+                      aria-hidden="true"
+                    />
+                    <span>{point}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:col-span-7">
+              <figure className="overflow-hidden rounded-[var(--radius-container)] border border-border bg-surface sm:col-span-2">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/images/cfp-riverains-facade.jpg"
+                  alt={t.hero.riverainsShowcase.photoFacadeAlt}
+                  loading="lazy"
+                  className="h-56 w-full object-cover sm:h-72 lg:h-80"
+                />
+                <figcaption className="flex items-center justify-between border-t border-border px-4 py-2.5 text-xs text-ink-soft">
+                  <span className="font-medium text-ink">CFP des Riverains</span>
+                  <span>{t.hero.riverainsShowcase.photoFacadeCaption}</span>
+                </figcaption>
+              </figure>
+
+              <figure className="overflow-hidden rounded-[var(--radius-container)] border border-border bg-surface">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/images/cfp-riverains-labs.webp"
+                  alt={t.hero.riverainsShowcase.photoLabsAlt}
+                  loading="lazy"
+                  className="h-44 w-full object-cover"
+                />
+                <figcaption className="border-t border-border px-3.5 py-2 text-xs text-ink-soft">
+                  {t.hero.riverainsShowcase.photoLabsCaption}
+                </figcaption>
+              </figure>
+
+              <figure className="overflow-hidden rounded-[var(--radius-container)] border border-border bg-surface">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/images/cfp-riverains-hall.webp"
+                  alt={t.hero.riverainsShowcase.photoHallAlt}
+                  loading="lazy"
+                  className="h-44 w-full object-cover"
+                />
+                <figcaption className="border-t border-border px-3.5 py-2 text-xs text-ink-soft">
+                  {t.hero.riverainsShowcase.photoHallCaption}
+                </figcaption>
+              </figure>
+            </div>
           </div>
         </section>
 
         {/* 3-Step Minimalist Bento Grid */}
         <section
           id="how-it-works"
-          className="scroll-mt-16 space-y-4 border-t border-border py-10"
+          className="scroll-mt-16 space-y-5 border-t border-border py-12"
         >
-          <h2 className="text-lg font-semibold tracking-tight text-ink">
+          <h2 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">
             {t.hero.howHeading}
           </h2>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             {t.hero.howSteps.map((step, idx) => (
               <Card
                 key={step.title}
                 className="rounded-[var(--radius-container)] border border-border bg-surface shadow-none"
               >
-                <CardContent className="space-y-1.5 p-4">
+                <CardContent className="space-y-2 p-5">
                   <span className="font-mono text-xs font-semibold text-brand">
                     0{idx + 1}
                   </span>
-                  <h3 className="text-sm font-semibold text-ink">
+                  <h3 className="text-base font-semibold text-ink">
                     {step.title}
                   </h3>
-                  <p className="text-xs leading-relaxed text-ink-soft">
+                  <p className="text-sm leading-relaxed text-ink-soft">
                     {step.body}
                   </p>
                 </CardContent>
@@ -428,13 +518,13 @@ export function AuthPanel() {
         {/* CSSDA Community Testimonials */}
         <section
           id="testimonials"
-          className="scroll-mt-16 space-y-4 border-t border-border py-10"
+          className="scroll-mt-16 space-y-5 border-t border-border py-12"
         >
           <div className="space-y-1">
-            <h2 className="text-lg font-semibold tracking-tight text-ink">
+            <h2 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">
               {t.hero.testimonialsHeading}
             </h2>
-            <p className="text-sm text-ink-soft">
+            <p className="text-sm text-ink-soft sm:text-base">
               {t.hero.testimonialsSubheading}
             </p>
           </div>
@@ -443,31 +533,62 @@ export function AuthPanel() {
           />
         </section>
 
-        {/* Territory & Establishments Strip */}
-        <section className="space-y-3 border-t border-border py-8">
-          <p className="text-xs font-semibold uppercase tracking-[0.05em] text-ink-soft">
-            {t.hero.quickDestinationsHeading}
-          </p>
-          <div className="flex flex-wrap gap-1.5">
+        {/* Territory & Establishments Directory Grid */}
+        <section className="space-y-4 border-t border-border py-12">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-semibold uppercase tracking-[0.06em] text-ink-soft">
+              {t.hero.quickDestinationsHeading}
+            </p>
+            <span className="font-mono text-xs text-ink-soft">
+              {schools.length || 20} {t.hero.statsCampusesLabel.toLowerCase()}
+            </span>
+          </div>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
             {QUICK_CSSDA_DESTINATIONS.map((spot) => (
               <Link
                 key={spot.id}
                 href="/auth"
-                className="inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 text-xs font-medium text-ink transition-colors duration-150 hover:border-brand/60 hover:text-brand"
+                className="group flex items-center justify-between gap-3 rounded-[var(--radius-container)] border border-border bg-surface px-3.5 py-3 transition-colors duration-150 hover:border-brand/50 hover:bg-surface-muted/40"
               >
-                <Building2
-                  className="h-3 w-3 text-ink-soft"
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-border bg-surface-muted text-ink-soft transition-colors group-hover:border-brand/30 group-hover:text-brand">
+                    <Building2
+                      className="size-4"
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                    />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-ink group-hover:text-brand">
+                      {spot.short}
+                    </p>
+                    <p className="truncate text-xs text-ink-soft">{spot.city}</p>
+                  </div>
+                </div>
+                <ArrowRight
+                  className="size-3.5 shrink-0 text-ink-soft transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-brand"
                   strokeWidth={1.75}
                   aria-hidden="true"
                 />
-                <span>{spot.short}</span>
               </Link>
             ))}
             <Link
               href="/auth"
-              className="inline-flex h-7 items-center rounded-full border border-border bg-surface-muted px-2.5 font-mono text-xs font-medium text-ink-soft hover:text-ink"
+              className="group flex items-center justify-between gap-3 rounded-[var(--radius-container)] border border-dashed border-border bg-surface-muted/50 px-3.5 py-3 transition-colors duration-150 hover:border-brand/50 hover:bg-surface-muted"
             >
-              +13
+              <div className="min-w-0">
+                <p className="font-mono text-sm font-semibold text-ink">
+                  +13 {t.nav.publicMenu.schools}
+                </p>
+                <p className="truncate text-xs text-ink-soft">
+                  {t.nav.publicMenu.schoolsFooter}
+                </p>
+              </div>
+              <ArrowRight
+                className="size-3.5 shrink-0 text-ink-soft transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-brand"
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
             </Link>
           </div>
         </section>
@@ -479,7 +600,7 @@ export function AuthPanel() {
    * Branch B: Authenticated In-App Accueil (Dense Uber × Linear × Vercel)
    * ----------------------------------------------------------------------- */
   return (
-    <div className="w-full space-y-5 px-4 py-4 sm:px-6 lg:py-5">
+    <div className="mx-auto w-full max-w-[1600px] space-y-5 px-4 py-4 sm:px-6 lg:px-8 lg:py-6">
       {/* Imminent Driver Departure Bar (Uber Driver style 1-tap launch) */}
       {imminentDriverOffer && (
         <div className="flex flex-col gap-3 rounded-[var(--radius-container)] border border-brand/40 bg-brand/8 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">

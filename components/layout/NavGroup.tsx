@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'motion/react';
-import { ChevronRight, type LucideIcon } from 'lucide-react';
+import { ChevronDown, type LucideIcon } from 'lucide-react';
 import {
   Collapsible,
   CollapsibleContent,
@@ -38,11 +38,15 @@ export function NavGroup({
   items,
   isActive,
   defaultOpen = true,
+  hideHeader = false,
+  badgedIcons = false,
 }: {
   label: string;
   items: NavItem[];
   isActive: (href: string) => boolean;
   defaultOpen?: boolean;
+  hideHeader?: boolean;
+  badgedIcons?: boolean;
 }) {
   const { state } = useSidebar();
   const { isNavigating, pendingHref } = useRouteTransition();
@@ -51,21 +55,23 @@ export function NavGroup({
   const hasActiveItem = items.some((item) => isActive(item.href));
 
   return (
-    <Collapsible open={open || iconMode || hasActiveItem} onOpenChange={setOpen}>
+    <Collapsible open={open || iconMode || hasActiveItem || hideHeader} onOpenChange={setOpen}>
       <SidebarGroup className="px-2 py-1">
-        <CollapsibleTrigger
-          className={cn(
-            'group/label flex h-6 w-full items-center justify-between rounded-md px-2 text-[11px] font-medium uppercase tracking-[0.06em] text-ink-soft transition-colors duration-150 hover:text-ink focus-visible:outline-2 focus-visible:outline-brand',
-            iconMode && 'hidden'
-          )}
-        >
-          <span>{label}</span>
-          <ChevronRight
-            className="size-3.5 transition-transform duration-150 group-data-[panel-open]/label:rotate-90"
-            strokeWidth={1.75}
-            aria-hidden="true"
-          />
-        </CollapsibleTrigger>
+        {!hideHeader && (
+          <CollapsibleTrigger
+            className={cn(
+              'group/label mb-0.5 flex h-6 w-full items-center gap-1.5 rounded-md px-2 text-xs font-medium text-ink-soft transition-colors duration-150 hover:text-ink focus-visible:outline-2 focus-visible:outline-brand',
+              iconMode && 'hidden'
+            )}
+          >
+            <ChevronDown
+              className="size-3 transition-transform duration-150 -rotate-90 group-data-[panel-open]/label:rotate-0"
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+            <span>{label}</span>
+          </CollapsibleTrigger>
+        )}
         <CollapsibleContent className="h-(--collapsible-panel-height) data-ending-style:h-0 data-starting-style:h-0">
           <SidebarGroupContent>
             <SidebarMenu className="gap-0.5">
@@ -92,9 +98,10 @@ export function NavGroup({
                       isActive={active}
                       tooltip={item.label}
                       className={cn(
-                        'h-8 text-[13px] transition-[transform,background-color,color] duration-150 active:scale-[0.98]',
-                        active &&
-                          'bg-brand/10 font-medium text-brand hover:bg-brand/15 hover:text-brand'
+                        'h-8 rounded-[8px] px-2 text-[13px] transition-[transform,background-color,color] duration-150 active:scale-[0.98]',
+                        active
+                          ? 'bg-surface-muted font-semibold text-ink hover:bg-surface-muted'
+                          : 'text-ink-soft hover:bg-surface-muted/70 hover:text-ink'
                       )}
                     >
                       {loadingThis ? (
@@ -102,8 +109,22 @@ export function NavGroup({
                           className="size-4 text-brand"
                           aria-hidden="true"
                         />
+                      ) : badgedIcons ? (
+                        <span
+                          className={cn(
+                            'flex size-5 shrink-0 items-center justify-center rounded-[6px] border transition-colors duration-150',
+                            active
+                              ? 'border-brand/30 bg-brand text-brand-fg'
+                              : 'border-border bg-surface text-ink-soft'
+                          )}
+                        >
+                          <Icon className="size-3" strokeWidth={1.9} />
+                        </span>
                       ) : (
-                        <Icon className="size-4" strokeWidth={1.75} />
+                        <Icon
+                          className={cn('size-4', active ? 'text-brand' : 'text-ink-soft')}
+                          strokeWidth={1.75}
+                        />
                       )}
                       <span>{item.label}</span>
                     </SidebarMenuButton>

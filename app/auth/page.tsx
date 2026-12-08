@@ -6,7 +6,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 export const metadata: Metadata = {
   title: 'Connexion CSSDA & Inscription Teams',
   description:
-    'Connectez-vous avec votre courriel CSSDA (@ele.cssda.gouv.qc.ca ou @cssda.gouv.qc.ca) ou inscrivez-vous sur Microsoft Teams.',
+    'Connectez-vous avec votre courriel CSSDA (@ele.cssda.ca, @cssda.ca, @ele.cssda.gouv.qc.ca ou @cssda.gouv.qc.ca) ou inscrivez-vous sur Microsoft Teams.',
 };
 
 export default function AuthPage() {
