@@ -1,6 +1,6 @@
-# Architecture Technique — RideMate Campus
+# Architecture Technique — RideMate CSSDA
 
-Ce document présente l'architecture **Next.js 15 App Router** de RideMate Campus et la frontière `RideMateApiClient` permettant de basculer sans réécriture entre le mode **Mock autonome (`localStorage`)** et le **Backend réel (PostgreSQL + Firebase + OSRM + Gemini)**.
+Ce document présente l'architecture **Next.js 15 App Router** de RideMate CSSDA et la frontière unique `RideMateApiClient` permettant d'exécuter exactement la même interface en mode **Mock autonome (`localStorage`)**, sur **Cloudflare Workers + Neon**, ou sur un **VPS Linux PostgreSQL**.
 
 ---
 
@@ -9,42 +9,44 @@ Ce document présente l'architecture **Next.js 15 App Router** de RideMate Campu
 ```text
 [Navigateur / PWA]
    │
-   ├─ app/layout.tsx (Zero-FOUC Theme Script + Fonts + AppProviders)
-   │    └─ AppShell (Sticky Header, Tablet/Mobile Safe-Area Nav, FullScreenMenu, DemoPersonaBar)
-   │         └─ Routes App Router (/offers, /offers/[id], /planner, /publish, /my-offers, /messages, ...)
+   ├─ app/layout.tsx (Zero-FOUC Theme Script + Inter/Mono + OG Metadata + AppProviders)
+   │    └─ AppShell (Sidebar Attio desktop, Header/Footer SaaS public, Mobile 5-Tab Bar, ⌘K Palette)
+   │         └─ Routes App Router (/, /auth, /trajets, /trajets/[id], /planner, /publish, /my-offers, /messages, ...)
    │
    ├─ Store & Hooks réactifs (RideMateStoreProvider + ToastProvider + AnalyticsProvider)
-   │    └─ RideMateApiClient (lib/api/client.ts)
-   │         ├─ [NEXT_PUBLIC_USE_MOCK_DATA !== 'false'] ──► MockApiClient ──► ridemate_mock_store_v3 (localStorage)
-   │         └─ [NEXT_PUBLIC_USE_MOCK_DATA === 'false'] ──► HttpApiClient ──► /app/api/* + Firebase Auth
-   │                                                                             └─ Drizzle ORM + withDbRetry() ──► PostgreSQL
+   │    ├─ RideMateApiClient (lib/api/client.ts)
+   │    │    ├─ [NEXT_PUBLIC_USE_MOCK_DATA !== 'false'] ──► MockApiClient ──► ridemate_mock_store_v5 (localStorage)
+   │    │    └─ [NEXT_PUBLIC_USE_MOCK_DATA === 'false'] ──► HttpApiClient ──► /app/api/* (Cookies HttpOnly + Bearer)
+   │    │                                                                      ├─ Drizzle ORM + withDbRetry() ──► PostgreSQL
+   │    │                                                                      ├─ Resend HTTP API (OTP & alertes covoiturage)
+   │    │                                                                      └─ S3 / Neon Object Storage (uploads)
+   │    └─ Neon Realtime WebSocket (lib/realtime-chat.ts) ──► POST /api/realtime/conversations/[id] (requête scellée)
    │
    └─ Cartographie offline-ready
-        └─ MapLibre GL + worker local (/maplibre-gl-worker.mjs) + polylignes pré-calculées / OSRM
+        └─ MapLibre GL + worker local (/maplibre-gl-worker.mjs) + OSRM / polylignes Lanaudière-Sud
 ```
 
 ---
 
-## 2. Séparation des responsabilités
+## 2. Séparation en 4 couches
 
 1. **Règles métier pures (`lib/ridemate-rules.ts`)** :
-   - Validation d'offres, machine à états des réservations (`validateBookingRequest`, `applyBookingTransition`, `classifyCancellationTiming`), éligibilité d'avis vérifié (`canLeaveVerifiedReview`), estimation transparente d'essence SAAQ (`estimateFuelShareCad`), blocages, anti-spam, masquage PII (`sanitizePublicUser`), géographie Haversine et calibration Montréal.
-   - Partagées à l'identique entre `MockApiClient`, les composants et les routes API serveur.
+   - Validation stricte CSSDA (`isCssdaEmail` pour `@ele.cssda.ca`, `@cssda.ca`, `@ele.cssda.gouv.qc.ca`, `@cssda.gouv.qc.ca`), validation d'offres 0 \$, machine à états des réservations, annulation précoce/tardive, avis vérifiés, blocages, anti-spam, masquage PII (`sanitizePublicUser`), score de préparation conducteur (`computeDriverReadiness`), géographie Haversine et récurrence DST `America/Toronto`.
 2. **Frontière API (`lib/api/` & `lib/mock/`)** :
-   - `lib/api/types.ts` et `lib/api/client.ts` exposent l'interface unique `RideMateApiClient`.
-   - `lib/mock/store.ts` maintient un store relationnel versionné (`v3`), sûr côté SSR, avec récupération de corruption JSON, auto-renouvellement des offres pilotes et simulateur de latence / erreur / hors ligne.
-   - `lib/api/http-client.ts` appelle `/app/api/*` avec rafraîchissement Firebase `onIdTokenChanged`.
-3. **Couche UI (`app/*`, `components/*`)** :
-   - 16 routes dédiées App Router avec URLs partageables, filtres synchronisés dans les query params et métadonnées SEO/OG.
-   - Aucun composant UI ne dépend de PostgreSQL, Firebase, Google Maps JS ni Gemini.
+   - `lib/api/types.ts` et `lib/api/client.ts` exposent `RideMateApiClient` et `ApiError` (incluant `retryAfterSeconds`).
+   - `lib/mock/store.ts` maintient le store versionné `ridemate_mock_store_v5` avec récupération de corruption JSON et simulateur de résilience.
+   - `lib/api/http-client.ts` dialogue avec `app/api/*` via cookies `HttpOnly` (`credentials: 'same-origin'`) et jeton Bearer signé HMAC-SHA256.
+3. **Couche UI (`app/*`, `components/*`, `lib/realtime-chat.ts`, `lib/notifications.ts`)** :
+   - Aucun composant client n'importe `pg`, `src/db/*` ni `@google/genai` et n'appelle `fetch('/api/...')` directement.
+   - Synchronisation live des messages via `lib/realtime-chat.ts` (dégradation silencieuse si Realtime n'est pas configuré).
 4. **Couche serveur (`src/` & `app/api/`)** :
-   - Pool PostgreSQL Cloud SQL résilient (`withDbRetry()`), Drizzle ORM et vérification Bearer token (`src/lib/auth-server.ts`).
+   - Pool PostgreSQL compatible Node et Cloudflare Workers (`src/db/index.ts`), Drizzle ORM (`src/db/schema.ts`), flux d'auth partagés (`src/lib/auth-flows.ts`), courriels Resend (`src/lib/mailer.ts`, `src/lib/notifications.ts`), requêtes scellées Neon Realtime (`src/lib/neon-realtime.ts`) et routage (`src/lib/routing-service.ts`).
 
 ---
 
 ## 3. Sécurité, Confidentialité (Loi 25) & Résilience
 
-- **Zéro fuite de clé serveur** : `app/page.tsx` ne transmet jamais `GOOGLE_MAPS_API_KEY` ni `GEMINI_API_KEY` aux composants client.
-- **Zéro PII publique** : `sanitizePublicUser()` filtre systématiquement courriel, UID et champs sensibles.
-- **Droit à la portabilité & à l'effacement (Loi 25)** : export JSON complet en 1 clic et suppression/anonymisation du compte (avec annulation des réservations actives et restitution des places).
-- **Cartographie résiliente** : worker MapLibre auto-hébergé dans `public/maplibre-gl-worker.mjs`, `MapErrorBoundary` + gestion `map.on('error')` et fallback liste clair en mode hors ligne.
+- **Zéro fuite de secret ou de code OTP** : aucune clé serveur transmise aux props client ; `ALLOW_DEV_OTP_PREVIEW=false` en production empêche toute exposition de `previewCode`.
+- **Zéro PII publique** : `sanitizePublicUser()` et `resolvePublicAuthorSchoolName()` appliquent les 4 toggles Loi 25 côté serveur.
+- **Verrous de concurrence** : transactions `FOR UPDATE` sur réservations, acceptations et promotions de liste d'attente.
+- **Portabilité totale** : déploiement identique sur Cloudflare Workers (`vite.config.ts`, `wrangler.jsonc`) ou serveur Linux autonome (`output: 'standalone'`, `bun run build`).

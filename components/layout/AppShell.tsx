@@ -919,39 +919,61 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             )}
           </div>
 
-          <div className="flex items-center gap-2">
-            {/* Linear ⌘K Command Palette Trigger */}
+          <div className="flex items-center gap-1.5">
+            {/* Mobile quick search (desktop already has Attio sidebar Search ⌘K) */}
             <Tooltip content={t.nav.commandTrigger} side="bottom">
               <button
                 type="button"
                 onClick={() => setCommandOpen(true)}
                 aria-label={t.nav.commandTrigger}
-                className="inline-flex h-9 min-h-[36px] items-center gap-2 rounded-[var(--radius-control)] border border-border bg-surface px-2.5 text-xs text-ink-soft transition-[transform,background-color,color] duration-150 hover:bg-surface-muted hover:text-ink active:scale-[0.98] sm:min-w-[210px] sm:justify-between sm:px-3"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-control)] border border-border bg-surface text-ink-soft transition-[transform,background-color,color] duration-150 hover:bg-surface-muted hover:text-ink active:scale-[0.97] md:hidden"
               >
-                <span className="flex items-center gap-2 truncate">
-                  <Search className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                  <span className="hidden truncate sm:inline">
-                    {t.nav.commandTrigger}
-                  </span>
-                </span>
-                <Kbd className="hidden sm:inline-flex">⌘K</Kbd>
+                <Search className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
               </button>
             </Tooltip>
 
-            <Tooltip content={t.nav.postOffer} side="bottom">
-              <Link
-                href="/publish"
-                aria-current={isActive('/publish') ? 'page' : undefined}
-                className={cn(
-                  'hidden h-9 min-h-[36px] items-center gap-1.5 rounded-[var(--radius-control)] border px-3 text-xs font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.97] lg:inline-flex',
-                  isActive('/publish')
-                    ? 'border-brand bg-brand/10 text-brand'
-                    : 'border-border bg-surface text-ink hover:bg-surface-muted'
-                )}
+            {/* Instant 1-click Language & Theme toggles on desktop */}
+            <Tooltip content={t.nav.switchLang} side="bottom">
+              <button
+                type="button"
+                onClick={toggleLocale}
+                aria-label={t.nav.switchLang}
+                className="hidden h-8 min-w-[44px] items-center justify-center gap-1 rounded-[var(--radius-control)] px-2 font-mono text-xs font-semibold uppercase text-ink-soft transition-[transform,background-color,color] duration-150 hover:bg-surface-muted hover:text-ink active:scale-[0.97] md:inline-flex"
               >
-                <PlusCircle className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                <span>{t.nav.postOffer}</span>
-              </Link>
+                <Globe className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                <span>{locale === 'fr' ? 'EN' : 'FR'}</span>
+              </button>
+            </Tooltip>
+
+            <Tooltip
+              content={theme === 'dark' ? t.nav.themeLight : t.nav.themeDark}
+              side="bottom"
+            >
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label={
+                  theme === 'dark' ? t.nav.themeLight : t.nav.themeDark
+                }
+                className="hidden h-8 w-8 items-center justify-center rounded-[var(--radius-control)] text-ink-soft transition-[transform,background-color,color] duration-150 hover:bg-surface-muted hover:text-ink active:scale-[0.97] md:inline-flex"
+              >
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.span
+                    key={theme}
+                    initial={{ rotate: -45, opacity: 0, scale: 0.8 }}
+                    animate={{ rotate: 0, opacity: 1, scale: 1 }}
+                    exit={{ rotate: 45, opacity: 0, scale: 0.8 }}
+                    transition={{ duration: 0.15 }}
+                    className="inline-flex"
+                  >
+                    {theme === 'dark' ? (
+                      <Sun className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                    ) : (
+                      <Moon className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                    )}
+                  </motion.span>
+                </AnimatePresence>
+              </button>
             </Tooltip>
 
             <Tooltip content={t.nav.menuOpen} side="bottom">

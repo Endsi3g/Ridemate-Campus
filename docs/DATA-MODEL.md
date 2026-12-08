@@ -1,75 +1,39 @@
-# Data Model — Mock Store v3 & Cible PostgreSQL / Drizzle
+# Data Model — Mock Store v5 & Schéma PostgreSQL / Drizzle
 
-Ce document décrit les entités exactes stockées dans `ridemate_mock_store_v3` (`lib/mock/store.ts`) et leur correspondance 1-pour-1 avec le schéma cible PostgreSQL (`src/db/schema.ts`) pour une reconnexion sans friction.
+Ce document décrit la correspondance entre le store Mock autonome (`ridemate_mock_store_v5` dans `lib/mock/store.ts`) et le schéma PostgreSQL de production (`src/db/schema.ts`).
 
 ---
 
 ## 1. Enveloppe Versionnée du Store Mock (`localStorage`)
 
-Clé : `ridemate_mock_store_v3`
+Clé : `ridemate_mock_store_v5` (territoire CSSDA complet : 20 établissements + 8 pôles Lanaudière-Sud, 0 \$).
 
-```ts
-export interface MockStoreSnapshot {
-  version: 3;
-  seededAt: string;
-  activeUserId: number | null; // null = mode Visiteur
-  nextIds: {
-    schools: number;
-    users: number;
-    offers: number;
-    bookings: number;
-    favorites: number;
-    conversations: number;
-    messages: number;
-    blocks: number;
-    reports: number;
-    reviews: number;
-    nurturingLeads: number;
-  };
-  schools: SchoolItem[];
-  users: StoredMockUser[];
-  offers: StoredMockOffer[];
-  bookings: SeatBooking[];
-  favorites: Array<{ id: number; userId: number; offerId: number; createdAt: string }>;
-  conversations: StoredMockConversation[];
-  messages: StoredMockMessage[];
-  blocks: Array<{ id: number; authorId: number; blockedId: number; createdAt: string }>;
-  reports: AdminReportItem[];
-  reviews: DriverReview[];
-  nurturingLeads: NurturingLeadRecord[];
-  corridorAlerts: CorridorAlertRecord[];
-  eventLog: MockEventLogEntry[];
-}
-```
-
-- **Migrations** : toute version antérieure (`v1`/`v2`) ou donnée JSON corrompue est automatiquement réinitialisée/migrée sans planter l'UI.
-- **Auto-renouvellement** : si toutes les offres pilotes ouvertes sont passées, leurs dates relatives sont rafraîchies proprement.
+- **Entités persistées** : `schools`, `users`, `offers`, `bookings`, `waitlistEntries`, `favorites`, `conversations`, `messages` (avec `editedAt`, `deletedAt`, `readAt`), `blocks`, `reports`, `reviews`, `passengerReviews`, `rideTemplates`, `regularRiders`, `ledgerEntries`, `nurturingLeads`, `corridorAlerts`, `eventLog`.
+- **Résilience** : toute version antérieure (`v1`–`v4`) ou JSON corrompu est automatiquement réinitialisé proprement, et les offres pilotes expirées sont renouvelées automatiquement.
 
 ---
 
-## 2. Correspondance Entités Frontend ↔ Tables Drizzle Cibles
+## 2. Tables PostgreSQL / Drizzle (`src/db/schema.ts`)
 
-| Entité `RideMateApiClient` | Table Drizzle actuelle | Évolutions cibles pour reconnexion Backend |
-|---|---|---|
-| `SchoolItem` | `schools` | Déjà alignée (`id`, `name`, `emailDomains`, `campusLocation`, `lat`, `lng`, `googlePlaceId`, `verifiedByGoogle`, `institutionType`) |
-| `UserProfile` | `users` | Ajouter `vehicle_model`, `vehicle_color`, `default_seats`, `preferred_amenities`, `bio` |
-| `RideOffer` | `offers` | Ajouter `recurrence_days` (`text`), `return_offer_id` (`integer`), `series_id` (`text`), `completed_at` (`timestamp`), `estimated_km` (`doublePrecision`) |
-| `SeatBooking` | *(Nouvelle)* `bookings` | `id`, `offer_id`, `conversation_id`, `passenger_id`, `driver_id`, `seats_requested`, `meeting_spot_id`, `meeting_spot_label`, `note`, `status`, `cancellation_kind`, `created_at`, `updated_at` |
-| `DriverReview` | *(Nouvelle)* `driver_reviews` | `id`, `booking_id` (unique par participant), `driver_id`, `reviewer_id`, `reviewer_name`, `reviewer_school`, `rating` (1–5), `comment`, `corridor`, `created_at` |
-| `ConversationSummary` | `conversations` | Ajouter suivi `last_read_by_initiator_at`, `last_read_by_driver_at` |
-| `ChatMessage` | `messages` | Ajouter `message_type` (`text` \| `system_booking`), `system_meta` (JSONB), `read_at` |
-| `Favorite` | `favorites` | Déjà alignée (`user_id`, `offer_id` unique) |
-| `BlockedUserItem` | `blocks` | Déjà alignée (`author_id`, `blocked_id` unique, filtrage bilatéral) |
-| `AdminReportItem` | `reports` | Déjà alignée (`target_type`, `target_id`, `reason`, `details`, `status`, `created_at`) |
-| `NurturingLeadRecord` | `nurturing_leads` | Déjà alignée (`email` unique, `first_name`, `school_name`, `commute_role`, `locale`, `sequence_step`) |
+| Table PostgreSQL | Rôle & colonnes clés |
+|---|---|
+| `schools` | 20 établissements CSSDA (`name`, `email_domains`, `campus_location`, `lat`, `lng`, `institution_type`, `google_place_id` unique) |
+| `users` | Profil CSSDA, véhicule, `verification_code` (HMAC-SHA256), `verification_expires_at`, `verification_attempts`, `token_version`, **4 contrôles Loi 25** (`show_school_on_profile`, `allow_direct_messages`, `same_school_only`, `hide_avatar_publicly`), `deleted_at` |
+| `offers` | Trajets 0 \$ (`cost_share_mode = 'free'`), coordonnées, `seats`, `initial_seats`, `recurrence_days`, `return_offer_id`, `series_id`, `trip_phase`, `approved_meeting_spots`, `paused_at`, `completed_at` |
+| `bookings` | Source canonique unique (`offer_id`, `conversation_id`, `passenger_id`, `driver_id`, `seats_requested`, `meeting_spot_label`, `status`, `cancellation_kind`), index partiel unique actif `(offer_id, passenger_id)` |
+| `offer_waitlist` | Liste d'attente par offre (`offer_id`, `passenger_id`, `seats_wanted`, `meeting_spot_label`, `status`) |
+| `conversations` & `messages` | Fils liés aux offres, `message_type` (`text` \| `system_booking`), `system_meta` (JSONB), `read_at`, **`edited_at`**, **`deleted_at`**, `sent_at` |
+| `driver_reviews` & `passenger_reviews` | Avis vérifiés mutuels liés aux `bookings` complétés + réponses conducteur |
+| `ride_templates`, `regular_riders`, `driver_ledger_entries`, `driver_mutation_receipts` | Suite conducteur (modèles, habitués, carnet d'impact 0 \$, idempotence hors ligne) |
+| `favorites`, `blocks`, `reports`, `corridor_alerts`, `nurturing_leads` | Sauvegardes, blocages bilatéraux, signalements sécurité (`case_ref`), alertes corridors |
 
 ---
 
-## 3. Règles d'Intégrité Critiques (Identiques Mock & Backend)
+## 3. Règles d'Intégrité Critiques (Identiques Mock & PostgreSQL)
 
-1. **Sanitisation PII** : `sanitizePublicUser()` ne retourne jamais `schoolEmail`, `uid`, `verificationCode` ni `deletedAt`.
-2. **Atomicité des places** : `acceptBooking` vérifie `offer.seats >= booking.seatsRequested`, décrémente `offer.seats` et bascule `status` à `'full'` si `0`. `cancelBooking` sur une réservation `'accepted'` restitue `seatsRequested` et repasse `'full'` → `'open'` si le départ est encore futur.
-3. **Anti-double réservation** : un passager ne peut pas avoir deux réservations actives (`pending` ou `accepted`) sur la même offre.
-4. **Annulation précoce vs tardive** : `<= 120 minutes` avant `departureTime` est étiquetée `'late'` (avertissement clair au passager et notification conducteur).
-5. **Avis vérifié unique** : `canLeaveVerifiedReview()` exige une réservation `'completed'` (ou `'accepted'` sur trajet passé) et bloque l'auto-évaluation ou le doublon.
-6. **Effacement Loi 25** : `deleteAccount()` marque les offres de l'utilisateur `'deleted'`, annule ses réservations actives (en restituant les places aux conducteurs concernés) et anonymise son profil.
+1. **Sanitisation PII** : `sanitizePublicUser()` exclut toujours `schoolEmail`, `uid`, `verificationCode` et `deletedAt`.
+2. **Atomicité des places (`FOR UPDATE`)** : acceptation, réservation instantanée et promotion de liste d'attente verrouillent la ligne `offers`, empêchent toute surréservation et basculent `open ↔ full` automatiquement.
+3. **Anti-spam & sécurité OTP** : maximum 5 essais par code, expiration 15 minutes, délai global de 45 s entre deux envois.
+4. **Confidentialité DM Loi 25** : `allowDirectMessages = false` bloque aussi les messages de suivi sans réservation acceptée.
+5. **Annulation précoce vs tardive** : `≤ 120 min` avant le départ est marquée `'late'` ; les places acceptées sont restituées immédiatement.
+6. **Effacement Loi 25** : suppression douce des offres, annulation des réservations actives avec restitution des places et anonymisation du compte + rotation `tokenVersion`.
