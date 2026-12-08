@@ -40,14 +40,12 @@ function mockFetchQueue(
 test('HttpApiClient restores cookie session on getSession() and sends credentials: same-origin', async () => {
   try {
     const calls = mockFetchQueue((call) => {
-      if (call.url === '/api/schools') {
-        return { json: { schools: [{ id: 1, name: 'UdeM' }] } };
-      }
-      if (call.url === '/api/auth/me') {
+      if (call.url === '/api/auth/me?optional=1') {
         return {
           json: {
+            authenticated: true,
             user: { id: 10, firstName: 'Alex', role: 'student' },
-            schools: [{ id: 1, name: 'UdeM' }],
+            schools: [{ id: 1, name: 'CFP des Riverains' }],
             blockedUsers: [],
           },
         };
@@ -60,9 +58,9 @@ test('HttpApiClient restores cookie session on getSession() and sends credential
 
     assert.equal(session.user?.firstName, 'Alex');
     assert.equal(session.token, 'cookie-session');
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, '/api/auth/me?optional=1');
     assert.equal(calls[0].credentials, 'same-origin');
-    assert.equal(calls[1].url, '/api/auth/me');
-    assert.equal(calls[1].credentials, 'same-origin');
   } finally {
     globalThis.fetch = originalFetch;
   }

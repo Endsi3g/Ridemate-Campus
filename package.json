@@ -31,6 +31,7 @@
     "@neon/functions": "^0.11.0",
     "@neon/realtime": "^0.2.2",
     "@neon/realtime-drizzle": "^0.2.0",
+    "@neondatabase/serverless": "^1.2.2",
     "@thesvg/react": "^4.0.19",
     "@vinext/cloudflare": "^1.5.0",
     "class-variance-authority": "^0.7.1",

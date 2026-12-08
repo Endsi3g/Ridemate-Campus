@@ -82,8 +82,18 @@ const UpdateProfileSchema = z.object({
 export async function GET(req: NextRequest) {
   const requestId = getRequestId(req);
   try {
+    const optional = req.nextUrl.searchParams.get('optional') === '1';
     const authUser = await resolveAuthFromRequest(req);
     if (!authUser) {
+      if (optional) {
+        const schoolsList = await listAllSchools().catch(() => []);
+        return NextResponse.json({
+          authenticated: false,
+          user: null,
+          schools: schoolsList,
+          blockedUsers: [],
+        });
+      }
       return apiError('unauthorized', 401, { requestId });
     }
     const [schoolsList, blockedUsers] = await Promise.all([

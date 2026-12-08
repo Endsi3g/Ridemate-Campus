@@ -342,7 +342,7 @@ export function MessagesView() {
           isBlocked: res.isBlocked,
           error: null,
         });
-        await api.markConversationRead(convId);
+        await api.markConversationRead(convId).catch(() => {});
         await refreshMessages();
       } catch (err) {
         const apiErr = err as ApiError;
@@ -372,7 +372,7 @@ export function MessagesView() {
           isBlocked: res.isBlocked,
           error: null,
         });
-        await api.markConversationRead(selectedId);
+        await api.markConversationRead(selectedId).catch(() => {});
         if (!cancelled) await refreshMessages();
       })
       .catch((err) => {
@@ -1085,14 +1085,14 @@ export function MessagesView() {
                     </Avatar>
 
                     <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex min-w-0 items-center gap-1.5">
                         <Link
                           href={`/drivers/${activeConversation.peer.id}`}
-                          className="truncate text-sm font-semibold text-ink hover:text-brand hover:underline"
+                          className="shrink-0 text-sm font-semibold text-ink hover:text-brand hover:underline"
                         >
                           {activeConversation.peer.firstName}
                         </Link>
-                        <span className="hidden truncate text-xs text-ink-soft sm:inline">
+                        <span className="hidden min-w-0 truncate text-xs text-ink-soft sm:inline">
                           · {activeConversation.peer.schoolName}
                         </span>
                         {liveStatusState?.convId === selectedId &&

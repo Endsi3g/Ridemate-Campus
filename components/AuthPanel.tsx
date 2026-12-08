@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useAppRouter } from '@/components/layout/RouteTransitionProvider';
 import { motion } from 'motion/react';
@@ -47,7 +47,6 @@ import {
 import { RollingNumber } from '@/components/ui/rolling-number';
 import { formatRideTime24 } from '@/lib/i18n';
 import { findMatchingSpotCoords } from '@/lib/ridemate-rules';
-import { fetchRealRoadRoute } from '@/lib/route-client';
 
 const QUICK_CSSDA_DESTINATIONS = [
   {
@@ -151,6 +150,26 @@ const TRUSTED_AVATARS = [
   { alt: 'Nadia T.' },
 ];
 
+/** Pre-computed public CSSDA showcase corridor (zero auth / zero network 401 on guest landing). */
+const LANDING_DEMO_ROUTE: PlannedRouteSummary = {
+  originLabel: 'Gare Exo Repentigny — Stationnement incitatif',
+  destinationLabel: 'Centre de formation professionnelle des Riverains (CFPR)',
+  origin: { lat: 45.7623, lng: -73.4757 },
+  destination: { lat: 45.7517, lng: -73.4437 },
+  distanceKm: 5.4,
+  durationMinutes: 11,
+  encodedPolyline: null,
+  coordinates: [
+    [-73.4757, 45.7623],
+    [-73.4702, 45.7605],
+    [-73.4628, 45.7581],
+    [-73.4552, 45.7556],
+    [-73.4488, 45.7534],
+    [-73.4437, 45.7517],
+  ],
+  source: 'osrm',
+};
+
 /**
  * Dual-mode home view:
  * - Unauthenticated visitor: clean minimalist Linear × Vercel public landing page + road preview map (zero private rides/PII).
@@ -162,6 +181,7 @@ export function AuthPanel() {
   const {
     schools,
     publicOffers,
+    offersHydrated,
     myOffers,
     currentUser,
     mockMode,
@@ -181,30 +201,7 @@ export function AuthPanel() {
   }>({ lat: null, lng: null });
   const [mountNowMs] = useState(() => Date.now());
   const [swapSpin, setSwapSpin] = useState(0);
-  const [landingRoute, setLandingRoute] = useState<PlannedRouteSummary | null>(
-    null
-  );
   const [pilotBusy, setPilotBusy] = useState(false);
-
-  // Road-snapped route preview for public landing page (zero student PII)
-  useEffect(() => {
-    if (currentUser) return;
-    let cancelled = false;
-    void fetchRealRoadRoute({
-      originLabel: 'Gare Exo Repentigny — Stationnement incitatif',
-      destinationLabel:
-        'Centre de formation professionnelle des Riverains (CFPR)',
-      originLat: 45.7623,
-      originLng: -73.4757,
-      destinationLat: 45.7517,
-      destinationLng: -73.4437,
-    }).then((r) => {
-      if (!cancelled && r) setLandingRoute(r);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [currentUser]);
 
   // Find imminent driver departure (within 4 hours) for instant Waze-cockpit launch
   const imminentDriverOffer = useMemo(() => {
@@ -395,7 +392,7 @@ export function AuthPanel() {
 
           <div className="lg:col-span-6">
             <RouteStudioMap
-              route={landingRoute}
+              route={LANDING_DEMO_ROUTE}
               theme={theme}
               t={t}
               heightClass="h-[300px] sm:h-[380px] lg:h-[420px]"
@@ -778,7 +775,11 @@ export function AuthPanel() {
                 {t.hero.statsRidesLabel}
               </p>
               <p className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-ink">
-                <RollingNumber value={publicOffers.length} />
+                {offersHydrated ? (
+                  <RollingNumber value={publicOffers.length} />
+                ) : (
+                  <span className="inline-block h-6 w-8 animate-pulse rounded bg-surface-muted align-middle" />
+                )}
               </p>
             </Link>
             <Link

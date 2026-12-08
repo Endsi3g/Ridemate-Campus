@@ -119,22 +119,48 @@ export class HttpApiClient implements RideMateApiClient {
   }
 
   async getSession(): Promise<SessionPayload> {
-    const schoolsRes = await this.request<{ schools: SchoolItem[] }>('/api/schools');
+    const fetchMe = () =>
+      this.request<{
+        authenticated?: boolean;
+        user: UserProfile | null;
+        schools?: SchoolItem[];
+        blockedUsers?: Array<{ id: number; firstName: string; schoolName: string }>;
+      }>('/api/auth/me?optional=1');
+
     try {
-      const me = await this.request<{
-        user: UserProfile;
-        schools: SchoolItem[];
-        blockedUsers: Array<{ id: number; firstName: string; schoolName: string }>;
-      }>('/api/auth/me');
+      let me: Awaited<ReturnType<typeof fetchMe>>;
+      try {
+        me = await fetchMe();
+      } catch (firstErr) {
+        if (firstErr instanceof ApiError && firstErr.status >= 500) {
+          await new Promise((resolve) => setTimeout(resolve, 300));
+          me = await fetchMe();
+        } else {
+          throw firstErr;
+        }
+      }
+      if (!me.user) {
+        this.token = null;
+      }
+      let schools = me.schools ?? [];
+      if (schools.length === 0) {
+        const schoolsRes = await this.request<{ schools: SchoolItem[] }>(
+          '/api/schools'
+        ).catch(() => ({ schools: [] as SchoolItem[] }));
+        schools = schoolsRes.schools ?? [];
+      }
       return {
-        token: this.token ?? 'cookie-session',
-        user: me.user,
-        schools: me.schools ?? schoolsRes.schools ?? [],
-        blockedUsers: me.blockedUsers ?? [],
+        token: me.user ? (this.token ?? 'cookie-session') : null,
+        user: me.user ?? null,
+        schools,
+        blockedUsers: me.user ? (me.blockedUsers ?? []) : [],
       };
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         this.token = null;
+        const schoolsRes = await this.request<{ schools: SchoolItem[] }>(
+          '/api/schools'
+        ).catch(() => ({ schools: [] as SchoolItem[] }));
         return {
           token: null,
           user: null,
