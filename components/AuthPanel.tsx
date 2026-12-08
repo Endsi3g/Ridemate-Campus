@@ -413,14 +413,14 @@ export function AuthPanel() {
                 {t.hero.riverainsShowcase.subtitle}
               </p>
 
-              <div className="rounded-[var(--radius-container)] border border-border bg-surface p-4 space-y-2.5">
-                <div className="flex items-center gap-2 font-mono text-xs font-medium text-ink">
-                  <Building2 className="size-4 shrink-0 text-brand" strokeWidth={1.75} aria-hidden="true" />
-                  <span>{t.hero.riverainsShowcase.address}</span>
+              <div className="space-y-2.5 rounded-[var(--radius-container)] border border-border bg-surface p-4">
+                <div className="flex items-start gap-2 font-mono text-xs font-medium text-ink">
+                  <Building2 className="mt-0.5 size-4 shrink-0 text-brand" strokeWidth={1.75} aria-hidden="true" />
+                  <span className="min-w-0 break-words">{t.hero.riverainsShowcase.address}</span>
                 </div>
-                <div className="flex items-center gap-2 font-mono text-xs text-ink-soft">
-                  <Route className="size-4 shrink-0 text-ink-soft" strokeWidth={1.75} aria-hidden="true" />
-                  <span>{t.hero.riverainsShowcase.corridorTag}</span>
+                <div className="flex items-start gap-2 font-mono text-xs text-ink-soft">
+                  <Route className="mt-0.5 size-4 shrink-0 text-ink-soft" strokeWidth={1.75} aria-hidden="true" />
+                  <span className="min-w-0 break-words">{t.hero.riverainsShowcase.corridorTag}</span>
                 </div>
               </div>
 
@@ -450,7 +450,7 @@ export function AuthPanel() {
                   loading="lazy"
                   className="h-56 w-full object-cover sm:h-72 lg:h-80"
                 />
-                <figcaption className="flex items-center justify-between border-t border-border px-4 py-2.5 text-xs text-ink-soft">
+                <figcaption className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border px-4 py-2.5 text-xs text-ink-soft">
                   <span className="font-medium text-ink">CFP des Riverains</span>
                   <span>{t.hero.riverainsShowcase.photoFacadeCaption}</span>
                 </figcaption>
