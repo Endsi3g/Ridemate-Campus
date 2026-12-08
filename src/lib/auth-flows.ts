@@ -24,6 +24,7 @@ import { sendTransactionalEmail } from './mailer.ts';
 
 const MAX_OTP_ATTEMPTS = 5;
 const OTP_TTL_MS = 15 * 60 * 1000;
+const OTP_RESEND_COOLDOWN_MS = 45 * 1000;
 
 /**
  * Authenticates the seeded CSSDA pilot student account when pilot login is enabled.
@@ -120,6 +121,34 @@ export async function issueEmailOtpChallenge(params: {
     .from(users)
     .where(eq(users.uid, uid))
     .limit(1);
+
+  if (existingByUid.length > 0 && !existingByUid[0].deletedAt) {
+    const existingRow = existingByUid[0];
+    if (existingRow.verificationCode && existingRow.verificationExpiresAt) {
+      const issuedAtMs = existingRow.verificationExpiresAt.getTime() - OTP_TTL_MS;
+      const elapsedMs = Date.now() - issuedAtMs;
+      if (elapsedMs >= 0 && elapsedMs < OTP_RESEND_COOLDOWN_MS) {
+        const retryAfterSeconds = Math.max(
+          1,
+          Math.ceil((OTP_RESEND_COOLDOWN_MS - elapsedMs) / 1000)
+        );
+        return NextResponse.json(
+          {
+            error: 'otp_cooldown_active',
+            message: `Veuillez patienter ${retryAfterSeconds} s avant de demander un nouveau code.`,
+            retryAfterSeconds,
+          },
+          {
+            status: 429,
+            headers: {
+              'Retry-After': String(retryAfterSeconds),
+              'Cache-Control': 'no-store',
+            },
+          }
+        );
+      }
+    }
+  }
 
   const code = generateSecureOtpCode();
   const hashedCode = hashOtpCode(uid, code);

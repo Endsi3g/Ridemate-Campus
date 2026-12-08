@@ -26,6 +26,7 @@ import {
   parseJsonBody,
 } from '../../../src/lib/api-utils.ts';
 import { logger } from '../../../src/lib/logger.ts';
+import { notifyRideParticipantEmail } from '../../../src/lib/notifications.ts';
 
 export const dynamic = 'force-dynamic';
 
@@ -206,6 +207,12 @@ export async function POST(req: NextRequest) {
         requestId,
       });
     }
+
+    await notifyRideParticipantEmail({
+      recipientUserId: txResult.createdBooking.driverId,
+      subject: `RideMate CSSDA — Nouvelle demande de ${authUser.firstName}`,
+      text: `${authUser.firstName} demande ${txResult.createdBooking.seatsRequested} place(s) (${txResult.createdBooking.meetingSpotLabel}). Ouvrez RideMate CSSDA pour accepter ou refuser.`,
+    });
 
     const booking = await serializeBookingRow(txResult.createdBooking);
     return NextResponse.json(
