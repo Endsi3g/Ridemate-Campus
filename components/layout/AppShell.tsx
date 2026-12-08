@@ -188,14 +188,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <DemoPersonaBar />
 
         {!isLiveDrivingRoute && (
-          <header className="sticky top-0 z-40 border-b border-border bg-bg/95 backdrop-blur-sm">
-            <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8 2xl:max-w-[1440px] 2xl:px-10">
+          <header className="sticky top-0 z-40 overflow-x-clip border-b border-border bg-bg/95 backdrop-blur-sm">
+            <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6 lg:px-8 2xl:max-w-[1440px] 2xl:px-10">
               <Link
                 href="/"
-                className="flex min-h-[40px] items-center gap-2 text-sm font-semibold tracking-tight text-ink transition-colors duration-150 hover:text-brand"
+                className="flex min-h-[40px] min-w-0 items-center gap-2 text-sm font-semibold tracking-tight text-ink transition-colors duration-150 hover:text-brand"
               >
-                <RideMateLogo className="size-6" />
-                <span>{t.brand}</span>
+                <RideMateLogo className="size-6 shrink-0" />
+                <span className="truncate">{t.brand}</span>
               </Link>
 
               <NavigationMenu className="hidden md:flex">
@@ -378,13 +378,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <>
                     <Link
                       href="/auth"
-                      className="inline-flex h-8 items-center rounded-[var(--radius-control)] px-2.5 text-xs font-medium text-ink-soft transition-[transform,background-color,color] duration-150 hover:bg-surface-muted hover:text-ink active:scale-[0.97]"
+                      className="inline-flex h-8 shrink-0 items-center rounded-[var(--radius-control)] bg-brand px-2.5 text-xs font-medium text-brand-fg transition-[transform,background-color,color] duration-150 hover:bg-brand-hover active:scale-[0.97] sm:bg-transparent sm:text-ink-soft sm:hover:bg-surface-muted sm:hover:text-ink"
                     >
                       {t.nav.signIn}
                     </Link>
                     <Link
                       href="/auth?mode=signup"
-                      className="inline-flex h-8 items-center rounded-[var(--radius-control)] bg-brand px-3 text-xs font-medium text-brand-fg transition-[transform,background-color] duration-150 hover:bg-brand-hover active:scale-[0.97]"
+                      className="hidden h-8 shrink-0 items-center rounded-[var(--radius-control)] bg-brand px-3 text-xs font-medium text-brand-fg transition-[transform,background-color] duration-150 hover:bg-brand-hover active:scale-[0.97] sm:inline-flex"
                     >
                       {t.nav.signUp}
                     </Link>
