@@ -1,110 +1,91 @@
-# HANDOFF.md — État du Projet, Journal des Décisions & Guide de Reconnexion Backend
+# HANDOFF.md — État du Projet, Journal des Décisions & Guide de Reconnexion
 
 **Branche active :** `dev/frontend` · **Branche commune (Kael & Reda) :** `dev/shared` · **Production :** `main`  
-**Mode par défaut :** Frontend 100 % autonome en Mock Data (`NEXT_PUBLIC_USE_MOCK_DATA !== 'false'`)  
-**Périmètre produit :** **RideMate CSSDA** — covoiturage **100 % gratuit (0 \$)** réservé exclusivement aux élèves (`@ele.cssda.gouv.qc.ca`) et au personnel (`@cssda.gouv.qc.ca`) du Centre de services scolaire des Affluents (20 établissements).  
-**Workflow Git multi-agents :** [docs/GIT-WORKFLOW.md](docs/GIT-WORKFLOW.md)
+**URL en ligne (Cloudflare Workers + Neon) :** `https://ridemate-campus.theminervabrand.workers.dev`  
+**Mode local par défaut :** Mock autonome (`NEXT_PUBLIC_USE_MOCK_DATA !== 'false'`) · **Production :** PostgreSQL réel (`NEXT_PUBLIC_USE_MOCK_DATA=false`)  
+**Périmètre produit :** **RideMate CSSDA** — covoiturage **100 % gratuit (0 \$)** réservé exclusivement aux élèves (`@ele.cssda.ca`, `@ele.cssda.gouv.qc.ca`) et au personnel (`@cssda.ca`, `@cssda.gouv.qc.ca`) du Centre de services scolaire des Affluents (20 établissements).  
+**Documentation :** [docs/GIT-WORKFLOW.md](docs/GIT-WORKFLOW.md) · [docs/tutoriel/Tutoriel-RideMate-CSSDA.pdf](docs/tutoriel/Tutoriel-RideMate-CSSDA.pdf)
 
 ---
 
 ## 1. Décisions d'Architecture Verrouillées
 
-1. **Accès exclusif CSSDA + Inscription via Microsoft Teams** :
-   - Validation stricte `isCssdaEmail()` (`@ele.cssda.gouv.qc.ca` et `@cssda.gouv.qc.ca`, toute autre adresse rejetée `403 cssda_domain_required` côté client, mock et API serveur).
-   - Zéro OAuth Apple ou Google (`signInOAuth`, `AppleLogo`, `GoogleLogo` et imports `firebase/auth` supprimés).
-   - Barrière d'authentification globale dans `AppShell` : redirige tout visiteur non connecté hors `/auth` et `/legal` vers `/auth?next=...`. Les lectures serveur (`GET /api/offers`, `GET /api/offers/[id]`, `GET /api/drivers/[id]`, `POST /api/routes/plan`) exigent `resolveAuthFromRequest` (`401`).
-   - L'inscription sur `/auth` (onglet *S'inscrire (Teams)*) redirige vers Microsoft Teams (`NEXT_PUBLIC_CSSDA_TEAMS_SIGNUP_URL`, défaut `https://teams.microsoft.com`).
-2. **Territoire CSSDA complet (`ridemate_mock_store_v5`)** :
-   - 20 établissements officiels du CSSDA (CFP des Riverains, CFP des Moulins Terrebonne & Mascouche, SAE des Affluents, Centres FGA L'Avenir & La Croisée, et 14 écoles secondaires dont Félix-Leclerc, Jean-Baptiste-Meilleur, Armand-Corbeil, des Rives, Le Prélude, etc.) + 8 pôles publics Exo/Lanaudière-Sud.
-   - Carte recentrée sur `[-73.58, 45.73]` avec polylignes locales pré-calculées.
+1. **Accès exclusif CSSDA + OTP réel Resend + Inscription Teams** :
+   - Validation stricte `isCssdaEmail()` sur les 4 domaines officiels (`@ele.cssda.ca`, `@cssda.ca`, `@ele.cssda.gouv.qc.ca`, `@cssda.gouv.qc.ca` et sous-domaines directs) ; toute autre adresse rejetée `403 cssda_domain_required` côté client, mock et API serveur.
+   - Zéro OAuth Apple ou Google (`POST /api/auth/login` rejette `403 oauth_provider_disabled`).
+   - **OTP réel via Resend** (`src/lib/auth-flows.ts`, `src/lib/mailer.ts`) : courriel HTML + texte, `ALLOW_DEV_OTP_PREVIEW="false"` en production (zéro fuite de `previewCode` et zéro préremplissage client), erreur explicite `503 email_delivery_unavailable` si `RESEND_API_KEY` est absente, **délai anti-spam global de 45 s** (`429 otp_cooldown_active` avec `retryAfterSeconds` + compte à rebours live dans `AuthAndOnboardingFlow.tsx` / `login-form.tsx`).
+   - Bouton **Compte démo (Alex)** clairement séparé (`ALLOW_PILOT_LOGIN="true"` / `NEXT_PUBLIC_ALLOW_PILOT_LOGIN="true"` en prévisualisation ; à passer à `false` en production fermée).
+   - Onglet *S'inscrire (Teams)* redirigé vers Microsoft Teams (`NEXT_PUBLIC_CSSDA_TEAMS_SIGNUP_URL`).
+2. **Territoire CSSDA complet (`ridemate_mock_store_v5`) & CFP des Riverains** :
+   - 20 établissements officiels du CSSDA + 8 pôles Exo/Lanaudière-Sud, sélecteur interactif `CssdaPlaceCombobox` (recherche sans accents, catégories, adresse libre).
+   - Section vitrine **Au cœur du CFP des Riverains** sur `/` avec 3 photos locales servies par Cloudflare (`public/images/cfp-riverains-facade.jpg`, `cfp-riverains-labs.webp`, `cfp-riverains-hall.webp`).
+   - Carte MapLibre GL recentrée sur `[-73.58, 45.73]`, zoom molette direct sans `Ctrl` (`cooperativeGestures: false`), worker auto-hébergé (`/maplibre-gl-worker.mjs`).
 3. **Zéro prix partout (0 \$)** :
-   - Suppression totale des montants `$` / `CAD`, estimateurs d'essence, sélecteur `costShareMode` (forcé à `'free'`), champ `fuelLPer100Km` et cases `settledOffApp`.
-   - `/my-offers/ledger` transformé en **Carnet de trajets & impact** (Trajets, Km partagés, CO₂ évité, Taux d'occupation %) avec export CSV UTF-8 BOM et JSON sans aucune colonne monétaire.
-4. **Refonte UI/UX Linear × Vercel × Uber × Waze sur `shadcn/ui` (`base-nova`)** :
-   - Conservation intégrale des tokens Section 0 (`#F7F8FA` / `#0B0D11`, terracotta `#2563EB` / `#6B9BFF`, `Fraunces` / `Inter` / `JetBrains Mono`).
-   - Desktop : `Sidebar` pliable (`variant="inset"`), `Breadcrumb`, palette `⌘K` (`CommandDialog`), vue scindée Liste + Carte, tableau `Table` sur le carnet d'impact.
-   - Auth : `login-05` officiel avec `Tabs`, `Field`, `InputOTP` (6 cases), `MicrosoftTeamsLogo`.
-   - Mobile & Conduite : accueil Uber « Où allez-vous ? », barre 5 onglets, cockpit conducteur plein écran avec **Waze** (`WazeLogo`) + **Google Maps** (`GoogleMapsLogo`) et `Sheet` sécurité 911.
-5. **Frontière API unique (`RideMateApiClient`) & Backend unifié** :
-   - **Docker PostgreSQL local (`docker-compose.yml`, `docker/init-db.sql`)** : PostgreSQL 16 prêt en 1 commande (`docker compose up -d`) pour `ridemate_campus` et `ridemate_campus_test`, avec schéma unifié (`showSchoolOnProfile`, `allowDirectMessages`, `sameSchoolOnly`, `hideAvatarPublicly`, `offers.costShareMode = 'free'`).
-   - **API & Sécurité unifiées (`dev/frontend` + `dev/reda`)** : `/api/openapi.json` (OpenAPI 3.1.0), `/api/auth/login` (CSSDA OTP/pilote + HttpOnly cookie, OAuth Google/Apple rejeté `403`), `/api/offers/[id]/reserve` (adaptateur canonique sur `bookings`), `/api/routes` (`GET`) & `/api/routes/plan` (`POST`) via `src/lib/routing-service.ts`, CORS configuré dans `middleware.ts`, pagination curseur (`offers`, `conversations`), `GET /api/blocks`, `POST /api/favorites` toggle.
-   - **Répertoire CSSDA fermé & Contrôles Loi 25** : `GET /api/schools` groupé (`secondary` / `cfp` / `cea` + `<optgroup>` dans `ProfileView` et `AuthAndOnboardingFlow`), `POST /api/schools` & `registerSchool` verrouillés (`403 school_creation_disabled`), 4 contrôles Loi 25 sur `/profile` en mode Mock & HTTP.
-   - Aucun composant client n'appelle `fetch('/api/...')`, `pg`, `firebase` ou `@google/genai` directement.
-   - Reconnexion backend en une seule variable d'environnement (`NEXT_PUBLIC_USE_MOCK_DATA=false`).
+   - Aucun montant `$` / `CAD`, `costShareMode` forcé à `'free'`, `/my-offers/ledger` dédié au **Carnet d'impact** (Trajets, Km partagés, CO₂ évité, Occupation %) avec export CSV UTF-8 BOM et JSON.
+4. **UI/UX Attio × SaaS × Mobile (`shadcn/ui` `base-nova`)** :
+   - Tokens Section 0 (`#F7F8FA` / `#171717`, accent unique `#2563EB` / `#3b82f6`, `Inter` / `JetBrains Mono`) et mise à l'échelle fluide grands écrans (`15px` → `16px` à `1280px` → `17px` à `1680px`, conteneurs `max-w-7xl 2xl:max-w-[1440px]`).
+   - Desktop connecté : **barre latérale style Attio** (`AppShell.tsx`, `NavGroup.tsx`) avec menu workspace, barre `Rechercher ⌘K` + raccourci publier, navigation plate, groupe repliable badgé, raccourcis `+ Nouveau trajet` / `+ Nouveau message` et pilule réelle `Profil campus X/5` (`computeDriverReadiness`).
+   - Landing publique : en-tête responsive sans débordement `375px`, grille d'accès rapide par établissement et **pied de page SaaS 4 colonnes**.
+   - Messagerie : édition & suppression douce (`messages.edited_at`, `messages.deleted_at`), synchronisation **temps réel WebSocket** (`lib/realtime-chat.ts` + badge **En direct**), modèles rapides, notifications navigateur/PWA (`lib/notifications.ts`) et liste d'attente complète (`OfferDetail.tsx`).
+   - SEO / Partage : image OpenGraph statique `public/og-image.png` (1200×630) servie avec l'URL publique `NEXT_PUBLIC_APP_URL`.
+5. **Frontière API unique (`RideMateApiClient`) & Backend durci (PR #1 & PR #2 mergées)** :
+   - Aucun composant UI n'appelle `fetch('/api/...')`, `pg` ou `@google/genai` directement.
+   - Verrous SQL `FOR UPDATE` sur réservations et liste d'attente, rotation `tokenVersion`, confidentialité Loi 25 appliquée côté serveur, alertes courriel de covoiturage (`src/lib/notifications.ts`), endpoint temps réel `POST /api/realtime/conversations/[id]`, script CLI `bun run db:seed` (`scripts/seed-db.ts`), OpenAPI 3.1.0 (`/api/openapi.json`).
 
 ---
 
-## 2. Suivi d'Avancement — Refonte CSSDA × shadcn/ui
+## 2. Suivi d'Avancement
 
-| # | Étape | Statut | Vérification |
+| # | Bloc | Statut | Vérification |
 |---|---|---|---|
-| 1 | Correctifs lint (`button.tsx`, `ContactBookingFlow.tsx`) + installation de 30+ composants `shadcn/ui` (`base-nova`) & logos Teams/Waze | Terminé | `components/ui/*`, `BrandLogos.tsx` |
-| 2 | Contrôle d'accès CSSDA strict (`isCssdaEmail`), 20 établissements + 8 pôles Lanaudière-Sud, store `v5` et routes serveur verrouillées | Terminé | `ridemate-rules.ts`, `seed-data.ts`, `mock-client.ts`, `app/api/**` |
-| 3 | Dictionnaires FR/EN 100 % gratuits, Teams, Sidebar & `⌘K` | Terminé | `i18n-parity.test.ts` (3/3) |
-| 4 | `AppShell` (Sidebar Linear + Breadcrumb + barre 5 onglets + barrière CSSDA), `CommandPalette` (`⌘K`), primitives shadcn | Terminé | `AppShell.tsx`, `CommandPalette.tsx`, `DemoPersonaBar.tsx` |
-| 5 | `/auth` sur `login-05` (`InputOTP` + onglet Teams, 0 Apple/Google) & `/legal` CSSDA | Terminé | `login-form.tsx`, `AuthAndOnboardingFlow.tsx`, `LegalView.tsx` |
-| 6 | Refonte `/` (hub Uber CSSDA), `/offers` (0 \$ + 20 écoles), `/offers/[id]`, `/favorites`, `/planner` | Terminé | Zéro prix / zéro mention Montréal |
-| 7 | Refonte Conducteur : `/my-offers/[id]/live` (Waze + Google Maps + `Sheet`), `/my-offers/ledger` (`Table` 0 \$), `DriverRideClosureModal`, `DriverReadinessCard`, `PublishOfferForm`, `ProfileView`, `DriverBroadcastSheet`, `DriverIncomingRequestSheet` | Terminé | Zéro `costShareMode` / `fuelLPer100Km` / `settledOffApp` |
-| 8 | Tests, build, audit statique & documentation | Terminé | `tsc --noEmit` (0 err), `eslint .` (0 err, 0 warn), `bun test` (**40/40 pass**), `next build` (**20/20 pages OK**) ; QA Chrome live prête dès activation `chrome://inspect/#remote-debugging` |
+| 1 | Refonte CSSDA 0 \$ × `shadcn/ui`, 20 établissements, Loi 25, cockpit conduite Waze/Maps | Terminé | `ridemate-rules.ts`, `AppShell.tsx`, `app/api/**` |
+| 2 | Infrastructure Neon (Postgres, Storage S3, Functions, Realtime, AI Gateway) & Cloudflare Workers (`vinext`) | Terminé | `/api/health` (`connected`), 12 secrets Wrangler |
+| 3 | PR #1 (backend durci `dev/reda` → `main`) & PR #2 (chat temps réel, alertes courriel, cooldown OTP 45 s, `db:seed`) | Terminé (MERGED) | PR #1 (`687cc77`), PR #2 (`f2ec4d5` dans `dev/shared`) |
+| 4 | Domaines `@ele.cssda.ca` / `@cssda.ca`, OTP Resend + bouton Démo séparé, polish `/auth` | Terminé | `@gmail.com` → `403`, `@ele.cssda.ca` → `503` sans `previewCode`, démo → `200` |
+| 5 | Sidebar Attio, Footer SaaS, mise à l'échelle grands écrans, photos CFP des Riverains, fix mobile `375px` & `og:image` prod | Terminé | Captures live `1600px`, `OG_PROD: true` |
+| 6 | Chat temps réel WebSocket en direct (`@neon/realtime/client`) + origine Neon autorisée | Terminé | Push live vérifié : insert, edit (`edited_at`) & delete (`deleted_at`) |
+| 7 | Guide PDF complet simplifié pour tous (utilisation, architecture, migration VPS) | Terminé | [Tutoriel-RideMate-CSSDA.pdf](docs/tutoriel/Tutoriel-RideMate-CSSDA.pdf) (18 pages) |
+| 8 | Suite qualité complète | Terminé | `tsc --noEmit` (0 err), `eslint .` (0 err, 0 warn), `bun test` (**61 pass, 1 skip**), `next build` & `deploy:vinext` OK |
 
 ---
 
-## 3. Guide de Reconnexion Backend (`NEXT_PUBLIC_USE_MOCK_DATA=false`)
+## 3. Déploiement Cloudflare Workers & Infrastructure Neon
 
-```env
-NEXT_PUBLIC_USE_MOCK_DATA=false
-NEXT_PUBLIC_CSSDA_TEAMS_SIGNUP_URL=https://teams.microsoft.com/...
-SQL_HOST=127.0.0.1
-SQL_PORT=5432
-SQL_USER=postgres
-SQL_PASSWORD=ridemate_dev_password
-SQL_DB_NAME=ridemate_campus
-PGSSLMODE=disable
-SESSION_SIGNING_SECRET=<openssl rand -hex 32>
-ADMIN_EMAILS=admin@cssda.gouv.qc.ca
-ALLOW_PILOT_LOGIN=false
-CORS_ALLOWED_ORIGINS=*
-RESEND_API_KEY=...
-# Optionnel :
-NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=...
-GEMINI_API_KEY=...
-```
+- **URL Cloudflare Workers :** `https://ridemate-campus.theminervabrand.workers.dev`
+- **Projet Neon :** `Ridemates` (`sparkling-smoke-72804395`), branche `production` (`br-restless-credit-bel6g3x3`, `aws-us-east-2`, Postgres 18) :
+  - **Postgres** (`DATABASE_URL` / `DATABASE_URL_UNPOOLED`), **Object Storage** (`uploads`), **Functions** (`hello.ts`), **Realtime** (origines autorisées : `https://ridemate-campus.theminervabrand.workers.dev` et `http://localhost:3000`), **AI Gateway** (repli CSSDA déterministe si crédits IA à 0 \$).
+- **Secrets Cloudflare déjà présents :** `DATABASE_URL`, `SESSION_SIGNING_SECRET`, `AWS_*` (4), `NEON_AI_GATEWAY_*` (2), `NEON_REALTIME_*` (2), `NEON_BRANCH_ID`, `NEON_FUNCTION_HOST_SUFFIX`.
+- **Action restante pour activer les vrais courriels (OTP + alertes trajets) :**
+  ```powershell
+  bun x wrangler secret put RESEND_API_KEY
+  bun x wrangler secret put MAIL_FROM
+  ```
 
-1. Démarrer PostgreSQL local (`docker compose up -d`) puis appliquer le schéma via `bun run db:push` (ou `bun run db:generate && bun run db:migrate`).
-2. Vérifier `GET /api/health` (`ok: true`, `status: "ok"`, `database: "connected"`) et `GET /api/openapi.json`.
-3. Vérifier qu'une adresse non-CSSDA (`@gmail.com`) retourne bien `403 cssda_domain_required` sur `POST /api/auth/login` et `POST /api/auth/school-verify`, et qu'une requête anonyme sur `GET /api/offers` retourne `401 unauthorized`.
-
----
-
-## 4. Déploiement Cloudflare Workers & Infrastructure Neon (`vinext` + Wrangler)
-
-- **Configuration Cloudflare** : `vite.config.ts` (`vinext` + `@cloudflare/vite-plugin`) et `wrangler.jsonc` (`name: "ridemate-campus"`, `compatibility_flags: ["nodejs_compat"]`, `NEXT_PUBLIC_USE_MOCK_DATA: "false"` connecté à Neon en ligne).
-- **URL Cloudflare Workers (Live Neon)** : `https://ridemate-campus.theminervabrand.workers.dev`
-- **Services Neon (`neon.ts`, projet `Ridemates` / `sparkling-smoke-72804395`, branche `production`)** :
-  - **Lakebase Postgres (`DATABASE_URL` / `DATABASE_URL_UNPOOLED`)** : schéma Drizzle poussé via connexion directe (`src/db/drizzle.config.ts`), pool isolé par requête dans Workers (`src/db/index.ts`), 20 établissements CSSDA + comptes pilotes.
-  - **Object Storage (`uploads`, `src/lib/neon-storage.ts`, `app/api/storage/uploads/route.ts`)** : stockage S3 compatible (`forcePathStyle: true`) avec URLs présignées et contrôle d'appartenance.
-  - **Neon Functions (`hello.ts`, `src/lib/neon-functions.ts`)** : fonction santé Postgres déployée sur `https://br-restless-credit-bel6g3x3-hello.compute.c-9.us-east-2.aws.neon.tech/`.
-  - **Neon Realtime (`src/lib/neon-realtime.ts`, `app/api/realtime/offers/route.ts`)** : scellement de requêtes Drizzle (`@neon/realtime` + `@neon/realtime-drizzle`) et push WebSocket en direct.
-  - **Neon AI Gateway (`src/lib/gemini.ts`, `app/api/grounding/*`)** : priorité à `NEON_AI_GATEWAY_BASE_URL` / `NEON_AI_GATEWAY_TOKEN` avec repli déterministe CSSDA automatique (crédits IA prépayés requis côté Neon Billing pour activer les modèles).
-
-```bash
-neon deploy            # Déploie hello.ts et synchronise .env.local
-bun run db:push        # Pousse le schéma Drizzle via DATABASE_URL_UNPOOLED
-bun run build:vinext   # Compile l'app complète pour Cloudflare Workers dans dist/
-bun run deploy:vinext  # Déploie sur Cloudflare Workers (via dist/server/wrangler.json)
+### Commande de déploiement Cloudflare (Windows PowerShell)
+Toujours passer `NEXT_PUBLIC_APP_URL` au build pour que `og:image` et `canonical` pointent vers la production :
+```powershell
+$env:NEXT_PUBLIC_USE_MOCK_DATA = "false"
+$env:NEXT_PUBLIC_ALLOW_PILOT_LOGIN = "true"
+$env:NEXT_PUBLIC_APP_URL = "https://ridemate-campus.theminervabrand.workers.dev"
+bun run build:vinext
+bun run deploy:vinext
 ```
 
 ---
 
-## 5. Commandes Rapides
+## 4. Commandes Rapides & Reconnexion Locale / VPS
 
 ```bash
-bun run dev          # Démarre en mode Mock autonome sur http://localhost:3000
-bun run typecheck    # TypeScript strict (tsc --noEmit)
+bun run dev          # Mode Mock autonome sur http://localhost:3000
+docker compose up -d # PostgreSQL 16 local (si NEXT_PUBLIC_USE_MOCK_DATA=false)
+bun run db:push      # Aligne PostgreSQL sur src/db/schema.ts
+bun run db:seed      # Seed CLI des 20 établissements CSSDA & pilote
+bun x next typegen   # Regénère les types de routes Next.js (à faire après build:vinext)
+bun run typecheck    # tsc --noEmit
 bun run lint         # ESLint flat config
-bun test             # 57 tests unitaires + intégration + E2E + résilience + Neon helpers
-bun run build        # Build production Next.js App Router (sans backend)
-bun run build:vinext # Build production Cloudflare Workers (vinext)
+bun test             # 61 tests (unitaires, intégration, parité i18n, sécurité, Neon)
+npm.cmd run build    # Build production Next.js standalone (Windows PowerShell)
 ```
 
-Voir [docs/GIT-WORKFLOW.md](docs/GIT-WORKFLOW.md) pour synchroniser `dev/frontend` et `dev/reda` via `dev/shared` avant de créer une PR vers `main`.
+Pour héberger sur un **VPS Linux** (Ubuntu, PostgreSQL Docker, Nginx, HTTPS, Resend, MinIO), suivre la Partie 3 du guide [docs/tutoriel/Tutoriel-RideMate-CSSDA.pdf](docs/tutoriel/Tutoriel-RideMate-CSSDA.pdf).  
+Pour le workflow multi-développeurs (`dev/frontend`, `dev/reda` → `dev/shared` → `main`), consulter [docs/GIT-WORKFLOW.md](docs/GIT-WORKFLOW.md).
