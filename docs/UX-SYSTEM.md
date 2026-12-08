@@ -21,14 +21,14 @@ Lorsque deux règles entrent en tension, trancher strictement dans cet ordre :
 
 ## 2. Section 0 — Project Tokens (`app/globals.css` & `lib/design/tokens.ts`)
 
-- **Accent color (unique)** : `--primary` (`#2563EB` clair / `#6B9BFF` sombre), hover (`#1D4ED8` / `#8DB1FF`), foreground (`#FFFFFF` / `#0B0D11`). Marque uniquement l'action primaire et l'état actif.
-- **Neutral scale** : `--bg` (`#F7F8FA` / `#0B0D11`), `--surface` (`#FFFFFF` / `#12151B`), `--surface-muted` (`#EEF0F4` / `#1A1E26`), `--border` (`#E2E5EB` / `#232833`), `--ink` (`#0F172A` / `#ECEFF4`), `--ink-soft` (`#5B6577` / `#9AA4B5`).
-- **Semantic status** : `--success`, `--warning`, `--danger`, `--danger-foreground` (`#FFFFFF` / `#0B0D11`). Statut/validation uniquement, jamais décoratif, jamais couleur seule (toujours doublé d'icône ou de texte).
-- **Typeface** : `Inter` (UI/corps), `Fraunces` (titres `h1`–`h3`), `JetBrains Mono` (`tabular-nums`).
-- **Type scale (ratio ≥ 1,25 ; ≤ 5 tailles/vue)** : `12px` micro-label uppercase (`tracking-[0.05em]`), `14px` meta, `16px` corps (`leading-relaxed` ≥ 1,5 ; mesure `65ch–75ch`), `20px` sous-titre, `25px` `h2`, `32–40px` `h1` (`leading-[1.15]`, ≥ 2× corps). Max 3 graisses (`400`, `500`, `600/700`). Alignement à gauche.
+- **Accent color (unique)** : `--primary` (`#2563EB` clair / `#3B82F6` sombre), hover (`#1D4ED8` / `#60A5FA`), foreground (`#FFFFFF`). Marque uniquement l'action primaire et l'état actif.
+- **Neutral scale** : `--bg` (`#F7F8FA` / `#171717`), `--surface` (`#FFFFFF` / `#262626`), `--surface-muted` (`#EEF0F4` / `#1F1F1F`), `--border` (`#E2E5EB` / `#404040`), `--ink` (`#0F172A` / `#F5F5F5`), `--ink-soft` (`#5B6577` / `#A3A3A3`).
+- **Semantic status** : `--success`, `--warning`, `--danger`, `--danger-foreground` (`#FFFFFF`). Statut/validation uniquement, jamais décoratif, jamais couleur seule (toujours doublé d'icône ou de texte).
+- **Typeface** : `Inter` (UI/corps), `JetBrains Mono` (`tabular-nums`). Racine adaptative (`15px` défaut, `16px` à `≥ 1280px`, `17px` à `≥ 1680px`).
+- **Type scale (ratio ≥ 1,25 ; ≤ 5 tailles/vue)** : `12px` micro-label uppercase (`tracking-[0.05em]`), `14px` meta, `16px` corps (`leading-relaxed` ≥ 1,5 ; mesure `65ch–75ch`), `20px` sous-titre, `25px` `h2`, `32–44px` `h1` (`leading-[1.15]`, ≥ 2× corps). Max 3 graisses (`400`, `500`, `600/700`). Alignement à gauche.
 - **Spacing scale (grille 8px stricte)** : `4` (interne compact), `8`, `16`, `24`, `32`, `48`, `64`, `96`. Écart inter-groupes ≥ 2× écart intra-groupe.
-- **Layout & Width** : max app `1280px`, max formulaires/lecture `720px`, grille 12 colonnes / Flexbox, breakpoints `640 / 768 / 1024 / 1280`, max **1 header sticky + 1 barre d'action sticky**.
-- **Corner radius (2 tokens max)** : `--radius-control` (`12px`) et `--radius-container` (`16px`).
+- **Layout & Width** : max app `1440px` (`max-w-7xl 2xl:max-w-[1440px]`, workspace `max-w-[1600px]`), max formulaires/lecture `720px`, grille 12 colonnes / Flexbox, breakpoints `640 / 768 / 1024 / 1280 / 1536`, max **1 header sticky + 1 barre d'action sticky**.
+- **Corner radius (2 tokens max)** : `--radius-control` (`0.375rem`) et `--radius-container` (`0.5rem`).
 - **Shadow (1 token max)** : `--shadow-elevated` (menus, popovers, modales, toasts). Cartes plates `1px border-border`, **jamais de carte imbriquée dans une carte**.
 - **Icons** : `lucide-react` uniquement (`16px` inline, `20px` boutons/inputs, `24px` standalone, `strokeWidth={1.75}`, `aria-hidden` si décoratif). `@thesvg/react` réservé aux logos tiers. **Zéro emoji comme icône UI.**
 - **Motion** : `120–180ms` feedback, `200–280ms` layout, **jamais > 400ms**, `ease-out` entrée, `ease-in` sortie, zéro animation sur chargement de page, zéro boucle continue décorative, respect strict de `prefers-reduced-motion`.

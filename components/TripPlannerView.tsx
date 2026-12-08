@@ -19,15 +19,14 @@ import {
 import type { PlannedRouteSummary } from '@/components/types';
 import { useThemeLocale } from '@/components/providers/ThemeLocaleProvider';
 import { useRideMateStore } from '@/components/providers/RideMateStoreProvider';
-import {
-  LocationAutocompleteField,
-  RouteStudioMap,
-} from '@/components/MapsWorkspace';
+import { RouteStudioMap } from '@/components/MapsWorkspace';
+import { CssdaPlaceCombobox } from '@/components/CssdaPlaceCombobox';
 import { OpenStreetMapLogo } from '@/components/BrandLogos';
 import { Tooltip } from '@/components/Tooltip';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
+import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { fetchRealRoadRoute } from '@/lib/route-client';
 import {
@@ -247,7 +246,7 @@ function TripPlannerInner({
   };
 
   return (
-    <div className="w-full px-4 py-4 sm:px-6">
+    <div className="mx-auto w-full max-w-[1600px] px-4 py-4 sm:px-6 lg:px-8 lg:py-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1">
           <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.05em] text-ink-soft">
@@ -298,17 +297,27 @@ function TripPlannerInner({
             onSubmit={handleSubmit}
             className="space-y-3 rounded-[var(--radius-container)] border border-border bg-surface p-4"
           >
-            <LocationAutocompleteField
-              id="planner-origin"
-              label={t.planner.originLabel}
-              value={origin}
-              placeholder={t.publish.departurePlaceholder}
-              schools={schools}
-              onChange={(val, coords) => {
-                setOrigin(val);
-                if (coords) setOriginCoords(coords);
-              }}
-            />
+            <div className="space-y-1.5">
+              <Label htmlFor="planner-origin" className="text-xs font-medium text-ink-soft">
+                {t.planner.originLabel}
+              </Label>
+              <CssdaPlaceCombobox
+                id="planner-origin"
+                value={origin}
+                placeholder={t.publish.departurePlaceholder}
+                schools={schools}
+                variant="departure"
+                onChange={(val) => {
+                  setOrigin(val);
+                  const matched = findMatchingSpotCoords(val);
+                  setOriginCoords(
+                    matched
+                      ? { lat: matched.lat, lng: matched.lng }
+                      : { lat: null, lng: null }
+                  );
+                }}
+              />
+            </div>
 
             {/* Swap always available, even when map is expanded */}
             <div className="flex justify-end">
@@ -331,17 +340,27 @@ function TripPlannerInner({
               </Tooltip>
             </div>
 
-            <LocationAutocompleteField
-              id="planner-destination"
-              label={t.planner.destinationLabel}
-              value={destination}
-              placeholder={t.publish.destinationPlaceholder}
-              schools={schools}
-              onChange={(val, coords) => {
-                setDestination(val);
-                if (coords) setDestCoords(coords);
-              }}
-            />
+            <div className="space-y-1.5">
+              <Label htmlFor="planner-destination" className="text-xs font-medium text-ink-soft">
+                {t.planner.destinationLabel}
+              </Label>
+              <CssdaPlaceCombobox
+                id="planner-destination"
+                value={destination}
+                placeholder={t.publish.destinationPlaceholder}
+                schools={schools}
+                variant="destination"
+                onChange={(val) => {
+                  setDestination(val);
+                  const matched = findMatchingSpotCoords(val);
+                  setDestCoords(
+                    matched
+                      ? { lat: matched.lat, lng: matched.lng }
+                      : { lat: null, lng: null }
+                  );
+                }}
+              />
+            </div>
 
             <div className="pt-2">
               <Button

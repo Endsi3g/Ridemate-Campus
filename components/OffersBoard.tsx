@@ -392,7 +392,7 @@ export function OffersBoard() {
   };
 
   return (
-    <div className="w-full px-4 py-4 sm:px-6">
+    <div className="mx-auto w-full max-w-[1600px] px-4 py-4 sm:px-6 lg:px-8 lg:py-6">
       {/* Page Header — Compact dense linear bar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-0.5">

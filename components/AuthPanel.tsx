@@ -25,9 +25,9 @@ import { useAnalytics } from '@/components/providers/AnalyticsProvider';
 import { MicrosoftTeamsLogo } from '@/components/BrandLogos';
 import {
   CampusOffersMap,
-  LocationAutocompleteField,
   RouteStudioMap,
 } from '@/components/MapsWorkspace';
+import { CssdaPlaceCombobox } from '@/components/CssdaPlaceCombobox';
 import { Tooltip } from '@/components/Tooltip';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
@@ -37,7 +37,16 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { Label } from '@/components/ui/label';
+import {
+  MinimalCard,
+  MinimalCardDescription,
+  MinimalCardImage,
+  MinimalCardTitle,
+} from '@/components/ui/minimal-card';
+import { RollingNumber } from '@/components/ui/rolling-number';
 import { formatRideTime24 } from '@/lib/i18n';
+import { findMatchingSpotCoords } from '@/lib/ridemate-rules';
 import { fetchRealRoadRoute } from '@/lib/route-client';
 
 const QUICK_CSSDA_DESTINATIONS = [
@@ -442,45 +451,43 @@ export function AuthPanel() {
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:col-span-7">
-              <figure className="overflow-hidden rounded-[var(--radius-container)] border border-border bg-surface sm:col-span-2">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
+              <MinimalCard className="group/card sm:col-span-2">
+                <MinimalCardImage
                   src="/images/cfp-riverains-facade.jpg"
                   alt={t.hero.riverainsShowcase.photoFacadeAlt}
-                  loading="lazy"
-                  className="h-56 w-full object-cover sm:h-72 lg:h-80"
+                  className="h-56 sm:h-72 lg:h-80"
                 />
-                <figcaption className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border px-4 py-2.5 text-xs text-ink-soft">
-                  <span className="font-medium text-ink">CFP des Riverains</span>
-                  <span>{t.hero.riverainsShowcase.photoFacadeCaption}</span>
-                </figcaption>
-              </figure>
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-1.5 pb-1">
+                  <MinimalCardTitle className="mt-0 px-0">
+                    CFP des Riverains
+                  </MinimalCardTitle>
+                  <MinimalCardDescription className="px-0 pb-0">
+                    {t.hero.riverainsShowcase.photoFacadeCaption}
+                  </MinimalCardDescription>
+                </div>
+              </MinimalCard>
 
-              <figure className="overflow-hidden rounded-[var(--radius-container)] border border-border bg-surface">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
+              <MinimalCard className="group/card">
+                <MinimalCardImage
                   src="/images/cfp-riverains-labs.webp"
                   alt={t.hero.riverainsShowcase.photoLabsAlt}
-                  loading="lazy"
-                  className="h-44 w-full object-cover"
+                  className="h-44"
                 />
-                <figcaption className="border-t border-border px-3.5 py-2 text-xs text-ink-soft">
+                <MinimalCardDescription>
                   {t.hero.riverainsShowcase.photoLabsCaption}
-                </figcaption>
-              </figure>
+                </MinimalCardDescription>
+              </MinimalCard>
 
-              <figure className="overflow-hidden rounded-[var(--radius-container)] border border-border bg-surface">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
+              <MinimalCard className="group/card">
+                <MinimalCardImage
                   src="/images/cfp-riverains-hall.webp"
                   alt={t.hero.riverainsShowcase.photoHallAlt}
-                  loading="lazy"
-                  className="h-44 w-full object-cover"
+                  className="h-44"
                 />
-                <figcaption className="border-t border-border px-3.5 py-2 text-xs text-ink-soft">
+                <MinimalCardDescription>
                   {t.hero.riverainsShowcase.photoHallCaption}
-                </figcaption>
-              </figure>
+                </MinimalCardDescription>
+              </MinimalCard>
             </div>
           </div>
         </section>
@@ -647,20 +654,29 @@ export function AuthPanel() {
           </div>
 
           <Card className="rounded-[var(--radius-container)] border border-border bg-surface shadow-none">
-            <CardContent className="p-4">
-              <form onSubmit={handleQuickSearch} className="space-y-2.5">
-                <LocationAutocompleteField
-                  id="home-origin"
-                  label={t.hero.originLabel}
-                  value={origin}
-                  placeholder={t.publish.departurePlaceholder}
-                  schools={schools}
-                  required={false}
-                  onChange={(val, coords) => {
-                    setOrigin(val);
-                    if (coords) setOriginCoords(coords);
-                  }}
-                />
+            <CardContent className="p-4 sm:p-5">
+              <form onSubmit={handleQuickSearch} className="space-y-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="home-origin" className="text-xs font-medium text-ink-soft">
+                    {t.hero.originLabel}
+                  </Label>
+                  <CssdaPlaceCombobox
+                    id="home-origin"
+                    value={origin}
+                    placeholder={t.publish.departurePlaceholder}
+                    schools={schools}
+                    variant="departure"
+                    onChange={(val) => {
+                      setOrigin(val);
+                      const matched = findMatchingSpotCoords(val);
+                      setOriginCoords(
+                        matched
+                          ? { lat: matched.lat, lng: matched.lng }
+                          : { lat: null, lng: null }
+                      );
+                    }}
+                  />
+                </div>
 
                 <div className="flex justify-end">
                   <Tooltip content={t.offers.swapAria}>
@@ -683,18 +699,27 @@ export function AuthPanel() {
                   </Tooltip>
                 </div>
 
-                <LocationAutocompleteField
-                  id="home-destination"
-                  label={t.hero.destinationLabel}
-                  value={destination}
-                  placeholder={t.hero.whereToPlaceholder}
-                  schools={schools}
-                  required={false}
-                  onChange={(val, coords) => {
-                    setDestination(val);
-                    if (coords) setDestCoords(coords);
-                  }}
-                />
+                <div className="space-y-1.5">
+                  <Label htmlFor="home-destination" className="text-xs font-medium text-ink-soft">
+                    {t.hero.destinationLabel}
+                  </Label>
+                  <CssdaPlaceCombobox
+                    id="home-destination"
+                    value={destination}
+                    placeholder={t.hero.whereToPlaceholder}
+                    schools={schools}
+                    variant="destination"
+                    onChange={(val) => {
+                      setDestination(val);
+                      const matched = findMatchingSpotCoords(val);
+                      setDestCoords(
+                        matched
+                          ? { lat: matched.lat, lng: matched.lng }
+                          : { lat: null, lng: null }
+                      );
+                    }}
+                  />
+                </div>
 
                 <div className="flex flex-col gap-2 pt-1.5 sm:flex-row">
                   <Button
@@ -753,7 +778,7 @@ export function AuthPanel() {
                 {t.hero.statsRidesLabel}
               </p>
               <p className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-ink">
-                {publicOffers.length}
+                <RollingNumber value={publicOffers.length} />
               </p>
             </Link>
             <Link
@@ -764,7 +789,7 @@ export function AuthPanel() {
                 {t.hero.statsCampusesLabel}
               </p>
               <p className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-ink">
-                {schools.length || 20}
+                <RollingNumber value={schools.length || 20} />
               </p>
             </Link>
           </div>
@@ -789,7 +814,7 @@ export function AuthPanel() {
             theme={theme}
             locale={locale}
             t={t}
-            heightClass="h-[340px] sm:h-[420px] lg:h-[460px]"
+            heightClass="h-[340px] sm:h-[420px] lg:h-[480px] xl:h-[520px]"
             onSelectOffer={(offer) => router.push(`/trajets/${offer.id}`)}
           />
         </div>
