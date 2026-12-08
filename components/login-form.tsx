@@ -50,6 +50,7 @@ export interface CssdaLoginFormProps {
   code: string;
   onCodeChange: (value: string) => void;
   previewCode: string | null;
+  resendCooldownSec?: number;
   formBusy: boolean;
   pilotBusy: boolean;
   mockMode: boolean;
@@ -78,6 +79,7 @@ export function LoginForm({
   code,
   onCodeChange,
   previewCode,
+  resendCooldownSec = 0,
   formBusy,
   pilotBusy,
   mockMode,
@@ -356,10 +358,13 @@ export function LoginForm({
                       type="button"
                       variant="outline"
                       loading={formBusy}
+                      disabled={resendCooldownSec > 0}
                       onClick={(e) => onRequestCode(e)}
                       className="w-full"
                     >
-                      {t.auth.resendCodeButton}
+                      {resendCooldownSec > 0
+                        ? t.auth.resendCodeCooldown(resendCooldownSec)
+                        : t.auth.resendCodeButton}
                     </Button>
                   </div>
                 </Field>

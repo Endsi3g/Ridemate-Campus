@@ -125,6 +125,8 @@ test('getOpenApiSpec produces a valid OpenAPI 3.1.0 specification covering unifi
     '/api/schools',
     '/api/routes',
     '/api/routes/plan',
+    '/api/realtime/offers',
+    '/api/realtime/conversations/{id}',
   ] as const;
 
   for (const p of requiredPaths) {

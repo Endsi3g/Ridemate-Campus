@@ -20,6 +20,7 @@ import {
   parsePositiveIntId,
 } from '../../../../src/lib/api-utils.ts';
 import { logger } from '../../../../src/lib/logger.ts';
+import { notifyRideParticipantEmail } from '../../../../src/lib/notifications.ts';
 import type {
   BookingStatus,
   BookingSystemMeta,
@@ -177,6 +178,23 @@ export async function PATCH(
     }
 
     const { updatedBooking, offerId } = txResult;
+    const recipientId =
+      authUser.id === updatedBooking.driverId
+        ? updatedBooking.passengerId
+        : updatedBooking.driverId;
+    if (action === 'accept' || action === 'decline' || action === 'cancel') {
+      const labels: Record<'accept' | 'decline' | 'cancel', string> = {
+        accept: 'Votre demande de covoiturage a été acceptée',
+        decline: 'Votre demande de covoiturage a été refusée',
+        cancel: 'Une réservation de covoiturage a été annulée',
+      };
+      await notifyRideParticipantEmail({
+        recipientUserId: recipientId,
+        subject: `RideMate CSSDA — ${labels[action]}`,
+        text: `${labels[action]} (${authUser.firstName} · ${updatedBooking.seatsRequested} place(s)). Connectez-vous sur RideMate CSSDA pour consulter vos trajets.`,
+      });
+    }
+
     const [booking, offer] = await Promise.all([
       serializeBookingRow(updatedBooking),
       getSerializedOfferById(offerId, authUser.id),

@@ -2262,6 +2262,10 @@ export class MockApiClient implements RideMateApiClient {
     }
   }
 
+  async getRealtimeConversationSubscription(): Promise<null> {
+    return null;
+  }
+
   async getDriverProfile(
     driverId: number,
     locale: Locale = 'fr'

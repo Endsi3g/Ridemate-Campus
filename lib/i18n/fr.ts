@@ -265,6 +265,9 @@ export const FR_TRANSLATIONS: Translations = {
     codeSentHint:
       'Consultez votre boîte courriel CSSDA (et vos courriels indésirables) pour récupérer le code à 6 chiffres.',
     resendCodeButton: 'Renvoyer un nouveau code',
+    resendCodeCooldown: (seconds) => `Renvoyer (${seconds} s)`,
+    otpCooldownError: (seconds) =>
+      `Un code vient tout juste d’être envoyé. Veuillez patienter ${seconds} s avant d’en demander un nouveau.`,
     pilotQuickLabel: 'Ou explorer sans courriel CSSDA',
     pilotButton: 'Passer la connexion · Compte démo (Alex)',
     pilotHelper:
@@ -689,6 +692,8 @@ export const FR_TRANSLATIONS: Translations = {
     sendButton: 'Envoyer',
     enterHint: 'Entrée pour envoyer · Maj + Entrée pour un saut de ligne',
     emailNotifiedHint: 'Notification interne activée · coordonnées personnelles masquées',
+    liveConnectedBadge: 'En direct',
+    liveConnectedTooltip: 'Messagerie synchronisée en temps réel',
     reportMessage: 'Signaler ce message',
     blockPerson: 'Bloquer cette personne',
     blockedNotice:
@@ -935,6 +940,8 @@ export const FR_TRANSLATIONS: Translations = {
       statusUnsupported: 'Installation requise sur mobile',
       deniedHelp:
         'Ouvrez les réglages du site dans votre navigateur mobile pour réautoriser les notifications.',
+      emailAlertsNote:
+        'Les alertes par courriel (demandes de place, confirmations, annulations et places libérées en liste d’attente) sont envoyées automatiquement à votre adresse CSSDA vérifiée.',
       iosPwaHint:
         'Sur iPhone / iPad (Safari), touchez Partager → « Sur l’écran d’accueil » puis rouvrez RideMate CSSDA pour activer les notifications.',
       enabledToast: 'Notifications activées sur cet appareil.',

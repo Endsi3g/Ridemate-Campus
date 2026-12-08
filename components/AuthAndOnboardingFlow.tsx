@@ -64,9 +64,18 @@ export function AuthFlowView() {
   const [codeStep, setCodeStep] = useState(false);
   const [code, setCode] = useState('');
   const [previewCode, setPreviewCode] = useState<string | null>(null);
+  const [resendCooldownSec, setResendCooldownSec] = useState(0);
   const [pilotBusy, setPilotBusy] = useState(false);
   const [formBusy, setFormBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (resendCooldownSec <= 0) return;
+    const timer = window.setInterval(() => {
+      setResendCooldownSec((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resendCooldownSec]);
 
   const handlePilot = async () => {
     setPilotBusy(true);
@@ -104,19 +113,26 @@ export function AuthFlowView() {
       setPreviewCode(res.previewCode ?? null);
       setCode('');
       setCodeStep(true);
+      setResendCooldownSec(45);
     } catch (err) {
       const apiErr = err as ApiError;
-      setErrorMsg(
-        apiErr.code === 'cssda_domain_required'
-          ? t.auth.cssdaDomainError
-          : apiErr.code === 'invalid_email'
-            ? t.auth.invalidEmailError
-            : apiErr.code === 'email_delivery_unavailable'
-              ? t.auth.emailDeliveryUnavailableError
-              : apiErr.isOffline
-                ? t.errors.offlineAction
-                : t.errors.networkAction
-      );
+      if (apiErr.code === 'otp_cooldown_active') {
+        const waitSec = Math.max(1, apiErr.retryAfterSeconds ?? 45);
+        setResendCooldownSec(waitSec);
+        setErrorMsg(t.auth.otpCooldownError(waitSec));
+      } else {
+        setErrorMsg(
+          apiErr.code === 'cssda_domain_required'
+            ? t.auth.cssdaDomainError
+            : apiErr.code === 'invalid_email'
+              ? t.auth.invalidEmailError
+              : apiErr.code === 'email_delivery_unavailable'
+                ? t.auth.emailDeliveryUnavailableError
+                : apiErr.isOffline
+                  ? t.errors.offlineAction
+                  : t.errors.networkAction
+        );
+      }
     } finally {
       setFormBusy(false);
     }
@@ -164,6 +180,7 @@ export function AuthFlowView() {
           code={code}
           onCodeChange={setCode}
           previewCode={previewCode}
+          resendCooldownSec={resendCooldownSec}
           formBusy={formBusy}
           pilotBusy={pilotBusy}
           mockMode={mockMode}

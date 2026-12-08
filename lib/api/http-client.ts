@@ -98,12 +98,20 @@ export class HttpApiClient implements RideMateApiClient {
 
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
+      const retryHeader = res.headers.get('Retry-After');
+      const retryAfterSeconds =
+        typeof data?.retryAfterSeconds === 'number'
+          ? data.retryAfterSeconds
+          : retryHeader && /^\d+$/.test(retryHeader.trim())
+            ? Number(retryHeader.trim())
+            : undefined;
       throw new ApiError(
         data?.message || data?.error || `Request failed (${res.status})`,
         {
           code: typeof data?.error === 'string' ? data.error : 'request_failed',
           status: res.status,
           details: data?.errors,
+          retryAfterSeconds,
         }
       );
     }
@@ -599,6 +607,30 @@ export class HttpApiClient implements RideMateApiClient {
       `/api/conversations/${conversationId}/read`,
       { method: 'POST' }
     );
+  }
+
+  async getRealtimeConversationSubscription(
+    conversationId: number
+  ): Promise<{ url: string; sealed: unknown } | null> {
+    try {
+      const data = await this.request<{
+        ok: boolean;
+        url?: string | null;
+        sealed?: unknown;
+      }>(`/api/realtime/conversations/${conversationId}`, {
+        method: 'POST',
+      });
+      if (!data.ok || !data.url || !data.sealed) return null;
+      return { url: data.url, sealed: data.sealed };
+    } catch (err) {
+      if (
+        err instanceof ApiError &&
+        (err.status === 503 || err.status === 404 || err.status === 0)
+      ) {
+        return null;
+      }
+      return null;
+    }
   }
 
   async getDriverProfile(driverId: number): Promise<DriverTrackRecord | null> {

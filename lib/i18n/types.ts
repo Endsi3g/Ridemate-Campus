@@ -208,6 +208,8 @@ export interface Translations {
     tooManyAttemptsError: string;
     codeSentHint: string;
     resendCodeButton: string;
+    resendCodeCooldown: (seconds: number) => string;
+    otpCooldownError: (seconds: number) => string;
     pilotQuickLabel: string;
     pilotButton: string;
     pilotHelper: string;
@@ -540,6 +542,8 @@ export interface Translations {
     sendButton: string;
     enterHint: string;
     emailNotifiedHint: string;
+    liveConnectedBadge: string;
+    liveConnectedTooltip: string;
     reportMessage: string;
     blockPerson: string;
     blockedNotice: string;
@@ -700,6 +704,7 @@ export interface Translations {
       statusDenied: string;
       statusUnsupported: string;
       deniedHelp: string;
+      emailAlertsNote: string;
       iosPwaHint: string;
       enabledToast: string;
       disabledToast: string;
