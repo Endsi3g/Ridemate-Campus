@@ -30,7 +30,7 @@
    - SEO / Partage : image OpenGraph statique `public/og-image.png` (1200×630) servie avec l'URL publique `NEXT_PUBLIC_APP_URL`.
 5. **Frontière API unique (`RideMateApiClient`) & Backend durci (PR #1 & PR #2 mergées)** :
    - Aucun composant UI n'appelle `fetch('/api/...')`, `pg` ou `@google/genai` directement.
-   - Verrous SQL `FOR UPDATE` sur réservations et liste d'attente, rotation `tokenVersion`, confidentialité Loi 25 appliquée côté serveur, alertes courriel de covoiturage (`src/lib/notifications.ts`), endpoint temps réel `POST /api/realtime/conversations/[id]`, script CLI `bun run db:seed` (`scripts/seed-db.ts`), OpenAPI 3.1.0 (`/api/openapi.json`).
+   - Verrous SQL `FOR UPDATE` sur réservations et liste d'attente, pilote hybride `@neondatabase/serverless` sur Cloudflare Workers (`drizzle-orm/neon-http` sans socket TCP pour les requêtes + `Pool` WebSocket isolé pour `db.transaction`), auto-récupération des chunks en déploiement (`lib/chunk-recovery.ts`), rotation `tokenVersion`, confidentialité Loi 25 appliquée côté serveur, alertes courriel de covoiturage (`src/lib/notifications.ts`), endpoint temps réel `POST /api/realtime/conversations/[id]`, script CLI `bun run db:seed` (`scripts/seed-db.ts`), OpenAPI 3.1.0 (`/api/openapi.json`).
 
 ---
 
@@ -45,7 +45,7 @@
 | 5 | Sidebar Attio, Footer SaaS, mise à l'échelle grands écrans, photos CFP des Riverains, fix mobile `375px` & `og:image` prod | Terminé | Captures live `1600px`, `OG_PROD: true` |
 | 6 | Chat temps réel WebSocket en direct (`@neon/realtime/client`) + origine Neon autorisée | Terminé | Push live vérifié : insert, edit (`edited_at`) & delete (`deleted_at`) |
 | 7 | Guide PDF complet simplifié pour tous (utilisation, architecture, migration VPS) | Terminé | [Tutoriel-RideMate-CSSDA.pdf](docs/tutoriel/Tutoriel-RideMate-CSSDA.pdf) (18 pages) |
-| 8 | Suite qualité complète | Terminé | `tsc --noEmit` (0 err), `eslint .` (0 err, 0 warn), `bun test` (**61 pass, 1 skip**), `next build` & `deploy:vinext` OK |
+| 8 | Audit E2E & visuel live + pilote Neon HTTP/WS Workers + auto-recovery chunks + Cult UI | Terminé | `tsc --noEmit` (0 err), `eslint .` (0 err, 0 warn), `bun test` (**65 pass, 1 skip**), Playwright live (0 bug / 17 vues), `next build` & `deploy:vinext` OK |
 
 ---
 
