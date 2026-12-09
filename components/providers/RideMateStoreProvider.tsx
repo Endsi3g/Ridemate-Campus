@@ -34,6 +34,7 @@ import { useAnalytics } from './AnalyticsProvider';
 interface RideMateStoreContextValue {
   mockMode: boolean;
   sessionReady: boolean;
+  offersHydrated: boolean;
   currentUser: UserProfile | null;
   activePersona: DemoPersonaId;
   schools: SchoolItem[];
@@ -94,6 +95,7 @@ export function RideMateStoreProvider({
   const { track } = useAnalytics();
 
   const [sessionReady, setSessionReady] = useState(false);
+  const [offersHydrated, setOffersHydrated] = useState(false);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [schools, setSchools] = useState<SchoolItem[]>([]);
   const [blockedUsers, setBlockedUsers] = useState<BlockedUserItem[]>([]);
@@ -125,9 +127,14 @@ export function RideMateStoreProvider({
   }, [api]);
 
   const refreshOffers = useCallback(async () => {
+    if (!currentUser) {
+      setPublicOffers([]);
+      setMyOffers([]);
+      return;
+    }
     const [pub, mine] = await Promise.all([
-      api.listPublicOffers(),
-      currentUser ? api.listMyOffers().catch(() => []) : Promise.resolve([]),
+      api.listPublicOffers().catch(() => []),
+      api.listMyOffers().catch(() => []),
     ]);
     setPublicOffers(pub);
     setMyOffers(mine);
@@ -182,32 +189,20 @@ export function RideMateStoreProvider({
       setCurrentUser(session.user);
       setSchools(session.schools);
       setBlockedUsers(session.blockedUsers);
-
-      const pubRes = await api.listPublicOffers().catch(() => null);
-      if (pubRes) setPublicOffers(pubRes);
+      // Unblock UI shell immediately once auth session is known (zero multi-second full-page stall)
+      setSessionReady(true);
 
       if (session.user) {
-        const [
-          mineRes,
-          favsRes,
-          bksRes,
-          convsRes,
-          reportsRes,
-          tplRes,
-          ledgerRes,
-          regRes,
-        ] = await Promise.allSettled([
-          api.listMyOffers(),
-          api.listFavorites(),
-          api.listBookings(),
-          api.listConversations(),
-          session.user.role === 'admin'
-            ? api.listAdminReports()
-            : Promise.resolve([]),
-          api.listRideTemplates(),
-          api.listDriverLedger('all'),
-          api.listRegularRiders(),
-        ]);
+        // Wave 1: core interactive workspace data
+        const [pubRes, mineRes, favsRes, bksRes, convsRes] =
+          await Promise.allSettled([
+            api.listPublicOffers(),
+            api.listMyOffers(),
+            api.listFavorites(),
+            api.listBookings(),
+            api.listConversations(),
+          ]);
+        if (pubRes.status === 'fulfilled') setPublicOffers(pubRes.value);
         if (mineRes.status === 'fulfilled') setMyOffers(mineRes.value);
         if (favsRes.status === 'fulfilled') {
           setFavorites(favsRes.value.offers);
@@ -215,6 +210,18 @@ export function RideMateStoreProvider({
         }
         if (bksRes.status === 'fulfilled') setBookings(bksRes.value);
         if (convsRes.status === 'fulfilled') setConversations(convsRes.value);
+        setOffersHydrated(true);
+
+        // Wave 2: secondary driver suite & admin moderation
+        const [reportsRes, tplRes, ledgerRes, regRes] =
+          await Promise.allSettled([
+            session.user.role === 'admin'
+              ? api.listAdminReports()
+              : Promise.resolve([]),
+            api.listRideTemplates(),
+            api.listDriverLedger('all'),
+            api.listRegularRiders(),
+          ]);
         if (reportsRes.status === 'fulfilled') setAdminReports(reportsRes.value);
         if (tplRes.status === 'fulfilled') setRideTemplates(tplRes.value);
         if (ledgerRes.status === 'fulfilled') {
@@ -223,6 +230,7 @@ export function RideMateStoreProvider({
         }
         if (regRes.status === 'fulfilled') setRegularRiders(regRes.value);
       } else {
+        setPublicOffers([]);
         setMyOffers([]);
         setFavorites([]);
         setFavoriteIds([]);
@@ -233,6 +241,7 @@ export function RideMateStoreProvider({
         setDriverLedger([]);
         setLedgerSummary(summarizeDriverLedger([]));
         setRegularRiders([]);
+        setOffersHydrated(false);
       }
       syncMockMeta();
     } catch {
@@ -439,6 +448,7 @@ export function RideMateStoreProvider({
     () => ({
       mockMode,
       sessionReady,
+      offersHydrated,
       currentUser,
       activePersona,
       schools,
@@ -477,6 +487,7 @@ export function RideMateStoreProvider({
     [
       mockMode,
       sessionReady,
+      offersHydrated,
       currentUser,
       activePersona,
       schools,

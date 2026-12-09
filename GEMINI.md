@@ -80,3 +80,11 @@ Consulter [docs/GIT-WORKFLOW.md](docs/GIT-WORKFLOW.md) avant toute opération Gi
 2. **Sécurité des pushes** : un agent ne pousse jamais sur `main` sans validation explicite, ni sur la branche personnelle de l'autre développeur, ni avec `--force` sur `dev/shared`.
 3. **Hygiène Next.js** : toujours exécuter `git checkout -- next-env.d.ts tsconfig.json` avant commit et après démarrage de `bun run dev`.
 4. **Avant de pousser sur `dev/shared`** : toujours valider `bun run typecheck`, `bun run lint`, `bun test` et `bun run build`.
+
+---
+
+## 7. Cult UI (`@cult-ui`)
+
+- Installer tout composant Cult UI via `npx.cmd shadcn@latest add @cult-ui/<name>` (`components.json` épingle déjà `@cult-ui`) et consulter `https://www.cult-ui.com/docs/components/<name>.md` avant intégration.
+- Adapter si nécessaire aux tokens Section 0 (accent unique `#2563EB` / `#3B82F6`, zéro hex en dur, transitions `120–300ms`, respect strict de `prefers-reduced-motion`).
+

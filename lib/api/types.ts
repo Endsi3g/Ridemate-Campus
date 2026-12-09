@@ -52,6 +52,7 @@ export class ApiError extends Error {
   status: number;
   details?: Record<string, string>;
   isOffline?: boolean;
+  retryAfterSeconds?: number;
 
   constructor(
     message: string,
@@ -60,6 +61,7 @@ export class ApiError extends Error {
       status?: number;
       details?: Record<string, string>;
       isOffline?: boolean;
+      retryAfterSeconds?: number;
     }
   ) {
     super(message);
@@ -68,7 +70,13 @@ export class ApiError extends Error {
     this.status = options.status ?? 400;
     this.details = options.details;
     this.isOffline = options.isOffline;
+    this.retryAfterSeconds = options.retryAfterSeconds;
   }
+}
+
+export interface RealtimeSubscriptionPayload {
+  url: string;
+  sealed: unknown;
 }
 
 export interface SessionPayload {
@@ -377,6 +385,9 @@ export interface RideMateApiClient {
     messageId: number
   ): Promise<{ deleted: true; message: ChatMessage }>;
   markConversationRead(conversationId: number): Promise<void>;
+  getRealtimeConversationSubscription?(
+    conversationId: number
+  ): Promise<RealtimeSubscriptionPayload | null>;
 
   // Drivers & Verified Reviews
   getDriverProfile(driverId: number, locale?: Locale): Promise<DriverTrackRecord | null>;

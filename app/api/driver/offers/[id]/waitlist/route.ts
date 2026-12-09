@@ -26,6 +26,7 @@ import {
   parsePositiveIntId,
 } from '../../../../../../src/lib/api-utils.ts';
 import { logger } from '../../../../../../src/lib/logger.ts';
+import { notifyRideParticipantEmail } from '../../../../../../src/lib/notifications.ts';
 import type { WaitlistEntry } from '../../../../../../components/types';
 
 export const dynamic = 'force-dynamic';
@@ -314,6 +315,12 @@ export async function PATCH(
         requestId,
       });
     }
+
+    await notifyRideParticipantEmail({
+      recipientUserId: txResult.createdBooking.passengerId,
+      subject: 'RideMate CSSDA — Place libérée et confirmée !',
+      text: `Bonne nouvelle : ${authUser.firstName} vous a attribué ${txResult.createdBooking.seatsRequested} place(s) depuis la liste d'attente (${txResult.createdBooking.meetingSpotLabel}).`,
+    });
 
     const [booking, offer] = await Promise.all([
       serializeBookingRow(txResult.createdBooking),

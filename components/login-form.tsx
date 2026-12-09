@@ -50,6 +50,7 @@ export interface CssdaLoginFormProps {
   code: string;
   onCodeChange: (value: string) => void;
   previewCode: string | null;
+  resendCooldownSec?: number;
   formBusy: boolean;
   pilotBusy: boolean;
   mockMode: boolean;
@@ -78,6 +79,7 @@ export function LoginForm({
   code,
   onCodeChange,
   previewCode,
+  resendCooldownSec = 0,
   formBusy,
   pilotBusy,
   mockMode,
@@ -119,7 +121,7 @@ export function LoginForm({
         <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
           {mode === 'signin' ? t.auth.titleSignIn : t.auth.titleSignUp}
         </h1>
-        <p className="max-w-sm text-sm leading-relaxed text-ink-soft">
+        <p className="max-w-md text-sm leading-relaxed text-ink-soft">
           {t.auth.subtitle}
         </p>
       </div>
@@ -134,16 +136,16 @@ export function LoginForm({
         }}
         className="w-full"
       >
-        <TabsList className="grid h-11 w-full grid-cols-2 rounded-[var(--radius-control)] bg-surface-muted p-1">
+        <TabsList className="grid w-full grid-cols-2 rounded-[var(--radius-control)] bg-surface-muted p-1 group-data-horizontal/tabs:h-11">
           <TabsTrigger
             value="signin"
-            className="h-9 rounded-[calc(var(--radius-control)-4px)] text-sm font-medium"
+            className="h-full rounded-[calc(var(--radius-control)-4px)] px-3 text-sm font-medium"
           >
             {t.auth.tabSignIn}
           </TabsTrigger>
           <TabsTrigger
             value="signup"
-            className="h-9 rounded-[calc(var(--radius-control)-4px)] text-sm font-medium"
+            className="h-full rounded-[calc(var(--radius-control)-4px)] px-3 text-sm font-medium"
           >
             {t.auth.tabSignUp}
           </TabsTrigger>
@@ -230,7 +232,7 @@ export function LoginForm({
                 {(mockMode || allowPilotSignIn) && (
                   <>
                     <FieldSeparator>{t.auth.pilotQuickLabel}</FieldSeparator>
-                    <Field>
+                    <Field className="gap-2">
                       <Button
                         type="button"
                         variant="outline"
@@ -246,6 +248,9 @@ export function LoginForm({
                         />
                         {t.auth.pilotButton}
                       </Button>
+                      <FieldDescription className="text-center text-xs text-ink-soft">
+                        {t.auth.pilotHelper}
+                      </FieldDescription>
                     </Field>
                   </>
                 )}
@@ -262,13 +267,19 @@ export function LoginForm({
                 noValidate
               >
               <FieldGroup className="gap-5">
-                {previewCode && (
+                {previewCode ? (
                   <Alert className="rounded-[var(--radius-control)] border-border bg-surface-muted p-3.5 text-ink">
                     <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink">
                       <span>{t.auth.previewCodeNotice}</span>
                       <span className="rounded bg-surface px-2 py-0.5 font-mono text-sm font-bold tracking-widest text-brand">
                         {previewCode}
                       </span>
+                    </AlertDescription>
+                  </Alert>
+                ) : (
+                  <Alert className="rounded-[var(--radius-control)] border-border bg-surface-muted p-3.5 text-ink">
+                    <AlertDescription className="text-xs leading-relaxed text-ink-soft">
+                      {t.auth.codeSentHint}
                     </AlertDescription>
                   </Alert>
                 )}
@@ -333,15 +344,29 @@ export function LoginForm({
                   >
                     {t.auth.verifyButton}
                   </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={onBackFromCode}
-                    className="w-full"
-                  >
-                    <ArrowLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                    {t.auth.backButton}
-                  </Button>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={onBackFromCode}
+                      className="w-full"
+                    >
+                      <ArrowLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                      {t.auth.backButton}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      loading={formBusy}
+                      disabled={resendCooldownSec > 0}
+                      onClick={(e) => onRequestCode(e)}
+                      className="w-full"
+                    >
+                      {resendCooldownSec > 0
+                        ? t.auth.resendCodeCooldown(resendCooldownSec)
+                        : t.auth.resendCodeButton}
+                    </Button>
+                  </div>
                 </Field>
                 </FieldGroup>
               </motion.form>

@@ -73,7 +73,12 @@ export function MobileAppFlow() {
             {t.install.qrTitle}
           </h2>
           <p className="mt-1 text-sm text-ink-soft">{t.install.qrSubtitle}</p>
-          <p className="mt-2 font-mono text-xs text-ink-soft">{shareUrl}</p>
+          <p
+            title={shareUrl}
+            className="mt-2.5 max-w-full truncate rounded-md bg-surface-muted px-2.5 py-1 font-mono text-[11px] text-ink-soft"
+          >
+            {shareUrl.replace(/^https?:\/\//, '')}
+          </p>
           <Tooltip content={t.install.copyLinkButton}>
             <Button
               variant="outline"
@@ -134,7 +139,7 @@ export function MobileAppFlow() {
           <div
             role="tablist"
             aria-label={t.install.heading}
-            className="grid grid-cols-2 gap-2 rounded-[var(--radius-control)] border border-border bg-surface p-1"
+            className="grid grid-cols-2 gap-1.5 rounded-[var(--radius-control)] border border-border bg-surface-muted p-1"
           >
             <button
               type="button"
@@ -142,10 +147,10 @@ export function MobileAppFlow() {
               aria-selected={tab === 'ios'}
               onClick={() => setManualTab('ios')}
               className={cn(
-                'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[var(--radius-control)] px-3 text-sm font-medium transition-[transform,background-color,color] duration-150 active:scale-[0.97]',
+                'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[calc(var(--radius-control)-4px)] px-3 text-sm font-medium transition-[transform,background-color,color,box-shadow] duration-150 active:scale-[0.97]',
                 tab === 'ios'
-                  ? 'bg-brand text-brand-fg'
-                  : 'text-ink-soft hover:bg-surface-muted hover:text-ink'
+                  ? 'border border-border/80 bg-surface text-ink shadow-xs'
+                  : 'border border-transparent text-ink-soft hover:text-ink'
               )}
             >
               <SafariLogo className="h-4 w-4" />
@@ -157,10 +162,10 @@ export function MobileAppFlow() {
               aria-selected={tab === 'android'}
               onClick={() => setManualTab('android')}
               className={cn(
-                'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[var(--radius-control)] px-3 text-sm font-medium transition-[transform,background-color,color] duration-150 active:scale-[0.97]',
+                'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[calc(var(--radius-control)-4px)] px-3 text-sm font-medium transition-[transform,background-color,color,box-shadow] duration-150 active:scale-[0.97]',
                 tab === 'android'
-                  ? 'bg-brand text-brand-fg'
-                  : 'text-ink-soft hover:bg-surface-muted hover:text-ink'
+                  ? 'border border-border/80 bg-surface text-ink shadow-xs'
+                  : 'border border-transparent text-ink-soft hover:text-ink'
               )}
             >
               <AndroidLogo className="h-4 w-4" />

@@ -13,6 +13,7 @@ export const EN_TRANSLATIONS: Translations = {
     messages: 'Messages',
     profile: 'Profile',
     postOffer: 'Post a ride',
+    postOfferShort: 'Publish',
     ledger: 'Impact log',
     report: 'Report',
     signIn: 'Sign in',
@@ -37,6 +38,28 @@ export const EN_TRANSLATIONS: Translations = {
     commandGroupActions: 'Quick actions',
     sidebarToggle: 'Toggle sidebar',
     sidebarToggleHint: 'Toggle sidebar (⌘B)',
+    sidebarSearchPlaceholder: 'Search',
+    sidebarQuickPublish: 'Quick post a ride',
+    sidebarQuickLists: 'Ride shortcuts',
+    sidebarQuickChats: 'Chats',
+    sidebarNewRide: 'New ride',
+    sidebarNewMessage: 'New message',
+    sidebarProfileProgress: (done, total) => `Campus profile ${done}/${total}`,
+    footer: {
+      mission:
+        'Free, private carpooling platform for verified students and staff across the Centre de services scolaire des Affluents.',
+      freeBadge: '100% free · Non-profit Quebec SAAQ framework',
+      platformHeading: 'Platform',
+      networkHeading: 'CSSDA Network',
+      trustHeading: 'Trust & Law 25',
+      howLink: 'How it works',
+      riverains: 'CFP des Riverains (Repentigny)',
+      moulins: 'CFP des Moulins (Terrebonne & Mascouche)',
+      adultCentres: 'Adult education centres (FGA)',
+      secondarySchools: '14 CSSDA high schools',
+      territory: 'Lanaudière-Sud · Repentigny · Terrebonne · Mascouche · L’Assomption',
+      copyright: '© RideMate CSSDA — Zero-commission school mutual aid.',
+    },
     publicMenu: {
       network: 'CSSDA Network',
       schools: 'Schools',
@@ -174,12 +197,31 @@ export const EN_TRANSLATIONS: Translations = {
         school: 'É.S. Félix-Leclerc',
       },
     ],
+    riverainsShowcase: {
+      badge: 'Flagship campus · Repentigny',
+      title: 'Inside CFP des Riverains',
+      subtitle:
+        'Located at 120 rue Valmont in Repentigny, CFP des Riverains welcomes hundreds of vocational students every day. Coordinate rides easily from Repentigny Exo station, Charlemagne, Terrebonne, or Mascouche.',
+      address: '120 rue Valmont, Repentigny (QC) J5Y 1N9',
+      corridorTag: 'Repentigny Exo Station ↔ CFP des Riverains · 11 min',
+      ctaRides: 'CSSDA sign in',
+      ctaSignUp: 'Sign up (Teams)',
+      photoFacadeAlt: 'Exterior facade and main entrance of CFP des Riverains in Repentigny',
+      photoLabsAlt: 'Students working inside CFP des Riverains vocational labs',
+      photoHallAlt: 'Multi-purpose auditorium and common area at CFP des Riverains',
+      photoFacadeCaption: 'Main entrance — 120 rue Valmont',
+      photoLabsCaption: 'Hands-on labs and workshops',
+      photoHallCaption: 'Student spaces and campus hall',
+      highlightMeeting: 'Well-lit pickup zone right outside entrance R-15',
+      highlightTransit: 'Quick connection with Repentigny Exo station',
+      highlightCommunity: 'Verified CSSDA school emails only',
+    },
   },
   auth: {
     titleSignIn: 'CSSDA sign in',
     titleSignUp: 'Sign up via Microsoft Teams',
     subtitle:
-      'Restricted to CSSDA students (@ele.cssda.gouv.qc.ca) and staff (@cssda.gouv.qc.ca).',
+      'Restricted to CSSDA students (@ele.cssda.ca, @ele.cssda.gouv.qc.ca) and staff (@cssda.ca, @cssda.gouv.qc.ca).',
     tabSignIn: 'Sign in',
     tabSignUp: 'Sign up (Teams)',
     teamsTitle: 'Register through Microsoft Teams',
@@ -188,7 +230,7 @@ export const EN_TRANSLATIONS: Translations = {
     teamsSteps: [
       'Open the CSSDA registration channel in Microsoft Teams using your school account.',
       'Submit your access request with your CSSDA establishment (CFP, adult centre, or high school).',
-      'Return here to sign in with your @ele.cssda.gouv.qc.ca or @cssda.gouv.qc.ca address.',
+      'Return here to sign in with your @ele.cssda.ca, @cssda.ca, @ele.cssda.gouv.qc.ca, or @cssda.gouv.qc.ca address.',
     ],
     teamsButton: 'Open Microsoft Teams (CSSDA)',
     teamsCopyLink: 'Copy Teams link',
@@ -199,25 +241,38 @@ export const EN_TRANSLATIONS: Translations = {
     alreadyHaveAccountPrompt: 'Already registered with your CSSDA account?',
     backToSignInLink: 'Back to sign in',
     emailLabel: 'CSSDA email',
-    emailPlaceholder: 'v1234567@ele.cssda.gouv.qc.ca',
-    cssdaAllowedDomainsHint: 'Allowed: @ele.cssda.gouv.qc.ca (students) and @cssda.gouv.qc.ca (staff).',
+    emailPlaceholder: 'firstname.lastname@ele.cssda.ca',
+    cssdaAllowedDomainsHint:
+      'Allowed: @ele.cssda.ca, @cssda.ca, @ele.cssda.gouv.qc.ca, and @cssda.gouv.qc.ca.',
     cssdaDomainError:
-      'Only CSSDA email addresses (@ele.cssda.gouv.qc.ca or @cssda.gouv.qc.ca) are accepted. Personal or other school domains are blocked.',
+      'Only CSSDA email addresses (@ele.cssda.ca, @cssda.ca, @ele.cssda.gouv.qc.ca, or @cssda.gouv.qc.ca) are accepted. Personal or other school domains are blocked.',
     firstNameLabel: 'Display first name',
     firstNamePlaceholder: 'e.g. Camille',
     schoolLabel: 'CSSDA establishment',
-    sendCodeButton: 'Send sign-in code',
+    sendCodeButton: 'Email sign-in code',
     codeLabel: '6-digit verification code',
     codePlaceholder: '123456',
     verifyButton: 'Verify and continue',
     backButton: 'Change email address',
-    previewCodeNotice: 'Demo verification code ready:',
+    previewCodeNotice: 'Local test code (non-production):',
     invalidEmailError:
-      'Enter a valid CSSDA email address (e.g. v1234567@ele.cssda.gouv.qc.ca).',
+      'Enter a valid CSSDA email address (e.g. firstname.lastname@ele.cssda.ca or v1234567@ele.cssda.gouv.qc.ca).',
     invalidCodeError:
       'That code is invalid or expired. Check the 6 digits or request a new code.',
-    pilotQuickLabel: 'Local demo mode',
-    pilotButton: 'Continue as Alex (CFP des Riverains)',
+    emailDeliveryUnavailableError:
+      'Email delivery is not enabled on this server yet (Resend API key missing). Use the Demo account button below to explore the app.',
+    tooManyAttemptsError:
+      'Too many invalid attempts. Please request a fresh verification code by email.',
+    codeSentHint:
+      'Check your CSSDA inbox (and spam folder) for the 6-digit verification code.',
+    resendCodeButton: 'Send a new code',
+    resendCodeCooldown: (seconds) => `Resend (${seconds}s)`,
+    otpCooldownError: (seconds) =>
+      `A verification code was just sent. Please wait ${seconds}s before requesting another one.`,
+    pilotQuickLabel: 'Or explore without a CSSDA inbox',
+    pilotButton: 'Skip sign-in · Demo account (Alex)',
+    pilotHelper:
+      'Opens an isolated demo account at CFP des Riverains without verifying your address.',
     signOut: 'Sign out',
     verifiedBadge: 'CSSDA member',
     unverifiedBadge: 'Unverified account',
@@ -630,6 +685,8 @@ export const EN_TRANSLATIONS: Translations = {
     sendButton: 'Send message',
     enterHint: 'Enter to send · Shift + Enter for a new line',
     emailNotifiedHint: 'In-app notification active · personal contact info stays hidden',
+    liveConnectedBadge: 'Live',
+    liveConnectedTooltip: 'Messages synced in real time',
     reportMessage: 'Report message',
     blockPerson: 'Block person',
     blockedNotice:
@@ -875,6 +932,8 @@ export const EN_TRANSLATIONS: Translations = {
       statusUnsupported: 'Home Screen install needed',
       deniedHelp:
         'Open your mobile browser site settings to re-allow notifications for RideMate CSSDA.',
+      emailAlertsNote:
+        'Email alerts for ride requests, confirmations, cancellations, and waitlist openings are sent automatically to your verified CSSDA address.',
       iosPwaHint:
         'On iPhone / iPad (Safari), tap Share → “Add to Home Screen”, then open RideMate CSSDA to enable push notifications.',
       enabledToast: 'Notifications enabled on this device.',

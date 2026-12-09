@@ -45,7 +45,7 @@ export async function POST(req: NextRequest) {
     if (body.provider === 'google' || body.provider === 'apple') {
       return apiError('oauth_provider_disabled', 403, {
         message:
-          'Accès réservé aux membres du CSSDA via courriel scolaire (@cssda.gouv.qc.ca ou @ele.cssda.gouv.qc.ca).',
+          'Accès réservé aux membres du CSSDA via courriel scolaire (@ele.cssda.ca, @cssda.ca, @ele.cssda.gouv.qc.ca ou @cssda.gouv.qc.ca).',
         requestId,
       });
     }

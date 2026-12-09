@@ -64,9 +64,18 @@ export function AuthFlowView() {
   const [codeStep, setCodeStep] = useState(false);
   const [code, setCode] = useState('');
   const [previewCode, setPreviewCode] = useState<string | null>(null);
+  const [resendCooldownSec, setResendCooldownSec] = useState(0);
   const [pilotBusy, setPilotBusy] = useState(false);
   const [formBusy, setFormBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (resendCooldownSec <= 0) return;
+    const timer = window.setInterval(() => {
+      setResendCooldownSec((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resendCooldownSec]);
 
   const handlePilot = async () => {
     setPilotBusy(true);
@@ -102,19 +111,28 @@ export function AuthFlowView() {
         locale,
       });
       setPreviewCode(res.previewCode ?? null);
-      if (res.previewCode) setCode(res.previewCode);
+      setCode('');
       setCodeStep(true);
+      setResendCooldownSec(45);
     } catch (err) {
       const apiErr = err as ApiError;
-      setErrorMsg(
-        apiErr.code === 'cssda_domain_required'
-          ? t.auth.cssdaDomainError
-          : apiErr.code === 'invalid_email'
-            ? t.auth.invalidEmailError
-            : apiErr.isOffline
-              ? t.errors.offlineAction
-              : t.errors.networkAction
-      );
+      if (apiErr.code === 'otp_cooldown_active') {
+        const waitSec = Math.max(1, apiErr.retryAfterSeconds ?? 45);
+        setResendCooldownSec(waitSec);
+        setErrorMsg(t.auth.otpCooldownError(waitSec));
+      } else {
+        setErrorMsg(
+          apiErr.code === 'cssda_domain_required'
+            ? t.auth.cssdaDomainError
+            : apiErr.code === 'invalid_email'
+              ? t.auth.invalidEmailError
+              : apiErr.code === 'email_delivery_unavailable'
+                ? t.auth.emailDeliveryUnavailableError
+                : apiErr.isOffline
+                  ? t.errors.offlineAction
+                  : t.errors.networkAction
+        );
+      }
     } finally {
       setFormBusy(false);
     }
@@ -133,11 +151,13 @@ export function AuthFlowView() {
       setErrorMsg(
         apiErr.code === 'cssda_domain_required'
           ? t.auth.cssdaDomainError
-          : apiErr.code === 'invalid_code'
-            ? t.auth.invalidCodeError
-            : apiErr.isOffline
-              ? t.errors.offlineAction
-              : t.errors.networkAction
+          : apiErr.code === 'too_many_attempts'
+            ? t.auth.tooManyAttemptsError
+            : apiErr.code === 'invalid_code'
+              ? t.auth.invalidCodeError
+              : apiErr.isOffline
+                ? t.errors.offlineAction
+                : t.errors.networkAction
       );
     } finally {
       setFormBusy(false);
@@ -146,7 +166,7 @@ export function AuthFlowView() {
 
   return (
     <div className="flex min-h-[calc(100vh-8rem)] flex-col items-center justify-center px-4 py-10 sm:px-6">
-      <div className="w-full max-w-sm">
+      <div className="w-full max-w-md">
         <LoginForm
           mode={mode}
           onModeChange={setMode}
@@ -160,6 +180,7 @@ export function AuthFlowView() {
           code={code}
           onCodeChange={setCode}
           previewCode={previewCode}
+          resendCooldownSec={resendCooldownSec}
           formBusy={formBusy}
           pilotBusy={pilotBusy}
           mockMode={mockMode}

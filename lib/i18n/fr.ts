@@ -13,6 +13,7 @@ export const FR_TRANSLATIONS: Translations = {
     messages: 'Messages',
     profile: 'Profil',
     postOffer: 'Publier un trajet',
+    postOfferShort: 'Publier',
     ledger: 'Carnet d’impact',
     report: 'Signaler',
     signIn: 'Connexion',
@@ -37,6 +38,28 @@ export const FR_TRANSLATIONS: Translations = {
     commandGroupActions: 'Actions rapides',
     sidebarToggle: 'Afficher ou réduire la barre latérale',
     sidebarToggleHint: 'Plier / déplier le menu (⌘B)',
+    sidebarSearchPlaceholder: 'Rechercher',
+    sidebarQuickPublish: 'Publier un trajet rapidement',
+    sidebarQuickLists: 'Raccourcis trajets',
+    sidebarQuickChats: 'Discussions',
+    sidebarNewRide: 'Nouveau trajet',
+    sidebarNewMessage: 'Nouveau message',
+    sidebarProfileProgress: (done, total) => `Profil campus ${done}/${total}`,
+    footer: {
+      mission:
+        'Plateforme gratuite et privée de covoiturage entre élèves et membres du personnel du Centre de services scolaire des Affluents.',
+      freeBadge: '100 % gratuit · Cadre SAAQ non lucratif',
+      platformHeading: 'Plateforme',
+      networkHeading: 'Réseau CSSDA',
+      trustHeading: 'Confiance & Loi 25',
+      howLink: 'Comment ça fonctionne',
+      riverains: 'CFP des Riverains (Repentigny)',
+      moulins: 'CFP des Moulins (Terrebonne & Mascouche)',
+      adultCentres: 'Centres d’éducation des adultes (FGA)',
+      secondarySchools: '14 écoles secondaires du CSSDA',
+      territory: 'Lanaudière-Sud · Repentigny · Terrebonne · Mascouche · L’Assomption',
+      copyright: '© RideMate CSSDA — Entraide scolaire sans commission.',
+    },
     publicMenu: {
       network: 'Réseau CSSDA',
       schools: 'Établissements',
@@ -174,12 +197,31 @@ export const FR_TRANSLATIONS: Translations = {
         school: 'É.S. Félix-Leclerc',
       },
     ],
+    riverainsShowcase: {
+      badge: 'Campus phare · Repentigny',
+      title: 'Au cœur du CFP des Riverains',
+      subtitle:
+        'Situé au 120, rue Valmont à Repentigny, le CFP des Riverains rassemble des centaines d’élèves en formation professionnelle. Partagez vos trajets quotidiens depuis la gare Exo, Charlemagne, Terrebonne ou Mascouche.',
+      address: '120, rue Valmont, Repentigny (QC) J5Y 1N9',
+      corridorTag: 'Gare Exo Repentigny ↔ CFP des Riverains · 11 min',
+      ctaRides: 'Connexion CSSDA',
+      ctaSignUp: 'S’inscrire (Teams)',
+      photoFacadeAlt: 'Façade et entrée principale du CFP des Riverains à Repentigny',
+      photoLabsAlt: 'Élèves en formation dans les laboratoires du CFP des Riverains',
+      photoHallAlt: 'Salle multifonctionnelle et espaces communs du CFP des Riverains',
+      photoFacadeCaption: 'Entrée principale — 120, rue Valmont',
+      photoLabsCaption: 'Ateliers et laboratoires spécialisés',
+      photoHallCaption: 'Espaces communs et vie étudiante',
+      highlightMeeting: 'Dépose-minute éclairé devant l’entrée R-15',
+      highlightTransit: 'Connexion rapide avec la gare Exo Repentigny',
+      highlightCommunity: 'Réservé aux courriels vérifiés du CSSDA',
+    },
   },
   auth: {
     titleSignIn: 'Connexion CSSDA',
     titleSignUp: 'S’inscrire via Microsoft Teams',
     subtitle:
-      'Réservé aux élèves (@ele.cssda.gouv.qc.ca) et au personnel (@cssda.gouv.qc.ca) du Centre de services scolaire des Affluents.',
+      'Réservé aux élèves (@ele.cssda.ca, @ele.cssda.gouv.qc.ca) et au personnel (@cssda.ca, @cssda.gouv.qc.ca) du Centre de services scolaire des Affluents.',
     tabSignIn: 'Se connecter',
     tabSignUp: 'S’inscrire (Teams)',
     teamsTitle: 'Inscription sur Microsoft Teams',
@@ -188,7 +230,7 @@ export const FR_TRANSLATIONS: Translations = {
     teamsSteps: [
       'Ouvrez le canal d’inscription CSSDA dans Microsoft Teams avec votre compte scolaire.',
       'Complétez votre demande d’accès et indiquez votre établissement (CFP, FGA ou école secondaire).',
-      'Revenez ensuite ici pour vous connecter avec votre courriel @ele.cssda.gouv.qc.ca ou @cssda.gouv.qc.ca.',
+      'Revenez ensuite ici pour vous connecter avec votre courriel @ele.cssda.ca, @cssda.ca, @ele.cssda.gouv.qc.ca ou @cssda.gouv.qc.ca.',
     ],
     teamsButton: 'Ouvrir Microsoft Teams (CSSDA)',
     teamsCopyLink: 'Copier le lien Teams',
@@ -199,25 +241,38 @@ export const FR_TRANSLATIONS: Translations = {
     alreadyHaveAccountPrompt: 'Déjà inscrit avec votre compte CSSDA ?',
     backToSignInLink: 'Retour à la connexion',
     emailLabel: 'Courriel CSSDA',
-    emailPlaceholder: 'v1234567@ele.cssda.gouv.qc.ca',
-    cssdaAllowedDomainsHint: 'Acceptés : @ele.cssda.gouv.qc.ca (élèves) et @cssda.gouv.qc.ca (personnel).',
+    emailPlaceholder: 'prenom.nom@ele.cssda.ca',
+    cssdaAllowedDomainsHint:
+      'Acceptés : @ele.cssda.ca, @cssda.ca, @ele.cssda.gouv.qc.ca et @cssda.gouv.qc.ca.',
     cssdaDomainError:
-      'Seuls les courriels du CSSDA (@ele.cssda.gouv.qc.ca ou @cssda.gouv.qc.ca) sont autorisés. Les adresses Gmail, Outlook ou d’autres écoles sont refusées.',
+      'Seuls les courriels du CSSDA (@ele.cssda.ca, @cssda.ca, @ele.cssda.gouv.qc.ca ou @cssda.gouv.qc.ca) sont autorisés. Les adresses Gmail, Outlook ou d’autres écoles sont refusées.',
     firstNameLabel: 'Prénom affiché',
     firstNamePlaceholder: 'Ex. Camille',
     schoolLabel: 'Établissement CSSDA',
-    sendCodeButton: 'Envoyer le code de connexion',
+    sendCodeButton: 'Envoyer le code par courriel',
     codeLabel: 'Code de vérification à 6 chiffres',
     codePlaceholder: '123456',
     verifyButton: 'Valider et accéder',
     backButton: 'Modifier le courriel',
-    previewCodeNotice: 'Code de démonstration prêt à saisir :',
+    previewCodeNotice: 'Code de test local (hors production) :',
     invalidEmailError:
-      'Saisissez une adresse courriel CSSDA valide (ex. v1234567@ele.cssda.gouv.qc.ca).',
+      'Saisissez une adresse courriel CSSDA valide (ex. prenom.nom@ele.cssda.ca ou v1234567@ele.cssda.gouv.qc.ca).',
     invalidCodeError:
       'Ce code est invalide ou expiré. Vérifiez les 6 chiffres ou demandez un nouveau code.',
-    pilotQuickLabel: 'Mode démonstration local',
-    pilotButton: 'Entrer en tant qu’Alex (CFP des Riverains)',
+    emailDeliveryUnavailableError:
+      'L’envoi de courriel n’est pas encore activé sur ce serveur (clé Resend manquante). Vous pouvez utiliser le bouton Compte démo ci-dessous pour explorer l’application.',
+    tooManyAttemptsError:
+      'Trop de tentatives invalides. Veuillez demander un nouveau code par courriel.',
+    codeSentHint:
+      'Consultez votre boîte courriel CSSDA (et vos courriels indésirables) pour récupérer le code à 6 chiffres.',
+    resendCodeButton: 'Renvoyer un nouveau code',
+    resendCodeCooldown: (seconds) => `Renvoyer (${seconds} s)`,
+    otpCooldownError: (seconds) =>
+      `Un code vient tout juste d’être envoyé. Veuillez patienter ${seconds} s avant d’en demander un nouveau.`,
+    pilotQuickLabel: 'Ou explorer sans courriel CSSDA',
+    pilotButton: 'Passer la connexion · Compte démo (Alex)',
+    pilotHelper:
+      'Ouvre un compte de démonstration isolé au CFP des Riverains sans vérifier votre adresse.',
     signOut: 'Déconnexion',
     verifiedBadge: 'Membre CSSDA',
     unverifiedBadge: 'Compte non vérifié',
@@ -638,6 +693,8 @@ export const FR_TRANSLATIONS: Translations = {
     sendButton: 'Envoyer',
     enterHint: 'Entrée pour envoyer · Maj + Entrée pour un saut de ligne',
     emailNotifiedHint: 'Notification interne activée · coordonnées personnelles masquées',
+    liveConnectedBadge: 'En direct',
+    liveConnectedTooltip: 'Messagerie synchronisée en temps réel',
     reportMessage: 'Signaler ce message',
     blockPerson: 'Bloquer cette personne',
     blockedNotice:
@@ -884,6 +941,8 @@ export const FR_TRANSLATIONS: Translations = {
       statusUnsupported: 'Installation requise sur mobile',
       deniedHelp:
         'Ouvrez les réglages du site dans votre navigateur mobile pour réautoriser les notifications.',
+      emailAlertsNote:
+        'Les alertes par courriel (demandes de place, confirmations, annulations et places libérées en liste d’attente) sont envoyées automatiquement à votre adresse CSSDA vérifiée.',
       iosPwaHint:
         'Sur iPhone / iPad (Safari), touchez Partager → « Sur l’écran d’accueil » puis rouvrez RideMate CSSDA pour activer les notifications.',
       enabledToast: 'Notifications activées sur cet appareil.',

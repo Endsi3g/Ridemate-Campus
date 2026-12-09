@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useAppRouter } from '@/components/layout/RouteTransitionProvider';
 import { motion } from 'motion/react';
@@ -25,9 +25,9 @@ import { useAnalytics } from '@/components/providers/AnalyticsProvider';
 import { MicrosoftTeamsLogo } from '@/components/BrandLogos';
 import {
   CampusOffersMap,
-  LocationAutocompleteField,
   RouteStudioMap,
 } from '@/components/MapsWorkspace';
+import { CssdaPlaceCombobox } from '@/components/CssdaPlaceCombobox';
 import { Tooltip } from '@/components/Tooltip';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
@@ -37,8 +37,16 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { Label } from '@/components/ui/label';
+import {
+  MinimalCard,
+  MinimalCardDescription,
+  MinimalCardImage,
+  MinimalCardTitle,
+} from '@/components/ui/minimal-card';
+import { RollingNumber } from '@/components/ui/rolling-number';
 import { formatRideTime24 } from '@/lib/i18n';
-import { fetchRealRoadRoute } from '@/lib/route-client';
+import { findMatchingSpotCoords } from '@/lib/ridemate-rules';
 
 const QUICK_CSSDA_DESTINATIONS = [
   {
@@ -136,26 +144,31 @@ const POPULAR_CSSDA_CORRIDORS = [
   },
 ];
 
-const TESTIMONIAL_PORTRAITS = [
-  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=640&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=640&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=640&auto=format&fit=crop&q=80',
+const TRUSTED_AVATARS = [
+  { alt: 'Camille B.' },
+  { alt: 'Marc-Antoine L.' },
+  { alt: 'Nadia T.' },
 ];
 
-const TRUSTED_AVATARS = [
-  {
-    src: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=96&h=96&fit=crop&crop=faces&q=80',
-    alt: 'Camille B.',
-  },
-  {
-    src: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=96&h=96&fit=crop&crop=faces&q=80',
-    alt: 'Marc-Antoine L.',
-  },
-  {
-    src: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=96&h=96&fit=crop&crop=faces&q=80',
-    alt: 'Nadia T.',
-  },
-];
+/** Pre-computed public CSSDA showcase corridor (zero auth / zero network 401 on guest landing). */
+const LANDING_DEMO_ROUTE: PlannedRouteSummary = {
+  originLabel: 'Gare Exo Repentigny — Stationnement incitatif',
+  destinationLabel: 'Centre de formation professionnelle des Riverains (CFPR)',
+  origin: { lat: 45.7623, lng: -73.4757 },
+  destination: { lat: 45.7517, lng: -73.4437 },
+  distanceKm: 5.4,
+  durationMinutes: 11,
+  encodedPolyline: null,
+  coordinates: [
+    [-73.4757, 45.7623],
+    [-73.4702, 45.7605],
+    [-73.4628, 45.7581],
+    [-73.4552, 45.7556],
+    [-73.4488, 45.7534],
+    [-73.4437, 45.7517],
+  ],
+  source: 'osrm',
+};
 
 /**
  * Dual-mode home view:
@@ -168,6 +181,7 @@ export function AuthPanel() {
   const {
     schools,
     publicOffers,
+    offersHydrated,
     myOffers,
     currentUser,
     mockMode,
@@ -187,30 +201,7 @@ export function AuthPanel() {
   }>({ lat: null, lng: null });
   const [mountNowMs] = useState(() => Date.now());
   const [swapSpin, setSwapSpin] = useState(0);
-  const [landingRoute, setLandingRoute] = useState<PlannedRouteSummary | null>(
-    null
-  );
   const [pilotBusy, setPilotBusy] = useState(false);
-
-  // Road-snapped route preview for public landing page (zero student PII)
-  useEffect(() => {
-    if (currentUser) return;
-    let cancelled = false;
-    void fetchRealRoadRoute({
-      originLabel: 'Gare Exo Repentigny — Stationnement incitatif',
-      destinationLabel:
-        'Centre de formation professionnelle des Riverains (CFPR)',
-      originLat: 45.7623,
-      originLng: -73.4757,
-      destinationLat: 45.7517,
-      destinationLng: -73.4437,
-    }).then((r) => {
-      if (!cancelled && r) setLandingRoute(r);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [currentUser]);
 
   // Find imminent driver departure (within 4 hours) for instant Waze-cockpit launch
   const imminentDriverOffer = useMemo(() => {
@@ -322,9 +313,9 @@ export function AuthPanel() {
    * ----------------------------------------------------------------------- */
   if (!currentUser) {
     return (
-      <div className="mx-auto max-w-6xl px-4 sm:px-6">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 2xl:max-w-[1440px] 2xl:px-10">
         {/* Hero Split */}
-        <section className="grid grid-cols-1 items-center gap-8 py-10 lg:grid-cols-12 lg:py-14">
+        <section className="grid grid-cols-1 items-center gap-8 py-10 lg:grid-cols-12 lg:gap-10 lg:py-16 xl:py-20">
           <div className="space-y-5 lg:col-span-6">
             <div className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-ink-soft">
               <span
@@ -334,18 +325,18 @@ export function AuthPanel() {
               <span>{t.hero.kicker}</span>
             </div>
 
-            <h1 className="text-3xl font-semibold leading-[1.08] tracking-tight text-ink sm:text-4xl lg:text-[42px]">
+            <h1 className="text-3xl font-semibold leading-[1.08] tracking-tight text-ink sm:text-4xl lg:text-[44px] xl:text-5xl">
               {t.hero.title}
             </h1>
 
-            <p className="max-w-[52ch] text-sm leading-relaxed text-ink-soft sm:text-base">
+            <p className="max-w-[54ch] text-sm leading-relaxed text-ink-soft sm:text-base xl:text-lg">
               {t.hero.subtitle}
             </p>
 
             <div className="flex flex-wrap items-center gap-2.5 pt-1">
               <Link
                 href="/auth"
-                className="inline-flex h-10 min-h-[40px] items-center justify-center gap-2 rounded-[var(--radius-control)] bg-brand px-4 text-sm font-medium text-brand-fg transition-colors duration-150 hover:bg-brand-hover"
+                className="inline-flex h-11 min-h-[44px] items-center justify-center gap-2 rounded-[var(--radius-control)] bg-brand px-5 text-sm font-medium text-brand-fg transition-colors duration-150 hover:bg-brand-hover"
               >
                 <span>{t.nav.signIn}</span>
                 <ArrowRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
@@ -353,13 +344,13 @@ export function AuthPanel() {
 
               <Link
                 href="/auth?mode=signup"
-                className="inline-flex h-10 min-h-[40px] items-center justify-center gap-2 rounded-[var(--radius-control)] border border-border bg-surface px-4 text-sm font-medium text-ink transition-colors duration-150 hover:bg-surface-muted"
+                className="inline-flex h-11 min-h-[44px] items-center justify-center gap-2 rounded-[var(--radius-control)] border border-border bg-surface px-5 text-sm font-medium text-ink transition-colors duration-150 hover:bg-surface-muted"
               >
                 <MicrosoftTeamsLogo className="h-4 w-4" />
                 <span>{t.nav.signUp}</span>
               </Link>
 
-              {mockMode && (
+              {(mockMode || process.env.NEXT_PUBLIC_ALLOW_PILOT_LOGIN === 'true') && (
                 <Button
                   variant="ghost"
                   size="sm"
@@ -401,37 +392,125 @@ export function AuthPanel() {
 
           <div className="lg:col-span-6">
             <RouteStudioMap
-              route={landingRoute}
+              route={LANDING_DEMO_ROUTE}
               theme={theme}
               t={t}
-              heightClass="h-[300px] sm:h-[360px]"
+              heightClass="h-[300px] sm:h-[380px] lg:h-[420px]"
               showLiveControls={false}
             />
+          </div>
+        </section>
+
+        {/* Flagship Campus Showcase — CFP des Riverains (Real local photos) */}
+        <section
+          id="cfp-riverains"
+          className="scroll-mt-16 border-t border-border py-12 lg:py-16"
+        >
+          <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
+            <div className="space-y-4 lg:col-span-5">
+              <div className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-ink-soft">
+                <MapPin className="size-3.5 text-brand" strokeWidth={1.75} aria-hidden="true" />
+                <span>{t.hero.riverainsShowcase.badge}</span>
+              </div>
+              <h2 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
+                {t.hero.riverainsShowcase.title}
+              </h2>
+              <p className="text-sm leading-relaxed text-ink-soft sm:text-base">
+                {t.hero.riverainsShowcase.subtitle}
+              </p>
+
+              <div className="space-y-2.5 rounded-[var(--radius-container)] border border-border bg-surface p-4">
+                <div className="flex items-start gap-2 font-mono text-xs font-medium text-ink">
+                  <Building2 className="mt-0.5 size-4 shrink-0 text-brand" strokeWidth={1.75} aria-hidden="true" />
+                  <span className="min-w-0 break-words">{t.hero.riverainsShowcase.address}</span>
+                </div>
+                <div className="flex items-start gap-2 font-mono text-xs text-ink-soft">
+                  <Route className="mt-0.5 size-4 shrink-0 text-ink-soft" strokeWidth={1.75} aria-hidden="true" />
+                  <span className="min-w-0 break-words">{t.hero.riverainsShowcase.corridorTag}</span>
+                </div>
+              </div>
+
+              <ul className="space-y-2 text-sm text-ink-soft">
+                {[
+                  t.hero.riverainsShowcase.highlightMeeting,
+                  t.hero.riverainsShowcase.highlightTransit,
+                  t.hero.riverainsShowcase.highlightCommunity,
+                ].map((point) => (
+                  <li key={point} className="flex items-start gap-2.5">
+                    <span
+                      className="mt-2 size-1.5 shrink-0 rounded-full bg-brand"
+                      aria-hidden="true"
+                    />
+                    <span>{point}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:col-span-7">
+              <MinimalCard className="group/card sm:col-span-2">
+                <MinimalCardImage
+                  src="/images/cfp-riverains-facade.jpg"
+                  alt={t.hero.riverainsShowcase.photoFacadeAlt}
+                  className="h-56 sm:h-72 lg:h-80"
+                />
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-1.5 pb-1">
+                  <MinimalCardTitle className="mt-0 px-0">
+                    CFP des Riverains
+                  </MinimalCardTitle>
+                  <MinimalCardDescription className="px-0 pb-0">
+                    {t.hero.riverainsShowcase.photoFacadeCaption}
+                  </MinimalCardDescription>
+                </div>
+              </MinimalCard>
+
+              <MinimalCard className="group/card">
+                <MinimalCardImage
+                  src="/images/cfp-riverains-labs.webp"
+                  alt={t.hero.riverainsShowcase.photoLabsAlt}
+                  className="h-44"
+                />
+                <MinimalCardDescription>
+                  {t.hero.riverainsShowcase.photoLabsCaption}
+                </MinimalCardDescription>
+              </MinimalCard>
+
+              <MinimalCard className="group/card">
+                <MinimalCardImage
+                  src="/images/cfp-riverains-hall.webp"
+                  alt={t.hero.riverainsShowcase.photoHallAlt}
+                  className="h-44"
+                />
+                <MinimalCardDescription>
+                  {t.hero.riverainsShowcase.photoHallCaption}
+                </MinimalCardDescription>
+              </MinimalCard>
+            </div>
           </div>
         </section>
 
         {/* 3-Step Minimalist Bento Grid */}
         <section
           id="how-it-works"
-          className="scroll-mt-16 space-y-4 border-t border-border py-10"
+          className="scroll-mt-16 space-y-5 border-t border-border py-12"
         >
-          <h2 className="text-lg font-semibold tracking-tight text-ink">
+          <h2 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">
             {t.hero.howHeading}
           </h2>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             {t.hero.howSteps.map((step, idx) => (
               <Card
                 key={step.title}
                 className="rounded-[var(--radius-container)] border border-border bg-surface shadow-none"
               >
-                <CardContent className="space-y-1.5 p-4">
+                <CardContent className="space-y-2 p-5">
                   <span className="font-mono text-xs font-semibold text-brand">
                     0{idx + 1}
                   </span>
-                  <h3 className="text-sm font-semibold text-ink">
+                  <h3 className="text-base font-semibold text-ink">
                     {step.title}
                   </h3>
-                  <p className="text-xs leading-relaxed text-ink-soft">
+                  <p className="text-sm leading-relaxed text-ink-soft">
                     {step.body}
                   </p>
                 </CardContent>
@@ -443,50 +522,77 @@ export function AuthPanel() {
         {/* CSSDA Community Testimonials */}
         <section
           id="testimonials"
-          className="scroll-mt-16 space-y-4 border-t border-border py-10"
+          className="scroll-mt-16 space-y-5 border-t border-border py-12"
         >
           <div className="space-y-1">
-            <h2 className="text-lg font-semibold tracking-tight text-ink">
+            <h2 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">
               {t.hero.testimonialsHeading}
             </h2>
-            <p className="text-sm text-ink-soft">
+            <p className="text-sm text-ink-soft sm:text-base">
               {t.hero.testimonialsSubheading}
             </p>
           </div>
           <TestimonialGrid
-            items={t.hero.testimonials.map((item, idx) => ({
-              ...item,
-              imageUrl:
-                TESTIMONIAL_PORTRAITS[idx % TESTIMONIAL_PORTRAITS.length],
-            }))}
+            items={t.hero.testimonials.map((item) => ({ ...item }))}
           />
         </section>
 
-        {/* Territory & Establishments Strip */}
-        <section className="space-y-3 border-t border-border py-8">
-          <p className="text-xs font-semibold uppercase tracking-[0.05em] text-ink-soft">
-            {t.hero.quickDestinationsHeading}
-          </p>
-          <div className="flex flex-wrap gap-1.5">
+        {/* Territory & Establishments Directory Grid */}
+        <section className="space-y-4 border-t border-border py-12">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-semibold uppercase tracking-[0.06em] text-ink-soft">
+              {t.hero.quickDestinationsHeading}
+            </p>
+            <span className="font-mono text-xs text-ink-soft">
+              {schools.length || 20} {t.hero.statsCampusesLabel.toLowerCase()}
+            </span>
+          </div>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
             {QUICK_CSSDA_DESTINATIONS.map((spot) => (
               <Link
                 key={spot.id}
                 href="/auth"
-                className="inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 text-xs font-medium text-ink transition-colors duration-150 hover:border-brand/60 hover:text-brand"
+                className="group flex items-center justify-between gap-3 rounded-[var(--radius-container)] border border-border bg-surface px-3.5 py-3 transition-colors duration-150 hover:border-brand/50 hover:bg-surface-muted/40"
               >
-                <Building2
-                  className="h-3 w-3 text-ink-soft"
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-border bg-surface-muted text-ink-soft transition-colors group-hover:border-brand/30 group-hover:text-brand">
+                    <Building2
+                      className="size-4"
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                    />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-ink group-hover:text-brand">
+                      {spot.short}
+                    </p>
+                    <p className="truncate text-xs text-ink-soft">{spot.city}</p>
+                  </div>
+                </div>
+                <ArrowRight
+                  className="size-3.5 shrink-0 text-ink-soft transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-brand"
                   strokeWidth={1.75}
                   aria-hidden="true"
                 />
-                <span>{spot.short}</span>
               </Link>
             ))}
             <Link
               href="/auth"
-              className="inline-flex h-7 items-center rounded-full border border-border bg-surface-muted px-2.5 font-mono text-xs font-medium text-ink-soft hover:text-ink"
+              className="group flex items-center justify-between gap-3 rounded-[var(--radius-container)] border border-dashed border-border bg-surface-muted/50 px-3.5 py-3 transition-colors duration-150 hover:border-brand/50 hover:bg-surface-muted"
             >
-              +13
+              <div className="min-w-0">
+                <p className="font-mono text-sm font-semibold text-ink">
+                  +13 {t.nav.publicMenu.schools}
+                </p>
+                <p className="truncate text-xs text-ink-soft">
+                  {t.nav.publicMenu.schoolsFooter}
+                </p>
+              </div>
+              <ArrowRight
+                className="size-3.5 shrink-0 text-ink-soft transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-brand"
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
             </Link>
           </div>
         </section>
@@ -498,7 +604,7 @@ export function AuthPanel() {
    * Branch B: Authenticated In-App Accueil (Dense Uber × Linear × Vercel)
    * ----------------------------------------------------------------------- */
   return (
-    <div className="w-full space-y-5 px-4 py-4 sm:px-6 lg:py-5">
+    <div className="mx-auto w-full max-w-[1600px] space-y-5 px-4 py-4 sm:px-6 lg:px-8 lg:py-6">
       {/* Imminent Driver Departure Bar (Uber Driver style 1-tap launch) */}
       {imminentDriverOffer && (
         <div className="flex flex-col gap-3 rounded-[var(--radius-container)] border border-brand/40 bg-brand/8 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
@@ -545,20 +651,29 @@ export function AuthPanel() {
           </div>
 
           <Card className="rounded-[var(--radius-container)] border border-border bg-surface shadow-none">
-            <CardContent className="p-4">
-              <form onSubmit={handleQuickSearch} className="space-y-2.5">
-                <LocationAutocompleteField
-                  id="home-origin"
-                  label={t.hero.originLabel}
-                  value={origin}
-                  placeholder={t.publish.departurePlaceholder}
-                  schools={schools}
-                  required={false}
-                  onChange={(val, coords) => {
-                    setOrigin(val);
-                    if (coords) setOriginCoords(coords);
-                  }}
-                />
+            <CardContent className="p-4 sm:p-5">
+              <form onSubmit={handleQuickSearch} className="space-y-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="home-origin" className="text-xs font-medium text-ink-soft">
+                    {t.hero.originLabel}
+                  </Label>
+                  <CssdaPlaceCombobox
+                    id="home-origin"
+                    value={origin}
+                    placeholder={t.publish.departurePlaceholder}
+                    schools={schools}
+                    variant="departure"
+                    onChange={(val) => {
+                      setOrigin(val);
+                      const matched = findMatchingSpotCoords(val);
+                      setOriginCoords(
+                        matched
+                          ? { lat: matched.lat, lng: matched.lng }
+                          : { lat: null, lng: null }
+                      );
+                    }}
+                  />
+                </div>
 
                 <div className="flex justify-end">
                   <Tooltip content={t.offers.swapAria}>
@@ -581,18 +696,27 @@ export function AuthPanel() {
                   </Tooltip>
                 </div>
 
-                <LocationAutocompleteField
-                  id="home-destination"
-                  label={t.hero.destinationLabel}
-                  value={destination}
-                  placeholder={t.hero.whereToPlaceholder}
-                  schools={schools}
-                  required={false}
-                  onChange={(val, coords) => {
-                    setDestination(val);
-                    if (coords) setDestCoords(coords);
-                  }}
-                />
+                <div className="space-y-1.5">
+                  <Label htmlFor="home-destination" className="text-xs font-medium text-ink-soft">
+                    {t.hero.destinationLabel}
+                  </Label>
+                  <CssdaPlaceCombobox
+                    id="home-destination"
+                    value={destination}
+                    placeholder={t.hero.whereToPlaceholder}
+                    schools={schools}
+                    variant="destination"
+                    onChange={(val) => {
+                      setDestination(val);
+                      const matched = findMatchingSpotCoords(val);
+                      setDestCoords(
+                        matched
+                          ? { lat: matched.lat, lng: matched.lng }
+                          : { lat: null, lng: null }
+                      );
+                    }}
+                  />
+                </div>
 
                 <div className="flex flex-col gap-2 pt-1.5 sm:flex-row">
                   <Button
@@ -651,7 +775,11 @@ export function AuthPanel() {
                 {t.hero.statsRidesLabel}
               </p>
               <p className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-ink">
-                {publicOffers.length}
+                {offersHydrated ? (
+                  <RollingNumber value={publicOffers.length} />
+                ) : (
+                  <span className="inline-block h-6 w-8 animate-pulse rounded bg-surface-muted align-middle" />
+                )}
               </p>
             </Link>
             <Link
@@ -662,7 +790,7 @@ export function AuthPanel() {
                 {t.hero.statsCampusesLabel}
               </p>
               <p className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-ink">
-                {schools.length || 20}
+                <RollingNumber value={schools.length || 20} />
               </p>
             </Link>
           </div>
@@ -687,7 +815,7 @@ export function AuthPanel() {
             theme={theme}
             locale={locale}
             t={t}
-            heightClass="h-[340px] sm:h-[420px] lg:h-[460px]"
+            heightClass="h-[340px] sm:h-[420px] lg:h-[480px] xl:h-[520px]"
             onSelectOffer={(offer) => router.push(`/trajets/${offer.id}`)}
           />
         </div>

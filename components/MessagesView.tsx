@@ -71,6 +71,8 @@ import {
   requestDeviceNotificationPermission,
   type BrowserNotificationState,
 } from '@/lib/notifications';
+import { subscribeToConversationLive } from '@/lib/realtime-chat';
+import type { PublicAuthor } from '@/components/types';
 import { cn } from '@/lib/utils';
 
 const MAX_MESSAGE_LEN = 1000;
@@ -267,6 +269,10 @@ export function MessagesView() {
     offerId: number;
     route: PlannedRouteSummary | null;
   } | null>(null);
+  const [liveStatusState, setLiveStatusState] = useState<{
+    convId: number;
+    live: boolean;
+  } | null>(null);
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -336,7 +342,7 @@ export function MessagesView() {
           isBlocked: res.isBlocked,
           error: null,
         });
-        await api.markConversationRead(convId);
+        await api.markConversationRead(convId).catch(() => {});
         await refreshMessages();
       } catch (err) {
         const apiErr = err as ApiError;
@@ -366,7 +372,7 @@ export function MessagesView() {
           isBlocked: res.isBlocked,
           error: null,
         });
-        await api.markConversationRead(selectedId);
+        await api.markConversationRead(selectedId).catch(() => {});
         if (!cancelled) await refreshMessages();
       })
       .catch((err) => {
@@ -385,6 +391,62 @@ export function MessagesView() {
       cancelled = true;
     };
   }, [currentUser, selectedId, api, refreshMessages, t]);
+
+  // Live Neon Realtime subscription for the active conversation (degrades cleanly if unconfigured)
+  useEffect(() => {
+    if (
+      !currentUser ||
+      !selectedId ||
+      !activeConversation ||
+      !api.getRealtimeConversationSubscription
+    ) {
+      return;
+    }
+
+    const participantsById = new Map<number, PublicAuthor>([
+      [
+        currentUser.id,
+        {
+          id: currentUser.id,
+          firstName: currentUser.firstName,
+          schoolName: currentUser.schoolName ?? 'CSSDA',
+          avatarUrl: currentUser.avatarUrl ?? null,
+          emailVerified: currentUser.emailVerified,
+        },
+      ],
+      [activeConversation.peer.id, activeConversation.peer],
+    ]);
+
+    const convId = selectedId;
+    const getSealed = () => api.getRealtimeConversationSubscription!(convId);
+
+    return subscribeToConversationLive({
+      getSealed,
+      participantsById,
+      onStatus: (status) => {
+        setLiveStatusState({ convId, live: status === 'live' });
+      },
+      onMessages: (liveMessages) => {
+        setThreadState((prev) => {
+          const hadCount = prev?.convId === convId ? prev.messages.length : 0;
+          const latest = liveMessages[liveMessages.length - 1];
+          if (
+            liveMessages.length > hadCount &&
+            latest &&
+            latest.senderId !== currentUser.id
+          ) {
+            void api.markConversationRead(convId).then(() => refreshMessages());
+          }
+          return {
+            convId,
+            messages: liveMessages,
+            isBlocked: prev?.convId === convId ? prev.isBlocked : false,
+            error: null,
+          };
+        });
+      },
+    });
+  }, [currentUser, selectedId, activeConversation, api, refreshMessages]);
 
   useEffect(() => {
     const offer = activeConversation?.offer;
@@ -1023,16 +1085,28 @@ export function MessagesView() {
                     </Avatar>
 
                     <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex min-w-0 items-center gap-1.5">
                         <Link
                           href={`/drivers/${activeConversation.peer.id}`}
-                          className="truncate text-sm font-semibold text-ink hover:text-brand hover:underline"
+                          className="shrink-0 text-sm font-semibold text-ink hover:text-brand hover:underline"
                         >
                           {activeConversation.peer.firstName}
                         </Link>
-                        <span className="hidden truncate text-xs text-ink-soft sm:inline">
+                        <span className="hidden min-w-0 truncate text-xs text-ink-soft sm:inline">
                           · {activeConversation.peer.schoolName}
                         </span>
+                        {liveStatusState?.convId === selectedId &&
+                          liveStatusState.live && (
+                            <Tooltip content={t.messages.liveConnectedTooltip} side="bottom">
+                              <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-success/30 bg-success/10 px-1.5 py-0.5 text-[10px] font-medium text-success">
+                                <span
+                                  className="size-1.5 rounded-full bg-success"
+                                  aria-hidden="true"
+                                />
+                                <span>{t.messages.liveConnectedBadge}</span>
+                              </span>
+                            </Tooltip>
+                          )}
                       </div>
                       <Link
                         href={`/trajets/${activeConversation.offer.id}`}

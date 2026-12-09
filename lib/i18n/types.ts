@@ -20,6 +20,7 @@ export interface Translations {
     messages: string;
     profile: string;
     postOffer: string;
+    postOfferShort: string;
     ledger: string;
     report: string;
     signIn: string;
@@ -44,6 +45,27 @@ export interface Translations {
     commandGroupActions: string;
     sidebarToggle: string;
     sidebarToggleHint: string;
+    sidebarSearchPlaceholder: string;
+    sidebarQuickPublish: string;
+    sidebarQuickLists: string;
+    sidebarQuickChats: string;
+    sidebarNewRide: string;
+    sidebarNewMessage: string;
+    sidebarProfileProgress: (done: number, total: number) => string;
+    footer: {
+      mission: string;
+      freeBadge: string;
+      platformHeading: string;
+      networkHeading: string;
+      trustHeading: string;
+      howLink: string;
+      riverains: string;
+      moulins: string;
+      adultCentres: string;
+      secondarySchools: string;
+      territory: string;
+      copyright: string;
+    };
     publicMenu: {
       network: string;
       schools: string;
@@ -132,6 +154,24 @@ export interface Translations {
       role: string;
       school: string;
     }>;
+    riverainsShowcase: {
+      badge: string;
+      title: string;
+      subtitle: string;
+      address: string;
+      corridorTag: string;
+      ctaRides: string;
+      ctaSignUp: string;
+      photoFacadeAlt: string;
+      photoLabsAlt: string;
+      photoHallAlt: string;
+      photoFacadeCaption: string;
+      photoLabsCaption: string;
+      photoHallCaption: string;
+      highlightMeeting: string;
+      highlightTransit: string;
+      highlightCommunity: string;
+    };
   };
   auth: {
     titleSignIn: string;
@@ -165,8 +205,15 @@ export interface Translations {
     previewCodeNotice: string;
     invalidEmailError: string;
     invalidCodeError: string;
+    emailDeliveryUnavailableError: string;
+    tooManyAttemptsError: string;
+    codeSentHint: string;
+    resendCodeButton: string;
+    resendCodeCooldown: (seconds: number) => string;
+    otpCooldownError: (seconds: number) => string;
     pilotQuickLabel: string;
     pilotButton: string;
+    pilotHelper: string;
     signOut: string;
     verifiedBadge: string;
     unverifiedBadge: string;
@@ -496,6 +543,8 @@ export interface Translations {
     sendButton: string;
     enterHint: string;
     emailNotifiedHint: string;
+    liveConnectedBadge: string;
+    liveConnectedTooltip: string;
     reportMessage: string;
     blockPerson: string;
     blockedNotice: string;
@@ -656,6 +705,7 @@ export interface Translations {
       statusDenied: string;
       statusUnsupported: string;
       deniedHelp: string;
+      emailAlertsNote: string;
       iosPwaHint: string;
       enabledToast: string;
       disabledToast: string;

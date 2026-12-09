@@ -1,41 +1,39 @@
-# Test & Quality Plan — RideMate Campus
+# Test & Quality Plan — RideMate CSSDA
 
-## 1. Pyramide de Tests Automatisés
+## 1. Pyramide de Tests Automatisés (`bun test`)
 
-### A. Tests Unitaires (`lib/ridemate-rules.test.ts` & `tests/unit/`)
-Exécutés via `npm test` (`bun test`) :
-- Validation des offres (`validateOfferInput`, `validatePhotoDataUrl`, `sanitizeRidePreferences`, `computeEffectiveOfferStatus`).
-- **Machine à états de réservation** (`validateBookingRequest`, `applyBookingTransition`, annulation précoce vs tardive `classifyCancellationTiming`, double demande refusée, conflit places insuffisantes, réouverture `full → open`).
-- **Avis vérifiés** (`canLeaveVerifiedReview` : refus si non co-voyageur, refus auto-avis, refus doublon, succès sur trajet complété).
-- **Estimateur de partage d'essence SAAQ** (`estimateFuelShareCad` : proportionnel à la distance, plafonné non lucratif, partage par occupant).
-- **Géographie & Routage** (`computeHaversineKm`, `findMatchingSpotCoords`, `decodeEncodedPolylineToLngLat`, `calibrateCampusDrivingMinutes`, `computeLiveTrackingMetrics`).
-- **Sécurité & Loi 25** (`isAuthorizedSchoolEmail`, `sanitizePublicUser`, `canStartConversation` anti-spam / blocage / auto-contact, `formatSafetyCaseReference`).
-- **i18n & Dates** (`formatRideDate`, `formatRideTime24` sur `America/Toronto`, pluralisation à `0`, `1`, `2+`).
+Actuellement **61 tests actifs** (+ 1 suite PostgreSQL live optionnelle gardée par `TEST_DATABASE_URL`) :
 
-### B. Tests d'Intégration du Contrat `RideMateApiClient` (`tests/integration/mock-api-client.test.ts`)
-- Parcours complet Passager ↔ Conducteur : demande → acceptation → décrémentation des places → passage en `full` → annulation → restitution → réouverture → trajet terminé → avis vérifié unique.
-- Refus conducteur sans modification des places.
-- Favoris (ajout, tri, retrait, exclusion des utilisateurs bloqués).
-- Messagerie (création, messages système de réservation, compteur non-lus, limite anti-spam horaire, blocage bilatéral).
-- Publication récurrente (`Lun/Mer/Ven`) et aller-retour lié.
-- Export JSON Loi 25 et effacement de compte (restitution des places actives).
-- **Tests de résilience (chaos mock)** : panne réseau injectée, mode hors ligne, corruption JSON `localStorage` et migration de version `v1/v2 → v3`.
+### A. Tests Unitaires (`lib/ridemate-rules.test.ts`, `tests/unit/`, `tests/neon-services.test.ts`, `src/db/db-retry.test.ts`)
+- **Contrôle d'accès CSSDA** : accepte `@ele.cssda.ca`, `@cssda.ca`, `@ele.cssda.gouv.qc.ca`, `@cssda.gouv.qc.ca` ; rejette Gmail, domaines tiers et sous-domaines usurpés (`@cssda.ca.evil.com`).
+- **Règles métier & conduite** : validation d'offres 0 \$, machine à états des réservations, annulation précoce/tardive, avis vérifiés, récurrence DST `America/Toronto`, score de préparation, garde-fous non lucratifs, export CSV/ICS.
+- **Sécurité & serveur** : jetons HMAC avec `tokenVersion`, OTP cryptographique + comparaison temps constant, rate limiter glissant, CORS, pagination curseur, OpenAPI 3.1.0, sanitisation PII/Loi 25, retry PostgreSQL, stockage S3 Neon.
+- **Parité i18n (`tests/unit/i18n-parity.test.ts`)** : arbres de clés FR/EN strictement identiques, zéro chaîne vide, formatage `America/Toronto`.
 
-### C. Vérifications Statiques & Build
+### B. Tests d'Intégration & Contrats (`tests/integration/`)
+- **`mock-api-client.test.ts`**, **`end-to-end-journeys.test.ts`**, **`driver-e2e-mock.test.ts`** : parcours complets Passager ↔ Conducteur, récurrence, alertes, blocages, export/effacement Loi 25, chaos réseau/hors ligne et migration de store corrompu.
+- **`http-api-client.test.ts`** & **`driver-http-contract.test.ts`** : contrats HTTP complets incluant sessions cookies, `editMessage`, `deleteMessage`, `leaveOfferWaitlist`, `retryAfterSeconds` sur `429 otp_cooldown_active` et `POST /api/realtime/conversations/[id]`.
+- **`live-postgres.test.ts`** : suite PostgreSQL réelle (verrous `FOR UPDATE`, OTP, DM privacy, realtime auth `403`/`503`) protégée contre l'effacement accidentel d'une base distante (`TEST_DATABASE_URL` requis).
+
+---
+
+## 2. Suite de Vérification Obligatoire
+
 ```bash
-npm run typecheck   # tsc --noEmit (0 erreur)
-npm run lint        # eslint . (0 erreur)
-npm test            # bun test (unit + integration)
-npm run build       # next build (zéro env DB/Firebase/Maps/Gemini)
+bun x next typegen   # Types de routes Next.js
+bun run typecheck    # tsc --noEmit (0 erreur)
+bun run lint         # eslint . (0 erreur, 0 avertissement)
+bun test             # 61 pass, 0 fail
+npm.cmd run build    # next build standalone (Windows PowerShell)
 ```
 
 ---
 
-## 2. QA Navigateur, Accessibilité & 10-Point Visual Finish Pass
+## 3. QA Production, Responsive & 10-Point Visual Finish Pass
 
-Vérification sur `http://localhost:3000` sur 4 conditions :
-- **Viewports** : Desktop `1440×900`, Tablette `834×1194`, Mobile **`375×812`**, et **Zoom `200 %`**.
-- **Modes** : Clair Crème (`#F7F8FA`) & Sombre (`#0B0D11`), Français (`fr`) & Anglais (`en`).
-- **Clavier seul** : parcours `Tab` / `Shift+Tab` / `Enter` / `Escape` sur chaque vue et modale (`FullScreenMenu`, `ConfirmDialog`, `Tooltip`, étoiles d'avis).
-- **Conditions dégradées** : latence `1200ms`, panne simulée et mode hors ligne activés via `DemoPersonaBar` (vérification de la formule d'erreur en 4 temps et préservation des saisies/brouillons).
-- **Zéro erreur console** et zéro requête externe `unpkg.com` / PostgreSQL / Firebase.
+- **Viewports vérifiés** : Grand écran `1600×1000+`, Desktop `1440×900`, Mobile **`375×812`** (zéro débordement horizontal) et zoom `200 %`.
+- **Modes** : Clair (`#F7F8FA`) & Sombre (`#171717`), Français (`fr`) & Anglais (`en`).
+- **Vérification Cloudflare Workers + Neon** :
+  - `/api/health` (`database: "connected"`), `/og-image.png` + `og:image` pointant vers l'URL publique, 3 photos locales du CFP des Riverains (`200`).
+  - `@gmail.com` → `403`, `@ele.cssda.ca` sans clé Resend → `503` sans `previewCode`, compte démo → `200`.
+  - Push WebSocket **Neon Realtime** réel (insert, edit `edited_at`, soft-delete `deleted_at`) avec origines autorisées sur la branche Neon `production`.

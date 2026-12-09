@@ -105,6 +105,19 @@ test(
     const waitlistRoute = await import(
       '../../app/api/driver/offers/[id]/waitlist/route.ts'
     );
+    const conversationsRoute = await import(
+      '../../app/api/conversations/route.ts'
+    );
+    const messagesRoute = await import(
+      '../../app/api/conversations/[id]/messages/route.ts'
+    );
+    const messageByIdRoute = await import(
+      '../../app/api/conversations/[id]/messages/[messageId]/route.ts'
+    );
+    const realtimeConvRoute = await import(
+      '../../app/api/realtime/conversations/[id]/route.ts'
+    );
+    const ledgerRoute = await import('../../app/api/driver/ledger/route.ts');
 
     resetSeedCacheForTests();
     await db.execute(
@@ -437,6 +450,198 @@ test(
         { params: Promise.resolve({ id: String(instantOffer.id) }) }
       );
       assert.equal(checkInstantOffer.status, 200);
+    });
+
+    await t.test('3. OTP cooldown, DM privacy, message edit/delete, completed seatDelta guard & realtime check', async () => {
+      // Immediate second OTP request triggers global Postgres 429 cooldown
+      const firstOtp = await loginRoute.POST(
+        makeRequest('http://localhost:3000/api/auth/login', {
+          method: 'POST',
+          body: {
+            provider: 'email',
+            email: 'cooldown.user@ele.cssda.gouv.qc.ca',
+          },
+        })
+      );
+      assert.equal(firstOtp.status, 200);
+
+      const secondOtp = await loginRoute.POST(
+        makeRequest('http://localhost:3000/api/auth/login', {
+          method: 'POST',
+          body: {
+            provider: 'email',
+            email: 'cooldown.user@ele.cssda.gouv.qc.ca',
+          },
+        })
+      );
+      assert.equal(secondOtp.status, 429);
+      assert.equal((await secondOtp.json()).error, 'otp_cooldown_active');
+
+      const allSchools = await db.select().from(schools);
+      const schoolId = allSchools[0]?.id ?? null;
+
+      const driver = await createTestSession({
+        uid: 'live-driver-dm',
+        email: 'driver.dm@cssda.gouv.qc.ca',
+        firstName: 'Éric',
+        schoolId,
+      });
+      const rider = await createTestSession({
+        uid: 'live-rider-dm',
+        email: 'rider.dm@ele.cssda.gouv.qc.ca',
+        firstName: 'Sara',
+        schoolId,
+      });
+      const outsider = await createTestSession({
+        uid: 'live-outsider-rt',
+        email: 'outsider@ele.cssda.gouv.qc.ca',
+        firstName: 'Tom',
+        schoolId,
+      });
+
+      const createOfferRes = await offersRoute.POST(
+        makeRequest('http://localhost:3000/api/offers', {
+          method: 'POST',
+          token: driver.token,
+          body: {
+            departure: 'Mascouche',
+            destination: 'CFP des Moulins',
+            departureTime: new Date(Date.now() + 96 * 3600 * 1000).toISOString(),
+            seats: 2,
+          },
+        })
+      );
+      const rideOffer = (await createOfferRes.json()).offer;
+
+      const startConv = await conversationsRoute.POST(
+        makeRequest('http://localhost:3000/api/conversations', {
+          method: 'POST',
+          token: rider.token,
+          body: { offerId: rideOffer.id, initialMessage: 'Bonjour!' },
+        })
+      );
+      assert.equal(startConv.status, 201);
+      const { conversationId } = await startConv.json();
+
+      // Send, edit & soft-delete message
+      const sendMsg = await messagesRoute.POST(
+        makeRequest(
+          `http://localhost:3000/api/conversations/${conversationId}/messages`,
+          {
+            method: 'POST',
+            token: rider.token,
+            body: { body: 'Je pars à 7h30.' },
+          }
+        ),
+        { params: Promise.resolve({ id: String(conversationId) }) }
+      );
+      assert.equal(sendMsg.status, 201);
+      const msgId = (await sendMsg.json()).message.id;
+
+      const editMsg = await messageByIdRoute.PATCH(
+        makeRequest(
+          `http://localhost:3000/api/conversations/${conversationId}/messages/${msgId}`,
+          {
+            method: 'PATCH',
+            token: rider.token,
+            body: { body: 'Je pars finalement à 7h40.' },
+          }
+        ),
+        {
+          params: Promise.resolve({
+            id: String(conversationId),
+            messageId: String(msgId),
+          }),
+        }
+      );
+      assert.equal(editMsg.status, 200);
+      assert.equal((await editMsg.json()).message.body, 'Je pars finalement à 7h40.');
+
+      const deleteMsg = await messageByIdRoute.DELETE(
+        makeRequest(
+          `http://localhost:3000/api/conversations/${conversationId}/messages/${msgId}`,
+          { method: 'DELETE', token: rider.token }
+        ),
+        {
+          params: Promise.resolve({
+            id: String(conversationId),
+            messageId: String(msgId),
+          }),
+        }
+      );
+      assert.equal(deleteMsg.status, 200);
+      assert.equal((await deleteMsg.json()).deleted, true);
+
+      // Turn off DMs for driver -> follow-up message blocked when no accepted booking links them
+      await db
+        .update(users)
+        .set({ allowDirectMessages: false })
+        .where(eq(users.id, driver.user.id));
+
+      const blockedFollowUp = await messagesRoute.POST(
+        makeRequest(
+          `http://localhost:3000/api/conversations/${conversationId}/messages`,
+          {
+            method: 'POST',
+            token: rider.token,
+            body: { body: 'Toujours disponible ?' },
+          }
+        ),
+        { params: Promise.resolve({ id: String(conversationId) }) }
+      );
+      assert.equal(blockedFollowUp.status, 403);
+      assert.equal((await blockedFollowUp.json()).error, 'messages_disabled_by_user');
+
+      // Realtime conversation endpoint checks participant authorization (403) vs unconfigured (503)
+      const rtForbidden = await realtimeConvRoute.POST(
+        makeRequest(
+          `http://localhost:3000/api/realtime/conversations/${conversationId}`,
+          { method: 'POST', token: outsider.token }
+        ),
+        { params: Promise.resolve({ id: String(conversationId) }) }
+      );
+      assert.equal(rtForbidden.status, 403);
+
+      const rtAllowed = await realtimeConvRoute.POST(
+        makeRequest(
+          `http://localhost:3000/api/realtime/conversations/${conversationId}`,
+          { method: 'POST', token: rider.token }
+        ),
+        { params: Promise.resolve({ id: String(conversationId) }) }
+      );
+      assert.equal(rtAllowed.status, 503);
+
+      // Complete offer -> seatDelta afterward must reject with 409 offer_expired
+      const completeRes = await offerByIdRoute.PATCH(
+        makeRequest(`http://localhost:3000/api/offers/${rideOffer.id}`, {
+          method: 'PATCH',
+          token: driver.token,
+          body: { action: 'complete' },
+        }),
+        { params: Promise.resolve({ id: String(rideOffer.id) }) }
+      );
+      assert.equal(completeRes.status, 200);
+
+      const seatAfterComplete = await offerByIdRoute.PATCH(
+        makeRequest(`http://localhost:3000/api/offers/${rideOffer.id}`, {
+          method: 'PATCH',
+          token: driver.token,
+          body: { seatDelta: 1 },
+        }),
+        { params: Promise.resolve({ id: String(rideOffer.id) }) }
+      );
+      assert.equal(seatAfterComplete.status, 409);
+      assert.equal((await seatAfterComplete.json()).error, 'offer_expired');
+
+      // Ledger endpoint SQL period filtering returns 200
+      const ledgerRes = await ledgerRoute.GET(
+        makeRequest('http://localhost:3000/api/driver/ledger?period=month', {
+          token: driver.token,
+        })
+      );
+      assert.equal(ledgerRes.status, 200);
+      const ledgerJson = await ledgerRes.json();
+      assert.ok(Array.isArray(ledgerJson.entries));
     });
   }
 );

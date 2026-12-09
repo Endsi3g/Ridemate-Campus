@@ -41,16 +41,21 @@ import {
   getAdaptiveOnboardingSteps,
 } from './motion-presets';
 
-test('F1: strictly authorizes CSSDA domains (@ele.cssda.gouv.qc.ca / @cssda.gouv.qc.ca) and rejects external domains', () => {
+test('F1: strictly authorizes CSSDA domains (@ele.cssda.ca, @cssda.ca, @ele.cssda.gouv.qc.ca, @cssda.gouv.qc.ca) and rejects external domains', () => {
   assert.equal(isCssdaEmail('camille.tremblay@ele.cssda.gouv.qc.ca'), true);
   assert.equal(isCssdaEmail('marc.gagnon@cssda.gouv.qc.ca'), true);
+  assert.equal(isCssdaEmail('alex.roy@ele.cssda.ca'), true);
+  assert.equal(isCssdaEmail('direction@cssda.ca'), true);
   assert.equal(isCssdaEmail('student@umontreal.ca'), false);
   assert.equal(isCssdaEmail('stranger@gmail.com'), false);
   assert.equal(isCssdaEmail('spoof@cssda.gouv.qc.ca.evil.com'), false);
+  assert.equal(isCssdaEmail('spoof@cssda.ca.evil.com'), false);
   assert.equal(isCssdaEmail('not-an-email'), false);
 
   assert.equal(isAuthorizedSchoolEmail('camille.tremblay@ele.cssda.gouv.qc.ca').valid, true);
   assert.equal(isAuthorizedSchoolEmail('marc.gagnon@cssda.gouv.qc.ca').valid, true);
+  assert.equal(isAuthorizedSchoolEmail('alex.roy@ele.cssda.ca').valid, true);
+  assert.equal(isAuthorizedSchoolEmail('direction@cssda.ca').valid, true);
   assert.equal(isAuthorizedSchoolEmail('stranger@gmail.com').valid, false);
   assert.equal(isAuthorizedSchoolEmail('student@umontreal.ca').valid, false);
   assert.equal(isAuthorizedSchoolEmail('not-an-email').valid, false);

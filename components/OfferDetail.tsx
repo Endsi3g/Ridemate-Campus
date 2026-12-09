@@ -463,7 +463,7 @@ export function OfferDetail({ offerId }: { offerId: number }) {
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-4xl space-y-6 px-4 py-10 sm:px-6">
+      <div className="mx-auto max-w-5xl space-y-6 px-4 py-10 sm:px-6 xl:max-w-6xl">
         <Skeleton className="h-6 w-36" />
         <Skeleton className="h-10 w-3/4" />
         <Skeleton className="h-[360px] w-full rounded-[var(--radius-container)]" />
@@ -474,7 +474,7 @@ export function OfferDetail({ offerId }: { offerId: number }) {
 
   if (loadError) {
     return (
-      <div className="mx-auto max-w-4xl px-4 py-12 sm:px-6">
+      <div className="mx-auto max-w-5xl px-4 py-12 sm:px-6 xl:max-w-6xl">
         <ErrorBanner
           whatHappened={t.errors.whatHappenedDefault}
           whatToDo={loadError}
@@ -550,7 +550,7 @@ export function OfferDetail({ offerId }: { offerId: number }) {
   };
 
   return (
-    <div className="mx-auto max-w-4xl px-4 pb-28 pt-8 sm:px-6 md:pb-12">
+    <div className="mx-auto max-w-5xl px-4 pb-28 pt-8 sm:px-6 md:pb-12 lg:px-8 xl:max-w-6xl">
       {/* Breadcrumb back */}
       <Link
         href="/trajets"

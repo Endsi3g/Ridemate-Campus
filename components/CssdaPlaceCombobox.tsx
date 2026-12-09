@@ -259,10 +259,15 @@ export function CssdaPlaceCombobox({
             'flex h-10 min-h-[44px] w-full items-center justify-between gap-2 rounded-[var(--radius-control)] border border-border bg-bg px-3 text-left text-sm transition-colors duration-150 sm:min-h-[40px]',
             'hover:border-ink-soft/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand',
             open && 'border-brand ring-2 ring-brand/20',
-            value ? 'pr-14 text-ink' : 'text-ink-soft'
+            value ? 'text-ink' : 'text-ink-soft'
           )}
         >
-          <span className="flex min-w-0 items-center gap-2">
+          <span
+            className={cn(
+              'flex min-w-0 items-center gap-2',
+              value && 'pr-7'
+            )}
+          >
             <LeadingIcon
               className={cn(
                 'h-4 w-4 shrink-0',

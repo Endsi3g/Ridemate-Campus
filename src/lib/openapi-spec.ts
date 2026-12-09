@@ -248,6 +248,12 @@ export function getOpenApiSpec(serverUrl = 'http://localhost:3000') {
         get: { summary: 'Retourne la séquence d’accueil CSSDA', responses: { '200': { description: '{ enrolled, sequence }' } } },
         post: { summary: 'Inscrit un courriel CSSDA à la séquence d’accueil', responses: { '201': { description: '{ enrolled: true, sequence }' }, '403': { description: 'cssda_domain_required' } } },
       },
+      '/api/realtime/offers': {
+        post: { summary: 'Scelle la requête Neon Realtime pour les offres ouvertes', security: [{ cookieAuth: [] }, { bearerAuth: [] }], responses: { '200': { description: '{ ok, url, sealed }' }, '503': { description: 'realtime_unconfigured' } } },
+      },
+      '/api/realtime/conversations/{id}': {
+        post: { summary: 'Scelle la requête Neon Realtime des messages d’une conversation', security: [{ cookieAuth: [] }, { bearerAuth: [] }], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer' } }], responses: { '200': { description: '{ ok, url, sealed }' }, '403': { description: 'forbidden' }, '503': { description: 'realtime_unconfigured' } } },
+      },
     },
   };
 }

@@ -114,3 +114,12 @@ Pour toute synchronisation ou publication de code entre Kael et Reda, suivre imp
 - **Sécurité** : ne jamais pousser directement sur `main`, sur la branche personnelle de l'autre développeur, ni forcer (`--force`) sur `dev/shared`.
 - **Hygiène Next.js** : exécuter `git checkout -- next-env.d.ts tsconfig.json` avant commit et après `bun run dev`.
 - **Validation préalable** : exécuter `bun run typecheck`, `bun run lint`, `bun test` et `bun run build` avant tout push vers `dev/shared`.
+
+---
+
+## 7. Cult UI (`@cult-ui` Registry)
+
+- Les composants Cult UI sont des éléments du registre `shadcn/ui` configuré dans `components.json` (`@cult-ui`). Toujours les installer via `npx.cmd shadcn@latest add @cult-ui/<name>` (ne jamais les recréer à la main).
+- Index et documentation à jour : `https://www.cult-ui.com/llms.txt` et `https://www.cult-ui.com/docs/components/<name>.md`.
+- Le code source installé vit dans `components/ui/` et reste stylé exclusivement avec les tokens sémantiques Section 0 (`bg-bg`, `bg-surface`, `text-ink`, `border-border`, `bg-brand`) en respectant `prefers-reduced-motion` et des transitions ≤ 300 ms.
+

@@ -1,38 +1,31 @@
-# Product Specification — RideMate Campus
+# Product Specification — RideMate CSSDA
 
 ## 1. Mission & Positionnement
 
-**RideMate Campus** est une plateforme gratuite, bilingue (**FR / EN**) et sans commission dédiée au covoiturage entre étudiants d'universités, de cégeps et de centres de formation du Québec.
+**RideMate CSSDA** est une plateforme **100 % gratuite (0 \$)**, bilingue (**FR / EN**) et privée, dédiée au covoiturage entre les élèves et le personnel des **20 établissements du Centre de services scolaire des Affluents (CSSDA)** (Repentigny, Terrebonne, Mascouche, L'Assomption, Charlemagne, L'Épiphanie).
 
-- **Cadre légal Québec (SAAQ / Loi sur les transports)** : covoiturage **non lucratif** strict — aucun paiement dans l'application, uniquement un estimateur transparent et non contractuel de partage des frais d'essence.
-- **Confidentialité (Loi 25 du Québec)** : zéro exposition de courriel ou téléphone sur les profils publics, messagerie interne, export JSON complet des données et droit à l'effacement en 1 clic.
+- **Accès strictement fermé** : seuls les courriels `@ele.cssda.ca`, `@cssda.ca`, `@ele.cssda.gouv.qc.ca` et `@cssda.gouv.qc.ca` sont acceptés. Les inscriptions initiales passent par **Microsoft Teams** ; zéro connexion Google/Apple.
+- **Cadre non lucratif (SAAQ)** : aucun échange d'argent, aucune commission et aucun prix affiché dans l'application.
+- **Confidentialité (Loi 25 du Québec)** : zéro exposition de courriel ou téléphone, 4 contrôles de visibilité sur `/profile`, messagerie interne en temps réel, export JSON complet et suppression de compte en 1 clic.
 
 ---
 
-## 2. Personas Clés (et Comptes Démo Intégrés)
+## 2. Personas Clés (Comptes Pilotes & Démo)
 
-| Persona | Rôle | Contexte québécois | Objectif principal |
+| Persona | Rôle | Établissement CSSDA | Objectif principal |
 |---|---|---|---|
-| **Alex Roy** | Passager & Conducteur | Étudiant UdeM (`alex.roy@umontreal.ca`) | Trouver un départ matinal Rive-Sud → UdeM, réserver 1 place et publier ses retours |
-| **Camille Tremblay** | Conductrice vérifiée | Étudiante UdeM (`camille.tremblay@umontreal.ca`), Honda Civic 2022 | Publier ses corridors hebdomadaires, accepter les demandes en 1 clic, gérer les places |
-| **Nadia Ouellet** | Passagère régulière | Étudiante Concordia (`nadia.ouellet@concordia.ca`) | Filtrer par campus/horaire, sauvegarder des trajets et coordonner le point de rencontre |
-| **Admin Modération** | Modérateur sécurité | Compte administrateur campus | Examiner les signalements (< 24 h SLA), marquer *examiné* / *résolu* et protéger la communauté |
-| **Visiteur** | Découverte libre | Non connecté | Explorer les offres, planifier sur carte A→B et comprendre la valeur avant l'inscription |
+| **Alex Roy** | Passager & Conducteur | CFP des Riverains (`alex.roy@ele.cssda.gouv.qc.ca`) | Trouver un trajet depuis la gare Exo Repentigny, gérer ses favoris et publier ses retours |
+| **Camille Tremblay** | Conductrice vérifiée | CFP des Moulins — Terrebonne (`camille.tremblay@cssda.gouv.qc.ca`) | Publier ses trajets récurrents, accepter les demandes, promouvoir la liste d'attente et lancer le cockpit live |
+| **Nadia Ouellet** | Passagère régulière | É.S. Félix-Leclerc (`nadia.ouellet@ele.cssda.gouv.qc.ca`) | Filtrer les départs, rejoindre une liste d'attente si complet et discuter en direct |
+| **Admin CSSDA** | Modérateur sécurité | `admin@cssda.gouv.qc.ca` | Examiner les signalements, mettre à jour leur statut et protéger la communauté |
+| **Visiteur** | Découverte publique | Non connecté | Consulter la vitrine `/` (CFP des Riverains, fonctionnement, établissements) puis se connecter sur `/auth` |
 
 ---
 
 ## 3. Parcours Utilisateurs End-to-End
 
-1. **Découverte & Recherche (`/`, `/offers`, `/planner`)** : saisie rapide A→B, swap, filtres URL (campus, date, créneau, places, préférences, tri), aperçu carte sans saut caméra.
-2. **Décision de confiance (`/offers/[id]`, `/drivers/[id]`)** : tracé routier réel, conducteur vérifié + avis liés à des trajets complétés, partage d'essence indicatif SAAQ, export `.ics`, partage de lien.
-3. **Cycle de réservation (`/offers/[id]/contact` → `/messages`)** : demande structurée (places + point de rencontre + message) → carte interactive *Accepter / Refuser / Annuler* → décrémentation atomique des places → passage auto en `full` à 0 → annulation précoce (> 2h) vs tardive (≤ 2h) avec restitution de place → achèvement & avis vérifié unique.
-4. **Publication & Pilotage Conducteur (`/publish` → `/my-offers`)** : wizard 1 colonne avec brouillon auto, aller-retour lié, récurrence `Lun–Ven`, stepper de places `- / +`, compteur de demandes en attente, Republier en 1 clic.
-5. **Sécurité & Loi 25 (`/report`, `/profile`, `/legal`)** : signalement contextualisé avec ressources 911/811/Sécurité Campus, blocage bilatéral avec confirmation, export JSON Loi 25, suppression de compte.
-
----
-
-## 4. Critères de Succès Produit
-
-- **Compréhension < 5 s** : un nouvel utilisateur répond immédiatement aux 4 questions (*Où suis-je ? Que puis-je faire ? Quelle est l'action suivante ? Que va-t-il se passer ?*).
-- **Zéro assistance requise** : un évaluateur réalise un cycle complet Passager → Conducteur → Réservation acceptée → Avis vérifié en mode mock autonome.
-- **Zéro dead end** : chaque état vide, filtré sans résultat, hors ligne ou erreur offre un chemin de sortie clair.
+1. **Accueil & Authentification (`/`, `/auth`)** : découverte publique sans aucune PII d'élève, connexion par courriel CSSDA + code OTP à 6 chiffres (Resend, délai anti-spam 45 s), inscription via Teams, ou bouton séparé **Compte démo** pour les tests.
+2. **Recherche & Carte (`/trajets`, `/trajets/[id]`, `/planner`)** : combobox interactive sans accents (`CssdaPlaceCombobox`), filtres URL, carte MapLibre avec zoom molette direct, partage d'URL, export `.ics` et **liste d'attente** quand le trajet est complet.
+3. **Réservation & Messagerie temps réel (`/trajets/[id]/contact` → `/messages`)** : demande structurée, carte interactive `BookingStatusCard`, synchronisation en direct WebSocket (**En direct**), édition/suppression de messages, modèles rapides et notifications navigateur/courriel.
+4. **Publication & Conduite (`/publish` → `/my-offers` → `/my-offers/[id]/live` → `/my-offers/ledger`)** : brouillon auto, récurrence `Lun–Ven`, aller-retour, cockpit plein écran **Waze / Google Maps / 911**, et carnet d'impact 0 \$.
+5. **Sécurité, PWA & Loi 25 (`/profile`, `/report`, `/install`, `/legal`)** : contrôles de vie privée, export JSON, suppression de compte, signalement contextualisé (911/811) et installation sur écran d'accueil avec QR code.

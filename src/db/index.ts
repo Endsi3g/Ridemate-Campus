@@ -1,3 +1,6 @@
+import { neon, Pool as NeonWsPool } from '@neondatabase/serverless';
+import { drizzle as drizzleNeonHttp } from 'drizzle-orm/neon-http';
+import { drizzle as drizzleNeonWs } from 'drizzle-orm/neon-serverless';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool, type PoolConfig } from 'pg';
 import * as schema from './schema.ts';
@@ -19,6 +22,14 @@ const TRANSIENT_DB_ERROR_PATTERNS = [
   'client has encountered a connection error',
   'terminating connection due to administrator command',
   'cannot use a pool after calling end',
+  'too many connections',
+  'timeout exceeded when trying to connect',
+  'socket',
+  'fetch failed',
+  'error connecting to database',
+  '502',
+  '503',
+  '504',
 ];
 
 const TRANSIENT_PG_CODES = new Set([
@@ -62,8 +73,8 @@ function buildPoolConfig(): PoolConfig {
   const inWorkers = isCloudflareWorkersRuntime();
   const baseLimits: Partial<PoolConfig> = inWorkers
     ? {
-        max: 5,
-        idleTimeoutMillis: 100,
+        max: 1,
+        idleTimeoutMillis: 1,
         connectionTimeoutMillis: 15_000,
         keepAlive: false,
         allowExitOnIdle: true,
@@ -124,6 +135,12 @@ export const createPool = (): Pool => {
 
 function getDbInstance(): DrizzleDb {
   if (isCloudflareWorkersRuntime()) {
+    // Use Neon stateless HTTP driver in Workers to avoid TCP pool exhaustion
+    // (Cloudflare Workers caps simultaneous outbound TCP sockets per isolate).
+    if (process.env.DATABASE_URL) {
+      const sql = neon(process.env.DATABASE_URL);
+      return drizzleNeonHttp(sql, { schema }) as unknown as DrizzleDb;
+    }
     return drizzle(createPool(), { schema });
   }
   if (!global._drizzleDb) {
@@ -133,11 +150,36 @@ function getDbInstance(): DrizzleDb {
 }
 
 /**
- * Lazy Drizzle client proxy: defers pool construction until an actual query
+ * Lazy Drizzle client proxy: defers driver construction until an actual query
  * runs so builds never open sockets and Cloudflare Workers read per-request env.
  */
 export const db: DrizzleDb = new Proxy({} as DrizzleDb, {
   get(_target, prop) {
+    // neon-http does not support interactive multi-statement transactions.
+    // In Cloudflare Workers, route db.transaction(...) through a scoped
+    // @neondatabase/serverless WebSocket Pool and always close it cleanly.
+    if (
+      prop === 'transaction' &&
+      isCloudflareWorkersRuntime() &&
+      process.env.DATABASE_URL
+    ) {
+      return async <T,>(
+        callback: Parameters<DrizzleDb['transaction']>[0],
+        config?: Parameters<DrizzleDb['transaction']>[1]
+      ): Promise<T> => {
+        const wsPool = new NeonWsPool({
+          connectionString: process.env.DATABASE_URL,
+          max: 1,
+        });
+        const wsDb = drizzleNeonWs(wsPool, { schema }) as unknown as DrizzleDb;
+        try {
+          return (await wsDb.transaction(callback, config)) as T;
+        } finally {
+          await wsPool.end().catch(() => {});
+        }
+      };
+    }
+
     const instance = getDbInstance();
     const value = Reflect.get(instance, prop, instance);
     return typeof value === 'function' ? value.bind(instance) : value;
@@ -147,6 +189,16 @@ export const db: DrizzleDb = new Proxy({} as DrizzleDb, {
 export async function checkDbHealth(): Promise<{ ok: boolean; latencyMs: number }> {
   const started = Date.now();
   const inWorkers = isCloudflareWorkersRuntime();
+  if (inWorkers && process.env.DATABASE_URL) {
+    try {
+      const sql = neon(process.env.DATABASE_URL);
+      await sql`SELECT 1`;
+      return { ok: true, latencyMs: Date.now() - started };
+    } catch (error) {
+      logger.warn('Database health check failed', { error });
+      return { ok: false, latencyMs: Date.now() - started };
+    }
+  }
   const healthPool = createPool();
   try {
     await healthPool.query('SELECT 1');

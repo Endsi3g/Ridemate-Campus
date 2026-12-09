@@ -58,6 +58,8 @@ let seedPromise: Promise<void> | null = null;
 
 export function resetSeedCacheForTests(): void {
   seedPromise = null;
+  cachedSchoolRows = null;
+  cachedSchoolRowsAt = 0;
 }
 
 export interface CursorPage<T> {
@@ -744,35 +746,50 @@ export async function getBlockedUsersDetails(userId: number) {
   }
 }
 
+let cachedSchoolRows: (typeof schools.$inferSelect)[] | null = null;
+let cachedSchoolRowsAt = 0;
+const SCHOOLS_CACHE_TTL_MS = 120_000;
+
 export async function listAllSchools(options?: {
   category?: SchoolCategoryKey | null;
   locale?: Locale;
 }) {
   const locale: Locale = options?.locale === 'en' ? 'en' : 'fr';
   try {
-    return await withDbRetry(async () => {
-      await ensureSeedData();
-      const rows = await db.select().from(schools);
-      const enriched = rows.map((s) => {
-        const category = normalizeSchoolCategory(s.institutionType, s.name);
-        const localized = localizeSchoolName(s.name, locale);
-        return {
-          ...s,
-          name: localized,
-          nameFr: s.name,
-          nameEn: localizeSchoolName(s.name, 'en'),
-          category,
-          categoryLabel: getSchoolCategoryLabel(category, locale),
-        };
-      });
-      const ordered = groupSchoolsByCategory(enriched, locale).flatMap(
-        (g) => g.schools
-      );
-      if (options?.category) {
-        return ordered.filter((s) => s.category === options.category);
-      }
-      return ordered;
+    const now = Date.now();
+    const rows =
+      cachedSchoolRows &&
+      cachedSchoolRows.length > 0 &&
+      now - cachedSchoolRowsAt < SCHOOLS_CACHE_TTL_MS
+        ? cachedSchoolRows
+        : await withDbRetry(async () => {
+            await ensureSeedData();
+            const fresh = await db.select().from(schools);
+            if (fresh.length > 0) {
+              cachedSchoolRows = fresh;
+              cachedSchoolRowsAt = Date.now();
+            }
+            return fresh;
+          });
+    const enriched = rows.map((s) => {
+      const category = normalizeSchoolCategory(s.institutionType, s.name);
+      const localized = localizeSchoolName(s.name, locale);
+      return {
+        ...s,
+        name: localized,
+        nameFr: s.name,
+        nameEn: localizeSchoolName(s.name, 'en'),
+        category,
+        categoryLabel: getSchoolCategoryLabel(category, locale),
+      };
     });
+    const ordered = groupSchoolsByCategory(enriched, locale).flatMap(
+      (g) => g.schools
+    );
+    if (options?.category) {
+      return ordered.filter((s) => s.category === options.category);
+    }
+    return ordered;
   } catch (error) {
     logger.error('Failed to load schools', { error });
     throw new Error('Unable to load campus list.', { cause: error });

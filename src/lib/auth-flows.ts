@@ -24,6 +24,7 @@ import { sendTransactionalEmail } from './mailer.ts';
 
 const MAX_OTP_ATTEMPTS = 5;
 const OTP_TTL_MS = 15 * 60 * 1000;
+const OTP_RESEND_COOLDOWN_MS = 45 * 1000;
 
 /**
  * Authenticates the seeded CSSDA pilot student account when pilot login is enabled.
@@ -92,7 +93,7 @@ export function validateCssdaEmailInput(
       ok: false,
       response: apiError('cssda_domain_required', 403, {
         message:
-          'Accès réservé aux membres du CSSDA (@ele.cssda.gouv.qc.ca ou @cssda.gouv.qc.ca).',
+          'Accès réservé aux membres du CSSDA (@ele.cssda.ca, @cssda.ca, @ele.cssda.gouv.qc.ca ou @cssda.gouv.qc.ca).',
         requestId,
       }),
     };
@@ -120,6 +121,34 @@ export async function issueEmailOtpChallenge(params: {
     .from(users)
     .where(eq(users.uid, uid))
     .limit(1);
+
+  if (existingByUid.length > 0 && !existingByUid[0].deletedAt) {
+    const existingRow = existingByUid[0];
+    if (existingRow.verificationCode && existingRow.verificationExpiresAt) {
+      const issuedAtMs = existingRow.verificationExpiresAt.getTime() - OTP_TTL_MS;
+      const elapsedMs = Date.now() - issuedAtMs;
+      if (elapsedMs >= 0 && elapsedMs < OTP_RESEND_COOLDOWN_MS) {
+        const retryAfterSeconds = Math.max(
+          1,
+          Math.ceil((OTP_RESEND_COOLDOWN_MS - elapsedMs) / 1000)
+        );
+        return NextResponse.json(
+          {
+            error: 'otp_cooldown_active',
+            message: `Veuillez patienter ${retryAfterSeconds} s avant de demander un nouveau code.`,
+            retryAfterSeconds,
+          },
+          {
+            status: 429,
+            headers: {
+              'Retry-After': String(retryAfterSeconds),
+              'Cache-Control': 'no-store',
+            },
+          }
+        );
+      }
+    }
+  }
 
   const code = generateSecureOtpCode();
   const hashedCode = hashOtpCode(uid, code);
@@ -187,26 +216,50 @@ export async function issueEmailOtpChallenge(params: {
   }
 
   const locale = params.locale ?? 'fr';
+  const subject =
+    locale === 'en'
+      ? `RideMate CSSDA · Verification code: ${code}`
+      : `RideMate CSSDA · Code de vérification : ${code}`;
+  const text =
+    locale === 'en'
+      ? `Your 6-digit RideMate CSSDA verification code is ${code}. It expires in 15 minutes. Never share this code.`
+      : `Votre code de vérification RideMate CSSDA à 6 chiffres est ${code}. Il expire dans 15 minutes. Ne partagez jamais ce code.`;
+  const html =
+    locale === 'en'
+      ? `<div style="font-family:Inter,Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#0F172A;background:#F7F8FA;"><div style="background:#FFFFFF;border:1px solid #E2E5EB;border-radius:16px;padding:24px;"><p style="margin:0 0 8px;font-size:12px;font-weight:600;color:#2563EB;text-transform:uppercase;letter-spacing:.06em;">RideMate CSSDA</p><h1 style="margin:0 0 12px;font-size:20px;line-height:1.3;">Your sign-in verification code</h1><p style="margin:0 0 20px;font-size:14px;color:#5B6577;line-height:1.6;">Enter this 6-digit code in RideMate CSSDA to sign in. It expires in 15 minutes.</p><div style="text-align:center;background:#EEF0F4;border-radius:12px;padding:16px;font-family:monospace;font-size:30px;font-weight:700;letter-spacing:8px;color:#0F172A;">${code}</div><p style="margin:18px 0 0;font-size:12px;color:#5B6577;">If you did not request this code, you can safely ignore this email.</p></div></div>`
+      : `<div style="font-family:Inter,Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#0F172A;background:#F7F8FA;"><div style="background:#FFFFFF;border:1px solid #E2E5EB;border-radius:16px;padding:24px;"><p style="margin:0 0 8px;font-size:12px;font-weight:600;color:#2563EB;text-transform:uppercase;letter-spacing:.06em;">RideMate CSSDA</p><h1 style="margin:0 0 12px;font-size:20px;line-height:1.3;">Votre code de connexion</h1><p style="margin:0 0 20px;font-size:14px;color:#5B6577;line-height:1.6;">Saisissez ce code à 6 chiffres dans RideMate CSSDA pour vous connecter. Il expire dans 15 minutes.</p><div style="text-align:center;background:#EEF0F4;border-radius:12px;padding:16px;font-family:monospace;font-size:30px;font-weight:700;letter-spacing:8px;color:#0F172A;">${code}</div><p style="margin:18px 0 0;font-size:12px;color:#5B6577;">Si vous n’avez pas demandé ce code, vous pouvez simplement ignorer ce courriel.</p></div></div>`;
+
   const mailResult = await sendTransactionalEmail({
     to: params.email,
-    subject:
-      locale === 'en'
-        ? 'Your RideMate Campus verification code'
-        : 'Votre code de vérification RideMate Campus',
-    text:
-      locale === 'en'
-        ? `Your 6-digit verification code is ${code}. It expires in 15 minutes.`
-        : `Votre code de vérification à 6 chiffres est ${code}. Il expire dans 15 minutes.`,
+    subject,
+    text,
+    html,
   });
 
-  const exposePreview =
-    (process.env.NODE_ENV !== 'production' ||
-      process.env.ALLOW_DEV_OTP_PREVIEW === 'true') &&
-    !mailResult.delivered;
+  const allowDevPreview =
+    process.env.ALLOW_DEV_OTP_PREVIEW === 'true' ||
+    process.env.NODE_ENV === 'test';
+
+  if (!mailResult.delivered && !allowDevPreview) {
+    // Clear un-delivered challenge so the 45s resend cooldown does not lock retries
+    await db
+      .update(users)
+      .set({ verificationCode: null, verificationExpiresAt: null })
+      .where(eq(users.uid, uid));
+    return apiError('email_delivery_unavailable', 503, {
+      message:
+        locale === 'en'
+          ? 'Email delivery is not configured on this server yet (RESEND_API_KEY missing). Use the separate Demo account button below to explore.'
+          : 'L’envoi de courriel n’est pas encore configuré sur ce serveur (clé RESEND_API_KEY manquante). Utilisez le bouton Compte démo ci-dessous pour explorer.',
+    });
+  }
+
+  const exposePreview = allowDevPreview && !mailResult.delivered;
 
   return NextResponse.json({
     ok: true,
     codeSent: true,
+    delivered: mailResult.delivered,
     isCampusDomain: params.isCampusDomain,
     ...(exposePreview ? { previewCode: code } : {}),
   });

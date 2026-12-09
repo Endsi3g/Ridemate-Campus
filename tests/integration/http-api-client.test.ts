@@ -40,14 +40,12 @@ function mockFetchQueue(
 test('HttpApiClient restores cookie session on getSession() and sends credentials: same-origin', async () => {
   try {
     const calls = mockFetchQueue((call) => {
-      if (call.url === '/api/schools') {
-        return { json: { schools: [{ id: 1, name: 'UdeM' }] } };
-      }
-      if (call.url === '/api/auth/me') {
+      if (call.url === '/api/auth/me?optional=1') {
         return {
           json: {
+            authenticated: true,
             user: { id: 10, firstName: 'Alex', role: 'student' },
-            schools: [{ id: 1, name: 'UdeM' }],
+            schools: [{ id: 1, name: 'CFP des Riverains' }],
             blockedUsers: [],
           },
         };
@@ -60,9 +58,9 @@ test('HttpApiClient restores cookie session on getSession() and sends credential
 
     assert.equal(session.user?.firstName, 'Alex');
     assert.equal(session.token, 'cookie-session');
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, '/api/auth/me?optional=1');
     assert.equal(calls[0].credentials, 'same-origin');
-    assert.equal(calls[1].url, '/api/auth/me');
-    assert.equal(calls[1].credentials, 'same-origin');
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -306,6 +304,63 @@ test('HttpApiClient wires editMessage, deleteMessage, and leaveOfferWaitlist', a
     const left = await client.leaveOfferWaitlist(77);
     assert.equal(left.left, true);
     assert.equal(calls.length, 3);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('HttpApiClient parses retryAfterSeconds on 429 otp_cooldown_active and handles realtime chat endpoint', async () => {
+  try {
+    mockFetchQueue((call) => {
+      if (call.url === '/api/auth/school-verify' && call.method === 'POST') {
+        return {
+          status: 429,
+          json: {
+            error: 'otp_cooldown_active',
+            message: 'Veuillez patienter 38 s avant de demander un nouveau code.',
+            retryAfterSeconds: 38,
+          },
+        };
+      }
+      if (call.url === '/api/realtime/conversations/12' && call.method === 'POST') {
+        return {
+          status: 200,
+          json: {
+            ok: true,
+            url: 'wss://realtime.example.neon.tech',
+            sealed: { token: 'sealed-chat-12' },
+          },
+        };
+      }
+      if (call.url === '/api/realtime/conversations/13' && call.method === 'POST') {
+        return {
+          status: 503,
+          json: { error: 'realtime_unconfigured' },
+        };
+      }
+      return { status: 404, json: { error: 'not_found' } };
+    });
+
+    const client = new HttpApiClient();
+    let caught: unknown;
+    try {
+      await client.requestEmailVerification({ email: 'alex.roy@ele.cssda.ca' });
+    } catch (err) {
+      caught = err;
+    }
+    assert.ok(caught instanceof ApiError);
+    assert.equal(caught.status, 429);
+    assert.equal(caught.code, 'otp_cooldown_active');
+    assert.equal(caught.retryAfterSeconds, 38);
+
+    const liveSub = await client.getRealtimeConversationSubscription(12);
+    assert.deepEqual(liveSub, {
+      url: 'wss://realtime.example.neon.tech',
+      sealed: { token: 'sealed-chat-12' },
+    });
+
+    const unconfiguredSub = await client.getRealtimeConversationSubscription(13);
+    assert.equal(unconfiguredSub, null);
   } finally {
     globalThis.fetch = originalFetch;
   }
