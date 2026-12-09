@@ -2538,7 +2538,8 @@ export class MockApiClient implements RideMateApiClient {
         lng: -73.4437,
       };
 
-    const originLabel = payload.originLabel?.trim() || 'Gare Exo Repentigny';
+    const originLabel =
+      payload.originLabel?.trim() || 'Repentigny — Secteur Le Gardeur';
     const destinationLabel =
       payload.destinationLabel?.trim() ||
       'Centre de formation professionnelle des Riverains (CFPR)';
@@ -2668,7 +2669,7 @@ export class MockApiClient implements RideMateApiClient {
           `### Recommended public meeting points near **${loc}**`,
           '',
           `- **Main drop-off zone** (${loc}) — well-lit curb, cameras, and easy turnaround for drivers.`,
-          `- **Closest Exo station or bus shelter** — sheltered waiting area with steady foot traffic.`,
+          `- **Municipal public parking lot** (${loc}) — sheltered, well-lit waiting area with easy vehicle access.`,
           `- **CSSDA school / centre main entrance**${params.destination ? ` (${params.destination})` : ''} — clear landmark for return pickups.`,
         ].join('\n'),
         places: [
@@ -2686,7 +2687,7 @@ export class MockApiClient implements RideMateApiClient {
         `### Points de rencontre publics recommandés près de **${loc}**`,
         '',
         `- **Dépose-minute principal** (${loc}) — zone éclairée, achalandée et facile d'arrêt pour la voiture.`,
-        `- **Abri Exo ou arrêt d'autobus principal** — abri visible en hiver et repère clair.`,
+        `- **Stationnement public municipal** (${loc}) — repère visible, éclairé et accessible en hiver.`,
         `- **Entrée principale de l'établissement CSSDA**${params.destination ? ` (${params.destination})` : ''} — repère simple et sécuritaire pour le retour.`,
       ].join('\n'),
       places: [
@@ -2752,11 +2753,11 @@ export class MockApiClient implements RideMateApiClient {
           '',
           '- **Peak window (07:20–08:30):** Allow 5–10 extra minutes along A-640, A-40, and boul. des Seigneurs / Notre-Dame.',
           '- **Winter readiness:** Confirm pickup spot visibility 10 minutes ahead in snow or freezing rain.',
-          '- **Transit backup:** Main meeting spots connect directly to Exo Mascouche train stations and Exo Terrebonne/Repentigny buses.',
+          '- **Carpool coordination:** Confirm your exact public meeting spot with the driver via RideMate messages before leaving.',
         ].join('\n'),
         sources: [
           { title: 'Québec 511 — Live road conditions', uri: 'https://www.quebec511.info/' },
-          { title: 'Exo — Lanaudière transit status', uri: 'https://exo.quebec/' },
+          { title: 'CSSDA — Establishments directory', uri: 'https://cssda.gouv.qc.ca/' },
         ],
       };
     }
@@ -2767,11 +2768,11 @@ export class MockApiClient implements RideMateApiClient {
         '',
         '- **Pointe matinale (7 h 20 – 8 h 30) :** Prévoyez 5 à 10 minutes de marge sur les autoroutes 640 et 40 ainsi que sur les axes Notre-Dame et des Seigneurs.',
         '- **Météo & hiver :** Confirmez le repère exact 10 minutes avant le départ par messagerie.',
-        '- **Correspondances :** Les points de rencontre sont reliés aux gares Exo Mascouche / Terrebonne / Repentigny et aux autobus Exo.',
+        '- **Coordination covoiturage :** Confirmez le point de rencontre public exact avec le conducteur dans la messagerie avant de partir.',
       ].join('\n'),
       sources: [
         { title: 'Québec 511 — État du réseau routier', uri: 'https://www.quebec511.info/' },
-        { title: 'Exo — État du service train et autobus', uri: 'https://exo.quebec/' },
+        { title: 'CSSDA — Répertoire des établissements', uri: 'https://cssda.gouv.qc.ca/' },
       ],
     };
   }

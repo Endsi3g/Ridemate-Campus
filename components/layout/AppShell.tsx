@@ -96,6 +96,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const {
     sessionReady,
     currentUser,
+    activeRoleView,
+    setActiveRoleView,
     unreadMessagesCount,
     pendingDriverRequestsCount,
     isOffline,
@@ -112,6 +114,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isMessagesRoute = pathname.startsWith('/messages');
   const isLiveDrivingRoute =
     pathname.startsWith('/my-offers/') && pathname.endsWith('/live');
+
+  // Auto-sync workspace role view if user directly visits a Driver workspace URL (/my-offers, /publish)
+  useEffect(() => {
+    if (
+      currentUser &&
+      (pathname.startsWith('/my-offers') || pathname.startsWith('/publish')) &&
+      activeRoleView !== 'driver'
+    ) {
+      setActiveRoleView('driver', true);
+    }
+  }, [currentUser, pathname, activeRoleView, setActiveRoleView]);
 
   // Strict global CSSDA auth gate: every route except /, /auth and /legal requires an active CSSDA session
   useEffect(() => {
@@ -226,7 +239,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         </li>
                         <li>
                           <NavigationMenuLink
-                            render={<Link href="/#how-it-works" />}
+                            render={<Link href="/auth#how-it-works" />}
                           >
                             <div className="text-xs font-semibold text-ink">
                               {t.nav.publicMenu.howItWorks}
@@ -445,7 +458,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     </li>
                     <li>
                       <Link
-                        href="/#how-it-works"
+                        href="/auth#how-it-works"
                         className="transition-colors hover:text-ink"
                       >
                         {t.nav.footer.howLink}
@@ -588,23 +601,37 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { href: '/report', label: t.nav.report, icon: ShieldAlert },
   ];
 
-  const mobileLinks = [
-    { href: '/', label: t.nav.home, icon: Home },
-    { href: '/trajets', label: t.nav.offers, icon: Compass },
-    { href: '/publish', label: t.nav.postOfferShort, icon: PlusCircle },
-    {
-      href: '/my-offers',
-      label: t.nav.myOffers,
-      icon: Car,
-      badge: pendingDriverRequestsCount,
-    },
-    {
-      href: '/messages',
-      label: t.nav.messages,
-      icon: MessageSquare,
-      badge: unreadMessagesCount,
-    },
-  ];
+  const mobileLinks =
+    activeRoleView === 'driver'
+      ? [
+          {
+            href: '/my-offers',
+            label: t.nav.myOffers,
+            icon: Car,
+            badge: pendingDriverRequestsCount,
+          },
+          { href: '/publish', label: t.nav.postOfferShort, icon: PlusCircle },
+          { href: '/trajets', label: t.nav.offers, icon: Compass },
+          { href: '/my-offers/ledger', label: t.nav.ledger, icon: BarChart3 },
+          {
+            href: '/messages',
+            label: t.nav.messages,
+            icon: MessageSquare,
+            badge: unreadMessagesCount,
+          },
+        ]
+      : [
+          { href: '/', label: t.nav.home, icon: Home },
+          { href: '/trajets', label: t.nav.offers, icon: Compass },
+          { href: '/planner', label: t.nav.planner, icon: MapIcon },
+          { href: '/favorites', label: t.nav.favorites, icon: Bookmark },
+          {
+            href: '/messages',
+            label: t.nav.messages,
+            icon: MessageSquare,
+            badge: unreadMessagesCount,
+          },
+        ];
 
   const initials = (currentUser?.firstName || 'RM').slice(0, 2).toUpperCase();
   const readiness = computeDriverReadiness(currentUser);
@@ -687,7 +714,51 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </Tooltip>
           </div>
 
-          {/* Attio Search + Quick Action Row */}
+          {/* 1-Click Passenger ⇄ Driver Role Switcher */}
+          <div
+            role="group"
+            aria-label={t.nav.roleSwitchAria}
+            className="grid grid-cols-2 gap-1 rounded-[var(--radius-control)] border border-border bg-surface-muted p-0.5 group-data-[collapsible=icon]:hidden"
+          >
+            <button
+              type="button"
+              aria-pressed={activeRoleView === 'passenger'}
+              onClick={() => {
+                setActiveRoleView('passenger');
+                if (
+                  pathname.startsWith('/my-offers') ||
+                  pathname.startsWith('/publish')
+                ) {
+                  router.push('/trajets');
+                }
+              }}
+              className={cn(
+                'inline-flex h-7 items-center justify-center gap-1.5 rounded-[calc(var(--radius-control)-3px)] px-2 text-xs font-medium transition-colors duration-150',
+                activeRoleView === 'passenger'
+                  ? 'border border-border/80 bg-surface text-ink shadow-2xs'
+                  : 'text-ink-soft hover:text-ink'
+              )}
+            >
+              <Compass className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+              <span className="truncate">{t.nav.roleViewPassenger}</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={activeRoleView === 'driver'}
+              onClick={() => setActiveRoleView('driver')}
+              className={cn(
+                'inline-flex h-7 items-center justify-center gap-1.5 rounded-[calc(var(--radius-control)-3px)] px-2 text-xs font-medium transition-colors duration-150',
+                activeRoleView === 'driver'
+                  ? 'border border-border/80 bg-surface text-ink shadow-2xs'
+                  : 'text-ink-soft hover:text-ink'
+              )}
+            >
+              <Car className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+              <span className="truncate">{t.nav.roleViewDriver}</span>
+            </button>
+          </div>
+
+          {/* Attio Search + Quick Action Row (Publish reserved strictly to Driver workspace) */}
           <div className="flex items-center gap-1.5 group-data-[collapsible=icon]:justify-center">
             <Tooltip content={t.nav.commandTrigger} side="right">
               <button
@@ -706,49 +777,63 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </button>
             </Tooltip>
 
-            <Tooltip content={t.nav.sidebarQuickPublish} side="right">
-              <Link
-                href="/publish"
-                aria-label={t.nav.sidebarQuickPublish}
-                className="inline-flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-border bg-surface text-ink-soft transition-colors duration-150 hover:border-brand/50 hover:bg-surface-muted hover:text-brand group-data-[collapsible=icon]:hidden"
-              >
-                <PlusCircle className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
-              </Link>
-            </Tooltip>
+            {activeRoleView === 'driver' && (
+              <Tooltip content={t.nav.sidebarQuickPublish} side="right">
+                <Link
+                  href="/publish"
+                  aria-label={t.nav.sidebarQuickPublish}
+                  className="inline-flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-border bg-surface text-ink-soft transition-colors duration-150 hover:border-brand/50 hover:bg-surface-muted hover:text-brand group-data-[collapsible=icon]:hidden"
+                >
+                  <PlusCircle className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+                </Link>
+              </Tooltip>
+            )}
           </div>
         </SidebarHeader>
 
         <SidebarContent className="gap-1 py-1.5">
-          {/* Flat Primary Links (Attio top rail) */}
-          <NavGroup
-            label={t.nav.groupExplore}
-            items={exploreLinks}
-            isActive={isActive}
-            hideHeader={true}
-          />
+          {activeRoleView === 'driver' ? (
+            <>
+              {/* Driver Workspace first when in Driver role */}
+              <NavGroup
+                label={t.nav.groupDrive}
+                items={driveLinks}
+                isActive={isActive}
+                badgedIcons={true}
+              />
+              <NavGroup
+                label={t.nav.groupExplore}
+                items={[...exploreLinks, ...networkLinks]}
+                isActive={isActive}
+                hideHeader={true}
+              />
+            </>
+          ) : (
+            /* Passenger Workspace: clean discovery, simulation planner, favorites, messages (zero publish clutter) */
+            <NavGroup
+              label={t.nav.groupExplore}
+              items={[...exploreLinks, ...networkLinks]}
+              isActive={isActive}
+              hideHeader={true}
+            />
+          )}
 
-          {/* Collapsible Records-style Badged Group (Drive + Network) */}
-          <NavGroup
-            label={t.nav.groupDrive}
-            items={[...driveLinks, ...networkLinks]}
-            isActive={isActive}
-            badgedIcons={true}
-          />
-
-          {/* Attio Quick Action Rows (+ New ride / + New message) */}
+          {/* Attio Quick Action Rows (+ New ride only in Driver workspace / + New message always) */}
           <div className="space-y-3 px-3 pt-2 group-data-[collapsible=icon]:hidden">
-            <div className="space-y-1.5">
-              <p className="px-1 text-xs font-medium text-ink-soft">
-                {t.nav.sidebarQuickLists}
-              </p>
-              <Link
-                href="/publish"
-                className="flex h-8 w-full items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-dashed border-border bg-surface/70 text-xs font-medium text-ink-soft transition-colors duration-150 hover:border-brand/50 hover:bg-surface-muted hover:text-ink"
-              >
-                <Plus className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
-                <span>{t.nav.sidebarNewRide}</span>
-              </Link>
-            </div>
+            {activeRoleView === 'driver' && (
+              <div className="space-y-1.5">
+                <p className="px-1 text-xs font-medium text-ink-soft">
+                  {t.nav.sidebarQuickLists}
+                </p>
+                <Link
+                  href="/publish"
+                  className="flex h-8 w-full items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-dashed border-border bg-surface/70 text-xs font-medium text-ink-soft transition-colors duration-150 hover:border-brand/50 hover:bg-surface-muted hover:text-ink"
+                >
+                  <Plus className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+                  <span>{t.nav.sidebarNewRide}</span>
+                </Link>
+              </div>
+            )}
 
             <div className="space-y-1.5">
               <p className="px-1 text-xs font-medium text-ink-soft">
@@ -766,8 +851,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </SidebarContent>
 
         <SidebarFooter className="gap-2 border-t border-border/70 p-2.5">
-          {/* Attio-style Getting Started / Campus Profile Progress Pill */}
-          {currentUser && (
+          {/* Driver Readiness Pill shown only in Driver workspace */}
+          {currentUser && activeRoleView === 'driver' && (
             <Link
               href="/profile"
               className="group/pill block overflow-hidden rounded-full border border-border bg-surface px-3.5 py-2 text-center transition-colors duration-150 hover:border-brand/40 hover:bg-surface-muted/50 group-data-[collapsible=icon]:hidden"
@@ -920,6 +1005,32 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex items-center gap-1.5">
+            {/* Mobile 1-tap Role Switcher pill */}
+            {currentUser && (
+              <button
+                type="button"
+                aria-label={t.nav.roleSwitchAria}
+                onClick={() =>
+                  setActiveRoleView(
+                    activeRoleView === 'driver' ? 'passenger' : 'driver'
+                  )
+                }
+                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 text-[11px] font-medium text-ink transition-colors duration-150 hover:bg-surface-muted md:hidden"
+              >
+                {activeRoleView === 'driver' ? (
+                  <>
+                    <Car className="size-3.5 text-brand" strokeWidth={1.75} aria-hidden="true" />
+                    <span>{t.nav.roleViewDriver}</span>
+                  </>
+                ) : (
+                  <>
+                    <Compass className="size-3.5 text-brand" strokeWidth={1.75} aria-hidden="true" />
+                    <span>{t.nav.roleViewPassenger}</span>
+                  </>
+                )}
+              </button>
+            )}
+
             {/* Mobile quick search (desktop already has Attio sidebar Search ⌘K) */}
             <Tooltip content={t.nav.commandTrigger} side="bottom">
               <button

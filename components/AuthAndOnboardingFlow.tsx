@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AnimatePresence, motion } from 'motion/react';
-import { CheckCircle2, Search } from 'lucide-react';
+import { Car, CheckCircle2, Compass, Search, Users } from 'lucide-react';
 import type {
   VehiclePowertrain,
   VerifiedSchoolCandidate,
@@ -39,7 +39,8 @@ export function AuthFlowView() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { t, locale } = useThemeLocale();
-  const { mockMode, refreshAll, signInPilot } = useRideMateStore();
+  const { mockMode, refreshAll, signInPilot, setActiveRoleView } =
+    useRideMateStore();
   const api = getApiClient();
 
   const modeParam =
@@ -61,6 +62,9 @@ export function AuthFlowView() {
   };
 
   const [email, setEmail] = useState('');
+  const [selectedRole, setSelectedRole] = useState<
+    'passenger' | 'driver' | 'both'
+  >('passenger');
   const [codeStep, setCodeStep] = useState(false);
   const [code, setCode] = useState('');
   const [previewCode, setPreviewCode] = useState<string | null>(null);
@@ -77,12 +81,33 @@ export function AuthFlowView() {
     return () => window.clearInterval(timer);
   }, [resendCooldownSec]);
 
+  const persistChosenRole = (role: 'passenger' | 'driver' | 'both') => {
+    setSelectedRole(role);
+    setActiveRoleView(role === 'driver' ? 'driver' : 'passenger', true);
+    try {
+      const existingRaw = window.localStorage.getItem(ONBOARDING_DRAFT_KEY);
+      const existing = existingRaw ? JSON.parse(existingRaw) : {};
+      window.localStorage.setItem(
+        ONBOARDING_DRAFT_KEY,
+        JSON.stringify({ ...existing, commuteRole: role })
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
   const handlePilot = async () => {
     setPilotBusy(true);
     setErrorMsg(null);
     try {
       await signInPilot();
-      router.push(nextPath);
+      setActiveRoleView(
+        selectedRole === 'driver' ? 'driver' : 'passenger',
+        true
+      );
+      router.push(
+        nextPath === '/' && selectedRole === 'driver' ? '/my-offers' : nextPath
+      );
     } catch (err) {
       const apiErr = err as ApiError;
       setErrorMsg(
@@ -108,6 +133,7 @@ export function AuthFlowView() {
     try {
       const res = await api.requestEmailVerification({
         email,
+        commuteRole: selectedRole,
         locale,
       });
       setPreviewCode(res.previewCode ?? null);
@@ -165,31 +191,127 @@ export function AuthFlowView() {
   };
 
   return (
-    <div className="flex min-h-[calc(100vh-8rem)] flex-col items-center justify-center px-4 py-10 sm:px-6">
-      <div className="w-full max-w-md">
-        <LoginForm
-          mode={mode}
-          onModeChange={setMode}
-          email={email}
-          onEmailChange={setEmail}
-          codeStep={codeStep}
-          onBackFromCode={() => {
-            setCodeStep(false);
-            setErrorMsg(null);
-          }}
-          code={code}
-          onCodeChange={setCode}
-          previewCode={previewCode}
-          resendCooldownSec={resendCooldownSec}
-          formBusy={formBusy}
-          pilotBusy={pilotBusy}
-          mockMode={mockMode}
-          allowPilotSignIn={process.env.NEXT_PUBLIC_ALLOW_PILOT_LOGIN === 'true'}
-          errorMsg={errorMsg}
-          onRequestCode={handleRequestCode}
-          onConfirmCode={handleConfirmCode}
-          onPilotSignIn={() => void handlePilot()}
-        />
+    <div className="mx-auto flex min-h-[calc(100vh-8rem)] max-w-6xl flex-col justify-center px-4 py-10 sm:px-6 lg:px-8">
+      <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-12">
+        {/* Left: Auth Form + Quick Role Determination */}
+        <div className="mx-auto w-full max-w-md space-y-6 lg:col-span-5">
+          {/* Quick Role Selector right at registration/sign-in */}
+          <div className="rounded-[var(--radius-container)] border border-border bg-surface p-4">
+            <p className="text-xs font-semibold text-ink">
+              {t.auth.rolePromptTitle}
+            </p>
+            <p className="mt-0.5 text-[11px] leading-relaxed text-ink-soft">
+              {t.auth.rolePromptHint}
+            </p>
+            <div
+              role="radiogroup"
+              aria-label={t.auth.rolePromptTitle}
+              className="mt-3 grid grid-cols-3 gap-1.5"
+            >
+              {(
+                [
+                  {
+                    id: 'passenger',
+                    label: t.onboarding.roles.passenger.title,
+                    icon: Compass,
+                  },
+                  {
+                    id: 'driver',
+                    label: t.onboarding.roles.driver.title,
+                    icon: Car,
+                  },
+                  {
+                    id: 'both',
+                    label: t.onboarding.roles.both.title,
+                    icon: Users,
+                  },
+                ] as const
+              ).map((opt) => {
+                const Icon = opt.icon;
+                const active = selectedRole === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => persistChosenRole(opt.id)}
+                    className={cn(
+                      'flex min-h-[44px] flex-col items-center justify-center gap-1 rounded-[var(--radius-control)] border px-2 py-2 text-xs font-medium transition-colors duration-150',
+                      active
+                        ? 'border-brand bg-brand/10 text-brand'
+                        : 'border-border bg-bg text-ink-soft hover:text-ink'
+                    )}
+                  >
+                    <Icon className="size-4" strokeWidth={1.75} aria-hidden="true" />
+                    <span className="truncate">{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <LoginForm
+            mode={mode}
+            onModeChange={setMode}
+            email={email}
+            onEmailChange={setEmail}
+            codeStep={codeStep}
+            onBackFromCode={() => {
+              setCodeStep(false);
+              setErrorMsg(null);
+            }}
+            code={code}
+            onCodeChange={setCode}
+            previewCode={previewCode}
+            resendCooldownSec={resendCooldownSec}
+            formBusy={formBusy}
+            pilotBusy={pilotBusy}
+            mockMode={mockMode}
+            allowPilotSignIn={process.env.NEXT_PUBLIC_ALLOW_PILOT_LOGIN === 'true'}
+            errorMsg={errorMsg}
+            onRequestCode={handleRequestCode}
+            onConfirmCode={handleConfirmCode}
+            onPilotSignIn={() => void handlePilot()}
+          />
+        </div>
+
+        {/* Right: Platform How-It-Works presented right at registration/sign-in */}
+        <aside
+          id="how-it-works"
+          className="scroll-mt-20 space-y-4 rounded-[var(--radius-container)] border border-border bg-surface p-6 sm:p-7 lg:col-span-7"
+        >
+          <div className="space-y-1.5">
+            <Badge variant="neutral">{t.auth.howItWorksBadge}</Badge>
+            <h2 className="font-display text-xl font-bold tracking-tight text-ink sm:text-2xl">
+              {t.hero.howHeading}
+            </h2>
+            <p className="text-sm leading-relaxed text-ink-soft">
+              {t.hero.carpoolSummaryBody}
+            </p>
+          </div>
+
+          <div className="space-y-3 pt-1">
+            {t.hero.howSteps.map((step, idx) => (
+              <div
+                key={step.title}
+                className="flex items-start gap-3.5 rounded-[var(--radius-control)] border border-border bg-bg p-4"
+              >
+                <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-brand/10 font-mono text-xs font-semibold text-brand">
+                  0{idx + 1}
+                </span>
+                <div className="space-y-1">
+                  <h3 className="text-sm font-semibold text-ink">
+                    {step.title}
+                  </h3>
+                  <p className="text-xs leading-relaxed text-ink-soft sm:text-sm">
+                    {step.body}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </aside>
       </div>
     </div>
   );

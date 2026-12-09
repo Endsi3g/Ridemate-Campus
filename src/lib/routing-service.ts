@@ -26,7 +26,7 @@ const MAX_ROUTE_CACHE_ENTRIES = 500;
 const CSSDA_DEFAULT_ORIGIN = {
   lat: 45.7623,
   lng: -73.4757,
-  label: 'Gare Exo Repentigny',
+  label: 'Repentigny — Secteur Le Gardeur',
 };
 
 const CSSDA_DEFAULT_DESTINATION = {

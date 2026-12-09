@@ -40,13 +40,13 @@ const QUICK_CORRIDORS = [
   {
     id: 'repentigny-cfpr',
     label: 'Repentigny → CFP des Riverains',
-    origin: 'Gare Exo Repentigny — Stationnement incitatif',
+    origin: 'Repentigny — Secteur Le Gardeur',
     destination: 'Centre de formation professionnelle des Riverains (CFPR)',
   },
   {
     id: 'mascouche-moulins',
     label: 'Mascouche → CFP des Moulins',
-    origin: 'Gare Exo Mascouche — Stationnement incitatif',
+    origin: 'Mascouche — Centre-ville',
     destination: 'Centre de formation professionnelle des Moulins — Terrebonne',
   },
   {
@@ -58,7 +58,7 @@ const QUICK_CORRIDORS = [
   {
     id: 'terrebonne-industries',
     label: 'Terrebonne → Mascouche (Industries)',
-    origin: 'Terminus Terrebonne — Exo',
+    origin: 'Terrebonne — Boul. des Seigneurs',
     destination: 'Centre de formation professionnelle des Moulins — Édifice des Industries',
   },
 ];
@@ -66,8 +66,7 @@ const QUICK_CORRIDORS = [
 export function TripPlannerView() {
   const searchParams = useSearchParams();
   const initialOrigin =
-    searchParams.get('origin') ||
-    'Gare Exo Repentigny — Stationnement incitatif';
+    searchParams.get('origin') || 'Repentigny — Secteur Le Gardeur';
   const initialDest =
     searchParams.get('destination') ||
     'Centre de formation professionnelle des Riverains (CFPR)';
@@ -522,18 +521,24 @@ function TripPlannerInner({
         className="mt-12 scroll-mt-16 space-y-6 border-t border-border pt-10"
       >
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <h2 className="font-display text-2xl font-semibold text-ink">
-            {t.planner.matchingTitle(matchingOffers.length)}
-          </h2>
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 className="font-display text-2xl font-semibold text-ink">
+                {t.planner.matchingTitle(matchingOffers.length)}
+              </h2>
+              <Badge variant="neutral">{t.planner.simulationBadge}</Badge>
+            </div>
+            <p className="text-xs text-ink-soft">{t.planner.simulationNotice}</p>
+          </div>
           <Button
             variant="outline"
             onClick={() =>
               router.push(
-                `/publish?origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}`
+                `/trajets?from=${encodeURIComponent(origin)}&to=${encodeURIComponent(destination)}`
               )
             }
           >
-            {t.planner.publishThisCorridor}
+            {t.planner.browseAllRidesCta}
           </Button>
         </div>
 
@@ -542,12 +547,8 @@ function TripPlannerInner({
             variant="no-results"
             title={t.planner.matchingEmptyTitle}
             body={t.planner.matchingEmptyBody}
-            actionLabel={t.planner.publishThisCorridor}
-            onAction={() =>
-              router.push(
-                `/publish?origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}`
-              )
-            }
+            actionLabel={t.planner.browseAllRidesCta}
+            onAction={() => router.push('/trajets')}
           />
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -596,7 +597,9 @@ function TripPlannerInner({
                   </span>
                   <span className="inline-flex shrink-0 items-center gap-1.5 font-mono tabular-nums">
                     <Route className="h-3.5 w-3.5" aria-hidden="true" />
-                    {offer.estimatedKm ?? 10} {t.common.kmUnit}
+                    {offer.estimatedKm ?? 10} {t.common.kmUnit} · ~
+                    {Math.max(4, Math.round((offer.estimatedKm ?? 10) * 1.6 + 2))}{' '}
+                    {t.common.minutesUnit}
                     <ChevronRight
                       className="h-4 w-4 text-ink-soft transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-brand"
                       strokeWidth={1.75}

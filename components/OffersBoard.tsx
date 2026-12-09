@@ -987,12 +987,12 @@ export function OffersBoard() {
               actionLabel={
                 hasActiveFilter
                   ? t.offers.clearFilters
-                  : t.offers.emptyCtaPublish
+                  : t.planner.simulationBadge
               }
               onAction={
                 hasActiveFilter
                   ? clearAllFilters
-                  : () => router.push('/publish')
+                  : () => router.push('/planner')
               }
               secondaryActionLabel={
                 hasActiveFilter ? t.offers.createCorridorAlert : undefined
@@ -1014,6 +1014,7 @@ export function OffersBoard() {
                 const isSaved = favoriteIds.includes(offer.id);
                 const isFavBusy = favBusyId === offer.id;
                 const km = offer.estimatedKm ?? estimateOfferDistanceKm(offer);
+                const estMinutes = Math.max(4, Math.round(km * 1.6 + 2));
 
                 return (
                   <motion.li
@@ -1201,7 +1202,8 @@ export function OffersBoard() {
                       <div className="flex items-center gap-2 font-mono text-xs tabular-nums text-ink-soft">
                         <span className="inline-flex items-center gap-1">
                           <Route className="h-3.5 w-3.5" aria-hidden="true" />
-                          {km} {t.common.kmUnit}
+                          {km} {t.common.kmUnit} · ~{estMinutes}{' '}
+                          {t.common.minutesUnit}
                         </span>
                         <ChevronRight
                           className="h-4 w-4 text-ink-soft transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-brand"

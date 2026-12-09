@@ -49,23 +49,17 @@ export function FullScreenMenu({ open, onOpenChange }: FullScreenMenuProps) {
   const { isNavigating, pendingHref } = useRouteTransition();
   const {
     currentUser,
+    activeRoleView,
+    setActiveRoleView,
     unreadMessagesCount,
     pendingDriverRequestsCount,
     signOut,
   } = useRideMateStore();
 
-  const items = [
+  const passengerItems = [
     { href: '/', label: t.nav.home, icon: Home },
     { href: '/trajets', label: t.nav.offers, icon: Compass },
     { href: '/planner', label: t.nav.planner, icon: MapIcon },
-    { href: '/publish', label: t.nav.postOffer, icon: PlusCircle },
-    {
-      href: '/my-offers',
-      label: t.nav.myOffers,
-      icon: Car,
-      badge: pendingDriverRequestsCount,
-    },
-    { href: '/my-offers/ledger', label: t.nav.ledger, icon: BarChart3 },
     { href: '/favorites', label: t.nav.favorites, icon: Bookmark },
     {
       href: '/messages',
@@ -77,6 +71,29 @@ export function FullScreenMenu({ open, onOpenChange }: FullScreenMenuProps) {
     { href: '/report', label: t.nav.report, icon: ShieldAlert },
     { href: '/install', label: t.nav.installApp, icon: Smartphone },
   ];
+
+  const driverItems = [
+    {
+      href: '/my-offers',
+      label: t.nav.myOffers,
+      icon: Car,
+      badge: pendingDriverRequestsCount,
+    },
+    { href: '/publish', label: t.nav.postOffer, icon: PlusCircle },
+    { href: '/my-offers/ledger', label: t.nav.ledger, icon: BarChart3 },
+    { href: '/trajets', label: t.nav.offers, icon: Compass },
+    {
+      href: '/messages',
+      label: t.nav.messages,
+      icon: MessageSquare,
+      badge: unreadMessagesCount,
+    },
+    { href: '/profile', label: t.nav.profile, icon: User },
+    { href: '/report', label: t.nav.report, icon: ShieldAlert },
+    { href: '/install', label: t.nav.installApp, icon: Smartphone },
+  ];
+
+  const items = activeRoleView === 'driver' ? driverItems : passengerItems;
 
   const isActive = (href: string) =>
     href === '/'
@@ -91,11 +108,48 @@ export function FullScreenMenu({ open, onOpenChange }: FullScreenMenuProps) {
         side="right"
         className="flex w-full max-w-sm flex-col bg-bg p-0 text-ink"
       >
-        <SheetHeader className="border-b border-border px-6 py-4">
+        <SheetHeader className="space-y-3 border-b border-border px-6 py-4">
           <SheetTitle className="flex items-center gap-2.5 font-display text-lg font-semibold text-ink">
             <RideMateLogo className="size-7" />
             <span>{t.brand}</span>
           </SheetTitle>
+
+          {currentUser && (
+            <div
+              role="group"
+              aria-label={t.nav.roleSwitchAria}
+              className="grid grid-cols-2 gap-1 rounded-[var(--radius-control)] border border-border bg-surface-muted p-1"
+            >
+              <button
+                type="button"
+                aria-pressed={activeRoleView === 'passenger'}
+                onClick={() => setActiveRoleView('passenger')}
+                className={cn(
+                  'inline-flex h-8 items-center justify-center gap-1.5 rounded-[calc(var(--radius-control)-3px)] px-2 text-xs font-medium transition-colors duration-150',
+                  activeRoleView === 'passenger'
+                    ? 'border border-border/80 bg-surface text-ink shadow-2xs'
+                    : 'text-ink-soft hover:text-ink'
+                )}
+              >
+                <Compass className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+                <span>{t.nav.roleViewPassenger}</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={activeRoleView === 'driver'}
+                onClick={() => setActiveRoleView('driver')}
+                className={cn(
+                  'inline-flex h-8 items-center justify-center gap-1.5 rounded-[calc(var(--radius-control)-3px)] px-2 text-xs font-medium transition-colors duration-150',
+                  activeRoleView === 'driver'
+                    ? 'border border-border/80 bg-surface text-ink shadow-2xs'
+                    : 'text-ink-soft hover:text-ink'
+                )}
+              >
+                <Car className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+                <span>{t.nav.roleViewDriver}</span>
+              </button>
+            </div>
+          )}
         </SheetHeader>
 
         <nav

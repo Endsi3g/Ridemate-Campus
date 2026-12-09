@@ -45,6 +45,11 @@ export const EN_TRANSLATIONS: Translations = {
     sidebarNewRide: 'New ride',
     sidebarNewMessage: 'New message',
     sidebarProfileProgress: (done, total) => `Campus profile ${done}/${total}`,
+    roleViewPassenger: 'Passenger',
+    roleViewDriver: 'Driver',
+    roleSwitchAria: 'Workspace role mode: Passenger or Driver',
+    roleSwitchToDriverToast: 'Driver workspace active',
+    roleSwitchToPassengerToast: 'Passenger workspace active',
     footer: {
       mission:
         'Free, private carpooling platform for verified students and staff across the Centre de services scolaire des Affluents.',
@@ -121,8 +126,8 @@ export const EN_TRANSLATIONS: Translations = {
     pilotCta: 'Continue as Alex (CFP des Riverains)',
     browseGuestCta: 'CSSDA sign in',
     quickSearchHeading: 'Find a CSSDA ride now',
-    originLabel: 'Departure (address, station, city…)',
-    destinationLabel: 'Destination (school, address, place…)',
+    originLabel: 'Departure (neighbourhood, address, city…)',
+    destinationLabel: 'Destination (school, centre, place…)',
     searchRidesCta: 'Find matching rides',
     openPlannerCta: 'Plan on map',
     corridorsHeading: 'Popular CSSDA corridors',
@@ -134,7 +139,7 @@ export const EN_TRANSLATIONS: Translations = {
     howSteps: [
       {
         title: '1. Pick your corridor',
-        body: 'Filter by CSSDA school or CFP (Riverains, Moulins, Félix-Leclerc…), Exo hub, or time window.',
+        body: 'Filter by CSSDA school or CFP (Riverains, Moulins, Félix-Leclerc…), neighbourhood, or time window.',
       },
       {
         title: '2. Request your seat',
@@ -154,7 +159,7 @@ export const EN_TRANSLATIONS: Translations = {
     nurturingSubmit: 'Enable school alerts',
     nurturingSuccess: 'Alerts enabled for your CSSDA school.',
     whereToHeading: 'Where to?',
-    whereToPlaceholder: 'School, street address, Exo station, city…',
+    whereToPlaceholder: 'School, centre, neighbourhood, or city…',
     quickDestinationsHeading: 'Quick CSSDA destinations',
     nextRideLabel: 'Next departure',
     openDriverModeCta: 'Open driving screen',
@@ -177,7 +182,7 @@ export const EN_TRANSLATIONS: Translations = {
     testimonials: [
       {
         quote:
-          'I commute from Repentigny station every morning at 7:45 AM — two classmates at CFP des Riverains join in three taps.',
+          'I commute from Repentigny every morning at 7:45 AM — two classmates at CFP des Riverains join in three taps.',
         author: 'Camille B.',
         role: 'Accounting student',
         school: 'CFP des Riverains',
@@ -191,7 +196,7 @@ export const EN_TRANSLATIONS: Translations = {
       },
       {
         quote:
-          'When winter transit gets delayed, I find a verified CSSDA ride heading to Félix-Leclerc in under two minutes.',
+          'During winter mornings, I find a verified CSSDA ride heading to Félix-Leclerc in under two minutes.',
         author: 'Nadia T.',
         role: 'Secondary V student',
         school: 'É.S. Félix-Leclerc',
@@ -201,9 +206,9 @@ export const EN_TRANSLATIONS: Translations = {
       badge: 'Flagship campus · Repentigny',
       title: 'Inside CFP des Riverains',
       subtitle:
-        'Located at 120 rue Valmont in Repentigny, CFP des Riverains welcomes hundreds of vocational students every day. Coordinate rides easily from Repentigny Exo station, Charlemagne, Terrebonne, or Mascouche.',
+        'Located at 120 rue Valmont in Repentigny, CFP des Riverains welcomes hundreds of vocational students every day who coordinate rides from Repentigny, Charlemagne, Terrebonne, Mascouche, and L’Assomption.',
       address: '120 rue Valmont, Repentigny (QC) J5Y 1N9',
-      corridorTag: 'Repentigny Exo Station ↔ CFP des Riverains · 11 min',
+      corridorTag: 'Repentigny (Le Gardeur) ↔ CFP des Riverains · 11 min',
       ctaRides: 'CSSDA sign in',
       ctaSignUp: 'Sign up (Teams)',
       photoFacadeAlt: 'Exterior facade and main entrance of CFP des Riverains in Repentigny',
@@ -213,15 +218,22 @@ export const EN_TRANSLATIONS: Translations = {
       photoLabsCaption: 'Hands-on labs and workshops',
       photoHallCaption: 'Student spaces and campus hall',
       highlightMeeting: 'Well-lit pickup zone right outside entrance R-15',
-      highlightTransit: 'Quick connection with Repentigny Exo station',
+      highlightTransit: 'Direct carpooling across Lanaudière-Sud neighbourhoods',
       highlightCommunity: 'Verified CSSDA school emails only',
     },
+    carpoolSummaryTitle: '100% free school carpooling among CSSDA members',
+    carpoolSummaryBody:
+      'RideMate connects verified CSSDA students and staff sharing the same route to their school or training centre — zero fees, zero external carriers, strictly mutual-aid carpooling.',
   },
   auth: {
     titleSignIn: 'CSSDA sign in',
     titleSignUp: 'Sign up via Microsoft Teams',
     subtitle:
       'Restricted to CSSDA students (@ele.cssda.ca, @ele.cssda.gouv.qc.ca) and staff (@cssda.ca, @cssda.gouv.qc.ca).',
+    howItWorksBadge: 'How the platform works',
+    rolePromptTitle: 'What is your primary role?',
+    rolePromptHint:
+      'Adapts your Passenger or Driver workspace immediately (you can switch in one click anytime).',
     tabSignIn: 'Sign in',
     tabSignUp: 'Sign up (Teams)',
     teamsTitle: 'Register through Microsoft Teams',
@@ -348,9 +360,9 @@ export const EN_TRANSLATIONS: Translations = {
     allSchoolsCombobox: '20 schools',
     searchSchoolsPlaceholder: 'Filter CSSDA school…',
     placePicker: {
-      searchPlaceholder: 'Search a station, school, or city…',
+      searchPlaceholder: 'Search a neighbourhood, school, or city…',
       allCategories: 'All',
-      hubsCategory: 'Transit hubs',
+      hubsCategory: 'Towns & sectors',
       cfpCategory: 'Vocational (CFP)',
       ceaCategory: 'Adult Ed. (CEA)',
       secondaryCategory: 'High schools',
@@ -424,7 +436,7 @@ export const EN_TRANSLATIONS: Translations = {
       'Mutual aid between CSSDA students and staff.',
     fuelShareFormula: (km) => `Estimated ${km} km ride across the CSSDA territory.`,
     safetyNotice:
-      'Always choose a well-lit public meeting spot such as an Exo station, bus terminal, or main school entrance.',
+      'Always choose a well-lit public meeting spot such as a municipal parking lot, drop-off zone, or main school entrance.',
     viewDetails: 'View ride',
     requestSeat: 'Request a seat',
     contactDriver: 'Contact driver',
@@ -586,7 +598,7 @@ export const EN_TRANSLATIONS: Translations = {
     discardDraft: 'Discard draft',
     steps: ['Route', 'Schedule & repeat', 'Vehicle & comfort', 'Review'],
     departureLabel: 'Departure point',
-    departurePlaceholder: 'e.g. Gare Exo Repentigny',
+    departurePlaceholder: 'e.g. Repentigny — Secteur Le Gardeur',
     destinationLabel: 'Destination / CSSDA school',
     destinationPlaceholder: 'e.g. Centre de formation professionnelle des Riverains (CFPR)',
     campusQuickPick: 'CSSDA schools & hubs',
@@ -789,7 +801,7 @@ export const EN_TRANSLATIONS: Translations = {
               category: 'delay',
               items: [
                 'Running about 5 minutes late, on my way right now.',
-                'My bus is delayed — I will be there in 8–10 minutes.',
+                'Slight delay before leaving — I will be there in 8–10 minutes.',
               ],
             },
             {
@@ -830,8 +842,12 @@ export const EN_TRANSLATIONS: Translations = {
           : `${n} matching student rides`,
     matchingEmptyTitle: 'No departures match this corridor yet',
     matchingEmptyBody:
-      'Post this ride if you are driving or adjust your pickup hub to widen the search.',
+      'Adjust your departure area to widen the search or browse all open CSSDA rides.',
     publishThisCorridor: 'Post this corridor',
+    simulationBadge: 'Route simulation tool',
+    simulationNotice:
+      'Simulation only — switch to the Drive workspace to post a ride.',
+    browseAllRidesCta: 'Browse open rides',
     liveTrackingPlay: 'Simulate trip',
     liveTrackingPause: 'Pause',
     liveTrackingReset: 'Reset',
@@ -1123,7 +1139,7 @@ export const EN_TRANSLATIONS: Translations = {
       corridorsTitle: 'My regular corridors',
       corridorsEmpty: 'Save your usual morning or evening corridor to prefill new rides in one tap.',
       addCorridorCta: 'Add corridor',
-      corridorOriginPlaceholder: 'e.g. Gare Exo Repentigny',
+      corridorOriginPlaceholder: 'e.g. Repentigny — Secteur Le Gardeur',
       corridorDestPlaceholder: 'e.g. CFP des Riverains',
       removeCorridorAria: 'Remove regular corridor',
       viewPublicDriverProfile: 'View my public driver profile',
@@ -1235,7 +1251,7 @@ export const EN_TRANSLATIONS: Translations = {
         other: 'Other reason',
       },
       counterSpotLabel: 'Suggest another meeting spot (optional)',
-      counterSpotPlaceholder: 'e.g. Gare Exo Repentigny main shelter',
+      counterSpotPlaceholder: 'e.g. Main entrance or municipal parking Repentigny',
       confirmDeclineCta: 'Send polite decline',
       acceptedToast: (name) => `Seat confirmed for ${name}.`,
       declinedToast: (name) => `Request from ${name} declined.`,

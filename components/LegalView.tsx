@@ -109,7 +109,7 @@ export function LegalView() {
                 Chaque conducteur demeure responsable de son permis valide, de
                 l&apos;état mécanique de son véhicule et de son assurance
                 automobile. Privilégiez les points de rencontre publics et
-                éclairés (gares Exo, terminus, entrées d&apos;établissement).
+                éclairés (stationnements municipaux, dépose-minute, entrées d&apos;établissement).
               </p>
               <h2>4. Réservations, annulations et modération</h2>
               <p>
@@ -139,8 +139,8 @@ export function LegalView() {
               <p>
                 Drivers remain responsible for holding a valid license, safe
                 vehicle condition, and active personal auto insurance. Always
-                use well-lit public meeting points (Exo stations, bus terminals,
-                school entrances).
+                use well-lit public meeting points (municipal parking lots,
+                drop-off zones, school entrances).
               </p>
               <h2>4. Bookings, Cancellations, and Moderation</h2>
               <p>

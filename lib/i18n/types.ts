@@ -52,6 +52,11 @@ export interface Translations {
     sidebarNewRide: string;
     sidebarNewMessage: string;
     sidebarProfileProgress: (done: number, total: number) => string;
+    roleViewPassenger: string;
+    roleViewDriver: string;
+    roleSwitchAria: string;
+    roleSwitchToDriverToast: string;
+    roleSwitchToPassengerToast: string;
     footer: {
       mission: string;
       freeBadge: string;
@@ -172,11 +177,16 @@ export interface Translations {
       highlightTransit: string;
       highlightCommunity: string;
     };
+    carpoolSummaryTitle: string;
+    carpoolSummaryBody: string;
   };
   auth: {
     titleSignIn: string;
     titleSignUp: string;
     subtitle: string;
+    howItWorksBadge: string;
+    rolePromptTitle: string;
+    rolePromptHint: string;
     tabSignIn: string;
     tabSignUp: string;
     teamsTitle: string;
@@ -619,6 +629,9 @@ export interface Translations {
     matchingEmptyTitle: string;
     matchingEmptyBody: string;
     publishThisCorridor: string;
+    simulationBadge: string;
+    simulationNotice: string;
+    browseAllRidesCta: string;
     liveTrackingPlay: string;
     liveTrackingPause: string;
     liveTrackingReset: string;

@@ -274,13 +274,13 @@ function PublishOfferWizard({
   const [recurrenceDays, setRecurrenceDays] = useState<WeekdayCode[]>(
     source?.recurrenceDays ?? []
   );
-  const [weeksCount, setWeeksCount] = useState<1 | 2 | 3 | 4>(1);
+  const [weeksCount, setWeeksCount] = useState<1 | 2 | 3 | 4>(3);
 
   const [approvalMode, setApprovalMode] = useState<BookingApprovalMode>(
     source?.approvalMode ?? 'manual'
   );
   const [waitWindowMinutes, setWaitWindowMinutes] = useState<5 | 10 | 15>(
-    source?.waitWindowMinutes ?? 5
+    source?.waitWindowMinutes ?? 15
   );
   const [campusOnly, setCampusOnly] = useState(Boolean(source?.campusOnly));
   const [maxBackSeatTwo, setMaxBackSeatTwo] = useState(
@@ -565,9 +565,9 @@ function PublishOfferWizard({
     setCreateReturnTrip(false);
     setReturnTime('17:00');
     setRecurrenceDays([]);
-    setWeeksCount(1);
+    setWeeksCount(3);
     setApprovalMode('manual');
-    setWaitWindowMinutes(5);
+    setWaitWindowMinutes(15);
     setCampusOnly(false);
     setMaxBackSeatTwo(false);
     setDescription('');

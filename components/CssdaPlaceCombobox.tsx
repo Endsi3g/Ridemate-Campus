@@ -10,7 +10,6 @@ import {
   MapPin,
   School,
   Search,
-  TrainFront,
   X,
 } from 'lucide-react';
 import type { SchoolItem } from '@/components/types';
@@ -39,20 +38,28 @@ interface PlaceOption {
 
 const TRANSIT_HUBS: Array<{ value: string; subtitle: string }> = [
   {
-    value: 'Gare Exo Repentigny — Stationnement incitatif',
-    subtitle: 'Repentigny · Exo',
+    value: 'Repentigny — Secteur Le Gardeur',
+    subtitle: 'Repentigny · Lanaudière-Sud',
   },
   {
-    value: 'Terminus Terrebonne — Exo',
-    subtitle: 'Terrebonne · Exo',
+    value: 'Repentigny — Boul. Brien (Centre)',
+    subtitle: 'Repentigny · Lanaudière-Sud',
   },
   {
-    value: 'Gare Exo Mascouche — Stationnement incitatif',
-    subtitle: 'Mascouche · Exo',
+    value: 'Terrebonne — Boul. des Seigneurs',
+    subtitle: 'Terrebonne · Lanaudière-Sud',
   },
   {
-    value: 'Terminus Repentigny',
-    subtitle: 'Repentigny · Exo',
+    value: 'Mascouche — Centre-ville',
+    subtitle: 'Mascouche · Lanaudière-Sud',
+  },
+  {
+    value: "L'Assomption — Centre-ville",
+    subtitle: "L'Assomption · Lanaudière-Sud",
+  },
+  {
+    value: 'Charlemagne — Rue Notre-Dame',
+    subtitle: 'Charlemagne · Lanaudière-Sud',
   },
 ];
 
@@ -73,7 +80,7 @@ function CategoryIcon({
 }) {
   switch (category) {
     case 'hub':
-      return <TrainFront className={className} strokeWidth={1.75} aria-hidden="true" />;
+      return <MapPin className={className} strokeWidth={1.75} aria-hidden="true" />;
     case 'cfp':
       return <GraduationCap className={className} strokeWidth={1.75} aria-hidden="true" />;
     case 'cea':

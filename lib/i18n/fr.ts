@@ -45,6 +45,11 @@ export const FR_TRANSLATIONS: Translations = {
     sidebarNewRide: 'Nouveau trajet',
     sidebarNewMessage: 'Nouveau message',
     sidebarProfileProgress: (done, total) => `Profil campus ${done}/${total}`,
+    roleViewPassenger: 'Passager',
+    roleViewDriver: 'Conducteur',
+    roleSwitchAria: 'Mode d’interface : Passager ou Conducteur',
+    roleSwitchToDriverToast: 'Espace Conducteur activé',
+    roleSwitchToPassengerToast: 'Espace Passager activé',
     footer: {
       mission:
         'Plateforme gratuite et privée de covoiturage entre élèves et membres du personnel du Centre de services scolaire des Affluents.',
@@ -121,8 +126,8 @@ export const FR_TRANSLATIONS: Translations = {
     pilotCta: 'Entrer en tant qu’Alex (CFP des Riverains)',
     browseGuestCta: 'Connexion CSSDA',
     quickSearchHeading: 'Trouver un trajet maintenant',
-    originLabel: 'Départ (adresse, gare, ville…)',
-    destinationLabel: 'Destination (école, adresse, lieu…)',
+    originLabel: 'Départ (quartier, adresse, ville…)',
+    destinationLabel: 'Destination (école, centre, lieu…)',
     searchRidesCta: 'Voir les trajets',
     openPlannerCta: 'Tracer sur la carte',
     corridorsHeading: 'Corridors populaires du CSSDA',
@@ -134,7 +139,7 @@ export const FR_TRANSLATIONS: Translations = {
     howSteps: [
       {
         title: '1. Choisissez votre corridor',
-        body: 'Filtrez par établissement du CSSDA (CFP des Riverains, CFP des Moulins, Félix-Leclerc…), gare Exo ou créneau horaire.',
+        body: 'Filtrez par établissement du CSSDA (CFP des Riverains, CFP des Moulins, Félix-Leclerc…), secteur ou créneau horaire.',
       },
       {
         title: '2. Demandez votre place',
@@ -154,7 +159,7 @@ export const FR_TRANSLATIONS: Translations = {
     nurturingSubmit: 'Activer les alertes',
     nurturingSuccess: 'Alertes activées pour votre établissement CSSDA.',
     whereToHeading: 'Où allez-vous ?',
-    whereToPlaceholder: 'École, adresse, gare Exo, ville…',
+    whereToPlaceholder: 'École, centre, quartier ou ville…',
     quickDestinationsHeading: 'Accès rapide CSSDA',
     nextRideLabel: 'Prochain départ',
     openDriverModeCta: 'Ouvrir l’écran conduite',
@@ -177,7 +182,7 @@ export const FR_TRANSLATIONS: Translations = {
     testimonials: [
       {
         quote:
-          'Je pars de la gare de Repentigny tous les matins à 7 h 45 : deux collègues du CFP partagent le même trajet en trois clics.',
+          'Je pars de Repentigny tous les matins à 7 h 45 : deux collègues du CFP partagent le même trajet en trois clics.',
         author: 'Camille B.',
         role: 'Élève en comptabilité',
         school: 'CFP des Riverains',
@@ -191,7 +196,7 @@ export const FR_TRANSLATIONS: Translations = {
       },
       {
         quote:
-          'Quand mon autobus est annulé l’hiver, je trouve un départ vérifié CSSDA vers Félix-Leclerc en moins de deux minutes.',
+          'L’hiver, je trouve rapidement un départ vérifié entre membres du CSSDA vers Félix-Leclerc en moins de deux minutes.',
         author: 'Nadia T.',
         role: 'Élève de 5e secondaire',
         school: 'É.S. Félix-Leclerc',
@@ -201,9 +206,9 @@ export const FR_TRANSLATIONS: Translations = {
       badge: 'Campus phare · Repentigny',
       title: 'Au cœur du CFP des Riverains',
       subtitle:
-        'Situé au 120, rue Valmont à Repentigny, le CFP des Riverains rassemble des centaines d’élèves en formation professionnelle. Partagez vos trajets quotidiens depuis la gare Exo, Charlemagne, Terrebonne ou Mascouche.',
+        'Situé au 120, rue Valmont à Repentigny, le CFP des Riverains rassemble des centaines d’élèves en formation professionnelle qui partagent leurs trajets quotidiens depuis Repentigny, Charlemagne, Terrebonne, Mascouche et L’Assomption.',
       address: '120, rue Valmont, Repentigny (QC) J5Y 1N9',
-      corridorTag: 'Gare Exo Repentigny ↔ CFP des Riverains · 11 min',
+      corridorTag: 'Repentigny (Le Gardeur) ↔ CFP des Riverains · 11 min',
       ctaRides: 'Connexion CSSDA',
       ctaSignUp: 'S’inscrire (Teams)',
       photoFacadeAlt: 'Façade et entrée principale du CFP des Riverains à Repentigny',
@@ -213,15 +218,22 @@ export const FR_TRANSLATIONS: Translations = {
       photoLabsCaption: 'Ateliers et laboratoires spécialisés',
       photoHallCaption: 'Espaces communs et vie étudiante',
       highlightMeeting: 'Dépose-minute éclairé devant l’entrée R-15',
-      highlightTransit: 'Connexion rapide avec la gare Exo Repentigny',
+      highlightTransit: 'Covoiturage direct entre quartiers de Lanaudière-Sud',
       highlightCommunity: 'Réservé aux courriels vérifiés du CSSDA',
     },
+    carpoolSummaryTitle: 'Covoiturage scolaire 100 % gratuit entre membres du CSSDA',
+    carpoolSummaryBody:
+      'RideMate met directement en relation les élèves et membres du personnel vérifiés du CSSDA qui empruntent le même trajet vers leur école ou centre de formation — sans commission, sans transporteur tiers et dans un cadre d’entraide non lucratif.',
   },
   auth: {
     titleSignIn: 'Connexion CSSDA',
     titleSignUp: 'S’inscrire via Microsoft Teams',
     subtitle:
       'Réservé aux élèves (@ele.cssda.ca, @ele.cssda.gouv.qc.ca) et au personnel (@cssda.ca, @cssda.gouv.qc.ca) du Centre de services scolaire des Affluents.',
+    howItWorksBadge: 'Fonctionnement de la plateforme',
+    rolePromptTitle: 'Quel est votre rôle principal ?',
+    rolePromptHint:
+      'Adapte immédiatement votre interface Passager ou Conducteur (modifiable en un clic à tout moment).',
     tabSignIn: 'Se connecter',
     tabSignUp: 'S’inscrire (Teams)',
     teamsTitle: 'Inscription sur Microsoft Teams',
@@ -348,9 +360,9 @@ export const FR_TRANSLATIONS: Translations = {
     allSchoolsCombobox: '20 écoles',
     searchSchoolsPlaceholder: 'Filtrer un établissement CSSDA…',
     placePicker: {
-      searchPlaceholder: 'Rechercher une gare, une école ou une ville…',
+      searchPlaceholder: 'Rechercher un quartier, une école ou une ville…',
       allCategories: 'Tous',
-      hubsCategory: 'Gares & Pôles',
+      hubsCategory: 'Secteurs & villes',
       cfpCategory: 'CFP',
       ceaCategory: 'Adultes (CEA)',
       secondaryCategory: 'Secondaires',
@@ -428,7 +440,7 @@ export const FR_TRANSLATIONS: Translations = {
       'Entraide entre élèves et membres du personnel du CSSDA.',
     fuelShareFormula: (km) => `Trajet estimé d’environ ${km} km sur le territoire du CSSDA.`,
     safetyNotice:
-      'Privilégiez toujours un point de rencontre public et éclairé (gare Exo, terminus ou entrée principale de l’établissement).',
+      'Privilégiez toujours un point de rencontre public et éclairé (stationnement municipal, dépose-minute ou entrée principale de l’établissement).',
     viewDetails: 'Voir le trajet',
     requestSeat: 'Demander une place',
     contactDriver: 'Contacter le conducteur',
@@ -594,7 +606,7 @@ export const FR_TRANSLATIONS: Translations = {
     discardDraft: 'Effacer le brouillon',
     steps: ['Itinéraire', 'Horaire & récurrence', 'Véhicule & confort', 'Vérification'],
     departureLabel: 'Point de départ',
-    departurePlaceholder: 'Ex. Gare Exo Repentigny',
+    departurePlaceholder: 'Ex. Repentigny — Secteur Le Gardeur',
     destinationLabel: 'Destination / établissement CSSDA',
     destinationPlaceholder: 'Ex. Centre de formation professionnelle des Riverains (CFPR)',
     campusQuickPick: 'Établissements & repères CSSDA',
@@ -797,7 +809,7 @@ export const FR_TRANSLATIONS: Translations = {
               category: 'delay',
               items: [
                 'J’aurai environ 5 minutes de retard, j’arrive vite.',
-                'Mon autobus vient d’arriver avec du retard, j’arrive dans 8–10 min.',
+                'Petit contretemps avant de partir, j’arrive dans 8–10 min.',
               ],
             },
             {
@@ -838,8 +850,12 @@ export const FR_TRANSLATIONS: Translations = {
           : `${n} trajets étudiants compatibles`,
     matchingEmptyTitle: 'Aucun départ ne correspond encore à ce corridor',
     matchingEmptyBody:
-      'Publiez ce trajet si vous conduisez ou ajustez votre point de départ pour élargir la zone.',
+      'Ajustez votre point de départ pour élargir la recherche ou consultez l’ensemble des trajets ouverts.',
     publishThisCorridor: 'Publier ce corridor',
+    simulationBadge: 'Outil de simulation d’itinéraire',
+    simulationNotice:
+      'Mode simulation uniquement — pour proposer des places, basculez vers l’espace Conduire.',
+    browseAllRidesCta: 'Voir les trajets ouverts',
     liveTrackingPlay: 'Simuler le trajet',
     liveTrackingPause: 'Mettre en pause',
     liveTrackingReset: 'Recommencer',
@@ -1132,7 +1148,7 @@ export const FR_TRANSLATIONS: Translations = {
       corridorsTitle: 'Mes trajets habituels',
       corridorsEmpty: 'Ajoutez votre corridor matin/soir pour préremplir vos publications en un clic.',
       addCorridorCta: 'Ajouter ce corridor',
-      corridorOriginPlaceholder: 'Ex. Gare Exo Repentigny',
+      corridorOriginPlaceholder: 'Ex. Repentigny — Secteur Le Gardeur',
       corridorDestPlaceholder: 'Ex. CFP des Riverains',
       removeCorridorAria: 'Retirer ce corridor habituel',
       viewPublicDriverProfile: 'Voir ma fiche publique conducteur',
@@ -1244,7 +1260,7 @@ export const FR_TRANSLATIONS: Translations = {
         other: 'Autre raison',
       },
       counterSpotLabel: 'Suggérer un autre point de rencontre (optionnel)',
-      counterSpotPlaceholder: 'Ex. Devant la gare Exo Repentigny',
+      counterSpotPlaceholder: 'Ex. Entrée principale ou stationnement public Repentigny',
       confirmDeclineCta: 'Envoyer le refus poli',
       acceptedToast: (name) => `Place confirmée pour ${name}.`,
       declinedToast: (name) => `Demande de ${name} refusée.`,

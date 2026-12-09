@@ -31,11 +31,17 @@ import { useToast } from './ToastProvider';
 import { useThemeLocale } from './ThemeLocaleProvider';
 import { useAnalytics } from './AnalyticsProvider';
 
+export type RoleViewMode = 'passenger' | 'driver';
+
+const ROLE_VIEW_STORAGE_KEY = 'ridemate_role_view_v1';
+
 interface RideMateStoreContextValue {
   mockMode: boolean;
   sessionReady: boolean;
   offersHydrated: boolean;
   currentUser: UserProfile | null;
+  activeRoleView: RoleViewMode;
+  setActiveRoleView: (mode: RoleViewMode, silent?: boolean) => void;
   activePersona: DemoPersonaId;
   schools: SchoolItem[];
   blockedUsers: BlockedUserItem[];
@@ -97,6 +103,8 @@ export function RideMateStoreProvider({
   const [sessionReady, setSessionReady] = useState(false);
   const [offersHydrated, setOffersHydrated] = useState(false);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
+  const [activeRoleView, setActiveRoleViewState] =
+    useState<RoleViewMode>('passenger');
   const [schools, setSchools] = useState<SchoolItem[]>([]);
   const [blockedUsers, setBlockedUsers] = useState<BlockedUserItem[]>([]);
   const [publicOffers, setPublicOffers] = useState<RideOffer[]>([]);
@@ -120,6 +128,27 @@ export function RideMateStoreProvider({
   );
   const [eventLog, setEventLog] = useState<MockEventLogEntry[]>([]);
   const [hideMobileBottomNav, setHideMobileBottomNav] = useState(false);
+
+  const setActiveRoleView = useCallback(
+    (mode: RoleViewMode, silent = false) => {
+      setActiveRoleViewState(mode);
+      try {
+        window.localStorage.setItem(ROLE_VIEW_STORAGE_KEY, mode);
+      } catch {
+        // Ignore storage errors
+      }
+      if (!silent) {
+        pushToast({
+          message:
+            mode === 'driver'
+              ? t.nav.roleSwitchToDriverToast
+              : t.nav.roleSwitchToPassengerToast,
+          variant: 'info',
+        });
+      }
+    },
+    [pushToast, t.nav.roleSwitchToDriverToast, t.nav.roleSwitchToPassengerToast]
+  );
 
   const syncMockMeta = useCallback(() => {
     if (api.getEventLog) setEventLog(api.getEventLog());
@@ -187,6 +216,20 @@ export function RideMateStoreProvider({
     try {
       const session = await api.getSession();
       setCurrentUser(session.user);
+      if (session.user) {
+        try {
+          const stored = window.localStorage.getItem(ROLE_VIEW_STORAGE_KEY);
+          if (stored === 'driver' || stored === 'passenger') {
+            setActiveRoleViewState(stored);
+          } else {
+            setActiveRoleViewState(
+              session.user.commuteRole === 'driver' ? 'driver' : 'passenger'
+            );
+          }
+        } catch {
+          // Ignore
+        }
+      }
       setSchools(session.schools);
       setBlockedUsers(session.blockedUsers);
       // Unblock UI shell immediately once auth session is known (zero multi-second full-page stall)
@@ -450,6 +493,8 @@ export function RideMateStoreProvider({
       sessionReady,
       offersHydrated,
       currentUser,
+      activeRoleView,
+      setActiveRoleView,
       activePersona,
       schools,
       blockedUsers,
@@ -489,6 +534,8 @@ export function RideMateStoreProvider({
       sessionReady,
       offersHydrated,
       currentUser,
+      activeRoleView,
+      setActiveRoleView,
       activePersona,
       schools,
       blockedUsers,
