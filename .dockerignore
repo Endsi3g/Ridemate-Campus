@@ -1,0 +1,14 @@
+node_modules/
+.next/
+.next-dev/
+dist/
+.vinext/
+.wrangler/
+.git/
+.gitignore
+.env*
+!.env.example
+coverage/
+tsconfig.tsbuildinfo
+*.log
+tests/

@@ -45,6 +45,7 @@ export interface UserProfile {
   uid: string;
   schoolEmail: string;
   firstName: string;
+  lastName?: string;
   schoolId: number | null;
   schoolName: string | null;
   role: 'student' | 'admin';
@@ -148,6 +149,7 @@ export interface RideOffer {
   vehicleColor: string;
   photoUrl: string | null;
   ridePreferences: string[];
+  nonSmoking?: boolean;
   status: OfferStatus;
   createdAt: string;
   author: PublicAuthor;

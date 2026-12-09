@@ -16,6 +16,7 @@ import {
   isUniqueViolationError,
   parsePositiveIntId,
   sanitizePromptInput,
+  syncNonSmokingPreferences,
 } from '@/src/lib/api-utils';
 import { redactForTest } from '@/src/lib/logger';
 
@@ -92,6 +93,21 @@ test('security: isUniqueViolationError detects direct and nested PostgreSQL 2350
   );
   assert.equal(isUniqueViolationError({ code: '23503' }), false);
   assert.equal(isUniqueViolationError(null), false);
+});
+
+test('offers: syncNonSmokingPreferences synchronizes nonSmoking flag and non_fumeur token', () => {
+  assert.deepEqual(syncNonSmokingPreferences('non_fumeur,bagages'), {
+    ridePreferences: 'non_fumeur,bagages',
+    nonSmoking: true,
+  });
+  assert.deepEqual(syncNonSmokingPreferences('bagages', true), {
+    ridePreferences: 'non_fumeur,bagages',
+    nonSmoking: true,
+  });
+  assert.deepEqual(syncNonSmokingPreferences('non_fumeur,bagages', false), {
+    ridePreferences: 'bagages',
+    nonSmoking: false,
+  });
 });
 
 test('security: SQL ILIKE escaping, ID parsing, prompt sanitization, and log PII redaction', () => {

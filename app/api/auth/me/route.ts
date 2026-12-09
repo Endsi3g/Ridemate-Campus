@@ -53,6 +53,7 @@ const FavoriteCorridorSchema = z.object({
 
 const UpdateProfileSchema = z.object({
   firstName: z.string().trim().min(1).max(60).optional(),
+  lastName: z.string().trim().max(60).optional(),
   schoolId: z.number().int().positive().nullable().optional(),
   commuteRole: z.enum(['driver', 'passenger', 'both']).optional(),
   nurturingOptIn: z.boolean().optional(),
@@ -173,6 +174,7 @@ export async function PATCH(req: NextRequest) {
       .update(users)
       .set({
         firstName: body.firstName ?? authUser.firstName,
+        lastName: body.lastName ?? authUser.lastName,
         schoolId,
         commuteRole: body.commuteRole ?? authUser.commuteRole,
         nurturingOptIn: body.nurturingOptIn ?? authUser.nurturingOptIn,
@@ -223,6 +225,7 @@ export async function PATCH(req: NextRequest) {
       user: {
         ...authUser,
         firstName: updated.firstName,
+        lastName: updated.lastName || '',
         schoolId: updated.schoolId,
         schoolName: schoolRow?.name ?? null,
         commuteRole:
@@ -363,6 +366,7 @@ export async function DELETE(req: NextRequest) {
         .update(users)
         .set({
           firstName: 'Compte supprimé',
+          lastName: '',
           schoolEmail: `deleted-${authUser.id}@deleted.invalid`,
           avatarUrl: null,
           vehicleModel: '',
