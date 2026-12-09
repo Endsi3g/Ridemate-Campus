@@ -9,6 +9,7 @@ tsconfig.tsbuildinfo
 !.env.example
 !.env.production.example
 /dist/
+/backups/
 .vinext/
 .wrangler/
 .neon

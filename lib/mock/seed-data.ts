@@ -48,6 +48,7 @@ export interface StoredMockOffer {
   vehicleColor: string;
   photoUrl: string | null;
   ridePreferences: string[];
+  nonSmoking?: boolean;
   status: OfferStatus;
   createdAt: string;
   recurrenceDays?: WeekdayCode[];

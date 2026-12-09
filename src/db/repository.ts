@@ -313,6 +313,12 @@ export function serializeOfferRow(params: {
     ridePreferences: offer.ridePreferences
       ? offer.ridePreferences.split(',').filter(Boolean)
       : [],
+    nonSmoking:
+      offer.nonSmoking ??
+      Boolean(
+        offer.ridePreferences &&
+          offer.ridePreferences.split(',').includes('non_fumeur')
+      ),
     status: effectiveStatus,
     createdAt: offer.createdAt.toISOString(),
     recurrenceDays: parseRecurrenceDays(offer.recurrenceDays),
@@ -565,6 +571,7 @@ export async function ensureSeedData(): Promise<void> {
           uid: 'pilot-driver-camille',
           schoolEmail: 'camille.tremblay@cssda.gouv.qc.ca',
           firstName: 'Camille',
+          lastName: 'Tremblay',
           schoolId: moulinsTbId,
           role: 'student',
           emailVerified: true,
@@ -573,6 +580,7 @@ export async function ensureSeedData(): Promise<void> {
           uid: 'pilot-driver-malik',
           schoolEmail: 'malik.benali@ele.cssda.gouv.qc.ca',
           firstName: 'Malik',
+          lastName: 'Benali',
           schoolId: moulinsMaId,
           role: 'student',
           emailVerified: true,
@@ -581,6 +589,7 @@ export async function ensureSeedData(): Promise<void> {
           uid: 'pilot-driver-sophie',
           schoolEmail: 'sophie.gagne@cssda.gouv.qc.ca',
           firstName: 'Sophie',
+          lastName: 'Gagné',
           schoolId: riverainsId,
           role: 'student',
           emailVerified: true,
@@ -589,6 +598,7 @@ export async function ensureSeedData(): Promise<void> {
           uid: 'pilot-driver-thomas',
           schoolEmail: 'thomas.lavoie@cssda.gouv.qc.ca',
           firstName: 'Thomas',
+          lastName: 'Lavoie',
           schoolId: moulinsTbId,
           role: 'student',
           emailVerified: true,
@@ -602,7 +612,7 @@ export async function ensureSeedData(): Promise<void> {
           .values(d)
           .onConflictDoUpdate({
             target: users.uid,
-            set: { firstName: d.firstName },
+            set: { firstName: d.firstName, lastName: d.lastName },
           })
           .returning();
         driverIds[d.uid] = u.id;
@@ -802,6 +812,7 @@ export async function listPublicOffers(params: {
   sameSchoolOnly?: boolean;
   schoolId?: number | null;
   minSeats?: number | null;
+  nonSmoking?: boolean;
   departure?: string;
   destination?: string;
   date?: string;
@@ -837,6 +848,9 @@ export async function listPublicOffers(params: {
         params.minSeats > 1
       ) {
         conditions.push(gte(offers.seats, params.minSeats));
+      }
+      if (params.nonSmoking) {
+        conditions.push(eq(offers.nonSmoking, true));
       }
 
       const upcomingRows = await db

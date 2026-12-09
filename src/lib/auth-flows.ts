@@ -50,6 +50,7 @@ export async function executePilotLogin(options: {
     uid: pilotUid,
     email: pilotEmail,
     firstName: 'Alex',
+    lastName: 'Roy',
     schoolId: riverains?.id ?? allSchools[0]?.id ?? null,
     authProvider: 'pilot',
     commuteRole: 'both',
@@ -109,6 +110,7 @@ export async function issueEmailOtpChallenge(params: {
   email: string;
   isCampusDomain: boolean;
   firstName?: string;
+  lastName?: string;
   schoolId?: number | null;
   commuteRole?: 'driver' | 'passenger' | 'both';
   nurturingOptIn?: boolean;
@@ -182,6 +184,7 @@ export async function issueEmailOtpChallenge(params: {
       uid,
       email: params.email,
       firstName,
+      lastName: params.lastName,
       schoolId: requestedSchoolId,
       authProvider: 'email',
       commuteRole,
@@ -334,6 +337,7 @@ export async function verifyEmailOtpChallenge(params: {
     uid: updated.uid,
     email: updated.schoolEmail,
     firstName: updated.firstName,
+    lastName: updated.lastName,
     schoolId: updated.schoolId,
     authProvider: 'email',
     emailVerified: true,

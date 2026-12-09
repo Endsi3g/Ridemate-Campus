@@ -747,6 +747,10 @@ export class MockApiClient implements RideMateApiClient {
       user.firstName = trimmed;
     }
 
+    if (payload.lastName !== undefined) {
+      user.lastName = payload.lastName.trim().slice(0, 60);
+    }
+
     if (payload.schoolId !== undefined && payload.schoolId !== null) {
       const school = store.schools.find((s) => s.id === payload.schoolId);
       if (school) {
@@ -1027,6 +1031,13 @@ export class MockApiClient implements RideMateApiClient {
           filters.sameSchoolOnly &&
           viewer?.schoolId &&
           author.schoolId !== viewer.schoolId
+        ) {
+          return false;
+        }
+        if (
+          filters.nonSmoking &&
+          !o.ridePreferences?.includes('non_fumeur') &&
+          o.nonSmoking !== true
         ) {
           return false;
         }

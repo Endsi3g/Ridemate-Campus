@@ -52,6 +52,7 @@ export interface AuthenticatedUser {
   uid: string;
   schoolEmail: string;
   firstName: string;
+  lastName: string;
   schoolId: number | null;
   schoolName: string | null;
   role: 'student' | 'admin';
@@ -196,6 +197,7 @@ function mapUserRowToAuthenticated(
     uid: userRow.uid,
     schoolEmail: userRow.schoolEmail,
     firstName: userRow.firstName,
+    lastName: userRow.lastName || '',
     schoolId: userRow.schoolId,
     schoolName,
     role: isAdmin ? 'admin' : 'student',
@@ -277,6 +279,7 @@ export async function getOrCreateDbUser(params: {
   uid: string;
   email: string;
   firstName?: string;
+  lastName?: string;
   schoolId?: number | null;
   emailVerified?: boolean;
   authProvider?: 'google' | 'apple' | 'email' | 'pilot';
@@ -321,12 +324,22 @@ export async function getOrCreateDbUser(params: {
     }
   }
 
+  const emailParts = normalized.split('@')[0].split('.');
   const fallbackFirstName =
     (params.firstName || '').trim() ||
-    normalized.split('@')[0].split('.')[0].replace(/[^a-zA-ZÀ-ÿ-]/g, '') ||
+    (emailParts[0] || '').replace(/[^a-zA-ZÀ-ÿ-]/g, '') ||
     'Étudiant';
   const formattedFirstName =
     fallbackFirstName.charAt(0).toUpperCase() + fallbackFirstName.slice(1);
+  const rawLastName =
+    (params.lastName || '').trim() ||
+    (emailParts.length > 1 ? emailParts.slice(1).join(' ') : '').replace(
+      /[^a-zA-ZÀ-ÿ\s-]/g,
+      ''
+    );
+  const formattedLastName = rawLastName
+    ? rawLastName.charAt(0).toUpperCase() + rawLastName.slice(1)
+    : '';
 
   const [upserted] = await withDbRetry(() =>
     db
@@ -335,6 +348,7 @@ export async function getOrCreateDbUser(params: {
         uid: params.uid,
         schoolEmail: normalized,
         firstName: formattedFirstName,
+        lastName: formattedLastName,
         schoolId: defaultSchoolId,
         role: isAdmin ? 'admin' : 'student',
         authProvider: params.authProvider ?? 'email',
@@ -350,6 +364,7 @@ export async function getOrCreateDbUser(params: {
         set: {
           schoolEmail: normalized,
           firstName: formattedFirstName,
+          lastName: formattedLastName,
           schoolId: defaultSchoolId,
           emailVerified: params.emailVerified ?? false,
           tokenVersion: sql`${users.tokenVersion} + 1`,

@@ -100,6 +100,7 @@ export interface CreateOfferPayload {
   vehicleColor?: string;
   photoUrl?: string | null;
   ridePreferences?: string[];
+  nonSmoking?: boolean;
   recurrenceDays?: WeekdayCode[];
   weeksCount?: number;
   createReturnTrip?: boolean;
@@ -122,6 +123,7 @@ export interface UpdateOfferPayload extends Partial<CreateOfferPayload> {
 
 export interface UpdateProfilePayload {
   firstName?: string;
+  lastName?: string;
   schoolId?: number | null;
   commuteRole?: 'driver' | 'passenger' | 'both';
   nurturingOptIn?: boolean;
@@ -234,6 +236,7 @@ export interface RideMateApiClient {
   requestEmailVerification(params: {
     email: string;
     firstName?: string;
+    lastName?: string;
     schoolId?: number | null;
     commuteRole?: 'driver' | 'passenger' | 'both';
     nurturingOptIn?: boolean;

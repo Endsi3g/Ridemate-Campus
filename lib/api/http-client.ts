@@ -184,6 +184,7 @@ export class HttpApiClient implements RideMateApiClient {
   async requestEmailVerification(params: {
     email: string;
     firstName?: string;
+    lastName?: string;
     schoolId?: number | null;
     commuteRole?: 'driver' | 'passenger' | 'both';
     nurturingOptIn?: boolean;
@@ -287,6 +288,7 @@ export class HttpApiClient implements RideMateApiClient {
     if (filters.destination) qs.set('destination', filters.destination);
     if (filters.date) qs.set('date', filters.date);
     if (filters.sameSchoolOnly) qs.set('sameSchool', '1');
+    if (filters.nonSmoking) qs.set('nonSmoking', '1');
     const data = await this.request<{ offers: RideOffer[] }>(
       `/api/offers${qs.toString() ? `?${qs.toString()}` : ''}`
     );

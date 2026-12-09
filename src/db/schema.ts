@@ -47,6 +47,7 @@ export const users = pgTable(
     uid: text('uid').notNull().unique(), // Firebase Auth UID or verified student UID
     schoolEmail: text('school_email').notNull(),
     firstName: text('first_name').notNull(),
+    lastName: text('last_name').default('').notNull(),
     schoolId: integer('school_id').references(() => schools.id),
     role: text('role').default('student').notNull(), // 'student' | 'admin'
     authProvider: text('auth_provider').default('email').notNull(), // 'google' | 'apple' | 'email' | 'pilot'
@@ -83,7 +84,7 @@ export const users = pgTable(
       .default([])
       .notNull(),
     defaultSeats: integer('default_seats').default(3).notNull(),
-    preferredAmenities: text('preferred_amenities').default('').notNull(), // comma-separated
+    preferredAmenities: text('preferred_amenities').default('non_fumeur').notNull(), // comma-separated
     bio: text('bio').default('').notNull(),
     verificationCode: text('verification_code'), // SHA-256 hashed OTP
     verificationExpiresAt: timestamp('verification_expires_at', {
@@ -126,7 +127,8 @@ export const offers = pgTable(
     vehicleModel: text('vehicle_model').default('').notNull(),
     vehicleColor: text('vehicle_color').default('').notNull(),
     photoUrl: text('photo_url'),
-    ridePreferences: text('ride_preferences').default('').notNull(),
+    ridePreferences: text('ride_preferences').default('non_fumeur').notNull(),
+    nonSmoking: boolean('non_smoking').default(true).notNull(),
     recurrenceDays: text('recurrence_days').default('').notNull(), // comma-separated WeekdayCode
     returnOfferId: integer('return_offer_id'),
     seriesId: text('series_id'),
