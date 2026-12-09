@@ -38,11 +38,11 @@ Ouvrez le **Terminal N0C** (ou connectez-vous en SSH) et placez-vous dans votre 
 
 ```bash
 cd ~
-git clone -b main https://github.com/Endsi3g/Ridemate-Campus.git ridemate-campus
+git clone -b dev/reda https://github.com/Endsi3g/Ridemate-Campus.git ridemate-campus
 cd ridemate-campus
 ```
 
-*(Si vous déployez votre branche de développement `dev/reda` ou `dev/shared`, remplacez `-b main` par `-b dev/shared` ou `-b dev/reda`.)*
+*(Pour utiliser une autre branche plus tard après fusion, remplacez `-b dev/reda` par `-b dev/shared` ou `-b main`.)*
 
 ---
 
@@ -196,7 +196,7 @@ Lorsqu'une nouvelle version est poussée sur GitHub :
 ```bash
 cd ~/ridemate-campus
 git fetch origin
-git pull origin main   # ou dev/shared
+git pull origin dev/reda   # ou main / dev/shared après fusion
 npm install --legacy-peer-deps
 npm run db:migrate
 NODE_OPTIONS="--max-old-space-size=2048" npm run build
