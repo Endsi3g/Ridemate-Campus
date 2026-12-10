@@ -176,6 +176,7 @@ export interface Translations {
       highlightMeeting: string;
       highlightTransit: string;
       highlightCommunity: string;
+      piscProgramLink: string;
     };
     carpoolSummaryTitle: string;
     carpoolSummaryBody: string;

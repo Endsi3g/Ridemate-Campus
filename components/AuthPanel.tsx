@@ -445,6 +445,18 @@ export function AuthPanel() {
                   </li>
                 ))}
               </ul>
+
+              <div>
+                <a
+                  href="https://lepisc.com"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-brand hover:underline"
+                >
+                  <span>{t.hero.riverainsShowcase.piscProgramLink}</span>
+                  <ArrowRight className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+                </a>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:col-span-7">

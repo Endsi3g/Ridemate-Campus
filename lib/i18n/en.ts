@@ -220,6 +220,7 @@ export const EN_TRANSLATIONS: Translations = {
       highlightMeeting: 'Well-lit pickup zone right outside entrance R-15',
       highlightTransit: 'Direct carpooling across Lanaudière-Sud neighbourhoods',
       highlightCommunity: 'Verified CSSDA school emails only',
+      piscProgramLink: 'Explore PISC (DES + DEP IT dual program) at lepisc.com',
     },
     carpoolSummaryTitle: '100% free school carpooling among CSSDA members',
     carpoolSummaryBody:

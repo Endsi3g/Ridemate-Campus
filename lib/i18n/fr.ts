@@ -220,6 +220,7 @@ export const FR_TRANSLATIONS: Translations = {
       highlightMeeting: 'Dépose-minute éclairé devant l’entrée R-15',
       highlightTransit: 'Covoiturage direct entre quartiers de Lanaudière-Sud',
       highlightCommunity: 'Réservé aux courriels vérifiés du CSSDA',
+      piscProgramLink: 'Découvrir le PISC (D.E.S. + D.E.P. informatique) sur lepisc.com',
     },
     carpoolSummaryTitle: 'Covoiturage scolaire 100 % gratuit entre membres du CSSDA',
     carpoolSummaryBody:

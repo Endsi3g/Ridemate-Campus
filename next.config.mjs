@@ -23,10 +23,16 @@ const securityHeaders = [
     : []),
 ];
 
+const BUILD_ID =
+  process.env.NEXT_PUBLIC_BUILD_ID || new Date().toISOString().replace(/[:.]/g, '-');
+
 /** @param {string} phase @returns {import('next').NextConfig} */
 export default function createNextConfig(phase) {
   return {
     distDir: phase === PHASE_DEVELOPMENT_SERVER ? '.next-dev' : '.next',
+    env: {
+      NEXT_PUBLIC_BUILD_ID: BUILD_ID,
+    },
     reactStrictMode: true,
     compress: true,
     poweredByHeader: false,
