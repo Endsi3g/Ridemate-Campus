@@ -1456,4 +1456,22 @@ export const FR_TRANSLATIONS: Translations = {
       regularUpdatedToast: 'Liste de passagers habituels mise à jour.',
     },
   },
+  schoolsDirectory: {
+    navLabel: 'Établissements',
+    heading: 'Les 20 établissements du CSSDA',
+    subheading:
+      'Choisissez votre école secondaire, CFP ou centre d’éducation des adultes pour consulter sa fiche, sa carte et ses trajets.',
+    searchPlaceholder: 'Filtrer par nom ou ville (ex. Repentigny, Terrebonne, Mascouche)…',
+    viewAllLink: 'Voir les 20 établissements',
+    backToDirectory: 'Tous les établissements',
+    addressLabel: 'Adresse',
+    domainsLabel: 'Courriels autorisés',
+    activeRidesHeading: 'Trajets liés à cet établissement',
+    noActiveRides: 'Aucun trajet publié vers cet établissement pour le moment.',
+    signInToViewRides: 'Se connecter pour voir les trajets',
+    viewAllSchoolRides: 'Voir tous les trajets',
+    simulateRoute: 'Simuler un itinéraire',
+    nearbyHeading: 'Établissements CSSDA à proximité',
+    distanceAway: (km) => `À ${km} km`,
+  },
 };

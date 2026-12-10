@@ -512,7 +512,11 @@ export function ContactBookingFlow({ offerId }: { offerId: number }) {
                       id="booking-custom-spot"
                       type="text"
                       value={customSpot}
-                      onChange={(e) => setCustomSpot(e.target.value)}
+                      onChange={(e) => {
+                        setCustomSpotTouched(false);
+                        setErrorInfo(null);
+                        setCustomSpot(e.target.value);
+                      }}
                       onBlur={() => setCustomSpotTouched(true)}
                       placeholder={t.booking.customSpotPlaceholder}
                       className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-surface px-4 text-sm text-ink"

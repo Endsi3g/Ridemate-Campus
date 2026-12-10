@@ -1447,4 +1447,22 @@ export const EN_TRANSLATIONS: Translations = {
       regularUpdatedToast: 'Regular riders list updated.',
     },
   },
+  schoolsDirectory: {
+    navLabel: 'Establishments',
+    heading: 'All 20 CSSDA establishments',
+    subheading:
+      'Pick your high school, training centre, or adult education centre to view its page, map, and rides.',
+    searchPlaceholder: 'Filter by name or city (e.g. Repentigny, Terrebonne, Mascouche)…',
+    viewAllLink: 'View all 20 establishments',
+    backToDirectory: 'All establishments',
+    addressLabel: 'Address',
+    domainsLabel: 'Authorized emails',
+    activeRidesHeading: 'Rides for this establishment',
+    noActiveRides: 'No rides posted for this establishment yet.',
+    signInToViewRides: 'Sign in to view rides',
+    viewAllSchoolRides: 'Browse all rides',
+    simulateRoute: 'Simulate a route',
+    nearbyHeading: 'Nearby CSSDA establishments',
+    distanceAway: (km) => `${km} km away`,
+  },
 };

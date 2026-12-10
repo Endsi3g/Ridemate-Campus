@@ -582,7 +582,12 @@ function PublishOfferWizard({
       if (validation.errors.departure || validation.errors.destination) return;
     }
     if (step === 1) {
-      setTouched((prev) => ({ ...prev, departureTime: true, seats: true }));
+      setTouched((prev) => ({
+        ...prev,
+        departureTime: true,
+        seats: true,
+        returnTime: true,
+      }));
       if (
         validation.errors.departureTime ||
         validation.errors.seats ||
@@ -592,6 +597,7 @@ function PublishOfferWizard({
       }
     }
     if (step === 2 && !nonProfitCheck.allowed) {
+      setTouched((prev) => ({ ...prev, description: true }));
       return;
     }
     const next = Math.min(3, step + 1);
@@ -639,7 +645,12 @@ function PublishOfferWizard({
       validation.errors.seats ||
       returnTimeInvalid
     ) {
-      setTouched((p) => ({ ...p, departureTime: true, seats: true }));
+      setTouched((p) => ({
+        ...p,
+        departureTime: true,
+        seats: true,
+        returnTime: true,
+      }));
       setStep(1);
       return;
     }
@@ -959,6 +970,8 @@ function PublishOfferWizard({
                   : undefined
               }
               onChange={(val, coords) => {
+                setTouched((p) => ({ ...p, departure: false }));
+                setSubmitError(null);
                 setDeparture(val);
                 if (coords) setDepCoords(coords);
               }}
@@ -997,6 +1010,8 @@ function PublishOfferWizard({
                   : undefined
               }
               onChange={(val, coords) => {
+                setTouched((p) => ({ ...p, destination: false }));
+                setSubmitError(null);
                 setDestination(val);
                 if (coords) setDestCoords(coords);
               }}
@@ -1141,7 +1156,11 @@ function PublishOfferWizard({
                   type="date"
                   min={todayIso}
                   value={dateStr}
-                  onChange={(e) => setDateStr(e.target.value)}
+                  onChange={(e) => {
+                    setTouched((p) => ({ ...p, departureTime: false }));
+                    setSubmitError(null);
+                    setDateStr(e.target.value);
+                  }}
                   onBlur={() =>
                     setTouched((p) => ({ ...p, departureTime: true }))
                   }
@@ -1160,7 +1179,11 @@ function PublishOfferWizard({
                   id="publish-time"
                   type="time"
                   value={timeStr}
-                  onChange={(e) => setTimeStr(e.target.value)}
+                  onChange={(e) => {
+                    setTouched((p) => ({ ...p, departureTime: false }));
+                    setSubmitError(null);
+                    setTimeStr(e.target.value);
+                  }}
                   onBlur={() =>
                     setTouched((p) => ({ ...p, departureTime: true }))
                   }
@@ -1274,10 +1297,17 @@ function PublishOfferWizard({
                         id="publish-return-time"
                         type="time"
                         value={returnTime}
-                        onChange={(e) => setReturnTime(e.target.value)}
+                        onChange={(e) => {
+                          setTouched((p) => ({ ...p, returnTime: false }));
+                          setSubmitError(null);
+                          setReturnTime(e.target.value);
+                        }}
+                        onBlur={() =>
+                          setTouched((p) => ({ ...p, returnTime: true }))
+                        }
                         className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-surface px-3 text-sm text-ink"
                       />
-                      {returnTimeInvalid && (
+                      {touched.returnTime && returnTimeInvalid && (
                         <p role="alert" className="text-xs font-medium text-danger">
                           {t.driver.publishExtra.returnTimeError}
                         </p>
@@ -1530,15 +1560,20 @@ function PublishOfferWizard({
                 rows={4}
                 maxLength={MAX_DESCRIPTION_LENGTH}
                 value={description}
-                onChange={(e) => setDescription(e.target.value)}
+                onChange={(e) => {
+                  setTouched((p) => ({ ...p, description: false }));
+                  setSubmitError(null);
+                  setDescription(e.target.value);
+                }}
+                onBlur={() => setTouched((p) => ({ ...p, description: true }))}
                 placeholder={t.publish.descriptionPlaceholder}
-                aria-invalid={!nonProfitCheck.allowed || undefined}
+                aria-invalid={(touched.description && !nonProfitCheck.allowed) || undefined}
                 className={cn(
                   'bg-surface p-3 text-sm text-ink',
-                  !nonProfitCheck.allowed ? 'border-danger' : 'border-border'
+                  touched.description && !nonProfitCheck.allowed ? 'border-danger' : 'border-border'
                 )}
               />
-              {!nonProfitCheck.allowed && (
+              {touched.description && !nonProfitCheck.allowed && (
                 <p role="alert" className="text-xs font-medium text-danger">
                   {t.driver.publishExtra.guardrailCommercialError}
                 </p>

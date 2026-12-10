@@ -215,14 +215,20 @@ export function AuthFlowView() {
           mode={mode}
           onModeChange={setMode}
           email={email}
-          onEmailChange={setEmail}
+          onEmailChange={(val) => {
+            setEmail(val);
+            if (errorMsg) setErrorMsg(null);
+          }}
           codeStep={codeStep}
           onBackFromCode={() => {
             setCodeStep(false);
             setErrorMsg(null);
           }}
           code={code}
-          onCodeChange={setCode}
+          onCodeChange={(val) => {
+            setCode(val);
+            if (errorMsg) setErrorMsg(null);
+          }}
           previewCode={previewCode}
           resendCooldownSec={resendCooldownSec}
           formBusy={formBusy}

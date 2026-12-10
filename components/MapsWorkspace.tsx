@@ -324,6 +324,7 @@ export function CampusOffersMap({
   locale,
   t,
   heightClass = 'h-[420px] lg:h-[600px]',
+  focusCenter,
 }: {
   offers: RideOffer[];
   hoveredOfferId?: number | null;
@@ -332,6 +333,7 @@ export function CampusOffersMap({
   locale: Locale;
   t: Translations;
   heightClass?: string;
+  focusCenter?: { lat: number; lng: number; label?: string } | null;
 }) {
   const palette = getMapPalette(theme);
   const [openHubKey, setOpenHubKey] = useState<string | null>(null);
@@ -406,13 +408,17 @@ export function CampusOffersMap({
       ? previewRouteState.coords
       : null;
 
-  const allHubCoords = useMemo<[number, number][]>(
-    () => hubs.map((h) => [h.lng, h.lat]),
-    [hubs]
-  );
+  const allHubCoords = useMemo<[number, number][]>(() => {
+    const base = hubs.map((h) => [h.lng, h.lat] as [number, number]);
+    if (focusCenter) {
+      base.push([focusCenter.lng, focusCenter.lat]);
+    }
+    return base;
+  }, [hubs, focusCenter]);
   const boundsId = useMemo(
-    () => `hubs-${hubs.map((h) => h.key).join('|')}`,
-    [hubs]
+    () =>
+      `hubs-${hubs.map((h) => h.key).join('|')}${focusCenter ? `-fc-${focusCenter.lat.toFixed(3)}` : ''}`,
+    [hubs, focusCenter]
   );
 
   return (
@@ -428,14 +434,32 @@ export function CampusOffersMap({
         )}
       >
         <MapcnMap
-          center={DEFAULT_CENTER}
-          zoom={10.5}
+          center={focusCenter ? [focusCenter.lng, focusCenter.lat] : DEFAULT_CENTER}
+          zoom={focusCenter && hubs.length === 0 ? 13.5 : 10.5}
           theme={theme}
           className="h-full w-full"
         >
           <MapAutoResize />
-          <FitBoundsOnce coords={allHubCoords} boundsId={boundsId} />
+          {hubs.length > 0 && <FitBoundsOnce coords={allHubCoords} boundsId={boundsId} />}
           <MapControls position="bottom-right" showZoom showCompass />
+
+          {focusCenter && (
+            <MapMarker longitude={focusCenter.lng} latitude={focusCenter.lat}>
+              <MarkerContent>
+                <div
+                  title={focusCenter.label}
+                  className="flex size-8 items-center justify-center rounded-full border-2 font-mono text-xs font-semibold shadow-[var(--shadow-elevated)]"
+                  style={{
+                    backgroundColor: palette.primary,
+                    color: palette.primaryFg,
+                    borderColor: palette.markerOutline,
+                  }}
+                >
+                  <MapPin className="h-4 w-4" aria-hidden="true" />
+                </div>
+              </MarkerContent>
+            </MapMarker>
+          )}
 
           {loadingPreview && (
             <div className="pointer-events-none absolute right-3 top-3 z-10 inline-flex items-center gap-1.5 rounded-full border border-border bg-surface/95 px-2.5 py-1 text-[11px] font-medium text-ink-soft shadow-sm">

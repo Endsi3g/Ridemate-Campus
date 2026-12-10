@@ -1098,6 +1098,23 @@ export interface Translations {
       regularUpdatedToast: string;
     };
   };
+  schoolsDirectory: {
+    navLabel: string;
+    heading: string;
+    subheading: string;
+    searchPlaceholder: string;
+    viewAllLink: string;
+    backToDirectory: string;
+    addressLabel: string;
+    domainsLabel: string;
+    activeRidesHeading: string;
+    noActiveRides: string;
+    signInToViewRides: string;
+    viewAllSchoolRides: string;
+    simulateRoute: string;
+    nearbyHeading: string;
+    distanceAway: (km: number) => string;
+  };
 }
 
 export type Dictionary = Record<Locale, Translations>;

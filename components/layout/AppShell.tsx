@@ -7,6 +7,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   BarChart3,
   Bookmark,
+  Building2,
   Car,
   ChevronDown,
   ChevronsUpDown,
@@ -83,9 +84,9 @@ import {
   useRouteTransition,
 } from '@/components/layout/RouteTransitionProvider';
 import { cn } from '@/lib/utils';
-import { computeDriverReadiness } from '@/lib/ridemate-rules';
+import { computeDriverReadiness, getSchoolSlug } from '@/lib/ridemate-rules';
 
-const PUBLIC_ROUTES = ['/auth', '/legal'];
+const PUBLIC_ROUTES = ['/auth', '/legal', '/etablissements'];
 const PROTECTED_ROUTE_PREFIXES = [
   '/trajets',
   '/offers',
@@ -124,6 +125,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isPublicRoute = PUBLIC_ROUTES.some((prefix) =>
     pathname.startsWith(prefix)
   );
+  const isGuestOnlyPublicRoute =
+    isPublicRoute &&
+    (!currentUser ||
+      pathname.startsWith('/auth') ||
+      pathname.startsWith('/legal'));
   const isProtectedRoute = PROTECTED_ROUTE_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
   );
@@ -186,6 +192,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (pathname.startsWith('/install')) return t.nav.installApp;
     if (pathname.startsWith('/report')) return t.nav.report;
     if (pathname.startsWith('/onboarding')) return t.onboarding.heading;
+    if (pathname.startsWith('/etablissements')) return t.schoolsDirectory.navLabel;
     if (pathname.startsWith('/legal')) return t.legal.termsLink;
     if (isUnknownRoute) return t.errors.notFoundCode;
     return t.brand;
@@ -207,9 +214,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  // Focused full-bleed shell for / (unauthenticated landing), /auth, /legal, /onboarding, guest 404, and live driving cockpit
+  // Focused full-bleed shell for / (unauthenticated landing), /auth, /legal, guest /etablissements, /onboarding, guest 404, and live driving cockpit
   if (
-    isPublicRoute ||
+    isGuestOnlyPublicRoute ||
     isPublicLanding ||
     isLiveDrivingRoute ||
     isOnboardingRoute ||
@@ -265,7 +272,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         </li>
                         <li>
                           <NavigationMenuLink
-                            render={<Link href="/auth#how-it-works" />}
+                            render={<Link href="/auth?mode=signup" />}
                           >
                             <div className="text-xs font-semibold text-ink">
                               {t.nav.publicMenu.howItWorks}
@@ -314,31 +321,41 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                             {
                               title: 'CFP des Riverains',
                               sub: 'Repentigny',
+                              slugSource: 'Centre de formation professionnelle des Riverains (CFPR)',
                             },
                             {
                               title: 'CFP des Moulins',
                               sub: 'Terrebonne & Mascouche',
+                              slugSource: 'Centre de formation professionnelle des Moulins — Terrebonne',
                             },
                             {
                               title: 'É.S. Félix-Leclerc',
                               sub: 'Repentigny',
+                              slugSource: 'École secondaire Félix-Leclerc',
                             },
                             {
                               title: 'É.S. Armand-Corbeil',
                               sub: 'Terrebonne',
+                              slugSource: 'École secondaire Armand-Corbeil',
                             },
                             {
                               title: 'É.S. Jean-Baptiste-Meilleur',
                               sub: 'Repentigny',
+                              slugSource: 'École secondaire Jean-Baptiste-Meilleur',
                             },
                             {
                               title: "Centre L'Avenir",
                               sub: 'Terrebonne',
+                              slugSource: "Centre L'Avenir — Éducation des adultes",
                             },
                           ].map((school) => (
                             <li key={school.title}>
                               <NavigationMenuLink
-                                render={<Link href="/auth" />}
+                                render={
+                                  <Link
+                                    href={`/etablissements/${getSchoolSlug({ name: school.slugSource })}`}
+                                  />
+                                }
                                 className="p-2"
                               >
                                 <span className="text-xs font-semibold text-ink">
@@ -351,9 +368,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                             </li>
                           ))}
                         </ul>
-                        <p className="border-t border-border px-2 pt-2 text-[11px] text-ink-soft">
-                          {t.nav.publicMenu.schoolsFooter}
-                        </p>
+                        <Link
+                          href="/etablissements"
+                          className="block border-t border-border px-2 pt-2 text-[11px] font-medium text-brand hover:underline"
+                        >
+                          {t.schoolsDirectory.viewAllLink} →
+                        </Link>
                       </div>
                     </NavigationMenuContent>
                   </NavigationMenuItem>
@@ -508,22 +528,28 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   </h2>
                   <ul className="space-y-2.5 text-sm text-ink-soft">
                     <li>
-                      <Link href="/auth" className="transition-colors hover:text-ink">
+                      <Link
+                        href="/etablissements/centre-de-formation-professionnelle-des-riverains-cfpr"
+                        className="transition-colors hover:text-ink"
+                      >
                         {t.nav.footer.riverains}
                       </Link>
                     </li>
                     <li>
-                      <Link href="/auth" className="transition-colors hover:text-ink">
+                      <Link
+                        href="/etablissements/centre-de-formation-professionnelle-des-moulins-terrebonne"
+                        className="transition-colors hover:text-ink"
+                      >
                         {t.nav.footer.moulins}
                       </Link>
                     </li>
                     <li>
-                      <Link href="/auth" className="transition-colors hover:text-ink">
+                      <Link href="/etablissements" className="transition-colors hover:text-ink">
                         {t.nav.footer.adultCentres}
                       </Link>
                     </li>
                     <li>
-                      <Link href="/auth" className="transition-colors hover:text-ink">
+                      <Link href="/etablissements" className="transition-colors hover:text-ink">
                         {t.nav.footer.secondarySchools}
                       </Link>
                     </li>
@@ -638,6 +664,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           },
           { href: '/publish', label: t.nav.postOfferShort, icon: PlusCircle },
           { href: '/trajets', label: t.nav.offers, icon: Compass },
+          { href: '/etablissements', label: t.schoolsDirectory.navLabel, icon: Building2 },
           { href: '/my-offers/ledger', label: t.nav.ledger, icon: BarChart3 },
           {
             href: '/messages',
@@ -649,6 +676,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       : [
           { href: '/', label: t.nav.home, icon: Home },
           { href: '/trajets', label: t.nav.offers, icon: Compass },
+          { href: '/etablissements', label: t.schoolsDirectory.navLabel, icon: Building2 },
           { href: '/planner', label: t.nav.planner, icon: MapIcon },
           { href: '/favorites', label: t.nav.favorites, icon: Bookmark },
           {

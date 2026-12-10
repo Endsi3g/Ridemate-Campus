@@ -2309,3 +2309,25 @@ export function buildDefaultApprovedSpots(
     },
   ];
 }
+
+export function getSchoolSlug(
+  school: { name: string; nameFr?: string | null }
+): string {
+  const source = (school.nameFr ?? school.name).trim();
+  return source
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+export function findSchoolBySlug<
+  T extends { id: number; name: string; nameFr?: string | null },
+>(schools: readonly T[], slugOrId: string): T | null {
+  const clean = slugOrId.trim().toLowerCase();
+  if (!clean) return null;
+  const bySlug = schools.find((s) => getSchoolSlug(s) === clean);
+  if (bySlug) return bySlug;
+  return schools.find((s) => String(s.id) === clean) ?? null;
+}

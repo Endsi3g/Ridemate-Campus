@@ -45,7 +45,7 @@ import {
 } from '@/components/ui/minimal-card';
 import { RollingNumber } from '@/components/ui/rolling-number';
 import { formatRideTime24 } from '@/lib/i18n';
-import { findMatchingSpotCoords } from '@/lib/ridemate-rules';
+import { findMatchingSpotCoords, getSchoolSlug } from '@/lib/ridemate-rules';
 
 const QUICK_CSSDA_DESTINATIONS = [
   {
@@ -566,7 +566,7 @@ export function AuthPanel() {
             {QUICK_CSSDA_DESTINATIONS.map((spot) => (
               <Link
                 key={spot.id}
-                href="/auth"
+                href={`/etablissements/${getSchoolSlug({ name: spot.query })}`}
                 className="group flex items-center justify-between gap-3 rounded-[var(--radius-container)] border border-border bg-surface px-3.5 py-3 transition-colors duration-150 hover:border-brand/50 hover:bg-surface-muted/40"
               >
                 <div className="flex min-w-0 items-center gap-2.5">
@@ -592,7 +592,7 @@ export function AuthPanel() {
               </Link>
             ))}
             <Link
-              href="/auth"
+              href="/etablissements"
               className="group flex items-center justify-between gap-3 rounded-[var(--radius-container)] border border-dashed border-border bg-surface-muted/50 px-3.5 py-3 transition-colors duration-150 hover:border-brand/50 hover:bg-surface-muted"
             >
               <div className="min-w-0">

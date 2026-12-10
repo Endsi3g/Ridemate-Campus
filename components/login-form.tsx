@@ -102,6 +102,16 @@ export function LoginForm({
     return undefined;
   })();
 
+  const emailSpecificError =
+    !codeStep &&
+    errorMsg &&
+    (errorMsg === t.auth.invalidEmailError || errorMsg === t.auth.cssdaDomainError)
+      ? errorMsg
+      : undefined;
+
+  const fieldEmailError = inlineEmailError ?? emailSpecificError;
+  const bannerError = errorMsg && errorMsg !== fieldEmailError ? errorMsg : null;
+
   const handleCopyTeamsLink = async () => {
     try {
       await navigator.clipboard.writeText(DEFAULT_CSSDA_TEAMS_SIGNUP_URL);
@@ -151,7 +161,7 @@ export function LoginForm({
           </TabsTrigger>
         </TabsList>
 
-        {errorMsg && (
+        {bannerError && (
           <Alert
             variant="destructive"
             className="mt-4 rounded-[var(--radius-control)] border-danger/35 bg-danger/8 p-3.5 text-ink"
@@ -160,7 +170,7 @@ export function LoginForm({
               {t.errors.whatHappenedDefault}
             </AlertTitle>
             <AlertDescription className="text-xs leading-relaxed text-ink">
-              {errorMsg}
+              {bannerError}
             </AlertDescription>
           </Alert>
         )}
@@ -179,7 +189,7 @@ export function LoginForm({
                 noValidate
               >
               <FieldGroup className="gap-5">
-                <Field data-invalid={Boolean(inlineEmailError) || undefined}>
+                <Field data-invalid={Boolean(fieldEmailError) || undefined}>
                   <FieldLabel htmlFor="cssda-email">
                     {t.auth.emailLabel}
                   </FieldLabel>
@@ -190,14 +200,17 @@ export function LoginForm({
                     autoComplete="email"
                     required
                     value={email}
-                    onChange={(e) => onEmailChange(e.target.value)}
+                    onChange={(e) => {
+                      setTouchedEmail(false);
+                      onEmailChange(e.target.value);
+                    }}
                     onBlur={() => setTouchedEmail(true)}
                     placeholder={t.auth.emailPlaceholder}
-                    aria-invalid={Boolean(inlineEmailError) || undefined}
+                    aria-invalid={Boolean(fieldEmailError) || undefined}
                     className="h-11 rounded-[var(--radius-control)] border-border bg-surface px-3.5 font-mono text-sm text-ink"
                   />
-                  {inlineEmailError ? (
-                    <FieldError>{inlineEmailError}</FieldError>
+                  {fieldEmailError ? (
+                    <FieldError>{fieldEmailError}</FieldError>
                   ) : (
                     <FieldDescription className="text-xs text-ink-soft">
                       {t.auth.cssdaAllowedDomainsHint}
