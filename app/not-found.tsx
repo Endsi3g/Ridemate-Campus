@@ -1,15 +1,22 @@
 'use client';
 
-import React from 'react';
+import React, { useSyncExternalStore } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { ArrowLeft, Compass, Home, MapPinOff } from 'lucide-react';
 import { useThemeLocale } from '@/components/providers/ThemeLocaleProvider';
 import { Button } from '@/components/ui/button';
 
+const emptySubscribe = () => () => {};
+
 export default function NotFound() {
   const router = useRouter();
   const pathname = usePathname();
   const { t } = useThemeLocale();
+  const displayPath = useSyncExternalStore(
+    emptySubscribe,
+    () => (pathname && pathname !== '/_not-found' ? pathname : null),
+    () => null
+  );
 
   return (
     <div className="mx-auto max-w-[720px] px-4 py-12 sm:px-6 sm:py-16">
@@ -44,10 +51,10 @@ export default function NotFound() {
           {t.errors.notFoundBody}
         </p>
 
-        {pathname && (
+        {displayPath && (
           <p className="mt-4 max-w-full break-all rounded-[var(--radius-control)] border border-border bg-surface-muted px-3 py-1.5 font-mono text-xs text-ink-soft">
             <span>{t.errors.notFoundPathLabel}: </span>
-            <span className="text-ink">{pathname}</span>
+            <span className="text-ink">{displayPath}</span>
           </p>
         )}
 
