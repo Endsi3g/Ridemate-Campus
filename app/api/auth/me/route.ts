@@ -180,13 +180,23 @@ export async function PATCH(req: NextRequest) {
             ? new Date(authUser.driverAttestationAcceptedAt)
             : null;
 
+    const nextCommuteRole = body.commuteRole ?? authUser.commuteRole;
+    const nextDriverApprovalStatus =
+      authUser.role === 'admin'
+        ? 'approved'
+        : (nextCommuteRole === 'driver' || nextCommuteRole === 'both') &&
+            authUser.driverApprovalStatus === 'none'
+          ? 'pending'
+          : authUser.driverApprovalStatus;
+
     const [updated] = await db
       .update(users)
       .set({
         firstName: body.firstName ?? authUser.firstName,
         lastName: body.lastName ?? authUser.lastName,
         schoolId,
-        commuteRole: body.commuteRole ?? authUser.commuteRole,
+        commuteRole: nextCommuteRole,
+        driverApprovalStatus: nextDriverApprovalStatus,
         nurturingOptIn: body.nurturingOptIn ?? authUser.nurturingOptIn,
         showSchoolOnProfile:
           body.showSchoolOnProfile ?? authUser.showSchoolOnProfile,
@@ -264,6 +274,18 @@ export async function PATCH(req: NextRequest) {
           : [],
         bio: updated.bio || '',
         avatarUrl: updated.avatarUrl ?? null,
+        accountApprovalStatus:
+          authUser.role === 'admin'
+            ? 'approved'
+            : (updated.accountApprovalStatus as typeof authUser.accountApprovalStatus),
+        driverApprovalStatus:
+          authUser.role === 'admin'
+            ? 'approved'
+            : (updated.driverApprovalStatus as typeof authUser.driverApprovalStatus),
+        approvalReviewedAt: updated.approvalReviewedAt
+          ? updated.approvalReviewedAt.toISOString()
+          : null,
+        approvalNote: updated.approvalNote || '',
       },
     });
   } catch (error) {

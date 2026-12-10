@@ -25,6 +25,7 @@ export interface Translations {
     report: string;
     signIn: string;
     signUp: string;
+    admin: string;
     installApp: string;
     menuOpen: string;
     menuClose: string;
@@ -190,15 +191,18 @@ export interface Translations {
     rolePromptHint: string;
     tabSignIn: string;
     tabSignUp: string;
-    teamsTitle: string;
-    teamsBody: string;
-    teamsSteps: string[];
-    teamsButton: string;
-    teamsCopyLink: string;
-    teamsLinkCopied: string;
-    teamsHelperNote: string;
+    signupSubtitle: string;
+    signupFirstNameLabel: string;
+    signupFirstNamePlaceholder: string;
+    signupFirstNameError: string;
+    signupLastNameLabel: string;
+    signupLastNamePlaceholder: string;
+    signupSchoolLabel: string;
+    signupRoleLabel: string;
+    signupSubmitButton: string;
+    signupApprovalNotice: string;
     noAccountPrompt: string;
-    goToTeamsLink: string;
+    createAccountLink: string;
     alreadyHaveAccountPrompt: string;
     backToSignInLink: string;
     emailLabel: string;
@@ -224,6 +228,7 @@ export interface Translations {
     otpCooldownError: (seconds: number) => string;
     pilotQuickLabel: string;
     pilotButton: string;
+    pilotAdminButton: string;
     pilotHelper: string;
     signOut: string;
     verifiedBadge: string;
@@ -232,6 +237,20 @@ export interface Translations {
     legalPrefix: string;
     legalAnd: string;
     setupAfterSignInHint: string;
+    pendingBannerTitle: string;
+    pendingBannerBody: string;
+    rejectedBannerTitle: string;
+    rejectedBannerBody: string;
+    driverPendingTitle: string;
+    driverPendingBody: string;
+    driverNotRequestedTitle: string;
+    driverNotRequestedBody: string;
+    driverRequestCta: string;
+    driverRequestSentToast: string;
+    driverRejectedTitle: string;
+    driverRejectedBody: string;
+    accountPendingActionError: string;
+    driverApprovalActionError: string;
   };
   onboarding: {
     heading: string;
@@ -1115,6 +1134,74 @@ export interface Translations {
     simulateRoute: string;
     nearbyHeading: string;
     distanceAway: (km: number) => string;
+  };
+  adminApprovals: {
+    heading: string;
+    subheading: string;
+    noPermissionTitle: string;
+    noPermissionBody: string;
+    noPermissionCta: string;
+    openProfileModeration: string;
+    kpiPending: string;
+    kpiApprovedStudents: string;
+    kpiApprovedDrivers: string;
+    kpiTotalMembers: string;
+    preauthorizeHeading: string;
+    preauthorizeSubtitle: string;
+    preauthorizeToggleOpen: string;
+    preauthorizeToggleClose: string;
+    preauthorizeEmailLabel: string;
+    preauthorizeEmailPlaceholder: string;
+    preauthorizeFirstNameLabel: string;
+    preauthorizeFirstNamePlaceholder: string;
+    preauthorizeLastNameLabel: string;
+    preauthorizeLastNamePlaceholder: string;
+    preauthorizeSchoolLabel: string;
+    preauthorizeRoleLabel: string;
+    preauthorizeNoteLabel: string;
+    preauthorizeNotePlaceholder: string;
+    preauthorizeSubmit: string;
+    preauthorizeSuccess: string;
+    searchPlaceholder: string;
+    filters: {
+      pending: string;
+      drivers: string;
+      approved: string;
+      rejected: string;
+      all: string;
+    };
+    emptyTitle: string;
+    emptyBody: string;
+    roleLabels: {
+      passenger: string;
+      driver: string;
+      both: string;
+      admin: string;
+    };
+    statusAccount: {
+      pending: string;
+      approved: string;
+      rejected: string;
+    };
+    statusDriver: {
+      none: string;
+      pending: string;
+      approved: string;
+      rejected: string;
+    };
+    emailVerifiedBadge: string;
+    emailUnverifiedBadge: string;
+    vehicleLabel: string;
+    actions: {
+      approveStudent: string;
+      approveDriverAndStudent: string;
+      approveDriver: string;
+      revokeDriver: string;
+      rejectAccess: string;
+      reactivateStudent: string;
+    };
+    updatedToast: string;
+    noteLabel: string;
   };
 }
 

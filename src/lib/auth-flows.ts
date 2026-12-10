@@ -19,7 +19,7 @@ import {
   normalizeEmail,
 } from '../../lib/ridemate-rules.ts';
 import { apiError } from './api-utils.ts';
-import { isPilotLoginAllowed } from './env.ts';
+import { getAdminEmails, isPilotLoginAllowed } from './env.ts';
 import { sendTransactionalEmail } from './mailer.ts';
 
 const MAX_OTP_ATTEMPTS = 5;
@@ -31,6 +31,7 @@ const OTP_RESEND_COOLDOWN_MS = 45 * 1000;
  */
 export async function executePilotLogin(options: {
   requestId: string;
+  role?: 'student' | 'admin';
   includeBlockedUsers?: boolean;
 }): Promise<NextResponse> {
   if (!isPilotLoginAllowed()) {
@@ -40,22 +41,36 @@ export async function executePilotLogin(options: {
     });
   }
 
-  const pilotEmail = 'alex.roy@ele.cssda.gouv.qc.ca';
-  const pilotUid = 'pilot-student-alex';
   const allSchools = await db.select().from(schools);
   const riverains = allSchools.find((s) =>
     s.name.toLowerCase().includes('riverains')
   );
+  const jbm = allSchools.find((s) =>
+    s.name.toLowerCase().includes('jean-baptiste-meilleur')
+  );
+
+  const isAdminLogin = options.role === 'admin';
+  const pilotEmail = isAdminLogin
+    ? 'admin@cssda.gouv.qc.ca'
+    : 'alex.roy@ele.cssda.gouv.qc.ca';
+  const pilotUid = isAdminLogin
+    ? 'pilot-admin-moderation'
+    : 'pilot-student-alex';
+
   const user = await getOrCreateDbUser({
     uid: pilotUid,
     email: pilotEmail,
-    firstName: 'Alex',
-    lastName: 'Roy',
-    schoolId: riverains?.id ?? allSchools[0]?.id ?? null,
+    firstName: isAdminLogin ? 'Équipe' : 'Alex',
+    lastName: isAdminLogin ? 'CSSDA' : 'Roy',
+    schoolId:
+      (isAdminLogin ? jbm?.id : riverains?.id) ?? allSchools[0]?.id ?? null,
     authProvider: 'pilot',
+    role: isAdminLogin ? 'admin' : 'student',
     commuteRole: 'both',
-    nurturingOptIn: true,
+    nurturingOptIn: !isAdminLogin,
     emailVerified: true,
+    accountApprovalStatus: 'approved',
+    driverApprovalStatus: 'approved',
   });
   const [row] = await db
     .select({ tokenVersion: users.tokenVersion })
@@ -114,6 +129,7 @@ export async function issueEmailOtpChallenge(params: {
   schoolId?: number | null;
   commuteRole?: 'driver' | 'passenger' | 'both';
   nurturingOptIn?: boolean;
+  registrationMode?: 'signin' | 'signup';
   locale?: 'fr' | 'en';
 }): Promise<NextResponse> {
   const uid = `school_${params.email}`;
@@ -180,6 +196,8 @@ export async function issueEmailOtpChallenge(params: {
     const nurturingOptIn = params.nurturingOptIn ?? true;
     const locale = params.locale ?? 'fr';
 
+    const isAdmin = getAdminEmails().includes(params.email);
+
     await getOrCreateDbUser({
       uid,
       email: params.email,
@@ -187,9 +205,16 @@ export async function issueEmailOtpChallenge(params: {
       lastName: params.lastName,
       schoolId: requestedSchoolId,
       authProvider: 'email',
+      role: isAdmin ? 'admin' : 'student',
       commuteRole,
       nurturingOptIn,
       emailVerified: false,
+      accountApprovalStatus: isAdmin ? 'approved' : 'pending',
+      driverApprovalStatus: isAdmin
+        ? 'approved'
+        : commuteRole === 'passenger'
+          ? 'none'
+          : 'pending',
     });
 
     await db

@@ -1262,14 +1262,23 @@ function ProfileViewContent({ currentUser }: { currentUser: UserProfile }) {
       {/* Admin Moderation Queue */}
       {currentUser.role === 'admin' && (
         <section className="mt-12 space-y-4 border-t border-border pt-10">
-          <div className="space-y-1">
-            <h2 className="flex items-center gap-2 font-display text-2xl font-semibold text-ink">
-              <ShieldAlert className="h-5 w-5 text-brand" aria-hidden="true" />
-              {t.profile.moderationTitle}
-            </h2>
-            <p className="text-sm text-ink-soft">
-              {t.profile.moderationSubtitle}
-            </p>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-1">
+              <h2 className="flex items-center gap-2 font-display text-2xl font-semibold text-ink">
+                <ShieldAlert className="h-5 w-5 text-brand" aria-hidden="true" />
+                {t.profile.moderationTitle}
+              </h2>
+              <p className="text-sm text-ink-soft">
+                {t.profile.moderationSubtitle}
+              </p>
+            </div>
+            <Link
+              href="/admin"
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-[var(--radius-control)] border border-border bg-surface px-3.5 text-sm font-medium text-ink transition-colors hover:bg-surface-muted"
+            >
+              <span>{t.adminApprovals.heading}</span>
+              <ExternalLink className="h-3.5 w-3.5 text-brand" aria-hidden="true" />
+            </Link>
           </div>
 
           <div className="flex flex-wrap gap-2">

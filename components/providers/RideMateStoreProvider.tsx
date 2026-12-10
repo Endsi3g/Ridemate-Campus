@@ -9,6 +9,7 @@ import React, {
   useState,
 } from 'react';
 import type {
+  AdminMemberItem,
   AdminReportItem,
   BlockedUserItem,
   ConversationSummary,
@@ -52,6 +53,8 @@ interface RideMateStoreContextValue {
   bookings: SeatBooking[];
   conversations: ConversationSummary[];
   adminReports: AdminReportItem[];
+  adminMembers: AdminMemberItem[];
+  pendingApprovalsCount: number;
   rideTemplates: RideTemplate[];
   driverLedger: DriverFuelLedgerEntry[];
   ledgerSummary: DriverLedgerSummary;
@@ -68,11 +71,12 @@ interface RideMateStoreContextValue {
   refreshMessages: () => Promise<void>;
   refreshBookings: () => Promise<void>;
   refreshDriverSuite: () => Promise<void>;
+  refreshAdminMembers: () => Promise<void>;
   switchDemoPersona: (persona: DemoPersonaId) => Promise<void>;
   resetDemoData: () => Promise<void>;
   updateResilience: (patch: Partial<ResilienceConfig>) => void;
   signOut: () => Promise<void>;
-  signInPilot: () => Promise<UserProfile>;
+  signInPilot: (role?: 'student' | 'admin') => Promise<UserProfile>;
   toggleFavorite: (offerId: number) => Promise<void>;
   cleanExpiredFavorites: () => Promise<void>;
 }
@@ -114,6 +118,7 @@ export function RideMateStoreProvider({
   const [bookings, setBookings] = useState<SeatBooking[]>([]);
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [adminReports, setAdminReports] = useState<AdminReportItem[]>([]);
+  const [adminMembers, setAdminMembers] = useState<AdminMemberItem[]>([]);
   const [rideTemplates, setRideTemplates] = useState<RideTemplate[]>([]);
   const [driverLedger, setDriverLedger] = useState<DriverFuelLedgerEntry[]>([]);
   const [ledgerSummary, setLedgerSummary] = useState<DriverLedgerSummary>(() =>
@@ -256,16 +261,20 @@ export function RideMateStoreProvider({
         setOffersHydrated(true);
 
         // Wave 2: secondary driver suite & admin moderation
-        const [reportsRes, tplRes, ledgerRes, regRes] =
+        const [reportsRes, membersRes, tplRes, ledgerRes, regRes] =
           await Promise.allSettled([
             session.user.role === 'admin'
               ? api.listAdminReports()
+              : Promise.resolve([]),
+            session.user.role === 'admin'
+              ? api.listAdminMembers()
               : Promise.resolve([]),
             api.listRideTemplates(),
             api.listDriverLedger('all'),
             api.listRegularRiders(),
           ]);
         if (reportsRes.status === 'fulfilled') setAdminReports(reportsRes.value);
+        if (membersRes.status === 'fulfilled') setAdminMembers(membersRes.value);
         if (tplRes.status === 'fulfilled') setRideTemplates(tplRes.value);
         if (ledgerRes.status === 'fulfilled') {
           setDriverLedger(ledgerRes.value.entries);
@@ -280,6 +289,7 @@ export function RideMateStoreProvider({
         setBookings([]);
         setConversations([]);
         setAdminReports([]);
+        setAdminMembers([]);
         setRideTemplates([]);
         setDriverLedger([]);
         setLedgerSummary(summarizeDriverLedger([]));
@@ -368,11 +378,24 @@ export function RideMateStoreProvider({
     pushToast({ message: t.auth.signOut, variant: 'info' });
   }, [api, pushToast, refreshAll, t]);
 
-  const signInPilot = useCallback(async () => {
-    const res = await api.signInPilot();
-    await refreshAll();
-    return res.user;
-  }, [api, refreshAll]);
+  const refreshAdminMembers = useCallback(async () => {
+    if (!currentUser || currentUser.role !== 'admin') {
+      setAdminMembers([]);
+      return;
+    }
+    const members = await api.listAdminMembers().catch(() => []);
+    setAdminMembers(members);
+    syncMockMeta();
+  }, [api, currentUser, syncMockMeta]);
+
+  const signInPilot = useCallback(
+    async (role?: 'student' | 'admin') => {
+      const res = await api.signInPilot(role);
+      await refreshAll();
+      return res.user;
+    },
+    [api, refreshAll]
+  );
 
   const toggleFavorite = useCallback(
     async (offerId: number) => {
@@ -484,6 +507,15 @@ export function RideMateStoreProvider({
     ).length;
   }, [bookings, currentUser, myOffers]);
 
+  const pendingApprovalsCount = useMemo(() => {
+    if (currentUser?.role !== 'admin') return 0;
+    return adminMembers.filter(
+      (m) =>
+        m.accountApprovalStatus === 'pending' ||
+        m.driverApprovalStatus === 'pending'
+    ).length;
+  }, [adminMembers, currentUser?.role]);
+
   const activePersona = useMemo(() => inferPersona(currentUser), [currentUser]);
   const isOffline = browserOffline || resilience.offlineMode;
 
@@ -505,6 +537,8 @@ export function RideMateStoreProvider({
       bookings,
       conversations,
       adminReports,
+      adminMembers,
+      pendingApprovalsCount,
       rideTemplates,
       driverLedger,
       ledgerSummary,
@@ -521,6 +555,7 @@ export function RideMateStoreProvider({
       refreshMessages,
       refreshBookings,
       refreshDriverSuite,
+      refreshAdminMembers,
       switchDemoPersona,
       resetDemoData,
       updateResilience,
@@ -546,6 +581,8 @@ export function RideMateStoreProvider({
       bookings,
       conversations,
       adminReports,
+      adminMembers,
+      pendingApprovalsCount,
       rideTemplates,
       driverLedger,
       ledgerSummary,
@@ -561,6 +598,7 @@ export function RideMateStoreProvider({
       refreshMessages,
       refreshBookings,
       refreshDriverSuite,
+      refreshAdminMembers,
       switchDemoPersona,
       resetDemoData,
       updateResilience,

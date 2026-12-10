@@ -15,13 +15,13 @@ import {
   MapPin,
   Navigation,
   Route,
+  UserPlus,
   Users,
 } from 'lucide-react';
 import type { PlannedRouteSummary, PublicAuthor } from '@/components/types';
 import { useThemeLocale } from '@/components/providers/ThemeLocaleProvider';
 import { useRideMateStore } from '@/components/providers/RideMateStoreProvider';
 import { useAnalytics } from '@/components/providers/AnalyticsProvider';
-import { MicrosoftTeamsLogo } from '@/components/BrandLogos';
 import {
   CampusOffersMap,
   RouteStudioMap,
@@ -346,7 +346,7 @@ export function AuthPanel() {
                 href="/auth?mode=signup"
                 className="inline-flex h-11 min-h-[44px] items-center justify-center gap-2 rounded-[var(--radius-control)] border border-border bg-surface px-5 text-sm font-medium text-ink transition-colors duration-150 hover:bg-surface-muted"
               >
-                <MicrosoftTeamsLogo className="h-4 w-4" />
+                <UserPlus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                 <span>{t.nav.signUp}</span>
               </Link>
 

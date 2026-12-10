@@ -17,7 +17,8 @@ export const EN_TRANSLATIONS: Translations = {
     ledger: 'Impact log',
     report: 'Report',
     signIn: 'Sign in',
-    signUp: 'Sign up (Teams)',
+    signUp: 'Sign up',
+    admin: 'Admin',
     installApp: 'Mobile app',
     menuOpen: 'Open menu',
     menuClose: 'Close menu',
@@ -210,7 +211,7 @@ export const EN_TRANSLATIONS: Translations = {
       address: '120 rue Valmont, Repentigny (QC) J5Y 1N9',
       corridorTag: 'Repentigny (Le Gardeur) ↔ CFP des Riverains · 11 min',
       ctaRides: 'CSSDA sign in',
-      ctaSignUp: 'Sign up (Teams)',
+      ctaSignUp: 'Sign up',
       photoFacadeAlt: 'Exterior facade and main entrance of CFP des Riverains in Repentigny',
       photoLabsAlt: 'Students working inside CFP des Riverains vocational labs',
       photoHallAlt: 'Multi-purpose auditorium and common area at CFP des Riverains',
@@ -228,7 +229,7 @@ export const EN_TRANSLATIONS: Translations = {
   },
   auth: {
     titleSignIn: 'CSSDA sign in',
-    titleSignUp: 'Sign up via Microsoft Teams',
+    titleSignUp: 'Create your CSSDA account',
     subtitle:
       'Restricted to CSSDA students (@ele.cssda.ca, @ele.cssda.gouv.qc.ca) and staff (@cssda.ca, @cssda.gouv.qc.ca).',
     howItWorksBadge: 'How the platform works',
@@ -236,21 +237,21 @@ export const EN_TRANSLATIONS: Translations = {
     rolePromptHint:
       'Adapts your Passenger or Driver workspace immediately (you can switch in one click anytime).',
     tabSignIn: 'Sign in',
-    tabSignUp: 'Sign up (Teams)',
-    teamsTitle: 'Register through Microsoft Teams',
-    teamsBody:
-      'New registrations go through the CSSDA Microsoft Teams channel so your school and member status are confirmed.',
-    teamsSteps: [
-      'Open the CSSDA registration channel in Microsoft Teams using your school account.',
-      'Submit your access request with your CSSDA establishment (CFP, adult centre, or high school).',
-      'Return here to sign in with your @ele.cssda.ca, @cssda.ca, @ele.cssda.gouv.qc.ca, or @cssda.gouv.qc.ca address.',
-    ],
-    teamsButton: 'Open Microsoft Teams (CSSDA)',
-    teamsCopyLink: 'Copy Teams link',
-    teamsLinkCopied: 'Teams link copied to clipboard.',
-    teamsHelperNote: 'Opens in the Microsoft Teams app or browser.',
+    tabSignUp: 'Sign up',
+    signupSubtitle:
+      'Register directly with your CSSDA school email — no Microsoft Teams required.',
+    signupFirstNameLabel: 'First name',
+    signupFirstNamePlaceholder: 'e.g. Camille',
+    signupFirstNameError: 'Enter your first name (at least 2 characters).',
+    signupLastNameLabel: 'Last name',
+    signupLastNamePlaceholder: 'e.g. Tremblay',
+    signupSchoolLabel: 'CSSDA establishment',
+    signupRoleLabel: 'How do you plan to use the platform?',
+    signupSubmitButton: 'Send code and create account',
+    signupApprovalNotice:
+      'Your student and/or driver access is reviewed directly in the app by a CSSDA administrator.',
     noAccountPrompt: 'New to RideMate CSSDA?',
-    goToTeamsLink: 'Sign up on Microsoft Teams',
+    createAccountLink: 'Create an account',
     alreadyHaveAccountPrompt: 'Already registered with your CSSDA account?',
     backToSignInLink: 'Back to sign in',
     emailLabel: 'CSSDA email',
@@ -284,6 +285,7 @@ export const EN_TRANSLATIONS: Translations = {
       `A verification code was just sent. Please wait ${seconds}s before requesting another one.`,
     pilotQuickLabel: 'Or explore without a CSSDA inbox',
     pilotButton: 'Skip sign-in · Demo account (Alex)',
+    pilotAdminButton: 'Demo CSSDA Admin sign-in',
     pilotHelper:
       'Opens an isolated demo account at CFP des Riverains without verifying your address.',
     signOut: 'Sign out',
@@ -294,6 +296,28 @@ export const EN_TRANSLATIONS: Translations = {
     legalAnd: 'and',
     setupAfterSignInHint:
       'After signing in, a short guided flow will configure your role (Passenger or Driver) and school.',
+    pendingBannerTitle: 'Registration pending CSSDA review',
+    pendingBannerBody:
+      'You can browse rides and set up your profile now. A CSSDA administrator must approve your account before you can book seats or publish rides.',
+    rejectedBannerTitle: 'Member access suspended or declined',
+    rejectedBannerBody:
+      'Your access request was not approved by CSSDA administration. Please contact a coordinator at your school.',
+    driverPendingTitle: 'Driver approval pending',
+    driverPendingBody:
+      'Your profile is ready, and a CSSDA administrator must approve your driver status before you can post a ride.',
+    driverNotRequestedTitle: 'Driver access not enabled yet',
+    driverNotRequestedBody:
+      'Your account is currently Passenger-only. Request driver approval to post shared rides.',
+    driverRequestCta: 'Request driver approval',
+    driverRequestSentToast:
+      'Driver approval request sent to CSSDA administration.',
+    driverRejectedTitle: 'Driver access declined',
+    driverRejectedBody:
+      'Posting rides as a driver has been declined by CSSDA administration.',
+    accountPendingActionError:
+      'Your account is awaiting approval from a CSSDA administrator.',
+    driverApprovalActionError:
+      'Your driver status must be approved by a CSSDA administrator before posting rides.',
   },
   onboarding: {
     heading: 'Set up your campus profile',
@@ -1465,5 +1489,77 @@ export const EN_TRANSLATIONS: Translations = {
     simulateRoute: 'Simulate a route',
     nearbyHeading: 'Nearby CSSDA establishments',
     distanceAway: (km) => `${km} km away`,
+  },
+  adminApprovals: {
+    heading: 'CSSDA member & driver approvals',
+    subheading:
+      'Accept authorized students and approve drivers directly inside the app — no Teams required.',
+    noPermissionTitle: 'Restricted to CSSDA administrators',
+    noPermissionBody:
+      'Only CSSDA coordinators and admins can approve student accounts and driver privileges.',
+    noPermissionCta: 'Back to home',
+    openProfileModeration: 'Open safety moderation queue',
+    kpiPending: 'Pending review',
+    kpiApprovedStudents: 'Approved students',
+    kpiApprovedDrivers: 'Approved drivers',
+    kpiTotalMembers: 'Active members',
+    preauthorizeHeading: 'Authorize a student or driver by email',
+    preauthorizeSubtitle:
+      'Pre-authorize a CSSDA member so their account is active immediately on first sign-in.',
+    preauthorizeToggleOpen: 'Authorize a CSSDA member',
+    preauthorizeToggleClose: 'Close form',
+    preauthorizeEmailLabel: 'CSSDA email',
+    preauthorizeEmailPlaceholder: 'firstname.lastname@ele.cssda.gouv.qc.ca',
+    preauthorizeFirstNameLabel: 'First name',
+    preauthorizeFirstNamePlaceholder: 'e.g. Chloé',
+    preauthorizeLastNameLabel: 'Last name',
+    preauthorizeLastNamePlaceholder: 'e.g. Dubois',
+    preauthorizeSchoolLabel: 'CSSDA establishment',
+    preauthorizeRoleLabel: 'Authorized role',
+    preauthorizeNoteLabel: 'Internal note',
+    preauthorizeNotePlaceholder: 'e.g. Student ID verified at front desk',
+    preauthorizeSubmit: 'Authorize in app',
+    preauthorizeSuccess: 'CSSDA member authorized.',
+    searchPlaceholder: 'Search by name, email, or school…',
+    filters: {
+      pending: 'Pending',
+      drivers: 'Drivers',
+      approved: 'Approved',
+      rejected: 'Declined',
+      all: 'All',
+    },
+    emptyTitle: 'No members match this view',
+    emptyBody:
+      'Switch the filter tab or pre-authorize a new CSSDA member above.',
+    roleLabels: {
+      passenger: 'Passenger',
+      driver: 'Driver',
+      both: 'Passenger + Driver',
+      admin: 'Administrator',
+    },
+    statusAccount: {
+      pending: 'Account pending',
+      approved: 'Authorized student',
+      rejected: 'Account declined',
+    },
+    statusDriver: {
+      none: 'Passenger only',
+      pending: 'Driver pending',
+      approved: 'Approved driver',
+      rejected: 'Driver declined',
+    },
+    emailVerifiedBadge: 'Email verified',
+    emailUnverifiedBadge: 'Awaiting first sign-in',
+    vehicleLabel: 'Vehicle',
+    actions: {
+      approveStudent: 'Accept student',
+      approveDriverAndStudent: 'Accept student + driver',
+      approveDriver: 'Approve driver',
+      revokeDriver: 'Revoke driver access',
+      rejectAccess: 'Decline access',
+      reactivateStudent: 'Re-enable student',
+    },
+    updatedToast: 'Member approval status updated.',
+    noteLabel: 'CSSDA note',
   },
 };

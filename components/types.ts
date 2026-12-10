@@ -40,6 +40,29 @@ export interface VerifiedSchoolCandidate {
   verifiedByGoogle: boolean;
 }
 
+export type AccountApprovalStatus = 'pending' | 'approved' | 'rejected';
+
+export type DriverApprovalStatus = 'none' | 'pending' | 'approved' | 'rejected';
+
+export interface AdminMemberItem {
+  id: number;
+  firstName: string;
+  lastName: string;
+  schoolEmail: string;
+  schoolId: number | null;
+  schoolName: string | null;
+  role: 'student' | 'admin';
+  commuteRole: 'driver' | 'passenger' | 'both';
+  emailVerified: boolean;
+  accountApprovalStatus: AccountApprovalStatus;
+  driverApprovalStatus: DriverApprovalStatus;
+  approvalReviewedAt: string | null;
+  approvalNote: string;
+  vehicleModel: string;
+  vehicleColor: string;
+  createdAt: string;
+}
+
 export interface UserProfile {
   id: number;
   uid: string;
@@ -73,6 +96,10 @@ export interface UserProfile {
   preferredAmenities?: string[];
   bio?: string;
   memberSince?: string;
+  accountApprovalStatus?: AccountApprovalStatus;
+  driverApprovalStatus?: DriverApprovalStatus;
+  approvalReviewedAt?: string | null;
+  approvalNote?: string;
 }
 
 export interface PublicAuthor {

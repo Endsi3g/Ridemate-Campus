@@ -1,0 +1,817 @@
+'use client';
+
+import React, { useMemo, useState } from 'react';
+import Link from 'next/link';
+import {
+  Ban,
+  Car,
+  CheckCircle2,
+  Clock,
+  MailCheck,
+  Search,
+  ShieldAlert,
+  ShieldCheck,
+  UserCheck,
+  UserPlus,
+  Users,
+  X,
+} from 'lucide-react';
+import type {
+  AccountApprovalStatus,
+  AdminMemberItem,
+  DriverApprovalStatus,
+} from '@/components/types';
+import { useThemeLocale } from '@/components/providers/ThemeLocaleProvider';
+import { useRideMateStore } from '@/components/providers/RideMateStoreProvider';
+import { useToast } from '@/components/providers/ToastProvider';
+import { useAppRouter } from '@/components/layout/RouteTransitionProvider';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorBanner } from '@/components/ui/error-banner';
+import { Field, FieldError, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { getApiClient, type ApiError } from '@/lib/api/client';
+import {
+  groupSchoolsByCategory,
+  isCssdaEmail,
+  isValidEmailAddress,
+  localizeSchoolName,
+} from '@/lib/ridemate-rules';
+import { cn } from '@/lib/utils';
+
+type MemberFilter = 'pending' | 'drivers' | 'approved' | 'rejected' | 'all';
+
+function accountStatusVariant(
+  status: AccountApprovalStatus
+): 'warning' | 'success' | 'danger' {
+  if (status === 'approved') return 'success';
+  if (status === 'rejected') return 'danger';
+  return 'warning';
+}
+
+function driverStatusVariant(
+  status: DriverApprovalStatus
+): 'neutral' | 'warning' | 'success' | 'danger' {
+  if (status === 'approved') return 'success';
+  if (status === 'pending') return 'warning';
+  if (status === 'rejected') return 'danger';
+  return 'neutral';
+}
+
+export function AdminApprovalsView() {
+  const router = useAppRouter();
+  const { t, locale } = useThemeLocale();
+  const {
+    currentUser,
+    schools,
+    adminMembers,
+    refreshAdminMembers,
+    refreshAll,
+  } = useRideMateStore();
+  const { pushToast } = useToast();
+  const api = getApiClient();
+
+  const [filter, setFilter] = useState<MemberFilter>('pending');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [busyMemberId, setBusyMemberId] = useState<number | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const [preauthorizeOpen, setPreauthorizeOpen] = useState(false);
+  const [preEmail, setPreEmail] = useState('');
+  const [preFirstName, setPreFirstName] = useState('');
+  const [preLastName, setPreLastName] = useState('');
+  const [preSchoolId, setPreSchoolId] = useState<number | null>(null);
+  const [preRole, setPreRole] = useState<'passenger' | 'driver' | 'both'>('both');
+  const [preNote, setPreNote] = useState('');
+  const [preTouchedEmail, setPreTouchedEmail] = useState(false);
+  const [preTouchedFirstName, setPreTouchedFirstName] = useState(false);
+  const [preSubmitError, setPreSubmitError] = useState<string | null>(null);
+  const [preBusy, setPreBusy] = useState(false);
+
+  const effectiveSchoolId = preSchoolId ?? schools[0]?.id ?? null;
+  const groupedSchools = useMemo(
+    () => groupSchoolsByCategory(schools, locale),
+    [schools, locale]
+  );
+
+  const preEmailError = (() => {
+    if (preSubmitError === t.auth.invalidEmailError || preSubmitError === t.auth.cssdaDomainError) {
+      return preSubmitError;
+    }
+    if (!preTouchedEmail || !preEmail.trim()) return undefined;
+    if (!isValidEmailAddress(preEmail)) return t.auth.invalidEmailError;
+    if (!isCssdaEmail(preEmail)) return t.auth.cssdaDomainError;
+    return undefined;
+  })();
+
+  const preFirstNameError = (() => {
+    if (preSubmitError === t.auth.signupFirstNameError) return preSubmitError;
+    if (!preTouchedFirstName) return undefined;
+    if (preFirstName.trim().length < 2) return t.auth.signupFirstNameError;
+    return undefined;
+  })();
+
+  const preBannerError =
+    preSubmitError &&
+    preSubmitError !== preEmailError &&
+    preSubmitError !== preFirstNameError
+      ? preSubmitError
+      : null;
+
+  const stats = useMemo(() => {
+    const pending = adminMembers.filter(
+      (m) =>
+        m.accountApprovalStatus === 'pending' ||
+        m.driverApprovalStatus === 'pending'
+    ).length;
+    const approvedStudents = adminMembers.filter(
+      (m) => m.accountApprovalStatus === 'approved'
+    ).length;
+    const approvedDrivers = adminMembers.filter(
+      (m) => m.driverApprovalStatus === 'approved'
+    ).length;
+    return {
+      pending,
+      approvedStudents,
+      approvedDrivers,
+      total: adminMembers.length,
+    };
+  }, [adminMembers]);
+
+  const filteredMembers = useMemo(() => {
+    const q = searchQuery
+      .trim()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+
+    return adminMembers.filter((member) => {
+      if (filter === 'pending') {
+        if (
+          member.accountApprovalStatus !== 'pending' &&
+          member.driverApprovalStatus !== 'pending'
+        ) {
+          return false;
+        }
+      } else if (filter === 'drivers') {
+        if (
+          member.commuteRole === 'passenger' &&
+          member.driverApprovalStatus === 'none'
+        ) {
+          return false;
+        }
+      } else if (filter === 'approved') {
+        if (member.accountApprovalStatus !== 'approved') return false;
+      } else if (filter === 'rejected') {
+        if (
+          member.accountApprovalStatus !== 'rejected' &&
+          member.driverApprovalStatus !== 'rejected'
+        ) {
+          return false;
+        }
+      }
+
+      if (!q) return true;
+      const haystack =
+        `${member.firstName} ${member.lastName} ${member.schoolEmail} ${member.schoolName ?? ''}`
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [adminMembers, filter, searchQuery]);
+
+  if (!currentUser || currentUser.role !== 'admin') {
+    return (
+      <div className="mx-auto max-w-[720px] px-4 py-16 sm:px-6">
+        <EmptyState
+          variant="no-permission"
+          title={t.adminApprovals.noPermissionTitle}
+          body={t.adminApprovals.noPermissionBody}
+          actionLabel={t.adminApprovals.noPermissionCta}
+          onAction={() => router.push('/')}
+        />
+      </div>
+    );
+  }
+
+  const handleUpdateMember = async (
+    member: AdminMemberItem,
+    patch: {
+      accountApprovalStatus?: AccountApprovalStatus;
+      driverApprovalStatus?: DriverApprovalStatus;
+      approvalNote?: string;
+    }
+  ) => {
+    setBusyMemberId(member.id);
+    setActionError(null);
+    try {
+      await api.updateAdminMemberApproval(member.id, patch);
+      await refreshAdminMembers();
+      pushToast({ message: t.adminApprovals.updatedToast, variant: 'success' });
+    } catch (err) {
+      const apiErr = err as ApiError;
+      setActionError(
+        apiErr.isOffline
+          ? t.errors.offlineAction
+          : apiErr.message || t.errors.networkAction
+      );
+    } finally {
+      setBusyMemberId(null);
+    }
+  };
+
+  const handlePreauthorizeSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPreSubmitError(null);
+    if (preFirstName.trim().length < 2) {
+      setPreSubmitError(t.auth.signupFirstNameError);
+      return;
+    }
+    if (!isValidEmailAddress(preEmail)) {
+      setPreSubmitError(t.auth.invalidEmailError);
+      return;
+    }
+    if (!isCssdaEmail(preEmail)) {
+      setPreSubmitError(t.auth.cssdaDomainError);
+      return;
+    }
+    setPreBusy(true);
+    try {
+      await api.preauthorizeAdminMember({
+        email: preEmail.trim(),
+        firstName: preFirstName.trim(),
+        lastName: preLastName.trim() || undefined,
+        schoolId: effectiveSchoolId,
+        commuteRole: preRole,
+        approvalNote: preNote.trim() || undefined,
+      });
+      setPreEmail('');
+      setPreFirstName('');
+      setPreLastName('');
+      setPreNote('');
+      setPreTouchedEmail(false);
+      setPreTouchedFirstName(false);
+      await refreshAll();
+      pushToast({
+        message: t.adminApprovals.preauthorizeSuccess,
+        variant: 'success',
+      });
+    } catch (err) {
+      const apiErr = err as ApiError;
+      setPreSubmitError(
+        apiErr.code === 'cssda_domain_required'
+          ? t.auth.cssdaDomainError
+          : apiErr.code === 'invalid_email'
+            ? t.auth.invalidEmailError
+            : apiErr.isOffline
+              ? t.errors.offlineAction
+              : apiErr.message || t.errors.networkAction
+      );
+    } finally {
+      setPreBusy(false);
+    }
+  };
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
+      {/* Header */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="space-y-2">
+          <div className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-ink-soft">
+            <ShieldCheck className="h-3.5 w-3.5 text-brand" strokeWidth={1.75} aria-hidden="true" />
+            <span>{t.nav.admin}</span>
+          </div>
+          <h1 className="font-display text-3xl font-bold tracking-tight text-ink">
+            {t.adminApprovals.heading}
+          </h1>
+          <p className="max-w-2xl text-sm leading-relaxed text-ink-soft">
+            {t.adminApprovals.subheading}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="primary"
+            onClick={() => setPreauthorizeOpen((prev) => !prev)}
+          >
+            {preauthorizeOpen ? (
+              <X className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+            ) : (
+              <UserPlus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+            )}
+            <span>
+              {preauthorizeOpen
+                ? t.adminApprovals.preauthorizeToggleClose
+                : t.adminApprovals.preauthorizeToggleOpen}
+            </span>
+          </Button>
+          <Link
+            href="/profile"
+            className="inline-flex min-h-[40px] items-center gap-2 rounded-[var(--radius-control)] border border-border bg-surface px-3.5 text-sm font-medium text-ink transition-colors hover:bg-surface-muted"
+          >
+            <ShieldAlert className="h-4 w-4 text-ink-soft" strokeWidth={1.75} aria-hidden="true" />
+            <span>{t.adminApprovals.openProfileModeration}</span>
+          </Link>
+        </div>
+      </div>
+
+      {/* KPI Strip */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="rounded-[var(--radius-container)] border border-border bg-surface p-4">
+          <div className="flex items-center justify-between text-xs font-medium text-ink-soft">
+            <span>{t.adminApprovals.kpiPending}</span>
+            <Clock className="h-4 w-4 text-warning" strokeWidth={1.75} aria-hidden="true" />
+          </div>
+          <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-ink">
+            {stats.pending}
+          </p>
+        </div>
+
+        <div className="rounded-[var(--radius-container)] border border-border bg-surface p-4">
+          <div className="flex items-center justify-between text-xs font-medium text-ink-soft">
+            <span>{t.adminApprovals.kpiApprovedStudents}</span>
+            <UserCheck className="h-4 w-4 text-success" strokeWidth={1.75} aria-hidden="true" />
+          </div>
+          <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-ink">
+            {stats.approvedStudents}
+          </p>
+        </div>
+
+        <div className="rounded-[var(--radius-container)] border border-border bg-surface p-4">
+          <div className="flex items-center justify-between text-xs font-medium text-ink-soft">
+            <span>{t.adminApprovals.kpiApprovedDrivers}</span>
+            <Car className="h-4 w-4 text-brand" strokeWidth={1.75} aria-hidden="true" />
+          </div>
+          <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-ink">
+            {stats.approvedDrivers}
+          </p>
+        </div>
+
+        <div className="rounded-[var(--radius-container)] border border-border bg-surface p-4">
+          <div className="flex items-center justify-between text-xs font-medium text-ink-soft">
+            <span>{t.adminApprovals.kpiTotalMembers}</span>
+            <Users className="h-4 w-4 text-ink-soft" strokeWidth={1.75} aria-hidden="true" />
+          </div>
+          <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-ink">
+            {stats.total}
+          </p>
+        </div>
+      </div>
+
+      {/* Inline Pre-authorize Form */}
+      {preauthorizeOpen && (
+        <section className="rounded-[var(--radius-container)] border border-border bg-surface p-6">
+          <div className="mb-5 space-y-1">
+            <h2 className="font-display text-xl font-semibold text-ink">
+              {t.adminApprovals.preauthorizeHeading}
+            </h2>
+            <p className="text-sm text-ink-soft">
+              {t.adminApprovals.preauthorizeSubtitle}
+            </p>
+          </div>
+
+          {preBannerError && (
+            <ErrorBanner
+              className="mb-4"
+              whatHappened={t.errors.whatHappenedDefault}
+              why={preBannerError}
+              whatToDo={t.errors.networkAction}
+            />
+          )}
+
+          <form
+            onSubmit={handlePreauthorizeSubmit}
+            noValidate
+            className="max-w-[720px] space-y-4"
+          >
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Field data-invalid={Boolean(preEmailError) || undefined}>
+                <FieldLabel htmlFor="admin-pre-email">
+                  {t.adminApprovals.preauthorizeEmailLabel}
+                </FieldLabel>
+                <Input
+                  id="admin-pre-email"
+                  type="email"
+                  value={preEmail}
+                  onChange={(e) => {
+                    setPreTouchedEmail(false);
+                    setPreSubmitError(null);
+                    setPreEmail(e.target.value);
+                  }}
+                  onBlur={() => setPreTouchedEmail(true)}
+                  placeholder={t.adminApprovals.preauthorizeEmailPlaceholder}
+                  aria-invalid={Boolean(preEmailError) || undefined}
+                  className="h-11 border-border bg-surface px-3.5 font-mono text-sm text-ink"
+                />
+                {preEmailError && <FieldError>{preEmailError}</FieldError>}
+              </Field>
+
+              <Field>
+                <FieldLabel htmlFor="admin-pre-school">
+                  {t.adminApprovals.preauthorizeSchoolLabel}
+                </FieldLabel>
+                <select
+                  id="admin-pre-school"
+                  value={effectiveSchoolId ?? ''}
+                  onChange={(e) => setPreSchoolId(Number(e.target.value))}
+                  className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-surface px-3 text-sm text-ink focus:border-brand focus:outline-none"
+                >
+                  {groupedSchools.map((group) => (
+                    <optgroup key={group.key} label={group.label}>
+                      {group.schools.map((school) => (
+                        <option key={school.id} value={school.id}>
+                          {localizeSchoolName(
+                            school.nameFr ?? school.name,
+                            locale
+                          )}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </Field>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Field data-invalid={Boolean(preFirstNameError) || undefined}>
+                <FieldLabel htmlFor="admin-pre-firstname">
+                  {t.adminApprovals.preauthorizeFirstNameLabel}
+                </FieldLabel>
+                <Input
+                  id="admin-pre-firstname"
+                  type="text"
+                  maxLength={60}
+                  value={preFirstName}
+                  onChange={(e) => {
+                    setPreTouchedFirstName(false);
+                    setPreSubmitError(null);
+                    setPreFirstName(e.target.value);
+                  }}
+                  onBlur={() => setPreTouchedFirstName(true)}
+                  placeholder={t.adminApprovals.preauthorizeFirstNamePlaceholder}
+                  aria-invalid={Boolean(preFirstNameError) || undefined}
+                  className="h-11 border-border bg-surface px-3.5 text-sm text-ink"
+                />
+                {preFirstNameError && (
+                  <FieldError>{preFirstNameError}</FieldError>
+                )}
+              </Field>
+
+              <Field>
+                <FieldLabel htmlFor="admin-pre-lastname">
+                  <span>{t.adminApprovals.preauthorizeLastNameLabel}</span>{' '}
+                  <span className="font-normal text-ink-soft">
+                    ({t.common.optionalTag})
+                  </span>
+                </FieldLabel>
+                <Input
+                  id="admin-pre-lastname"
+                  type="text"
+                  maxLength={60}
+                  value={preLastName}
+                  onChange={(e) => setPreLastName(e.target.value)}
+                  placeholder={t.adminApprovals.preauthorizeLastNamePlaceholder}
+                  className="h-11 border-border bg-surface px-3.5 text-sm text-ink"
+                />
+              </Field>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Field>
+                <FieldLabel htmlFor="admin-pre-role">
+                  {t.adminApprovals.preauthorizeRoleLabel}
+                </FieldLabel>
+                <select
+                  id="admin-pre-role"
+                  value={preRole}
+                  onChange={(e) =>
+                    setPreRole(
+                      e.target.value as 'passenger' | 'driver' | 'both'
+                    )
+                  }
+                  className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-surface px-3 text-sm text-ink focus:border-brand focus:outline-none"
+                >
+                  <option value="passenger">
+                    {t.adminApprovals.roleLabels.passenger}
+                  </option>
+                  <option value="driver">
+                    {t.adminApprovals.roleLabels.driver}
+                  </option>
+                  <option value="both">
+                    {t.adminApprovals.roleLabels.both}
+                  </option>
+                </select>
+              </Field>
+
+              <Field>
+                <FieldLabel htmlFor="admin-pre-note">
+                  <span>{t.adminApprovals.preauthorizeNoteLabel}</span>{' '}
+                  <span className="font-normal text-ink-soft">
+                    ({t.common.optionalTag})
+                  </span>
+                </FieldLabel>
+                <Input
+                  id="admin-pre-note"
+                  type="text"
+                  maxLength={300}
+                  value={preNote}
+                  onChange={(e) => setPreNote(e.target.value)}
+                  placeholder={t.adminApprovals.preauthorizeNotePlaceholder}
+                  className="h-11 border-border bg-surface px-3.5 text-sm text-ink"
+                />
+              </Field>
+            </div>
+
+            <div className="pt-1">
+              <Button type="submit" variant="primary" loading={preBusy}>
+                <CheckCircle2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                <span>{t.adminApprovals.preauthorizeSubmit}</span>
+              </Button>
+            </div>
+          </form>
+        </section>
+      )}
+
+      {actionError && (
+        <ErrorBanner
+          whatHappened={t.errors.whatHappenedDefault}
+          why={actionError}
+          whatToDo={t.errors.networkAction}
+        />
+      )}
+
+      {/* Filters & Search */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap gap-2">
+          {(
+            [
+              { id: 'pending', label: t.adminApprovals.filters.pending },
+              { id: 'drivers', label: t.adminApprovals.filters.drivers },
+              { id: 'approved', label: t.adminApprovals.filters.approved },
+              { id: 'rejected', label: t.adminApprovals.filters.rejected },
+              { id: 'all', label: t.adminApprovals.filters.all },
+            ] as const
+          ).map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              aria-pressed={filter === f.id}
+              onClick={() => setFilter(f.id)}
+              className={cn(
+                'min-h-[36px] rounded-[var(--radius-control)] border px-3 text-xs font-medium transition-colors duration-150',
+                filter === f.id
+                  ? 'border-brand bg-brand/10 text-brand'
+                  : 'border-border bg-surface text-ink-soft hover:text-ink'
+              )}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="relative w-full sm:max-w-xs">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-soft"
+            strokeWidth={1.75}
+            aria-hidden="true"
+          />
+          <Input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={t.adminApprovals.searchPlaceholder}
+            aria-label={t.adminApprovals.searchPlaceholder}
+            className="h-10 border-border bg-surface pl-9 pr-3 text-sm text-ink"
+          />
+        </div>
+      </div>
+
+      {/* Members List */}
+      {filteredMembers.length === 0 ? (
+        <EmptyState
+          variant="no-results"
+          title={t.adminApprovals.emptyTitle}
+          body={t.adminApprovals.emptyBody}
+        />
+      ) : (
+        <ul className="space-y-3">
+          {filteredMembers.map((member) => {
+            const isSelf = member.id === currentUser.id;
+            const isBusy = busyMemberId === member.id;
+            const fullName = `${member.firstName} ${member.lastName}`.trim();
+            const isPendingAccount = member.accountApprovalStatus === 'pending';
+            const isPendingDriver = member.driverApprovalStatus === 'pending';
+
+            return (
+              <li
+                key={member.id}
+                className="flex flex-col gap-4 rounded-[var(--radius-container)] border border-border bg-surface p-5 lg:flex-row lg:items-center lg:justify-between"
+              >
+                <div className="min-w-0 space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-base font-semibold text-ink">
+                      {fullName}
+                    </span>
+                    <Badge variant={accountStatusVariant(member.accountApprovalStatus)}>
+                      {t.adminApprovals.statusAccount[member.accountApprovalStatus]}
+                    </Badge>
+                    <Badge variant={driverStatusVariant(member.driverApprovalStatus)}>
+                      {t.adminApprovals.statusDriver[member.driverApprovalStatus]}
+                    </Badge>
+                    <Badge variant="neutral">
+                      {member.role === 'admin'
+                        ? t.adminApprovals.roleLabels.admin
+                        : t.adminApprovals.roleLabels[member.commuteRole]}
+                    </Badge>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-soft">
+                    <span className="font-mono text-ink">
+                      {member.schoolEmail}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <MailCheck className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                      {member.emailVerified
+                        ? t.adminApprovals.emailVerifiedBadge
+                        : t.adminApprovals.emailUnverifiedBadge}
+                    </span>
+                  </div>
+
+                  <p className="text-xs text-ink-soft">
+                    {member.schoolName ?? 'CSSDA'}
+                    {member.vehicleModel && (
+                      <span>
+                        {' · '}
+                        {t.adminApprovals.vehicleLabel} : {member.vehicleModel}
+                        {member.vehicleColor ? ` (${member.vehicleColor})` : ''}
+                      </span>
+                    )}
+                  </p>
+
+                  {member.approvalNote && (
+                    <p className="text-xs text-ink-soft">
+                      <span className="font-medium text-ink">
+                        {t.adminApprovals.noteLabel} :
+                      </span>{' '}
+                      {member.approvalNote}
+                    </p>
+                  )}
+                </div>
+
+                {member.role !== 'admin' && !isSelf && (
+                  <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
+                    {isPendingAccount && isPendingDriver && (
+                      <>
+                        <Button
+                          type="button"
+                          variant="primary"
+                          size="compact"
+                          loading={isBusy}
+                          onClick={() =>
+                            void handleUpdateMember(member, {
+                              accountApprovalStatus: 'approved',
+                              driverApprovalStatus: 'approved',
+                            })
+                          }
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                          <span>{t.adminApprovals.actions.approveDriverAndStudent}</span>
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="compact"
+                          loading={isBusy}
+                          onClick={() =>
+                            void handleUpdateMember(member, {
+                              accountApprovalStatus: 'approved',
+                              driverApprovalStatus: 'none',
+                            })
+                          }
+                        >
+                          <span>{t.adminApprovals.actions.approveStudent}</span>
+                        </Button>
+                      </>
+                    )}
+
+                    {isPendingAccount && !isPendingDriver && (
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="compact"
+                        loading={isBusy}
+                        onClick={() =>
+                          void handleUpdateMember(member, {
+                            accountApprovalStatus: 'approved',
+                          })
+                        }
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                        <span>{t.adminApprovals.actions.approveStudent}</span>
+                      </Button>
+                    )}
+
+                    {!isPendingAccount && isPendingDriver && (
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="compact"
+                        loading={isBusy}
+                        onClick={() =>
+                          void handleUpdateMember(member, {
+                            accountApprovalStatus: 'approved',
+                            driverApprovalStatus: 'approved',
+                          })
+                        }
+                      >
+                        <Car className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                        <span>{t.adminApprovals.actions.approveDriver}</span>
+                      </Button>
+                    )}
+
+                    {!isPendingAccount &&
+                      !isPendingDriver &&
+                      member.accountApprovalStatus === 'approved' &&
+                      member.driverApprovalStatus !== 'approved' && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="compact"
+                          loading={isBusy}
+                          onClick={() =>
+                            void handleUpdateMember(member, {
+                              driverApprovalStatus: 'approved',
+                            })
+                          }
+                        >
+                          <Car className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                          <span>{t.adminApprovals.actions.approveDriver}</span>
+                        </Button>
+                      )}
+
+                    {member.driverApprovalStatus === 'approved' && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="compact"
+                        loading={isBusy}
+                        onClick={() =>
+                          void handleUpdateMember(member, {
+                            driverApprovalStatus: 'none',
+                          })
+                        }
+                      >
+                        <span>{t.adminApprovals.actions.revokeDriver}</span>
+                      </Button>
+                    )}
+
+                    {member.accountApprovalStatus === 'rejected' && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="compact"
+                        loading={isBusy}
+                        onClick={() =>
+                          void handleUpdateMember(member, {
+                            accountApprovalStatus: 'approved',
+                          })
+                        }
+                      >
+                        <span>{t.adminApprovals.actions.reactivateStudent}</span>
+                      </Button>
+                    )}
+
+                    {member.accountApprovalStatus !== 'rejected' && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="compact"
+                        loading={isBusy}
+                        onClick={() =>
+                          void handleUpdateMember(member, {
+                            accountApprovalStatus: 'rejected',
+                            driverApprovalStatus:
+                              member.driverApprovalStatus === 'pending'
+                                ? 'rejected'
+                                : member.driverApprovalStatus,
+                          })
+                        }
+                        className="text-danger hover:bg-danger/10 hover:text-danger"
+                      >
+                        <Ban className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                        <span>{t.adminApprovals.actions.rejectAccess}</span>
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}

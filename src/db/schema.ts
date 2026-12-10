@@ -65,6 +65,16 @@ export const users = pgTable(
       .default(false)
       .notNull(),
     emailVerified: boolean('email_verified').default(false).notNull(),
+    accountApprovalStatus: text('account_approval_status')
+      .default('approved')
+      .notNull(),
+    driverApprovalStatus: text('driver_approval_status')
+      .default('approved')
+      .notNull(),
+    approvalReviewedAt: timestamp('approval_reviewed_at', {
+      withTimezone: true,
+    }),
+    approvalNote: text('approval_note').default('').notNull(),
     vehicleModel: text('vehicle_model').default('').notNull(),
     vehicleColor: text('vehicle_color').default('').notNull(),
     vehicleBodyType: text('vehicle_body_type').default('sedan').notNull(),

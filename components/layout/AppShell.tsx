@@ -5,12 +5,14 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  AlertTriangle,
   BarChart3,
   Bookmark,
   Building2,
   Car,
   ChevronDown,
   ChevronsUpDown,
+  Clock,
   Compass,
   Globe,
   Home,
@@ -23,6 +25,7 @@ import {
   PlusCircle,
   Search,
   ShieldAlert,
+  ShieldCheck,
   Smartphone,
   Sun,
   User,
@@ -98,6 +101,7 @@ const PROTECTED_ROUTE_PREFIXES = [
   '/drivers',
   '/profile',
   '/onboarding',
+  '/admin',
   '/report',
   '/install',
 ];
@@ -115,6 +119,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setActiveRoleView,
     unreadMessagesCount,
     pendingDriverRequestsCount,
+    pendingApprovalsCount,
     isOffline,
     hideMobileBottomNav,
     signOut,
@@ -192,6 +197,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (pathname.startsWith('/install')) return t.nav.installApp;
     if (pathname.startsWith('/report')) return t.nav.report;
     if (pathname.startsWith('/onboarding')) return t.onboarding.heading;
+    if (pathname.startsWith('/admin')) return t.nav.admin;
     if (pathname.startsWith('/etablissements')) return t.schoolsDirectory.navLabel;
     if (pathname.startsWith('/legal')) return t.legal.termsLink;
     if (isUnknownRoute) return t.errors.notFoundCode;
@@ -649,6 +655,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   ];
 
   const networkLinks = [
+    { href: '/etablissements', label: t.schoolsDirectory.navLabel, icon: Building2 },
+    ...(currentUser?.role === 'admin'
+      ? [
+          {
+            href: '/admin',
+            label: t.nav.admin,
+            icon: ShieldCheck,
+            badge: pendingApprovalsCount,
+          },
+        ]
+      : []),
     { href: '/install', label: t.nav.installApp, icon: Smartphone },
     { href: '/report', label: t.nav.report, icon: ShieldAlert },
   ];
@@ -1180,6 +1197,50 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
         )}
+
+        {/* Member Approval Status Banner (non-admin pending / rejected) */}
+        {currentUser &&
+          currentUser.role !== 'admin' &&
+          (currentUser.accountApprovalStatus === 'pending' ||
+            currentUser.accountApprovalStatus === 'rejected') && (
+            <div
+              role="status"
+              className={cn(
+                'border-b px-4 py-2.5 text-sm text-ink sm:px-6',
+                currentUser.accountApprovalStatus === 'rejected'
+                  ? 'border-danger/30 bg-danger/10'
+                  : 'border-warning/30 bg-warning/10'
+              )}
+            >
+              <div className="flex items-start gap-2.5">
+                {currentUser.accountApprovalStatus === 'rejected' ? (
+                  <AlertTriangle
+                    className="mt-0.5 h-4 w-4 shrink-0 text-danger"
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <Clock
+                    className="mt-0.5 h-4 w-4 shrink-0 text-warning"
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
+                )}
+                <div>
+                  <p className="font-semibold text-ink">
+                    {currentUser.accountApprovalStatus === 'rejected'
+                      ? t.auth.rejectedBannerTitle
+                      : t.auth.pendingBannerTitle}
+                  </p>
+                  <p className="text-xs text-ink-soft">
+                    {currentUser.accountApprovalStatus === 'rejected'
+                      ? t.auth.rejectedBannerBody
+                      : t.auth.pendingBannerBody}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
 
         {/* Main Content */}
         <main

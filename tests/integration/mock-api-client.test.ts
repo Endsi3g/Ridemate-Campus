@@ -227,4 +227,149 @@ test('I5: CSSDA domain access control (rejects external emails, accepts @ele.css
   });
   assert.equal(verified.user.emailVerified, true);
   assert.equal(verified.user.schoolEmail, 'nouveau.eleve@ele.cssda.gouv.qc.ca');
+  assert.equal(verified.user.accountApprovalStatus, 'pending');
+});
+
+test('I6: direct in-app signup without Teams + admin acceptance for students and drivers', async () => {
+  resetMockStore();
+  const api = new MockApiClient();
+
+  // 1. New driver signs up directly in-app (no Teams) -> starts pending
+  const otpReq = await api.requestEmailVerification({
+    email: 'nouveau.conducteur@ele.cssda.gouv.qc.ca',
+    firstName: 'Sam',
+    lastName: 'Gagnon',
+    schoolId: 1,
+    commuteRole: 'driver',
+    registrationMode: 'signup',
+    locale: 'fr',
+  });
+  assert.ok(otpReq.previewCode);
+
+  const signedUp = await api.verifyEmailCode({
+    email: 'nouveau.conducteur@ele.cssda.gouv.qc.ca',
+    code: otpReq.previewCode!,
+  });
+  assert.equal(signedUp.user.firstName, 'Sam');
+  assert.equal(signedUp.user.accountApprovalStatus, 'pending');
+  assert.equal(signedUp.user.driverApprovalStatus, 'pending');
+
+  // 2. While pending, publishing and booking are blocked cleanly
+  const offers = await api.listPublicOffers();
+  assert.ok(offers.length > 0);
+  await assert.rejects(
+    () =>
+      api.createOffer({
+        departure: 'Repentigny — Secteur Le Gardeur',
+        destination: 'Centre de formation professionnelle des Riverains (CFPR)',
+        departureTime: new Date(Date.now() + 86_400_000).toISOString(),
+        seats: 2,
+      }),
+    (err: unknown) =>
+      err instanceof ApiError &&
+      err.status === 403 &&
+      err.code === 'account_approval_required'
+  );
+  await assert.rejects(
+    () =>
+      api.createBookingRequest({
+        offerId: offers[0].id,
+        seatsRequested: 1,
+        meetingSpotId: 'main-dropoff',
+        meetingSpotLabel: 'Dépose-minute principal',
+        note: 'Bonjour!',
+      }),
+    (err: unknown) =>
+      err instanceof ApiError &&
+      err.status === 403 &&
+      err.code === 'account_approval_required'
+  );
+
+  // 3. Admin signs in and approves student first (driver still pending)
+  const adminSession = await api.signInPilot('admin');
+  assert.equal(adminSession.user.role, 'admin');
+
+  const members = await api.listAdminMembers();
+  const newMember = members.find(
+    (m) => m.schoolEmail === 'nouveau.conducteur@ele.cssda.gouv.qc.ca'
+  );
+  assert.ok(newMember);
+  assert.equal(newMember.accountApprovalStatus, 'pending');
+
+  await api.updateAdminMemberApproval(newMember.id, {
+    accountApprovalStatus: 'approved',
+    driverApprovalStatus: 'pending',
+  });
+
+  // Switch back to Sam: booking now allowed, publishing still requires driver approval
+  const samOtp2 = await api.requestEmailVerification({
+    email: 'nouveau.conducteur@ele.cssda.gouv.qc.ca',
+    locale: 'fr',
+  });
+  await api.verifyEmailCode({
+    email: 'nouveau.conducteur@ele.cssda.gouv.qc.ca',
+    code: samOtp2.previewCode!,
+  });
+  await assert.rejects(
+    () =>
+      api.createOffer({
+        departure: 'Repentigny — Secteur Le Gardeur',
+        destination: 'Centre de formation professionnelle des Riverains (CFPR)',
+        departureTime: new Date(Date.now() + 86_400_000).toISOString(),
+        seats: 2,
+      }),
+    (err: unknown) =>
+      err instanceof ApiError &&
+      err.status === 403 &&
+      err.code === 'driver_approval_required'
+  );
+
+  // 4. Admin approves driver -> publishing succeeds
+  await api.signInPilot('admin');
+  await api.updateAdminMemberApproval(newMember.id, {
+    driverApprovalStatus: 'approved',
+    approvalNote: 'Permis validé en personne',
+  });
+  const samOtp3 = await api.requestEmailVerification({
+    email: 'nouveau.conducteur@ele.cssda.gouv.qc.ca',
+    locale: 'fr',
+  });
+  await api.verifyEmailCode({
+    email: 'nouveau.conducteur@ele.cssda.gouv.qc.ca',
+    code: samOtp3.previewCode!,
+  });
+  const created = await api.createOffer({
+    departure: 'Repentigny — Secteur Le Gardeur',
+    destination: 'Centre de formation professionnelle des Riverains (CFPR)',
+    departureTime: new Date(Date.now() + 86_400_000).toISOString(),
+    seats: 2,
+  });
+  assert.equal(created.offers.length, 1);
+
+  // 5. Admin pre-authorization accepts CSSDA student/driver immediately and rejects non-CSSDA
+  await api.signInPilot('admin');
+  await assert.rejects(
+    () =>
+      api.preauthorizeAdminMember({
+        email: 'outside@gmail.com',
+        firstName: 'Externe',
+        commuteRole: 'passenger',
+      }),
+    (err: unknown) =>
+      err instanceof ApiError &&
+      err.status === 403 &&
+      err.code === 'cssda_domain_required'
+  );
+
+  const pre = await api.preauthorizeAdminMember({
+    email: 'preautorise.eleve@ele.cssda.gouv.qc.ca',
+    firstName: 'Léo',
+    lastName: 'Bélanger',
+    schoolId: 1,
+    commuteRole: 'both',
+    approvalNote: 'Autorisé au secrétariat',
+  });
+  assert.equal(pre.created, true);
+  assert.equal(pre.member.accountApprovalStatus, 'approved');
+  assert.equal(pre.member.driverApprovalStatus, 'approved');
 });

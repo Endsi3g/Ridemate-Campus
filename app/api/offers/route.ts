@@ -126,6 +126,26 @@ export async function POST(req: NextRequest) {
     if (!authUser) {
       return apiError('unauthorized', 401, { requestId });
     }
+    if (
+      authUser.role !== 'admin' &&
+      authUser.accountApprovalStatus !== 'approved'
+    ) {
+      return apiError('account_approval_required', 403, {
+        message:
+          'Votre compte CSSDA est en attente de validation par un administrateur.',
+        requestId,
+      });
+    }
+    if (
+      authUser.role !== 'admin' &&
+      authUser.driverApprovalStatus !== 'approved'
+    ) {
+      return apiError('driver_approval_required', 403, {
+        message:
+          'Votre statut conducteur doit être accepté par un administrateur CSSDA avant de publier un trajet.',
+        requestId,
+      });
+    }
 
     const parsed = await parseJsonBody(req, CreateOfferSchema);
     if (!parsed.ok) return parsed.response;

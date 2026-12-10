@@ -125,7 +125,9 @@ export function PublishOfferForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { t } = useThemeLocale();
-  const { currentUser, sessionReady, myOffers } = useRideMateStore();
+  const { currentUser, sessionReady, myOffers, refreshAll } = useRideMateStore();
+  const { pushToast } = useToast();
+  const api = getApiClient();
 
   const editId = Number(searchParams.get('edit') ?? '0') || null;
   const duplicateId = Number(searchParams.get('duplicate') ?? '0') || null;
@@ -161,6 +163,78 @@ export function PublishOfferForm() {
           body={t.errors.signInRequiredBody}
           actionLabel={t.errors.signInCta}
           onAction={() => router.push('/auth?next=/publish')}
+        />
+      </div>
+    );
+  }
+
+  if (
+    currentUser.role !== 'admin' &&
+    currentUser.accountApprovalStatus &&
+    currentUser.accountApprovalStatus !== 'approved'
+  ) {
+    return (
+      <div className="mx-auto max-w-[720px] px-4 py-16 sm:px-6">
+        <EmptyState
+          variant="no-permission"
+          title={
+            currentUser.accountApprovalStatus === 'rejected'
+              ? t.auth.rejectedBannerTitle
+              : t.auth.pendingBannerTitle
+          }
+          body={
+            currentUser.accountApprovalStatus === 'rejected'
+              ? t.auth.rejectedBannerBody
+              : t.auth.pendingBannerBody
+          }
+          actionLabel={t.common.back}
+          onAction={() => router.push('/')}
+        />
+      </div>
+    );
+  }
+
+  if (
+    currentUser.role !== 'admin' &&
+    currentUser.driverApprovalStatus &&
+    currentUser.driverApprovalStatus !== 'approved'
+  ) {
+    const isRejected = currentUser.driverApprovalStatus === 'rejected';
+    const isNone = currentUser.driverApprovalStatus === 'none';
+    return (
+      <div className="mx-auto max-w-[720px] px-4 py-16 sm:px-6">
+        <EmptyState
+          variant="no-permission"
+          title={
+            isRejected
+              ? t.auth.driverRejectedTitle
+              : isNone
+                ? t.auth.driverNotRequestedTitle
+                : t.auth.driverPendingTitle
+          }
+          body={
+            isRejected
+              ? t.auth.driverRejectedBody
+              : isNone
+                ? t.auth.driverNotRequestedBody
+                : t.auth.driverPendingBody
+          }
+          actionLabel={isNone ? t.auth.driverRequestCta : t.common.back}
+          onAction={() => {
+            if (isNone) {
+              void api
+                .updateProfile({ commuteRole: 'both' })
+                .then(() => refreshAll())
+                .then(() => {
+                  pushToast({
+                    message: t.auth.driverRequestSentToast,
+                    variant: 'success',
+                  });
+                });
+            } else {
+              router.push('/');
+            }
+          }}
         />
       </div>
     );

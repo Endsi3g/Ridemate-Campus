@@ -307,13 +307,15 @@ export function ContactBookingFlow({ offerId }: { offerId: number }) {
     } catch (err) {
       const apiErr = err as ApiError;
       const why =
-        apiErr.code === 'rate_limit_exceeded'
-          ? t.messages.rateLimitError
-          : apiErr.code === 'user_blocked'
-            ? t.messages.blockedNotice
-            : apiErr.isOffline
-              ? t.errors.offlineWhy
-              : t.errors.networkWhy;
+        apiErr.code === 'account_approval_required'
+          ? t.auth.accountPendingActionError
+          : apiErr.code === 'rate_limit_exceeded'
+            ? t.messages.rateLimitError
+            : apiErr.code === 'user_blocked'
+              ? t.messages.blockedNotice
+              : apiErr.isOffline
+                ? t.errors.offlineWhy
+                : t.errors.networkWhy;
       setErrorInfo({
         what: t.errors.whatHappenedDefault,
         why,

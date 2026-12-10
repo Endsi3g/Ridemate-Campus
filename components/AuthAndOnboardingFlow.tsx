@@ -71,7 +71,7 @@ export function AuthFlowView() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { t, locale } = useThemeLocale();
-  const { mockMode, refreshAll, signInPilot } = useRideMateStore();
+  const { mockMode, schools, refreshAll, signInPilot } = useRideMateStore();
   const api = getApiClient();
 
   const modeParam =
@@ -93,13 +93,20 @@ export function AuthFlowView() {
   };
 
   const [email, setEmail] = useState('');
+  const [signupFirstName, setSignupFirstName] = useState('');
+  const [signupLastName, setSignupLastName] = useState('');
+  const [signupSchoolId, setSignupSchoolId] = useState<number | null>(null);
+  const [signupRole, setSignupRole] = useState<'passenger' | 'driver' | 'both'>('both');
   const [codeStep, setCodeStep] = useState(false);
   const [code, setCode] = useState('');
   const [previewCode, setPreviewCode] = useState<string | null>(null);
   const [resendCooldownSec, setResendCooldownSec] = useState(0);
   const [pilotBusy, setPilotBusy] = useState(false);
+  const [pilotAdminBusy, setPilotAdminBusy] = useState(false);
   const [formBusy, setFormBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const effectiveSchoolId = signupSchoolId ?? schools[0]?.id ?? null;
 
   useEffect(() => {
     if (resendCooldownSec <= 0) return;
@@ -109,7 +116,11 @@ export function AuthFlowView() {
     return () => window.clearInterval(timer);
   }, [resendCooldownSec]);
 
-  const navigateAfterAuth = () => {
+  const navigateAfterAuth = (signedInRole?: 'student' | 'admin') => {
+    if (signedInRole === 'admin') {
+      router.push('/admin');
+      return;
+    }
     if (!hasCompletedOnboarding() || mode === 'signup') {
       const target =
         nextPath !== '/'
@@ -121,12 +132,16 @@ export function AuthFlowView() {
     router.push(nextPath);
   };
 
-  const handlePilot = async () => {
-    setPilotBusy(true);
+  const handlePilot = async (role: 'student' | 'admin' = 'student') => {
+    if (role === 'admin') {
+      setPilotAdminBusy(true);
+    } else {
+      setPilotBusy(true);
+    }
     setErrorMsg(null);
     try {
-      await signInPilot();
-      navigateAfterAuth();
+      const user = await signInPilot(role);
+      navigateAfterAuth(user.role);
     } catch (err) {
       const apiErr = err as ApiError;
       setErrorMsg(
@@ -134,12 +149,17 @@ export function AuthFlowView() {
       );
     } finally {
       setPilotBusy(false);
+      setPilotAdminBusy(false);
     }
   };
 
   const handleRequestCode = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    if (mode === 'signup' && signupFirstName.trim().length < 2) {
+      setErrorMsg(t.auth.signupFirstNameError);
+      return;
+    }
     if (!isValidEmailAddress(email)) {
       setErrorMsg(t.auth.invalidEmailError);
       return;
@@ -152,6 +172,15 @@ export function AuthFlowView() {
     try {
       const res = await api.requestEmailVerification({
         email,
+        ...(mode === 'signup'
+          ? {
+              firstName: signupFirstName.trim(),
+              lastName: signupLastName.trim() || undefined,
+              schoolId: effectiveSchoolId,
+              commuteRole: signupRole,
+              registrationMode: 'signup' as const,
+            }
+          : { registrationMode: 'signin' as const }),
         locale,
       });
       setPreviewCode(res.previewCode ?? null);
@@ -187,9 +216,9 @@ export function AuthFlowView() {
     setErrorMsg(null);
     setFormBusy(true);
     try {
-      await api.verifyEmailCode({ email, code });
+      const res = await api.verifyEmailCode({ email, code });
       await refreshAll();
-      navigateAfterAuth();
+      navigateAfterAuth(res.user?.role);
     } catch (err) {
       const apiErr = err as ApiError;
       setErrorMsg(
@@ -219,6 +248,18 @@ export function AuthFlowView() {
             setEmail(val);
             if (errorMsg) setErrorMsg(null);
           }}
+          firstName={signupFirstName}
+          onFirstNameChange={(val) => {
+            setSignupFirstName(val);
+            if (errorMsg) setErrorMsg(null);
+          }}
+          lastName={signupLastName}
+          onLastNameChange={setSignupLastName}
+          schoolId={effectiveSchoolId}
+          onSchoolIdChange={setSignupSchoolId}
+          commuteRole={signupRole}
+          onCommuteRoleChange={setSignupRole}
+          schools={schools}
           codeStep={codeStep}
           onBackFromCode={() => {
             setCodeStep(false);
@@ -233,12 +274,13 @@ export function AuthFlowView() {
           resendCooldownSec={resendCooldownSec}
           formBusy={formBusy}
           pilotBusy={pilotBusy}
+          pilotAdminBusy={pilotAdminBusy}
           mockMode={mockMode}
           allowPilotSignIn={process.env.NEXT_PUBLIC_ALLOW_PILOT_LOGIN === 'true'}
           errorMsg={errorMsg}
           onRequestCode={handleRequestCode}
           onConfirmCode={handleConfirmCode}
-          onPilotSignIn={() => void handlePilot()}
+          onPilotSignIn={(role) => void handlePilot(role)}
         />
 
         <p className="text-center text-xs leading-relaxed text-ink-soft">

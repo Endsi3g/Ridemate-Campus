@@ -13,7 +13,10 @@ import { logger } from '../../../../src/lib/logger.ts';
 export const dynamic = 'force-dynamic';
 
 const LoginSchema = z.discriminatedUnion('provider', [
-  z.object({ provider: z.literal('pilot') }),
+  z.object({
+    provider: z.literal('pilot'),
+    role: z.enum(['student', 'admin']).optional(),
+  }),
   z.object({
     provider: z.literal('google'),
     idToken: z.string().optional(),
@@ -31,6 +34,7 @@ const LoginSchema = z.discriminatedUnion('provider', [
     schoolId: z.number().int().positive().nullable().optional(),
     commuteRole: z.enum(['driver', 'passenger', 'both']).optional(),
     nurturingOptIn: z.boolean().optional(),
+    registrationMode: z.enum(['signin', 'signup']).optional(),
     locale: z.enum(['fr', 'en']).optional(),
   }),
 ]);
@@ -52,7 +56,11 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.provider === 'pilot') {
-      return executePilotLogin({ requestId, includeBlockedUsers: true });
+      return executePilotLogin({
+        requestId,
+        role: body.role,
+        includeBlockedUsers: true,
+      });
     }
 
     const emailCheck = validateCssdaEmailInput(body.email, requestId);
@@ -67,6 +75,7 @@ export async function POST(req: NextRequest) {
         schoolId: body.schoolId,
         commuteRole: body.commuteRole,
         nurturingOptIn: body.nurturingOptIn,
+        registrationMode: body.registrationMode,
         locale: body.locale,
       });
     }
