@@ -1,5 +1,4 @@
-import type { NextConfig } from 'next';
-import { PHASE_DEVELOPMENT_SERVER } from 'next/constants';
+import { PHASE_DEVELOPMENT_SERVER } from 'next/constants.js';
 
 const securityHeaders = [
   { key: 'X-DNS-Prefetch-Control', value: 'on' },
@@ -24,10 +23,18 @@ const securityHeaders = [
     : []),
 ];
 
-export default function createNextConfig(phase: string): NextConfig {
+const BUILD_ID =
+  process.env.NEXT_PUBLIC_BUILD_ID || new Date().toISOString().replace(/[:.]/g, '-');
+
+/** @param {string} phase @returns {import('next').NextConfig} */
+export default function createNextConfig(phase) {
   return {
     distDir: phase === PHASE_DEVELOPMENT_SERVER ? '.next-dev' : '.next',
+    env: {
+      NEXT_PUBLIC_BUILD_ID: BUILD_ID,
+    },
     reactStrictMode: true,
+    compress: true,
     poweredByHeader: false,
     eslint: {
       ignoreDuringBuilds: false,
@@ -37,6 +44,7 @@ export default function createNextConfig(phase: string): NextConfig {
     },
     images: {
       unoptimized: false,
+      formats: ['image/avif', 'image/webp'],
       remotePatterns: [
         {
           protocol: 'https',
@@ -59,6 +67,24 @@ export default function createNextConfig(phase: string): NextConfig {
             {
               key: 'Cache-Control',
               value: 'public, max-age=31536000, immutable',
+            },
+          ],
+        },
+        {
+          source: '/images/:path*',
+          headers: [
+            {
+              key: 'Cache-Control',
+              value: 'public, max-age=31536000, immutable',
+            },
+          ],
+        },
+        {
+          source: '/og-image.png',
+          headers: [
+            {
+              key: 'Cache-Control',
+              value: 'public, max-age=86400, stale-while-revalidate=604800',
             },
           ],
         },

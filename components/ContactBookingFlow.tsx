@@ -197,7 +197,8 @@ export function ContactBookingFlow({ offerId }: { offerId: number }) {
     return (
       <div className="mx-auto max-w-[720px] px-4 py-16 sm:px-6">
         <EmptyState
-          variant="no-results"
+          variant="not-found"
+          code="404"
           title={t.errors.notFoundTitle}
           body={t.errors.notFoundBody}
           actionLabel={t.offers.backToList}
@@ -306,13 +307,15 @@ export function ContactBookingFlow({ offerId }: { offerId: number }) {
     } catch (err) {
       const apiErr = err as ApiError;
       const why =
-        apiErr.code === 'rate_limit_exceeded'
-          ? t.messages.rateLimitError
-          : apiErr.code === 'user_blocked'
-            ? t.messages.blockedNotice
-            : apiErr.isOffline
-              ? t.errors.offlineWhy
-              : t.errors.networkWhy;
+        apiErr.code === 'account_approval_required'
+          ? t.auth.accountPendingActionError
+          : apiErr.code === 'rate_limit_exceeded'
+            ? t.messages.rateLimitError
+            : apiErr.code === 'user_blocked'
+              ? t.messages.blockedNotice
+              : apiErr.isOffline
+                ? t.errors.offlineWhy
+                : t.errors.networkWhy;
       setErrorInfo({
         what: t.errors.whatHappenedDefault,
         why,
@@ -511,7 +514,11 @@ export function ContactBookingFlow({ offerId }: { offerId: number }) {
                       id="booking-custom-spot"
                       type="text"
                       value={customSpot}
-                      onChange={(e) => setCustomSpot(e.target.value)}
+                      onChange={(e) => {
+                        setCustomSpotTouched(false);
+                        setErrorInfo(null);
+                        setCustomSpot(e.target.value);
+                      }}
                       onBlur={() => setCustomSpotTouched(true)}
                       placeholder={t.booking.customSpotPlaceholder}
                       className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-surface px-4 text-sm text-ink"

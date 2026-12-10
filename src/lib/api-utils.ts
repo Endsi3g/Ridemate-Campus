@@ -107,3 +107,26 @@ export function isUniqueViolationError(error: unknown): boolean {
   }
   return false;
 }
+
+/**
+ * Synchronizes the boolean `nonSmoking` flag with the sanitized `ridePreferences` CSV tokens.
+ */
+export function syncNonSmokingPreferences(
+  sanitizedPrefs: string,
+  explicitNonSmoking?: boolean
+): { ridePreferences: string; nonSmoking: boolean } {
+  const tokens = sanitizedPrefs ? sanitizedPrefs.split(',').filter(Boolean) : [];
+  const hasNonFumeur = tokens.includes('non_fumeur');
+  if (explicitNonSmoking === true && !hasNonFumeur) {
+    tokens.unshift('non_fumeur');
+  } else if (explicitNonSmoking === false && hasNonFumeur) {
+    return {
+      ridePreferences: tokens.filter((t) => t !== 'non_fumeur').join(','),
+      nonSmoking: false,
+    };
+  }
+  return {
+    ridePreferences: tokens.join(','),
+    nonSmoking: explicitNonSmoking ?? hasNonFumeur,
+  };
+}

@@ -2,11 +2,11 @@ import type { Metadata } from 'next';
 import { ProfileView } from '@/components/ProfileView';
 
 export const metadata: Metadata = {
-  title: 'Profil & confidentialité',
+  title: 'Profil — Identité & préférences',
   description:
-    'Gérez votre identité campus, votre véhicule, vos préférences et vos droits Loi 25.',
+    'Modifiez votre identité CSSDA, photo de profil, bannière, préférences d’affichage et informations de véhicule.',
 };
 
 export default function ProfilePage() {
-  return <ProfileView />;
+  return <ProfileView pageMode="profile" />;
 }

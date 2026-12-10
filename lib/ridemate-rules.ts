@@ -277,51 +277,51 @@ export const QUEBEC_CAMPUS_SPOTS: CampusSpot[] = [
     isCampus: true,
     transitNote: '170, boul. Hector-Papin',
   },
-  // Points de rencontre publics — Gares Exo & Terminus Lanaudière-Sud
+  // Points de rencontre publics — Secteurs & villes de Lanaudière-Sud (CSSDA)
   {
-    id: 'gare-repentigny',
-    label: 'Gare Exo Repentigny — Stationnement incitatif',
-    shortLabel: 'Gare Exo Repentigny',
+    id: 'repentigny-legardeur',
+    label: 'Repentigny — Secteur Le Gardeur',
+    shortLabel: 'Repentigny (Le Gardeur)',
     city: 'Repentigny',
     lat: 45.7623,
     lng: -73.4757,
-    transitNote: 'Ligne Exo Mascouche · Dépose-minute A-40',
+    transitNote: 'Stationnement public · Accès A-40',
   },
   {
-    id: 'gare-terrebonne',
-    label: 'Gare Exo Terrebonne — Stationnement incitatif',
-    shortLabel: 'Gare Exo Terrebonne',
+    id: 'terrebonne-lachenaie',
+    label: 'Terrebonne — Secteur Lachenaie',
+    shortLabel: 'Terrebonne (Lachenaie)',
     city: 'Terrebonne',
     lat: 45.7228,
     lng: -73.5535,
-    transitNote: 'Ligne Exo Mascouche · Accès A-640',
+    transitNote: 'Stationnement public · Accès A-640',
   },
   {
-    id: 'gare-mascouche',
-    label: 'Gare Exo Mascouche — Stationnement incitatif',
-    shortLabel: 'Gare Exo Mascouche',
+    id: 'mascouche-centre',
+    label: 'Mascouche — Centre-ville',
+    shortLabel: 'Mascouche (Centre)',
     city: 'Mascouche',
     lat: 45.7478,
     lng: -73.6052,
-    transitNote: 'Ligne Exo Mascouche · Accès A-25 / A-640',
+    transitNote: 'Chemin Sainte-Marie · Accès A-25 / A-640',
   },
   {
-    id: 'terminus-terrebonne',
-    label: 'Terminus Terrebonne — Exo',
-    shortLabel: 'Terminus Terrebonne',
+    id: 'terrebonne-seigneurs',
+    label: 'Terrebonne — Boul. des Seigneurs',
+    shortLabel: 'Terrebonne (Des Seigneurs)',
     city: 'Terrebonne',
     lat: 45.7061,
     lng: -73.6435,
-    transitNote: 'Boul. des Seigneurs · Quai principal Exo',
+    transitNote: 'Point de rencontre central · Terrebonne',
   },
   {
     id: 'galeries-rive-nord',
-    label: 'Galeries Rive Nord — Repentigny',
-    shortLabel: 'Galeries Rive Nord',
+    label: 'Repentigny — Boul. Brien (Centre)',
+    shortLabel: 'Repentigny (Boul. Brien)',
     city: 'Repentigny',
     lat: 45.7448,
     lng: -73.4494,
-    transitNote: '100, boul. Brien · Arrêt autobus principal',
+    transitNote: '100, boul. Brien · Stationnement public',
   },
   {
     id: 'vieux-terrebonne',
@@ -333,9 +333,9 @@ export const QUEBEC_CAMPUS_SPOTS: CampusSpot[] = [
     transitNote: 'Rue Saint-Pierre · Point de rencontre central',
   },
   {
-    id: 'charlemagne-exo',
-    label: 'Parc-o-bus Charlemagne — Rue Notre-Dame',
-    shortLabel: 'Charlemagne (Parc-o-bus)',
+    id: 'charlemagne-centre',
+    label: 'Charlemagne — Rue Notre-Dame',
+    shortLabel: 'Charlemagne (Centre)',
     city: 'Charlemagne',
     lat: 45.7138,
     lng: -73.4856,
@@ -343,7 +343,7 @@ export const QUEBEC_CAMPUS_SPOTS: CampusSpot[] = [
   },
   {
     id: 'epiphanie-centre',
-    label: "Point de rencontre L'Épiphanie — Centre-ville",
+    label: "L'Épiphanie — Centre-ville",
     shortLabel: "L'Épiphanie (Centre)",
     city: "L'Épiphanie",
     lat: 45.8505,
@@ -2299,13 +2299,35 @@ export function buildDefaultApprovedSpots(
       lng: coords?.lng ?? null,
     },
     {
-      id: 'transit-exit',
+      id: 'main-entrance',
       label:
         locale === 'en'
-          ? `Main Exo / bus entrance — ${cleanDep}`
-          : `Entrée principale Exo / autobus — ${cleanDep}`,
+          ? `Main public entrance — ${cleanDep}`
+          : `Entrée publique principale — ${cleanDep}`,
       lat: coords?.lat ?? null,
       lng: coords?.lng ?? null,
     },
   ];
+}
+
+export function getSchoolSlug(
+  school: { name: string; nameFr?: string | null }
+): string {
+  const source = (school.nameFr ?? school.name).trim();
+  return source
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+export function findSchoolBySlug<
+  T extends { id: number; name: string; nameFr?: string | null },
+>(schools: readonly T[], slugOrId: string): T | null {
+  const clean = slugOrId.trim().toLowerCase();
+  if (!clean) return null;
+  const bySlug = schools.find((s) => getSchoolSlug(s) === clean);
+  if (bySlug) return bySlug;
+  return schools.find((s) => String(s.id) === clean) ?? null;
 }

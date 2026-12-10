@@ -42,16 +42,20 @@ export function TrustedByPill({
         className
       )}
     >
-      <div className="flex shrink-0 items-center -space-x-2" aria-hidden="true">
+      <div className="flex shrink-0 items-center -space-x-1.5" aria-hidden="true">
         {avatars.slice(0, 3).map((avatar, idx) => (
           <span
             key={avatar.alt}
-            className={cn(
-              'flex size-6 items-center justify-center rounded-full font-mono text-[10px] font-semibold ring-2 ring-surface',
-              AVATAR_TONES[idx % AVATAR_TONES.length]
-            )}
+            className="relative inline-flex rounded-full bg-surface ring-2 ring-surface"
           >
-            {initialsOf(avatar.alt)}
+            <span
+              className={cn(
+                'flex size-6 items-center justify-center rounded-full font-mono text-[10px] font-semibold',
+                AVATAR_TONES[idx % AVATAR_TONES.length]
+              )}
+            >
+              {initialsOf(avatar.alt)}
+            </span>
           </span>
         ))}
       </div>

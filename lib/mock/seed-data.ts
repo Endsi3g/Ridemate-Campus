@@ -48,6 +48,7 @@ export interface StoredMockOffer {
   vehicleColor: string;
   photoUrl: string | null;
   ridePreferences: string[];
+  nonSmoking?: boolean;
   status: OfferStatus;
   createdAt: string;
   recurrenceDays?: WeekdayCode[];
@@ -344,8 +345,8 @@ export const SEED_USERS: StoredMockUser[] = [
     favoriteCorridors: [
       {
         id: 'cor-alex-1',
-        label: 'Gare Exo Repentigny → CFP des Riverains',
-        origin: 'Gare Exo Repentigny — Stationnement incitatif',
+        label: 'Repentigny (Le Gardeur) → CFP des Riverains',
+        origin: 'Repentigny — Secteur Le Gardeur',
         destination: 'Centre de formation professionnelle des Riverains (CFPR)',
         originLat: 45.7623,
         originLng: -73.4757,
@@ -382,8 +383,8 @@ export const SEED_USERS: StoredMockUser[] = [
     favoriteCorridors: [
       {
         id: 'cor-cam-1',
-        label: 'Gare Exo Mascouche → CFP des Moulins Terrebonne',
-        origin: 'Gare Exo Mascouche — Stationnement incitatif',
+        label: 'Mascouche (Centre) → CFP des Moulins Terrebonne',
+        origin: 'Mascouche — Centre-ville',
         destination: 'Centre de formation professionnelle des Moulins — Terrebonne',
         originLat: 45.7478,
         originLng: -73.6052,
@@ -393,7 +394,7 @@ export const SEED_USERS: StoredMockUser[] = [
     ],
     defaultSeats: 3,
     preferredAmenities: ['non_fumeur', 'bagages', 'musique_calme'],
-    bio: 'Enseignante au CFP des Moulins (Terrebonne). Départs réguliers depuis Mascouche et la gare Exo Terrebonne.',
+    bio: 'Enseignante au CFP des Moulins (Terrebonne). Départs réguliers depuis Mascouche et Terrebonne (Lachenaie).',
     memberSince: 'Sept 2024',
   },
   {
@@ -474,7 +475,7 @@ export const SEED_USERS: StoredMockUser[] = [
     commuteRole: 'passenger',
     nurturingOptIn: true,
     emailVerified: true,
-    bio: 'Élève à Félix-Leclerc (Repentigny). Toujours ponctuelle aux points de rencontre Exo et Galeries Rive Nord.',
+    bio: 'Élève à Félix-Leclerc (Repentigny). Toujours ponctuelle aux points de rencontre publics et Galeries Rive Nord.',
     memberSince: 'Jan 2026',
   },
   {
@@ -558,6 +559,50 @@ export const SEED_USERS: StoredMockUser[] = [
     bio: 'Staff at École secondaire Le Prélude in Mascouche. 100% electric carpool along the A-640 corridor.',
     memberSince: 'Nov 2026',
   },
+  {
+    id: 111,
+    uid: 'pending-student-chloe',
+    schoolEmail: 'chloe.dubois@ele.cssda.gouv.qc.ca',
+    firstName: 'Chloé',
+    lastName: 'Dubois',
+    schoolId: 1,
+    schoolName: 'Centre de formation professionnelle des Riverains (CFPR)',
+    role: 'student',
+    authProvider: 'email',
+    commuteRole: 'passenger',
+    nurturingOptIn: true,
+    emailVerified: true,
+    accountApprovalStatus: 'pending',
+    driverApprovalStatus: 'none',
+    approvalNote: '',
+    bio: 'Nouvelle élève inscrite sans Teams (Repentigny).',
+    memberSince: 'Dec 2026',
+  },
+  {
+    id: 112,
+    uid: 'pending-driver-samuel',
+    schoolEmail: 'samuel.morin@cssda.gouv.qc.ca',
+    firstName: 'Samuel',
+    lastName: 'Morin',
+    schoolId: 2,
+    schoolName: 'Centre de formation professionnelle des Moulins — Terrebonne',
+    role: 'student',
+    authProvider: 'email',
+    commuteRole: 'driver',
+    nurturingOptIn: true,
+    emailVerified: true,
+    accountApprovalStatus: 'pending',
+    driverApprovalStatus: 'pending',
+    approvalNote: '',
+    vehicleModel: 'Mazda CX-5 2021',
+    vehicleColor: 'Bleu profond',
+    vehicleBodyType: 'suv',
+    vehiclePowertrain: 'gas',
+    winterTiresEquipped: true,
+    defaultSeats: 3,
+    bio: 'Personnel CFP des Moulins — demande de conducteur en attente.',
+    memberSince: 'Dec 2026',
+  },
 ];
 
 export function buildSeedOffers(): StoredMockOffer[] {
@@ -565,7 +610,7 @@ export function buildSeedOffers(): StoredMockOffer[] {
     {
       id: 1,
       authorId: 102,
-      departure: 'Gare Exo Mascouche — Stationnement incitatif',
+      departure: 'Mascouche — Centre-ville',
       destination: 'Centre de formation professionnelle des Moulins — Terrebonne',
       departureLat: 45.7478,
       departureLng: -73.6052,
@@ -593,7 +638,7 @@ export function buildSeedOffers(): StoredMockOffer[] {
     {
       id: 2,
       authorId: 103,
-      departure: 'Terminus Terrebonne — Exo',
+      departure: 'Terrebonne — Boul. des Seigneurs',
       destination: 'Centre de formation professionnelle des Moulins — Édifice des Industries',
       departureLat: 45.7061,
       departureLng: -73.6435,
@@ -619,7 +664,7 @@ export function buildSeedOffers(): StoredMockOffer[] {
     {
       id: 3,
       authorId: 104,
-      departure: 'Gare Exo Repentigny — Stationnement incitatif',
+      departure: 'Repentigny — Secteur Le Gardeur',
       destination: 'Centre de formation professionnelle des Riverains (CFPR)',
       departureLat: 45.7623,
       departureLng: -73.4757,
@@ -669,7 +714,7 @@ export function buildSeedOffers(): StoredMockOffer[] {
     {
       id: 5,
       authorId: 102,
-      departure: 'Gare Exo Terrebonne — Stationnement incitatif',
+      departure: 'Terrebonne — Secteur Lachenaie',
       destination: 'École secondaire du Havre',
       departureLat: 45.7228,
       departureLng: -73.5535,
@@ -822,7 +867,7 @@ export function buildSeedOffers(): StoredMockOffer[] {
       id: 11,
       authorId: 102,
       departure: 'Centre de formation professionnelle des Moulins — Terrebonne',
-      destination: 'Gare Exo Mascouche — Stationnement incitatif',
+      destination: 'Mascouche — Centre-ville',
       departureLat: 45.7196,
       departureLng: -73.6584,
       destinationLat: 45.7478,
@@ -830,7 +875,7 @@ export function buildSeedOffers(): StoredMockOffer[] {
       departureTime: futureAt(1, 16, 45),
       seats: 3,
       description:
-        'Trajet retour gratuit vers la gare Exo Mascouche après la fin des cours au CFP des Moulins.',
+        'Trajet retour gratuit vers Mascouche (centre-ville) après la fin des cours au CFP des Moulins.',
       vehicleModel: 'Honda Civic 2022',
       vehicleColor: 'Gris métallisé',
       photoUrl: null,
@@ -848,7 +893,7 @@ export function buildSeedOffers(): StoredMockOffer[] {
     {
       id: 12,
       authorId: 108,
-      departure: 'Gare Exo Mascouche — Stationnement incitatif',
+      departure: 'Mascouche — Centre-ville',
       destination: "Centre L'Avenir — Éducation des adultes",
       departureLat: 45.7478,
       departureLng: -73.6052,
@@ -898,7 +943,7 @@ export function buildSeedOffers(): StoredMockOffer[] {
     {
       id: 14,
       authorId: 105,
-      departure: 'Terminus Terrebonne — Exo',
+      departure: 'Terrebonne — Boul. des Seigneurs',
       destination: "École secondaire de l'Odyssée",
       departureLat: 45.7061,
       departureLng: -73.6435,
@@ -907,7 +952,7 @@ export function buildSeedOffers(): StoredMockOffer[] {
       departureTime: futureAt(2, 13, 0),
       seats: 3,
       description:
-        "Départ du Terminus Terrebonne vers La Plaine (É.S. de l'Odyssée) par la route 337.",
+        "Départ du Terrebonne (Des Seigneurs) vers La Plaine (É.S. de l'Odyssée) par la route 337.",
       vehicleModel: 'Subaru Crosstrek 2022',
       vehicleColor: 'Bleu nuit',
       photoUrl: null,
@@ -923,7 +968,7 @@ export function buildSeedOffers(): StoredMockOffer[] {
     {
       id: 15,
       authorId: 101,
-      departure: 'Gare Exo Repentigny — Stationnement incitatif',
+      departure: 'Repentigny — Secteur Le Gardeur',
       destination: 'Centre de formation professionnelle des Riverains (CFPR)',
       departureLat: 45.7623,
       departureLng: -73.4757,
@@ -932,7 +977,7 @@ export function buildSeedOffers(): StoredMockOffer[] {
       departureTime: futureAt(3, 8, 0),
       seats: 3,
       description:
-        'Départ depuis la gare Exo Repentigny vers le CFP des Riverains. Arrêt possible à Félix-Leclerc.',
+        'Départ depuis Repentigny (secteur Le Gardeur) vers le CFP des Riverains. Arrêt possible à Félix-Leclerc.',
       vehicleModel: 'Honda Fit 2020',
       vehicleColor: 'Bleu ardoise',
       photoUrl: null,
@@ -974,7 +1019,7 @@ export function buildSeedOffers(): StoredMockOffer[] {
     {
       id: 17,
       authorId: 103,
-      departure: 'Terminus Terrebonne — Exo',
+      departure: 'Terrebonne — Boul. des Seigneurs',
       destination: 'Centre de formation professionnelle des Moulins — Édifice des Industries',
       departureLat: 45.7061,
       departureLng: -73.6435,
@@ -998,7 +1043,7 @@ export function buildSeedOffers(): StoredMockOffer[] {
       id: 18,
       authorId: 101,
       departure: 'Centre de formation professionnelle des Riverains (CFPR)',
-      destination: 'Gare Exo Repentigny — Stationnement incitatif',
+      destination: 'Repentigny — Secteur Le Gardeur',
       departureLat: 45.7517,
       departureLng: -73.4437,
       destinationLat: 45.7623,
@@ -1022,7 +1067,7 @@ export function buildSeedOffers(): StoredMockOffer[] {
     {
       id: 19,
       authorId: 102,
-      departure: 'Gare Exo Repentigny — Stationnement incitatif',
+      departure: 'Repentigny — Secteur Le Gardeur',
       destination: 'Centre de formation professionnelle des Moulins — Terrebonne',
       departureLat: 45.7623,
       departureLng: -73.4757,
@@ -1032,7 +1077,7 @@ export function buildSeedOffers(): StoredMockOffer[] {
       seats: 1,
       initialSeats: 3,
       description:
-        'Départ du jour depuis la gare Exo Repentigny, arrêt rapide devant Félix-Leclerc puis direction CFP des Moulins (Terrebonne).',
+        'Départ du jour depuis Repentigny (secteur Le Gardeur), arrêt rapide devant Félix-Leclerc puis direction CFP des Moulins (Terrebonne).',
       vehicleModel: 'Honda Civic 2022',
       vehicleColor: 'Gris métallisé',
       photoUrl: null,
@@ -1050,7 +1095,7 @@ export function buildSeedOffers(): StoredMockOffer[] {
       approvedMeetingSpots: [
         {
           id: 'gare-repentigny-quai',
-          label: 'Gare Exo Repentigny — Dépose-minute principal',
+          label: 'Repentigny (Le Gardeur) — Dépose-minute principal',
           landmarkNote: "Devant l'abri principal près du stationnement",
           lat: 45.7623,
           lng: -73.4757,
@@ -1085,7 +1130,7 @@ export function buildSeedBookings(): SeatBooking[] {
       driverId: 102,
       seatsRequested: 1,
       meetingSpotId: 'main-exit',
-      meetingSpotLabel: 'Gare Exo Mascouche — Dépose-minute principal',
+      meetingSpotLabel: 'Mascouche (Centre) — Dépose-minute principal',
       note: 'Salut Camille ! Je serai au dépose-minute de la gare Mascouche à 7 h 40.',
       status: 'pending',
       cancellationKind: null,
@@ -1107,7 +1152,7 @@ export function buildSeedBookings(): SeatBooking[] {
       driverId: 104,
       seatsRequested: 1,
       meetingSpotId: 'gare-repentigny',
-      meetingSpotLabel: 'Gare Exo Repentigny — Abri principal',
+      meetingSpotLabel: 'Repentigny (Le Gardeur) — Abri principal',
       note: 'Merci Sophie, place confirmée pour demain 8 h vers le CFP des Riverains !',
       status: 'accepted',
       cancellationKind: null,
@@ -1129,7 +1174,7 @@ export function buildSeedBookings(): SeatBooking[] {
       driverId: 102,
       seatsRequested: 1,
       meetingSpotId: 'main-exit',
-      meetingSpotLabel: 'Gare Exo Mascouche — Dépose-minute principal',
+      meetingSpotLabel: 'Mascouche (Centre) — Dépose-minute principal',
       note: "Bonjour Camille, est-ce qu'il reste une place pour demain matin ?",
       status: 'pending',
       cancellationKind: null,
@@ -1151,7 +1196,7 @@ export function buildSeedBookings(): SeatBooking[] {
       driverId: 103,
       seatsRequested: 1,
       meetingSpotId: 'terminus-terrebonne',
-      meetingSpotLabel: 'Terminus Terrebonne — Quai Exo',
+      meetingSpotLabel: 'Terrebonne (Des Seigneurs) — Dépose-minute principal',
       note: 'Super trajet, merci Malik !',
       status: 'completed',
       cancellationKind: null,
@@ -1173,7 +1218,7 @@ export function buildSeedBookings(): SeatBooking[] {
       driverId: 102,
       seatsRequested: 1,
       meetingSpotId: 'gare-repentigny-quai',
-      meetingSpotLabel: 'Gare Exo Repentigny — Dépose-minute principal',
+      meetingSpotLabel: 'Repentigny (Le Gardeur) — Dépose-minute principal',
       note: 'Je serai devant le dépose-minute 5 min avant !',
       status: 'accepted',
       boardingStatus: 'waiting',
@@ -1219,7 +1264,7 @@ export function buildSeedTemplates(): RideTemplate[] {
       id: 'tpl-camille-morning',
       ownerId: 102,
       name: 'Matin Gare Mascouche → CFP des Moulins (retour 16 h 45)',
-      departure: 'Gare Exo Mascouche — Stationnement incitatif',
+      departure: 'Mascouche — Centre-ville',
       destination: 'Centre de formation professionnelle des Moulins — Terrebonne',
       departureLat: 45.7478,
       departureLng: -73.6052,
@@ -1238,14 +1283,14 @@ export function buildSeedTemplates(): RideTemplate[] {
       approvedMeetingSpots: [
         {
           id: 'gare-mascouche-quai',
-          label: 'Gare Exo Mascouche — Dépose-minute principal',
+          label: 'Mascouche (Centre) — Dépose-minute principal',
           landmarkNote: 'Devant le stationnement incitatif',
           lat: 45.7478,
           lng: -73.6052,
         },
         {
           id: 'gare-terrebonne-quai',
-          label: 'Gare Exo Terrebonne — Accès A-640',
+          label: 'Terrebonne (Lachenaie) — Accès A-640',
           lat: 45.7228,
           lng: -73.5535,
         },
@@ -1259,7 +1304,7 @@ export function buildSeedTemplates(): RideTemplate[] {
       id: 'tpl-camille-havre',
       ownerId: 102,
       name: 'Gare Terrebonne → É.S. du Havre',
-      departure: 'Gare Exo Terrebonne — Stationnement incitatif',
+      departure: 'Terrebonne — Secteur Lachenaie',
       destination: 'École secondaire du Havre',
       departureLat: 45.7228,
       departureLng: -73.5535,
@@ -1277,7 +1322,7 @@ export function buildSeedTemplates(): RideTemplate[] {
       approvedMeetingSpots: [
         {
           id: 'gare-terrebonne-incitatif',
-          label: 'Gare Exo Terrebonne — Stationnement incitatif',
+          label: 'Terrebonne — Secteur Lachenaie',
           lat: 45.7228,
           lng: -73.5535,
         },
@@ -1291,7 +1336,7 @@ export function buildSeedTemplates(): RideTemplate[] {
       ownerId: 101,
       name: 'Retour CFP des Riverains → Gare Repentigny',
       departure: 'Centre de formation professionnelle des Riverains (CFPR)',
-      destination: 'Gare Exo Repentigny — Stationnement incitatif',
+      destination: 'Repentigny — Secteur Le Gardeur',
       departureLat: 45.7517,
       departureLng: -73.4437,
       destinationLat: 45.7623,
@@ -1333,7 +1378,7 @@ export function buildSeedWaitlist(): WaitlistEntry[] {
         emailVerified: true,
       },
       seatsRequested: 1,
-      meetingSpotLabel: 'Gare Exo Repentigny',
+      meetingSpotLabel: 'Repentigny (Le Gardeur)',
       status: 'waiting',
       createdAt: pastAt(0, 9, 45),
     },
@@ -1348,7 +1393,7 @@ export function buildSeedWaitlist(): WaitlistEntry[] {
         emailVerified: true,
       },
       seatsRequested: 1,
-      meetingSpotLabel: 'Gare Exo Repentigny — Dépose-minute principal',
+      meetingSpotLabel: 'Repentigny (Le Gardeur) — Dépose-minute principal',
       status: 'waiting',
       createdAt: pastAt(0, 8, 50),
     },
@@ -1361,7 +1406,7 @@ export function buildSeedDriverLedger(): DriverFuelLedgerEntry[] {
       id: 'ldg-seed-1',
       driverId: 102,
       offerId: 16,
-      corridor: 'Gare Exo Mascouche → CFP des Moulins (Terrebonne)',
+      corridor: 'Mascouche (Centre) → CFP des Moulins (Terrebonne)',
       departureIso: pastAt(2, 7, 45),
       completedAt: pastAt(2, 8, 5),
       distanceKm: 8.6,
@@ -1380,7 +1425,7 @@ export function buildSeedDriverLedger(): DriverFuelLedgerEntry[] {
       id: 'ldg-seed-2',
       driverId: 102,
       offerId: 1601,
-      corridor: 'CFP des Moulins (Terrebonne) → Gare Exo Mascouche',
+      corridor: 'CFP des Moulins (Terrebonne) → Mascouche (Centre)',
       departureIso: pastAt(5, 16, 45),
       completedAt: pastAt(5, 17, 6),
       distanceKm: 8.6,
@@ -1399,7 +1444,7 @@ export function buildSeedDriverLedger(): DriverFuelLedgerEntry[] {
       id: 'ldg-seed-3',
       driverId: 102,
       offerId: 1602,
-      corridor: 'Gare Exo Repentigny → CFP des Moulins (Terrebonne)',
+      corridor: 'Repentigny (Le Gardeur) → CFP des Moulins (Terrebonne)',
       departureIso: pastAt(9, 7, 40),
       completedAt: pastAt(9, 8, 12),
       distanceKm: 18.4,
@@ -1418,7 +1463,7 @@ export function buildSeedDriverLedger(): DriverFuelLedgerEntry[] {
       id: 'ldg-seed-4',
       driverId: 101,
       offerId: 18,
-      corridor: 'CFP des Riverains → Gare Exo Repentigny',
+      corridor: 'CFP des Riverains → Repentigny (Le Gardeur)',
       departureIso: pastAt(4, 16, 15),
       completedAt: pastAt(4, 16, 32),
       distanceKm: 5.4,
@@ -1474,7 +1519,7 @@ export function buildSeedPassengerReviews(): PassengerReview[] {
       rating: 5,
       tags: ['punctual', 'respectful', 'clear_comms'],
       comment: "Toujours prête à l'heure devant Félix-Leclerc !",
-      corridor: 'Gare Exo Repentigny → CFP des Moulins (Terrebonne)',
+      corridor: 'Repentigny (Le Gardeur) → CFP des Moulins (Terrebonne)',
       createdAt: pastAt(8, 12, 15),
     },
   ];
@@ -1534,7 +1579,7 @@ export function buildSeedMessages(): ChatMessage[] {
       conversationId: 301,
       senderId: 101,
       senderFirstName: 'Alex',
-      body: 'Demande de réservation envoyée (1 place · Gare Exo Mascouche — Dépose-minute principal).',
+      body: 'Demande de réservation envoyée (1 place · Mascouche (Centre) — Dépose-minute principal).',
       emailNotified: true,
       sentAt: pastAt(0, 10, 15),
       messageType: 'system_booking',
@@ -1542,7 +1587,7 @@ export function buildSeedMessages(): ChatMessage[] {
         event: 'booking_requested',
         bookingId: 201,
         seatsRequested: 1,
-        meetingSpotLabel: 'Gare Exo Mascouche — Dépose-minute principal',
+        meetingSpotLabel: 'Mascouche (Centre) — Dépose-minute principal',
       },
     },
     {
@@ -1560,7 +1605,7 @@ export function buildSeedMessages(): ChatMessage[] {
       conversationId: 302,
       senderId: 101,
       senderFirstName: 'Alex',
-      body: 'Demande de réservation envoyée (1 place · Gare Exo Repentigny — Abri principal).',
+      body: 'Demande de réservation envoyée (1 place · Repentigny (Le Gardeur) — Abri principal).',
       emailNotified: true,
       sentAt: pastAt(1, 14, 0),
       messageType: 'system_booking',
@@ -1568,7 +1613,7 @@ export function buildSeedMessages(): ChatMessage[] {
         event: 'booking_requested',
         bookingId: 202,
         seatsRequested: 1,
-        meetingSpotLabel: 'Gare Exo Repentigny — Abri principal',
+        meetingSpotLabel: 'Repentigny (Le Gardeur) — Abri principal',
       },
     },
     {
@@ -1591,7 +1636,7 @@ export function buildSeedMessages(): ChatMessage[] {
       conversationId: 302,
       senderId: 104,
       senderFirstName: 'Sophie',
-      body: "Parfait Alex ! Je serai garée dans la rangée près de l'abri Exo dans ma Corolla blanche, direction CFP des Riverains.",
+      body: "Parfait Alex ! Je serai garée dans la rangée près de l'entrée publique dans ma Corolla blanche, direction CFP des Riverains.",
       emailNotified: true,
       sentAt: pastAt(1, 14, 13),
       messageType: 'text',
@@ -1601,7 +1646,7 @@ export function buildSeedMessages(): ChatMessage[] {
       conversationId: 303,
       senderId: 106,
       senderFirstName: 'Nadia',
-      body: 'Demande de réservation envoyée (1 place · Gare Exo Mascouche — Dépose-minute principal).',
+      body: 'Demande de réservation envoyée (1 place · Mascouche (Centre) — Dépose-minute principal).',
       emailNotified: true,
       sentAt: pastAt(0, 11, 5),
       messageType: 'system_booking',
@@ -1609,7 +1654,7 @@ export function buildSeedMessages(): ChatMessage[] {
         event: 'booking_requested',
         bookingId: 203,
         seatsRequested: 1,
-        meetingSpotLabel: 'Gare Exo Mascouche — Dépose-minute principal',
+        meetingSpotLabel: 'Mascouche (Centre) — Dépose-minute principal',
       },
     },
     {
@@ -1651,7 +1696,7 @@ export const SEED_REVIEWS: DriverReview[] = [
     rating: 5,
     comment:
       "Départ à l'heure pile à la gare Mascouche, conduite calme et ambiance très agréable.",
-    corridor: 'Gare Exo Mascouche → CFP des Moulins (Terrebonne)',
+    corridor: 'Mascouche (Centre) → CFP des Moulins (Terrebonne)',
     createdAt: pastAt(8, 12, 0),
   },
   {
@@ -1664,7 +1709,7 @@ export const SEED_REVIEWS: DriverReview[] = [
     rating: 5,
     comment:
       'Point de rencontre super clair devant le dépose-minute, coffre spacieux pour les sacs.',
-    corridor: 'Gare Exo Terrebonne → É.S. du Havre',
+    corridor: 'Terrebonne (Lachenaie) → É.S. du Havre',
     createdAt: pastAt(15, 16, 30),
   },
   {
@@ -1676,8 +1721,8 @@ export const SEED_REVIEWS: DriverReview[] = [
     reviewerSchool: 'Centre de formation professionnelle des Riverains (CFPR)',
     rating: 5,
     comment:
-      "Très ponctuel depuis le Terminus Terrebonne, arrivé avant les cours de 8 h 15 sans stress.",
-    corridor: 'Terminus Terrebonne → CFP des Moulins (Mascouche)',
+      "Très ponctuel depuis le Terrebonne (Des Seigneurs), arrivé avant les cours de 8 h 15 sans stress.",
+    corridor: 'Terrebonne (Des Seigneurs) → CFP des Moulins (Mascouche)',
     createdAt: pastAt(11, 9, 45),
   },
   {
@@ -1690,7 +1735,7 @@ export const SEED_REVIEWS: DriverReview[] = [
     rating: 5,
     comment:
       "Voiture hybride super propre, très bonne communication sur l'heure exacte à la gare Repentigny.",
-    corridor: 'Gare Exo Repentigny → CFP des Riverains',
+    corridor: 'Repentigny (Le Gardeur) → CFP des Riverains',
     createdAt: pastAt(6, 17, 10),
   },
   {
@@ -1769,7 +1814,7 @@ interface PrecomputedCorridor {
 }
 
 const PRECOMPUTED_CORRIDORS: PrecomputedCorridor[] = [
-  // Gare Exo Repentigny -> CFP des Riverains (Valmont)
+  // Repentigny (Le Gardeur) -> CFP des Riverains (Valmont)
   {
     originLat: 45.7623,
     originLng: -73.4757,
@@ -1801,7 +1846,7 @@ const PRECOMPUTED_CORRIDORS: PrecomputedCorridor[] = [
       },
     ],
   },
-  // Gare Exo Mascouche -> CFP des Moulins (Terrebonne)
+  // Mascouche (Centre) -> CFP des Moulins (Terrebonne)
   {
     originLat: 45.7478,
     originLng: -73.6052,
@@ -1833,7 +1878,7 @@ const PRECOMPUTED_CORRIDORS: PrecomputedCorridor[] = [
       },
     ],
   },
-  // Gare Exo Repentigny -> CFP des Moulins (Terrebonne) via A-640 Ouest
+  // Repentigny (Le Gardeur) -> CFP des Moulins (Terrebonne) via A-640 Ouest
   {
     originLat: 45.7623,
     originLng: -73.4757,
@@ -1903,7 +1948,7 @@ const PRECOMPUTED_CORRIDORS: PrecomputedCorridor[] = [
       },
     ],
   },
-  // Terminus Terrebonne -> CFP des Moulins (Mascouche)
+  // Terrebonne (Des Seigneurs) -> CFP des Moulins (Mascouche)
   {
     originLat: 45.7061,
     originLng: -73.6435,

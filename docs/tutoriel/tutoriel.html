@@ -2,348 +2,215 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<title>RideMate CSSDA — Guide simple et complet</title>
+<title>RideMate CSSDA — Guide Utilisateur & Déploiement</title>
 <style>
   @page {
     size: Letter;
-    margin: 16mm 16mm 18mm 16mm;
+    margin: 14mm 15mm 16mm 15mm;
   }
   * { box-sizing: border-box; }
   body {
     font-family: "Segoe UI", "Inter", system-ui, -apple-system, Arial, sans-serif;
     color: #0F172A;
-    font-size: 10.3pt;
-    line-height: 1.58;
+    font-size: 10pt;
+    line-height: 1.52;
     margin: 0;
     background: #FFFFFF;
   }
 
-  /* Typography */
-  h1 {
-    font-size: 20pt;
+  h1.sec {
+    font-size: 18pt;
     font-weight: 700;
     letter-spacing: -0.02em;
     color: #0F172A;
-    margin: 0 0 5mm;
-    padding-bottom: 3mm;
+    margin: 0 0 4mm;
+    padding-bottom: 2.5mm;
     border-bottom: 2px solid #2563EB;
     page-break-before: always;
   }
   h2 {
-    font-size: 13pt;
+    font-size: 12.2pt;
     font-weight: 700;
     color: #1D4ED8;
-    margin: 7mm 0 2.5mm;
+    margin: 5mm 0 2mm;
     page-break-after: avoid;
   }
   h3 {
-    font-size: 10.8pt;
+    font-size: 10.4pt;
     font-weight: 700;
     color: #0F172A;
-    margin: 4.5mm 0 1.8mm;
+    margin: 3.5mm 0 1.5mm;
     page-break-after: avoid;
   }
-  p { margin: 0 0 3mm; }
-  ul, ol { margin: 0 0 3.5mm; padding-left: 5.5mm; }
-  li { margin-bottom: 1.4mm; }
+  p { margin: 0 0 2.6mm; }
+  ul, ol { margin: 0 0 3mm; padding-left: 5mm; }
+  li { margin-bottom: 1.2mm; }
   strong, b { color: #0F172A; }
 
-  /* Inline code & blocks */
   code {
     font-family: Consolas, "JetBrains Mono", monospace;
-    font-size: 8.8pt;
+    font-size: 8.6pt;
     background: #EEF0F4;
     color: #0F172A;
-    padding: 0.4mm 1.4mm;
+    padding: 0.3mm 1.3mm;
     border-radius: 4px;
   }
   pre {
     background: #0F172A;
     color: #E2E8F0;
-    padding: 3.5mm 4mm;
+    padding: 3mm 3.8mm;
     border-radius: 8px;
-    font-size: 8.4pt;
-    line-height: 1.48;
+    font-size: 8.2pt;
+    line-height: 1.44;
     overflow-wrap: anywhere;
     white-space: pre-wrap;
-    margin: 2mm 0 4.5mm;
+    margin: 2mm 0 3.5mm;
     page-break-inside: avoid;
   }
-  pre code {
-    background: none;
-    color: inherit;
-    padding: 0;
-    font-size: inherit;
-  }
+  pre code { background: none; color: inherit; padding: 0; }
 
   /* Cover */
   .cover {
-    min-height: 240mm;
+    min-height: 242mm;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    padding: 4mm 0;
+    padding: 3mm 0;
   }
   .cover-top {
     display: flex;
     align-items: center;
-    gap: 4mm;
+    justify-content: space-between;
+    border-bottom: 1px solid #E2E5EB;
+    padding-bottom: 3.5mm;
   }
-  .cover-logo {
-    width: 14mm;
-    height: 14mm;
-    border-radius: 3.5mm;
+  .cover-brand-wrap {
+    display: flex;
+    align-items: center;
+    gap: 3.5mm;
   }
-  .cover-brand {
+  .cover-badge-icon {
+    width: 11mm;
+    height: 11mm;
+    border-radius: 3mm;
+    background: #2563EB;
+    color: #FFFFFF;
+    font-weight: 800;
     font-size: 13pt;
-    font-weight: 700;
-    color: #0F172A;
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
-  .cover-tag {
-    font-size: 9pt;
-    color: #5B6577;
-  }
-  .cover-hero {
-    margin: 10mm 0 6mm;
-  }
+  .cover-brand { font-size: 13pt; font-weight: 700; color: #0F172A; }
+  .cover-sub { font-size: 8.8pt; color: #5B6577; }
   .cover-pill {
     display: inline-block;
     background: #EFF6FF;
     color: #1D4ED8;
     border: 1px solid #BFDBFE;
     border-radius: 999px;
-    padding: 1.2mm 3.8mm;
-    font-size: 9pt;
+    padding: 1mm 3.5mm;
+    font-size: 8.8pt;
     font-weight: 600;
-    margin-bottom: 4mm;
+    margin-bottom: 3.5mm;
   }
-  .cover h1 {
-    font-size: 31pt;
+  .cover-title {
+    font-size: 27pt;
+    font-weight: 800;
     line-height: 1.12;
-    border: 0;
-    padding: 0;
-    margin: 0 0 4mm;
-    page-break-before: avoid;
+    letter-spacing: -0.025em;
+    color: #0F172A;
+    margin: 0 0 3.5mm;
   }
-  .cover-sub {
-    font-size: 13pt;
+  .cover-lead {
+    font-size: 11.2pt;
     color: #475569;
-    line-height: 1.45;
-    max-width: 155mm;
-    margin: 0 0 7mm;
+    max-width: 165mm;
+    line-height: 1.55;
+    margin-bottom: 5mm;
   }
-  .cover-photo {
-    width: 100%;
-    height: 76mm;
-    object-fit: cover;
-    border-radius: 10px;
-    border: 1px solid #E2E5EB;
-    display: block;
+  .shot-frame {
+    border: 1px solid #CBD5E1;
+    border-radius: 9px;
+    overflow: hidden;
+    background: #F8FAFC;
+    margin: 2.5mm 0 3.5mm;
+    page-break-inside: avoid;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
   }
-  .cover-photo-caption {
-    font-size: 8.5pt;
-    color: #5B6577;
-    margin-top: 2mm;
-  }
-  .cover-audience {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 3.5mm;
-    margin-top: 6mm;
-  }
-  .audience-card {
-    background: #F7F8FA;
-    border: 1px solid #E2E5EB;
-    border-radius: 8px;
-    padding: 3.5mm;
-  }
-  .audience-card .num {
-    font-size: 8.5pt;
-    font-weight: 700;
-    color: #2563EB;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-  }
-  .audience-card .title {
-    font-size: 10.5pt;
-    font-weight: 700;
-    margin: 1mm 0;
-  }
-  .audience-card .desc {
-    font-size: 8.8pt;
-    color: #5B6577;
-    margin: 0;
-    line-height: 1.4;
-  }
-  .cover-footer {
-    border-top: 1px solid #E2E5EB;
-    padding-top: 3.5mm;
-    display: flex;
-    justify-content: space-between;
-    font-size: 8.8pt;
-    color: #5B6577;
-  }
-
-  /* Reusable Visual Blocks */
-  .part-banner {
-    display: inline-block;
-    font-size: 8.5pt;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: #1D4ED8;
-    background: #EFF6FF;
-    border: 1px solid #BFDBFE;
-    padding: 1mm 3mm;
-    border-radius: 999px;
-    margin-bottom: 2.5mm;
-  }
-  .part-banner.green {
-    color: #1F7A4D;
-    background: #F0FDF4;
-    border-color: #BBF7D0;
-  }
-  .part-banner.slate {
-    color: #334155;
+  .shot-bar {
     background: #F1F5F9;
-    border-color: #CBD5E1;
+    border-bottom: 1px solid #E2E8F0;
+    padding: 1.4mm 3mm;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 8pt;
+    color: #64748B;
+    font-family: Consolas, "JetBrains Mono", monospace;
+  }
+  .shot-dots { display: inline-flex; gap: 1.3mm; }
+  .shot-dot { width: 2.2mm; height: 2.2mm; border-radius: 50%; background: #CBD5E1; }
+  .shot-frame img {
+    display: block;
+    width: 100%;
+    max-height: 108mm;
+    object-fit: cover;
+    object-position: top center;
+  }
+  .cover .shot-frame img {
+    max-height: 98mm;
   }
 
   .grid-2 {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 3.5mm;
-    margin: 2.5mm 0 4.5mm;
+    margin: 2.5mm 0 3.5mm;
     page-break-inside: avoid;
   }
-  .grid-4 {
+  .grid-3 {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: 1fr 1fr 1fr;
     gap: 3mm;
-    margin: 2.5mm 0 4.5mm;
+    margin: 2.5mm 0 3.5mm;
     page-break-inside: avoid;
   }
   .card {
-    background: #F7F8FA;
     border: 1px solid #E2E5EB;
     border-radius: 8px;
-    padding: 3.5mm;
+    padding: 3.2mm 3.6mm;
+    background: #F8FAFC;
     page-break-inside: avoid;
   }
-  .card h3 {
-    margin: 0 0 1.5mm;
-    font-size: 10.2pt;
-  }
-  .card p {
-    margin: 0;
-    font-size: 9.2pt;
-    color: #334155;
-    line-height: 1.45;
-  }
-  .stat-big {
-    font-size: 16pt;
-    font-weight: 800;
-    color: #2563EB;
-    margin-bottom: 1mm;
-  }
-
-  /* Step Cards */
-  .steps {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 3.5mm;
-    margin: 2.5mm 0 4.5mm;
-    page-break-inside: avoid;
-  }
-  .step-card {
-    background: #FFFFFF;
-    border: 1px solid #E2E5EB;
-    border-top: 3px solid #2563EB;
-    border-radius: 8px;
-    padding: 3.5mm;
-  }
-  .step-num {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 6.5mm;
-    height: 6.5mm;
-    border-radius: 999px;
-    background: #2563EB;
-    color: #FFFFFF;
-    font-size: 9pt;
+  .card-title {
+    font-size: 9.8pt;
     font-weight: 700;
-    margin-bottom: 2mm;
+    color: #0F172A;
+    margin-bottom: 1.2mm;
   }
-  .step-card h3 {
-    margin: 0 0 1.5mm;
-    font-size: 10pt;
+  .callout {
+    border-left: 3.5px solid #2563EB;
+    background: #EFF6FF;
+    padding: 2.8mm 3.8mm;
+    border-radius: 0 7px 7px 0;
+    margin: 2.5mm 0 3.5mm;
+    page-break-inside: avoid;
   }
-  .step-card p {
-    margin: 0;
-    font-size: 9pt;
-    color: #475569;
-    line-height: 1.45;
-  }
-
-  /* Domain pills */
-  .pills {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2.2mm;
-    margin: 2.5mm 0 4mm;
-  }
-  .pill-ok {
+  .callout-ok {
+    border-left-color: #16A34A;
     background: #F0FDF4;
-    border: 1px solid #86EFAC;
-    color: #166534;
-    padding: 1.2mm 3mm;
-    border-radius: 999px;
-    font-family: Consolas, monospace;
-    font-size: 9pt;
-    font-weight: 600;
   }
-  .pill-no {
-    background: #FEF2F2;
-    border: 1px solid #FECACA;
-    color: #991B1B;
-    padding: 1.2mm 3mm;
-    border-radius: 999px;
-    font-family: Consolas, monospace;
-    font-size: 9pt;
-    font-weight: 600;
-    text-decoration: line-through;
-  }
-
-  /* Callouts */
-  .box {
-    padding: 3.2mm 4mm;
-    border-radius: 8px;
-    margin: 3mm 0 4.5mm;
-    page-break-inside: avoid;
-    border-left: 4px solid;
-    font-size: 9.6pt;
-  }
-  .box-blue { background: #EFF6FF; border-color: #2563EB; }
-  .box-green { background: #F0FDF4; border-color: #1F7A4D; }
-  .box-amber { background: #FFF7ED; border-color: #B26A00; }
-  .box-title {
-    font-weight: 700;
-    display: block;
-    margin-bottom: 1mm;
-  }
-
-  /* Tables */
   table {
-    border-collapse: collapse;
     width: 100%;
-    margin: 2mm 0 4.5mm;
-    font-size: 9.2pt;
+    border-collapse: collapse;
+    font-size: 9pt;
+    margin: 2.5mm 0 4mm;
     page-break-inside: avoid;
   }
   th, td {
-    border: 1px solid #E2E5EB;
-    padding: 2.2mm 2.8mm;
+    border: 1px solid #E2E8F0;
+    padding: 2mm 2.8mm;
     text-align: left;
     vertical-align: top;
   }
@@ -352,728 +219,277 @@
     font-weight: 700;
     color: #0F172A;
   }
-  tr:nth-child(even) td {
-    background: #FAFBFD;
-  }
-
-  /* Visual diagram */
-  .diagram {
-    background: #F7F8FA;
-    border: 1px solid #E2E5EB;
-    border-radius: 10px;
-    padding: 4mm;
-    margin: 3mm 0 5mm;
-    page-break-inside: avoid;
-  }
-  .flow-row {
+  .cover-footer {
+    border-top: 1px solid #E2E5EB;
+    padding-top: 3mm;
     display: flex;
-    align-items: center;
     justify-content: space-between;
-    gap: 2mm;
-  }
-  .flow-box {
-    flex: 1;
-    background: #FFFFFF;
-    border: 1px solid #CBD5E1;
-    border-radius: 8px;
-    padding: 3mm;
-    text-align: center;
-  }
-  .flow-box.accent {
-    border-color: #2563EB;
-    background: #EFF6FF;
-  }
-  .flow-box strong {
-    display: block;
-    font-size: 9.4pt;
-    margin-bottom: 1mm;
-  }
-  .flow-box span {
-    font-size: 8.2pt;
-    color: #475569;
-  }
-  .flow-arrow {
-    font-size: 13pt;
-    font-weight: 700;
-    color: #2563EB;
-    flex-shrink: 0;
-  }
-
-  /* FAQ */
-  .faq-item {
-    border: 1px solid #E2E5EB;
-    border-radius: 8px;
-    padding: 3mm 3.8mm;
-    margin-bottom: 2.8mm;
-    page-break-inside: avoid;
-  }
-  .faq-q {
-    font-weight: 700;
-    color: #1D4ED8;
-    margin-bottom: 1mm;
-    font-size: 9.8pt;
-  }
-  .faq-a {
-    margin: 0;
-    font-size: 9.3pt;
-    color: #334155;
-  }
-
-  /* TOC */
-  .toc { page-break-before: always; }
-  .toc h1 { page-break-before: avoid; }
-  .toc-group {
-    border: 1px solid #E2E5EB;
-    border-radius: 8px;
-    padding: 3.5mm 4.5mm;
-    margin-bottom: 3.5mm;
-    page-break-inside: avoid;
-  }
-  .toc-group h3 {
-    margin: 0 0 2mm;
-    color: #1D4ED8;
-  }
-  .toc-group ul {
-    margin: 0;
-  }
-  .toc-group li {
-    margin-bottom: 1.2mm;
-    font-size: 9.8pt;
-  }
-
-  .why-line {
-    background: #F1F5F9;
-    border-radius: 6px;
-    padding: 2mm 3mm;
-    font-size: 9.2pt;
-    color: #334155;
-    margin: 1.5mm 0 2.5mm;
-    page-break-after: avoid;
+    font-size: 8.6pt;
+    color: #64748B;
   }
 </style>
 </head>
 <body>
 
-<!-- ========================================================================= -->
-<!-- COUVERTURE                                                                -->
-<!-- ========================================================================= -->
+<!-- ==================== PAGE 1 : COUVERTURE ==================== -->
 <section class="cover">
   <div>
     <div class="cover-top">
-      <img src="../../public/icon.svg" alt="Logo RideMate CSSDA" class="cover-logo">
-      <div>
-        <div class="cover-brand">RideMate CSSDA</div>
-        <div class="cover-tag">Centre de services scolaire des Affluents · Lanaudière-Sud</div>
+      <div class="cover-brand-wrap">
+        <div class="cover-badge-icon">R</div>
+        <div>
+          <div class="cover-brand">RideMate CSSDA</div>
+          <div class="cover-sub">Centre de services scolaire des Affluents · Lanaudière-Sud</div>
+        </div>
       </div>
+      <div class="cover-sub">Version Production · Bilingue FR / EN</div>
     </div>
 
-    <div class="cover-hero">
-      <span class="cover-pill">Guide simple &amp; complet · Édition décembre 2026</span>
-      <h1>Tout comprendre sur RideMate CSSDA</h1>
-      <p class="cover-sub">
-        Un seul guide clair pour tout le monde : comment covoiturer en 2 minutes, comment l’application fonctionne en coulisses, et comment l’installer sur votre propre serveur.
+    <div style="margin-top: 7mm;">
+      <span class="cover-pill">Covoiturage 100 % gratuit · Réseau fermé CSSDA · Loi 25</span>
+      <div class="cover-title">Guide Utilisateur<br>&amp; Manuel de la Plateforme</div>
+      <p class="cover-lead">
+        Guide pratique illustré section par section pour les élèves et les membres du personnel des 20 établissements du CSSDA — inscription, rôles Passager et Conducteur, recherche A → B, simulation d’itinéraire, publication récurrente et messagerie.
       </p>
-      <img src="../../public/images/cfp-riverains-facade.jpg" alt="Façade du CFP des Riverains à Repentigny" class="cover-photo">
-      <div class="cover-photo-caption">CFP des Riverains — 120, rue Valmont, Repentigny · L’un des 20 établissements connectés au réseau CSSDA.</div>
     </div>
 
-    <div class="cover-audience">
-      <div class="audience-card">
-        <div class="num">Partie 1 · Pour tous</div>
-        <div class="title">Utiliser l’application</div>
-        <p class="desc">Aucun mot technique. Étapes illustrées pour élèves, enseignants et personnel.</p>
+    <div class="shot-frame">
+      <div class="shot-bar">
+        <span class="shot-dots"><span class="shot-dot"></span><span class="shot-dot"></span><span class="shot-dot"></span></span>
+        <span>Page d’accueil officielle RideMate CSSDA (/)</span>
       </div>
-      <div class="audience-card">
-        <div class="num">Partie 2 · Comprendre</div>
-        <div class="title">Comment c’est fait</div>
-        <p class="desc">Les 4 blocs qui font tourner RideMate, expliqués en langage simple.</p>
+      <img src="screenshots/01-landing.png" alt="Page d'accueil RideMate CSSDA">
+    </div>
+
+    <div class="grid-3">
+      <div class="card">
+        <div class="card-title">Accès exclusif CSSDA</div>
+        <p style="margin:0;font-size:8.8pt;color:#475569;">Réservé aux courriels vérifiés <code>@ele.cssda.ca</code>, <code>@cssda.ca</code>, <code>@ele.cssda.gouv.qc.ca</code> et <code>@cssda.gouv.qc.ca</code>.</p>
       </div>
-      <div class="audience-card">
-        <div class="num">Partie 3 · Serveur / TI</div>
-        <div class="title">Migrer vers un VPS</div>
-        <p class="desc">Commandes prêtes à copier-coller pour héberger l’app chez vous.</p>
+      <div class="card">
+        <div class="card-title">Deux espaces adaptés</div>
+        <p style="margin:0;font-size:8.8pt;color:#475569;">Interface <strong>Passager</strong> ou <strong>Conducteur</strong> choisie dès l’inscription et commutable en un clic.</p>
+      </div>
+      <div class="card">
+        <div class="card-title">100 % gratuit &amp; privé</div>
+        <p style="margin:0;font-size:8.8pt;color:#475569;">Entraide sans frais ni transporteurs tiers, messagerie interne sans exposer votre téléphone personnel.</p>
       </div>
     </div>
   </div>
 
   <div class="cover-footer">
-    <span>Application en ligne : <b>ridemate-campus.theminervabrand.workers.dev</b></span>
-    <span>100 % gratuit · FR / EN · Loi 25</span>
+    <span>20 établissements CSSDA (CFP, centres d’adultes et écoles secondaires)</span>
+    <span>Guide complet avec captures réelles de l’application</span>
   </div>
 </section>
 
-<!-- ========================================================================= -->
-<!-- TABLE DES MATIÈRES                                                        -->
-<!-- ========================================================================= -->
-<section class="toc">
-  <h1>Sommaire rapide</h1>
-  <p>Allez directement à la partie qui correspond à votre besoin :</p>
+<!-- ==================== PAGE 2 : INSCRIPTION & ACCÈS CSSDA ==================== -->
+<h1 class="sec">1. Inscription, Rôle &amp; Accès CSSDA</h1>
 
-  <div class="toc-group">
-    <h3>Partie 1 — Guide pour tout le monde (Élèves &amp; Personnel)</h3>
-    <ul>
-      <li><b>1. RideMate CSSDA en 30 secondes</b> — C’est quoi, pour qui, combien ça coûte ?</li>
-      <li><b>2. Se connecter (ou tester en mode démo)</b> — Les 4 adresses acceptées, le code courriel et Teams.</li>
-      <li><b>3. Mode d’emploi au quotidien</b> — Trouver un trajet, publier, liste d’attente, messages, notifications et installation téléphone.</li>
-      <li><b>4. Vos droits, sécurité &amp; Questions fréquentes (FAQ)</b> — Loi 25, points de rencontre, réponses directes.</li>
-    </ul>
-  </div>
+<p>
+  La page d’accueil publique reste volontairement épurée (présentation concise du covoiturage entre membres du CSSDA et vitrine du campus, sans mention de transporteurs externes). <strong>Toutes les explications de fonctionnement et le choix de votre rôle apparaissent dès l’écran de connexion / inscription (<code>/auth</code>).</strong>
+</p>
 
-  <div class="toc-group">
-    <h3>Partie 2 — Comment l’application a été créée (version simple)</h3>
-    <ul>
-      <li><b>5. Les 4 blocs de RideMate</b> — Ce qui vit sur votre téléphone vs sur le serveur, sans jargon.</li>
-      <li><b>6. Aujourd’hui (Cloudflare + Neon) vs Demain (votre serveur)</b> — Comment tout reste portable.</li>
-    </ul>
+<div class="shot-frame">
+  <div class="shot-bar">
+    <span class="shot-dots"><span class="shot-dot"></span><span class="shot-dot"></span><span class="shot-dot"></span></span>
+    <span>Connexion &amp; Inscription CSSDA — Fonctionnement + Choix du rôle (/auth)</span>
   </div>
-
-  <div class="toc-group">
-    <h3>Partie 3 — Guide Administrateur : Lancer en local &amp; Migrer vers un VPS</h3>
-    <ul>
-      <li><b>7. Essayer le projet sur votre ordinateur</b> — Mode démo en 2 minutes ou mode complet.</li>
-      <li><b>8. Migrer vers un VPS Ubuntu étape par étape</b> — Serveur, PostgreSQL, mise en ligne, HTTPS, Resend et copie des données.</li>
-      <li><b>9. Entretien, sauvegardes, dépannage &amp; Aide-mémoire</b> — Tout garder fiable au quotidien.</li>
-    </ul>
-  </div>
-
-  <div class="box box-green">
-    <span class="box-title">Conseil de lecture</span>
-    Si vous voulez simplement <b>covoiturer</b> vers le CFP des Riverains, le CFP des Moulins ou votre école secondaire, vous n’avez besoin de lire que la <b>Partie 1</b> (pages 3 à 6). Les Parties 2 et 3 s’adressent aux curieux et aux responsables informatiques.
-  </div>
-</section>
-
-<!-- ========================================================================= -->
-<!-- CHAPITRE 1                                                                -->
-<!-- ========================================================================= -->
-<span class="part-banner green">Partie 1 · Pour tous (aucun jargon)</span>
-<h1 style="page-break-before: avoid; margin-top: 1mm;">1. RideMate CSSDA en 30 secondes</h1>
-
-<p><b>RideMate CSSDA</b> aide les élèves et les membres du personnel du <b>Centre de services scolaire des Affluents</b> à partager leurs trajets en voiture entre la maison, les gares Exo et les 20 établissements (Repentigny, Terrebonne, Mascouche, L’Assomption, Charlemagne et L’Épiphanie).</p>
-
-<div class="grid-4">
-  <div class="card">
-    <div class="stat-big">0 $</div>
-    <h3>100 % gratuit</h3>
-    <p>Aucun frais, aucune commission, aucun paiement dans l’application (entraide SAAQ).</p>
-  </div>
-  <div class="card">
-    <div class="stat-big">20</div>
-    <h3>Établissements</h3>
-    <p>CFP des Riverains, CFP des Moulins, centres d’adultes et 14 écoles secondaires.</p>
-  </div>
-  <div class="card">
-    <div class="stat-big">Privé</div>
-    <h3>Entre membres</h3>
-    <p>Seules les adresses scolaires du CSSDA peuvent entrer. Le grand public ne voit pas vos trajets.</p>
-  </div>
-  <div class="card">
-    <div class="stat-big">FR/EN</div>
-    <h3>Bilingue &amp; mobile</h3>
-    <p>Fonctionne sur iPhone, Android et ordinateur, en mode clair ou sombre.</p>
-  </div>
+  <img src="screenshots/02-auth-how-it-works.png" alt="Inscription et choix du rôle CSSDA">
 </div>
 
-<h2>Comment se repérer dans l’application ?</h2>
-<p>Une fois connecté, un <b>menu latéral simple</b> (sur ordinateur) ou une <b>barre en bas de l’écran</b> (sur téléphone) vous donne accès à tout en un seul clic :</p>
-
-<table>
-  <tr><th>Endroit dans le menu</th><th>À quoi ça sert en clair</th></tr>
-  <tr><td><b>Accueil</b> (<code>/</code>)</td><td>Taper votre départ et votre destination, voir la carte et les corridors populaires.</td></tr>
-  <tr><td><b>Trajets</b> (<code>/trajets</code>)</td><td>Chercher une place disponible en liste ou sur la carte interactive.</td></tr>
-  <tr><td><b>Messages</b> (<code>/messages</code>)</td><td>Discuter avec votre conducteur ou passager sans donner votre numéro de téléphone.</td></tr>
-  <tr><td><b>Planificateur</b> (<code>/planner</code>)</td><td>Visualiser un itinéraire A → B sur la carte et estimer le temps de route.</td></tr>
-  <tr><td><b>Favoris</b> (<code>/favorites</code>)</td><td>Retrouver rapidement les trajets que vous avez mis de côté.</td></tr>
-  <tr><td><b>Conduire / Publier</b> (<code>/my-offers</code>, <code>/publish</code>)</td><td>Proposer vos places libres, accepter les demandes et suivre votre carnet d’impact.</td></tr>
-  <tr><td><b>Profil</b> (<code>/profile</code>)</td><td>Régler votre véhicule, activer les notifications et gérer votre vie privée (Loi 25).</td></tr>
-</table>
-
-<div class="box box-blue">
-  <span class="box-title">Astuce sur ordinateur : la barre de recherche rapide (Ctrl+K / ⌘K)</span>
-  En haut du menu latéral gauche, cliquez sur <b>Rechercher</b> (ou appuyez sur <code>Ctrl+K</code> / <code>⌘K</code>) pour sauter instantanément vers le CFP des Riverains, une école ou l’écran de publication.
-</div>
-
-<!-- ========================================================================= -->
-<!-- CHAPITRE 2                                                                -->
-<!-- ========================================================================= -->
-<h1>2. Se connecter (en moins d’une minute)</h1>
-
-<h2>Quelles adresses courriel sont acceptées ?</h2>
-<p>Pour garder le réseau sécuritaire, RideMate vérifie automatiquement la fin de votre adresse courriel :</p>
-
-<div class="pills">
-  <span class="pill-ok">@ele.cssda.ca (Élèves)</span>
-  <span class="pill-ok">@cssda.ca (Personnel)</span>
-  <span class="pill-ok">@ele.cssda.gouv.qc.ca (Élèves)</span>
-  <span class="pill-ok">@cssda.gouv.qc.ca (Personnel)</span>
-  <span class="pill-no">@gmail.com</span>
-  <span class="pill-no">@hotmail.com / @outlook.com</span>
-</div>
-
-<h2>Les 3 étapes pour entrer</h2>
-<div class="steps">
-  <div class="step-card">
-    <div class="step-num">1</div>
-    <h3>Écrivez votre courriel CSSDA</h3>
-    <p>Allez sur <b>Connexion</b> (<code>/auth</code>) et entrez votre adresse scolaire (ex. <code>prenom.nom@ele.cssda.ca</code>).</p>
-  </div>
-  <div class="step-card">
-    <div class="step-num">2</div>
-    <h3>Recevez un code à 6 chiffres</h3>
-    <p>RideMate vous envoie un vrai code secret par courriel (valide 15 minutes). Pensez à vérifier vos courriels indésirables.</p>
-  </div>
-  <div class="step-card">
-    <div class="step-num">3</div>
-    <h3>Tapez les 6 chiffres</h3>
-    <p>Entrez le code reçu. Pas besoin de retenir un mot de passe : vous êtes connecté en sécurité !</p>
-  </div>
-</div>
-
-<div class="grid-2">
-  <div class="card">
-    <h3>C’est votre première fois ? (Microsoft Teams)</h3>
-    <p>Cliquez sur l’onglet <b>S’inscrire (Teams)</b> sur la page de connexion. Il ouvre le canal officiel du CSSDA dans Microsoft Teams pour confirmer votre établissement. Revenez ensuite vous connecter avec votre courriel scolaire.</p>
-  </div>
-  <div class="card">
-    <h3>Envie de juste visiter ? (Compte démo)</h3>
-    <p>Si vous voulez découvrir l’application sans utiliser votre boîte courriel, cliquez sur le bouton séparé <b>Passer la connexion · Compte démo (Alex)</b> en bas du formulaire. Il ouvre un profil d’essai isolé au CFP des Riverains.</p>
-  </div>
-</div>
-
-<div class="box box-amber">
-  <span class="box-title">Bon à savoir sur la sécurité du code</span>
-  Le code à 6 chiffres n’est <b>jamais affiché à l’écran</b> en production et n’est jamais rempli tout seul. Après 5 essais ratés, il suffit de cliquer sur <b>Renvoyer un nouveau code</b>. Si le serveur n’a pas encore sa clé d’envoi de courriel (Resend), un message clair vous l’indique et vous propose le Compte démo.
-</div>
-
-<!-- ========================================================================= -->
-<!-- CHAPITRE 3                                                                -->
-<!-- ========================================================================= -->
-<h1>3. Mode d’emploi au quotidien</h1>
-
-<h2>Si vous cherchez une place (Passager)</h2>
-<div class="steps">
-  <div class="step-card">
-    <div class="step-num">1</div>
-    <h3>Choisissez vos lieux</h3>
-    <p>Dans <b>Trajets</b>, cliquez sur Départ ou Destination. Cherchez sans accents (ex. <i>riverains</i>, <i>exo</i>) ou filtrez par catégorie (Gares, CFP, Secondaires).</p>
-  </div>
-  <div class="step-card">
-    <div class="step-num">2</div>
-    <h3>Regardez en Liste ou Carte</h3>
-    <p>Sur la carte, zoomez directement avec la molette (plus besoin d’appuyer sur <code>Ctrl</code>). Cliquez sur un trajet pour voir tous les détails.</p>
-  </div>
-  <div class="step-card">
-    <div class="step-num">3</div>
-    <h3>Demandez votre place</h3>
-    <p>Choisissez le nombre de places et un <b>point de rencontre public éclairé</b> (entrée R-15, gare Exo). Dès que le conducteur accepte, c’est confirmé !</p>
-  </div>
-</div>
-
-<div class="box box-blue">
-  <span class="box-title">Le trajet est déjà complet ? Utilisez la liste d’attente !</span>
-  Quand il ne reste plus de place, une carte <b>Liste d’attente</b> apparaît sur la fiche du trajet. Cliquez sur <b>Rejoindre la liste d’attente</b> : si une personne annule, le conducteur peut vous offrir la place en un clic. Vous pouvez quitter la liste à tout moment.
-</div>
-
-<h2>Si vous avez une voiture (Conducteur)</h2>
-<ul>
-  <li><b>Publier en 1 minute</b> : cliquez sur <b>+ Nouveau trajet</b> dans le menu (ou <code>/publish</code>). Votre brouillon est sauvegardé automatiquement si vous fermez la page par erreur.</li>
-  <li><b>Trajets réguliers</b> : cochez vos jours de cours (lundi au vendredi) et activez l’option <b>Aller-retour</b> pour tout publier d’un coup.</li>
-  <li><b>Gérer vos passagers</b> : allez dans <b>Conduire</b> (<code>/my-offers</code>) pour accepter ou refuser les demandes, ajuster vos places avec <code>- / +</code>, ou republier un trajet demain.</li>
-</ul>
-
-<h2>Messagerie intégrée (sans partager votre cellulaire)</h2>
-<ul>
-  <li><b>Messages rapides</b> : utilisez l’icône à gauche de la zone de texte pour envoyer en un clic « J’arrive dans 5 min », « Je suis devant l’entrée principale », etc.</li>
-  <li><b>Modifier ou supprimer un message</b> : touchez ou survolez l’un de vos messages, puis cliquez sur le <b>crayon</b> (pour corriger une faute) ou la <b>corbeille</b> (pour le supprimer pour tout le monde).</li>
-</ul>
-
-<h2>Installer sur votre téléphone &amp; Activer les notifications</h2>
-<div class="grid-2">
-  <div class="card">
-    <h3>Sur iPhone / iPad (Safari)</h3>
-    <p>1. Ouvrez RideMate dans <b>Safari</b>.<br>
-       2. Touchez le bouton <b>Partager</b> (carré avec flèche vers le haut).<br>
-       3. Choisissez <b>Sur l’écran d’accueil</b>.<br>
-       4. Ouvrez l’icône créée, allez dans <b>Profil</b> puis touchez <b>Autoriser les notifications</b>.</p>
-  </div>
-  <div class="card">
-    <h3>Sur Android (Chrome) ou Ordinateur</h3>
-    <p>1. Ouvrez la page <code>/install</code> (ou le menu du navigateur).<br>
-       2. Touchez <b>Installer l’application</b>.<br>
-       3. Allez dans <b>Profil</b> (ou la cloche dans <b>Messages</b>) et touchez <b>Autoriser les notifications</b> pour être alerté des nouveaux messages.</p>
-  </div>
-</div>
-
-<!-- ========================================================================= -->
-<!-- CHAPITRE 4                                                                -->
-<!-- ========================================================================= -->
-<h1>4. Sécurité, Vie privée &amp; Questions fréquentes</h1>
-
-<h2>Votre vie privée protégée (Loi 25 du Québec)</h2>
-<p>RideMate respecte la <b>Loi 25</b>. Votre courriel scolaire et vos coordonnées personnelles ne sont jamais exposés aux inconnus. Dans <b>Profil → Confidentialité</b>, vous pouvez à tout moment :</p>
-<ul>
-  <li>choisir d’afficher ou de masquer votre établissement et votre photo ;</li>
-  <li>limiter vos trajets uniquement aux membres de votre propre école ;</li>
-  <li><b>télécharger toutes vos données</b> (fichier JSON) ou <b>supprimer définitivement votre compte</b>.</li>
-</ul>
-
-<div class="box box-amber">
-  <span class="box-title">Sécurité avant tout</span>
-  Donnez toujours rendez-vous dans un endroit public éclairé (entrée principale d’école, gare Exo, terminus). En cas de comportement inapproprié, utilisez la page <b>Signaler</b> (<code>/report</code>). En cas d’urgence réelle, composez immédiatement le <b>911</b>.
-</div>
-
-<h2>Questions fréquentes (FAQ)</h2>
-
-<div class="faq-item">
-  <div class="faq-q">Est-ce que RideMate CSSDA coûte quelque chose ?</div>
-  <p class="faq-a">Non, c’est <b>100 % gratuit</b> (0 $). Il n’y a aucun abonnement, aucune carte de crédit et aucun frais caché.</p>
-</div>
-
-<div class="faq-item">
-  <div class="faq-q">Pourquoi mon adresse Gmail ou Hotmail est-elle refusée ?</div>
-  <p class="faq-a">Pour garantir que seuls les élèves et employés du CSSDA accèdent aux trajets. Utilisez votre courriel <code>@ele.cssda.ca</code>, <code>@cssda.ca</code>, <code>@ele.cssda.gouv.qc.ca</code> ou <code>@cssda.gouv.qc.ca</code>.</p>
-</div>
-
-<div class="faq-item">
-  <div class="faq-q">Je ne reçois pas mon code à 6 chiffres : que faire ?</div>
-  <p class="faq-a">Vérifiez votre dossier « Courrier indésirable / Spam » et assurez-vous qu’il n’y a pas de faute de frappe dans votre adresse. Cliquez ensuite sur <b>Renvoyer un nouveau code</b>.</p>
-</div>
-
-<div class="faq-item">
-  <div class="faq-q">Dois-je télécharger l’application sur l’App Store ou Google Play ?</div>
-  <p class="faq-a">Non ! C’est une application web installable (PWA). Ouvrez le site sur votre téléphone et ajoutez-le à l’écran d’accueil depuis la page <b>Application mobile</b> (<code>/install</code>).</p>
-</div>
-
-<div class="faq-item">
-  <div class="faq-q">Que se passe-t-il si j’annule un trajet à la dernière minute ?</div>
-  <p class="faq-a">Vous pouvez toujours annuler, mais une annulation à moins de 2 heures du départ est indiquée comme « tardive » afin d’encourager la fiabilité entre membres.</p>
-</div>
-
-<!-- ========================================================================= -->
-<!-- CHAPITRE 5 — PARTIE 2                                                     -->
-<!-- ========================================================================= -->
-<span class="part-banner">Partie 2 · Comprendre en langage simple</span>
-<h1 style="page-break-before: avoid; margin-top: 1mm;">5. Comment l’application a été créée</h1>
-
-<p>Même sans être programmeur, il est très facile de comprendre comment RideMate CSSDA fonctionne. Imaginez l’application comme un <b>restaurant bien organisé en 4 zones</b> :</p>
-
-<div class="diagram">
-  <div class="flow-row">
-    <div class="flow-box accent">
-      <strong>1. La Salle (Interface)</strong>
-      <span><code>app/</code> &amp; <code>components/</code><br>Les écrans, boutons, cartes et menus que vous touchez.</span>
-    </div>
-    <div class="flow-arrow">→</div>
-    <div class="flow-box">
-      <strong>2. Le Serveur de table</strong>
-      <span><code>lib/api/</code><br>Une porte unique qui transmet vos actions sans jamais casser l’écran.</span>
-    </div>
-    <div class="flow-arrow">→</div>
-    <div class="flow-box">
-      <strong>3. La Cuisine (Serveur)</strong>
-      <span><code>app/api/</code> &amp; <code>src/</code><br>Vérifie votre courriel CSSDA, les places et envoie les codes.</span>
-    </div>
-    <div class="flow-arrow">→</div>
-    <div class="flow-box accent">
-      <strong>4. Le Garde-manger</strong>
-      <span>PostgreSQL + Stockage<br>Enregistre les comptes, trajets et messages en sécurité.</span>
-    </div>
-  </div>
-</div>
-
-<h2>Pourquoi cette organisation est-elle géniale ?</h2>
-<ul>
-  <li><b>Mode Démo ou Vrai Serveur en 1 interrupteur</b> : grâce à la « porte unique » (<code>lib/api/client.ts</code>), l’application peut tourner sans base de données (pour tester) ou sur une vraie base PostgreSQL simplement en réglant <code>NEXT_PUBLIC_USE_MOCK_DATA=false</code>.</li>
-  <li><b>Zéro risque de surréservation</b> : quand deux élèves cliquent sur la dernière place exactement à la même seconde, la base de données pose un verrou (<code>FOR UPDATE</code>) pour qu’un seul obtienne la place et que l’autre soit invité sur la liste d’attente.</li>
-  <li><b>Règles 100 % vérifiées automatiquement</b> : toutes les règles importantes (domaines CSSDA, places de 1 à 6, annulations, sécurité) vivent dans <code>lib/ridemate-rules.ts</code> et sont testées automatiquement avant chaque mise en ligne.</li>
-</ul>
-
-<h2>Les outils utilisés (et leur rôle en une phrase)</h2>
-<table>
-  <tr><th>Outil</th><th>Ce qu’il fait simplement</th></tr>
-  <tr><td><b>Next.js 15 &amp; React 19</b></td><td>Affiche les pages rapidement sur ordinateur et téléphone, et fait tourner l’API.</td></tr>
-  <tr><td><b>Tailwind CSS &amp; shadcn/ui</b></td><td>Donne un design propre, lisible, accessible au clavier et compatible mode sombre.</td></tr>
-  <tr><td><b>MapLibre GL + OpenStreetMap</b></td><td>Affiche la carte interactive gratuitement, sans payer Google Maps.</td></tr>
-  <tr><td><b>PostgreSQL + Drizzle</b></td><td>Base de données solide qui garde tous les trajets, réservations et messages.</td></tr>
-  <tr><td><b>Resend</b></td><td>Envoie les vrais courriels contenant le code de connexion à 6 chiffres.</td></tr>
-  <tr><td><b>Cloudflare Workers + Neon</b></td><td>L’hébergement actuel dans le nuage (rapide et gratuit pour démarrer).</td></tr>
-</table>
-
-<!-- ========================================================================= -->
-<!-- CHAPITRE 6                                                                -->
-<!-- ========================================================================= -->
-<h1>6. Aujourd’hui (Cloud) vs Demain (Votre serveur)</h1>
-
-<p>Actuellement, RideMate CSSDA fonctionne sur <b>Cloudflare Workers</b> avec une base de données <b>Neon</b>. Si le CSSDA ou votre école souhaite un jour héberger l’application sur son <b>propre serveur (VPS Linux)</b> pour garder 100 % des données chez soi, c’est prévu dès le départ : rien n’est enfermé chez un fournisseur.</p>
-
-<table>
-  <tr><th>Élément</th><th>Aujourd’hui (Cloudflare + Neon)</th><th>Demain (Votre VPS Linux)</th></tr>
-  <tr><td><b>Serveur web</b></td><td>Cloudflare Workers (<code>vinext</code>)</td><td>Node.js (<code>next build</code>) derrière Nginx + HTTPS</td></tr>
-  <tr><td><b>Base de données</b></td><td>Neon PostgreSQL</td><td>PostgreSQL 16 installé sur votre VPS (Docker)</td></tr>
-  <tr><td><b>Photos / fichiers</b></td><td>Neon Object Storage (compatible S3)</td><td>MinIO (gratuit, compatible S3) — <i>facultatif</i></td></tr>
-  <tr><td><b>Courriels OTP</b></td><td>Resend (clé <code>RESEND_API_KEY</code>)</td><td>Même compte Resend (aucun changement)</td></tr>
-  <tr><td><b>Aide IA / Temps réel</b></td><td>Neon AI Gateway &amp; Realtime (optionnels)</td><td>Clé Gemini optionnelle ou textes intégrés (automatique)</td></tr>
-</table>
-
-<div class="box box-green">
-  <span class="box-title">Bonne nouvelle pour la migration</span>
-  Vous n’avez <b>aucune ligne de code à réécrire</b> pour passer de Cloudflare/Neon à votre propre serveur Linux : seuls les réglages du fichier <code>.env.production</code> changent.
-</div>
-
-<!-- ========================================================================= -->
-<!-- CHAPITRE 7 — PARTIE 3                                                     -->
-<!-- ========================================================================= -->
-<span class="part-banner slate">Partie 3 · Guide Administrateur &amp; TI</span>
-<h1 style="page-break-before: avoid; margin-top: 1mm;">7. Lancer le projet sur votre ordinateur</h1>
-
-<p>Avant de toucher un serveur de production, voici comment lancer RideMate sur votre propre PC ou Mac.</p>
-
-<h2>Ce qu’il faut installer avant de commencer</h2>
-<ul>
-  <li><b>Git</b> (pour télécharger le code)</li>
-  <li><b>Node.js 20+</b> et <b>Bun</b> (les moteurs qui lancent l’application)</li>
-  <li><b>Docker Desktop</b> (seulement si vous voulez tester la vraie base PostgreSQL en local)</li>
-</ul>
-
-<h2>Option A — Essayer en 2 minutes (sans base de données)</h2>
-<div class="why-line"><b>En clair :</b> télécharge le projet et le lance avec des trajets d’exemple enregistrés dans votre navigateur.</div>
-<pre><code>git clone https://github.com/Endsi3g/Ridemate-Campus.git
-cd Ridemate-Campus
-bun install
-bun run dev          # Ouvrez ensuite http://localhost:3000</code></pre>
-
-<h2>Option B — Lancer avec une vraie base PostgreSQL locale</h2>
-<div class="why-line"><b>En clair :</b> démarre une vraie base de données sur votre ordinateur et connecte l’application dessus.</div>
-<pre><code>cp .env.example .env.local
-# Ouvrez .env.local et réglez :
-#   NEXT_PUBLIC_USE_MOCK_DATA=false
-#   SESSION_SIGNING_SECRET=&lt;32 caractères aléatoires&gt;
-docker compose up -d     # Démarre PostgreSQL 16 local
-bun run db:push          # Crée toutes les tables automatiquement
-bun run dev              # Vérifiez http://localhost:3000/api/health</code></pre>
-
-<h2>Vérifier que tout est en santé avant de publier</h2>
-<div class="why-line"><b>En clair :</b> ces 5 commandes vérifient les types, le style, les tests automatiques et la compilation finale.</div>
-<pre><code>bun x next typegen
-bun run typecheck
-bun run lint
-bun test
-bun run build</code></pre>
-
-<div class="box box-blue">
-  <span class="box-title">Note pour Windows PowerShell</span>
-  Sur Windows, utilisez <code>bun</code> ou <code>npm.cmd</code> (au lieu de <code>npm</code>) et séparez deux commandes sur une même ligne par <code>;</code> plutôt que <code>&amp;&amp;</code>.
-</div>
-
-<!-- ========================================================================= -->
-<!-- CHAPITRE 8 — MIGRATION VPS                                                -->
-<!-- ========================================================================= -->
-<h1>8. Migrer vers un VPS ou serveur Linux</h1>
-
-<p>Suivez ces 8 étapes dans l’ordre sur un serveur <b>Ubuntu 22.04 ou 24.04 LTS</b> (minimum conseillé : <b>2 vCPU, 2 Go de RAM, 20 Go de disque</b>, avec un nom de domaine pointant vers l’adresse IP du serveur).</p>
-
-<div class="diagram">
-  <div class="flow-row">
-    <div class="flow-box"><strong>Visiteurs</strong><span>HTTPS (443)</span></div>
-    <div class="flow-arrow">→</div>
-    <div class="flow-box accent"><strong>Nginx</strong><span>Cadenas SSL gratuit</span></div>
-    <div class="flow-arrow">→</div>
-    <div class="flow-box accent"><strong>Next.js (Node)</strong><span>127.0.0.1:3000</span></div>
-    <div class="flow-arrow">→</div>
-    <div class="flow-box"><strong>PostgreSQL 16</strong><span>127.0.0.1:5432</span></div>
-  </div>
-</div>
-
-<h2>Étape 1 — Préparer le serveur et le pare-feu</h2>
-<div class="why-line"><b>En clair :</b> met le serveur à jour, ferme tous les ports inutiles (seuls SSH et le Web restent ouverts) et installe Node.js, Bun et Docker.</div>
-<pre><code>ssh root@VOTRE_IP
-adduser deploy &amp;&amp; usermod -aG sudo deploy
-apt update &amp;&amp; apt -y upgrade
-apt -y install git nginx ufw curl unzip ca-certificates
-ufw allow OpenSSH &amp;&amp; ufw allow 'Nginx Full' &amp;&amp; ufw enable
-
-curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
-apt -y install nodejs
-curl -fsSL https://bun.sh/install | bash
-curl -fsSL https://get.docker.com | sh
-usermod -aG docker deploy</code></pre>
-
-<h2>Étape 2 — Démarrer la base de données PostgreSQL</h2>
-<div class="why-line"><b>En clair :</b> crée votre base de données privée. L’adresse <code>127.0.0.1</code> empêche qui que ce soit sur Internet d’y accéder directement.</div>
-<pre><code>mkdir -p /opt/ridemate &amp;&amp; cd /opt/ridemate
-cat &gt; docker-compose.db.yml &lt;&lt;'EOF'
-services:
-  postgres:
-    image: postgres:16-alpine
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: ridemate
-      POSTGRES_PASSWORD: CHANGEZ_MOI_MOT_DE_PASSE_LONG
-      POSTGRES_DB: ridemate_campus
-    ports:
-      - "127.0.0.1:5432:5432"
-    volumes:
-      - ridemate_pgdata:/var/lib/postgresql/data
-volumes:
-  ridemate_pgdata:
-EOF
-docker compose -f docker-compose.db.yml up -d</code></pre>
-
-<h2>Étape 3 — Télécharger le code et créer les réglages secrets</h2>
-<div class="why-line"><b>En clair :</b> récupère l’application et enregistre vos mots de passe et clés dans <code>.env.production</code>.</div>
-<pre><code>cd /opt/ridemate
-git clone https://github.com/Endsi3g/Ridemate-Campus.git app
-cd app &amp;&amp; git checkout main
-bun install</code></pre>
-
-<p>Créez le fichier <code>/opt/ridemate/app/.env.production</code> (puis protégez-le avec <code>chmod 600 .env.production</code>) :</p>
-<pre><code>NODE_ENV=production
-NEXT_PUBLIC_USE_MOCK_DATA=false
-NEXT_PUBLIC_APP_URL=https://covoiturage.votre-domaine.ca
-
-DATABASE_URL=postgres://ridemate:CHANGEZ_MOI_MOT_DE_PASSE_LONG@127.0.0.1:5432/ridemate_campus
-PGSSLMODE=disable
-
-SESSION_SIGNING_SECRET=&lt;lancez: openssl rand -hex 32&gt;
-ADMIN_EMAILS=admin@cssda.gouv.qc.ca
-
-# Sécurité production : jamais d'aperçu OTP à l'écran
-ALLOW_PILOT_LOGIN=false
-NEXT_PUBLIC_ALLOW_PILOT_LOGIN=false
-ALLOW_DEV_OTP_PREVIEW=false
-ALLOW_RUNTIME_SEED=true
-CORS_ALLOWED_ORIGINS=https://covoiturage.votre-domaine.ca
-
-# Envoi réel des codes à 6 chiffres via Resend
-RESEND_API_KEY=&lt;votre_cle_resend&gt;
-MAIL_FROM="RideMate CSSDA &lt;no-reply@covoiturage.votre-domaine.ca&gt;"</code></pre>
-
-<h2>Étape 4 — Créer les tables et construire l’application</h2>
-<div class="why-line"><b>En clair :</b> prépare la base de données et assemble la version rapide de production (<code>.next/standalone</code>).</div>
-<pre><code>set -a; source .env.production; set +a
-unset DATABASE_URL_UNPOOLED
-bun run db:push
-bun run build
-cp -r public .next/standalone/public
-mkdir -p .next/standalone/.next &amp;&amp; cp -r .next/static .next/standalone/.next/static</code></pre>
-
-<div class="box box-amber">
-  <span class="box-title">Important à retenir</span>
-  Si vous modifiez une variable commençant par <code>NEXT_PUBLIC_</code>, vous devez toujours relancer <code>bun run build</code> et recopier les dossiers <code>public</code> et <code>.next/static</code>.
-</div>
-
-<h2>Étape 5 — Garder l’application allumée 24 h / 24 (systemd)</h2>
-<div class="why-line"><b>En clair :</b> dit à Linux de démarrer RideMate automatiquement au redémarrage du serveur et de le relancer s’il s’arrête.</div>
-<p>Créez <code>/etc/systemd/system/ridemate.service</code> :</p>
-<pre><code>[Unit]
-Description=RideMate CSSDA
-After=network.target docker.service
-
-[Service]
-User=deploy
-WorkingDirectory=/opt/ridemate/app/.next/standalone
-EnvironmentFile=/opt/ridemate/app/.env.production
-Environment=PORT=3000
-Environment=HOSTNAME=127.0.0.1
-ExecStart=/usr/bin/node server.js
-Restart=always
-RestartSec=3
-
-[Install]
-WantedBy=multi-user.target</code></pre>
-<pre><code>sudo systemctl daemon-reload
-sudo systemctl enable --now ridemate
-curl -s http://127.0.0.1:3000/api/health</code></pre>
-
-<h2>Étape 6 — Brancher le nom de domaine et le cadenas HTTPS (Nginx)</h2>
-<div class="why-line"><b>En clair :</b> rend votre site accessible en <code>https://</code> sécurisé avec un certificat Let’s Encrypt gratuit qui se renouvelle tout seul.</div>
-<pre><code>sudo tee /etc/nginx/sites-available/ridemate &gt;/dev/null &lt;&lt;'EOF'
-server {
-  listen 80;
-  server_name covoiturage.votre-domaine.ca;
-  client_max_body_size 4m;
-
-  location / {
-    proxy_pass http://127.0.0.1:3000;
-    proxy_http_version 1.1;
-    proxy_set_header Host $host;
-    proxy_set_header X-Real-IP $remote_addr;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;
-  }
-}
-EOF
-sudo ln -s /etc/nginx/sites-available/ridemate /etc/nginx/sites-enabled/
-sudo nginx -t &amp;&amp; sudo systemctl reload nginx
-sudo apt -y install certbot python3-certbot-nginx
-sudo certbot --nginx -d covoiturage.votre-domaine.ca</code></pre>
-
-<h2>Étape 7 — Activer l’envoi réel des codes courriel (Resend)</h2>
-<div class="why-line"><b>En clair :</b> permet aux élèves et au personnel de recevoir leur code à 6 chiffres dans leur vraie boîte courriel CSSDA.</div>
+<h2>Comment se connecter en 3 étapes simples</h2>
 <ol>
-  <li>Créez un compte gratuit sur <b>resend.com</b> et ajoutez votre domaine d’envoi (ajoutez les enregistrements DNS SPF/DKIM indiqués par Resend).</li>
-  <li>Générez une clé API, mettez-la dans <code>RESEND_API_KEY</code> et réglez <code>MAIL_FROM</code> sur ce domaine.</li>
-  <li>Redémarrez l’app : <code>sudo systemctl restart ridemate</code> (ou sur Cloudflare : <code>bun x wrangler secret put RESEND_API_KEY</code>).</li>
+  <li><strong>Choisissez votre rôle principal</strong> en haut du formulaire : <strong>Passager</strong>, <strong>Conducteur</strong> ou <strong>Les deux</strong>. L’interface s’adapte aussitôt à votre usage.</li>
+  <li><strong>Entrez votre courriel scolaire ou professionnel CSSDA</strong> : seuls les 4 domaines officiels (<code>@ele.cssda.ca</code>, <code>@cssda.ca</code>, <code>@ele.cssda.gouv.qc.ca</code>, <code>@cssda.gouv.qc.ca</code>) sont acceptés. Toute adresse externe (Gmail, Outlook personnel) est refusée automatiquement.</li>
+  <li><strong>Saisissez le code à 6 chiffres reçu par courriel</strong> (ou passez par l’onglet <em>S’inscrire (Teams)</em> lors d’une première demande d’accès au canal Microsoft Teams du CSSDA).</li>
 </ol>
 
-<h2>Étape 8 — Copier vos données actuelles depuis Neon (facultatif)</h2>
-<div class="why-line"><b>En clair :</b> si vous avez déjà des comptes et trajets sur Neon et que vous voulez les transférer sur le VPS sans rien perdre.</div>
-<pre><code># 1. Sur votre ordinateur (avec l'URL directe DATABASE_URL_UNPOOLED de Neon)
-pg_dump "$DATABASE_URL_UNPOOLED" --no-owner --no-privileges -Fc -f ridemate.dump
-scp ridemate.dump deploy@VOTRE_IP:/opt/ridemate/
+<div class="callout">
+  <strong>Confidentialité dès l’inscription (Loi 25 du Québec) :</strong> aucun mot de passe à retenir, aucune connexion Google ou Apple tierce, et votre adresse courriel n’est jamais visible sur les annonces publiques.
+</div>
 
-# 2. Sur le VPS (après avoir fait l'Étape 4)
-docker exec -i $(docker ps -qf name=postgres) \
-  pg_restore -U ridemate -d ridemate_campus --no-owner --clean --if-exists &lt; /opt/ridemate/ridemate.dump</code></pre>
+<!-- ==================== PAGE 3 : ESPACE PASSAGER & SWITCHER DE RÔLE ==================== -->
+<h1 class="sec">2. Séparation Passager / Conducteur &amp; Accueil</h1>
 
-<h3>Option : stocker les photos chez soi (MinIO S3)</h3>
-<p>Si vous souhaitez remplacer Neon Object Storage, lancez MinIO en local (<code>127.0.0.1:9000</code>), créez un seau nommé <code>uploads</code>, puis ajoutez <code>AWS_ACCESS_KEY_ID</code>, <code>AWS_SECRET_ACCESS_KEY</code>, <code>AWS_ENDPOINT_URL_S3=http://127.0.0.1:9000</code> et <code>AWS_REGION=us-east-1</code> dans <code>.env.production</code>. Aucune modification de code n’est requise.</p>
-
-<!-- ========================================================================= -->
-<!-- CHAPITRE 9 — ENTRETIEN, DÉPANNAGE & AIDE-MÉMOIRE                          -->
-<!-- ========================================================================= -->
-<h1>9. Entretien, Dépannage &amp; Aide-mémoire</h1>
-
-<h2>Mettre à jour l’application en 1 minute</h2>
-<pre><code>cd /opt/ridemate/app
-git pull --ff-only origin main
-bun install
-set -a; source .env.production; set +a
-bun run db:push &amp;&amp; bun run build
-cp -r public .next/standalone/ &amp;&amp; mkdir -p .next/standalone/.next &amp;&amp; cp -r .next/static .next/standalone/.next/
-sudo systemctl restart ridemate
-curl -s https://covoiturage.votre-domaine.ca/api/health</code></pre>
-
-<h2>Sauvegarde automatique chaque nuit (cron)</h2>
-<div class="why-line"><b>En clair :</b> fait une copie de sécurité de la base de données tous les matins à 3 h.</div>
-<pre><code>mkdir -p /opt/ridemate/backups
-# Ajoutez cette ligne dans : crontab -e
-0 3 * * * docker exec $(docker ps -qf name=postgres) pg_dump -U ridemate -Fc ridemate_campus &gt; /opt/ridemate/backups/ridemate-$(date +\%F).dump</code></pre>
-
-<h2>Résoudre les problèmes courants</h2>
-<table>
-  <tr><th>Ce qui arrive</th><th>Cause la plus fréquente</th><th>Solution rapide</th></tr>
-  <tr><td>Erreur 502 ou page blanche</td><td>Le service Node s’est arrêté</td><td><code>sudo systemctl status ridemate</code> puis <code>journalctl -u ridemate -n 50</code></td></tr>
-  <tr><td><code>/api/health</code> dit <code>unreachable</code></td><td>Mot de passe ou SSL PostgreSQL</td><td>Vérifiez <code>DATABASE_URL</code> et gardez <code>PGSSLMODE=disable</code> en local</td></tr>
-  <tr><td>Images ou styles absents</td><td>Dossiers statiques non copiés</td><td>Relancez les deux lignes <code>cp -r public</code> et <code>cp -r .next/static</code></td></tr>
-  <tr><td>Le code courriel ne part pas</td><td>Clé Resend manquante ou domaine non vérifié</td><td>Ajoutez <code>RESEND_API_KEY</code> et vérifiez SPF/DKIM sur Resend</td></tr>
-  <tr><td>L’app reste en mode démo</td><td><code>NEXT_PUBLIC_USE_MOCK_DATA</code> modifié sans rebuild</td><td>Relancez <code>bun run build</code> puis redémarrez le service</td></tr>
-</table>
-
-<h2>Aide-mémoire des variables essentielles</h2>
-<table>
-  <tr><th>Variable</th><th>À quoi elle sert</th></tr>
-  <tr><td><code>NEXT_PUBLIC_USE_MOCK_DATA</code></td><td><code>false</code> pour utiliser la vraie base PostgreSQL (figée au build).</td></tr>
-  <tr><td><code>DATABASE_URL</code></td><td>Adresse de connexion PostgreSQL.</td></tr>
-  <tr><td><code>SESSION_SIGNING_SECRET</code></td><td>Clé secrète (32+ caractères) qui protège les sessions connectées.</td></tr>
-  <tr><td><code>RESEND_API_KEY</code> &amp; <code>MAIL_FROM</code></td><td>Envoi réel des codes de vérification à 6 chiffres par courriel.</td></tr>
-  <tr><td><code>ALLOW_DEV_OTP_PREVIEW</code></td><td>Toujours <code>false</code> en production (empêche d’afficher le code à l’écran).</td></tr>
-  <tr><td><code>ALLOW_PILOT_LOGIN</code></td><td>Active le bouton séparé <b>Compte démo</b> (<code>false</code> pour fermer l’accès démo).</td></tr>
-  <tr><td><code>ADMIN_EMAILS</code></td><td>Courriels CSSDA ayant accès aux outils de modération.</td></tr>
-</table>
-
-<p style="margin-top:8mm;color:#5B6577;font-size:8.8pt;text-align:center;">
-  RideMate CSSDA · Guide utilisateur, architecture et migration VPS · Documentation détaillée disponible dans le dossier <code>docs/</code> du dépôt.
+<p>
+  Une fois connecté, RideMate sépare clairement l’expérience <strong>Passager</strong> et l’expérience <strong>Conducteur</strong> afin de garder chaque écran simple et lisible, tout en permettant de basculer à tout moment en un seul clic.
 </p>
+
+<div class="shot-frame">
+  <div class="shot-bar">
+    <span class="shot-dots"><span class="shot-dot"></span><span class="shot-dot"></span><span class="shot-dot"></span></span>
+    <span>Accueil connecté en Mode Passager &amp; sélecteur Passager ⇄ Conducteur (/)</span>
+  </div>
+  <img src="screenshots/03-passenger-home.png" alt="Accueil connecté en mode Passager">
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <div class="card-title">Mode Passager (épuré)</div>
+    <ul style="margin:0;">
+      <li>Barre latérale centrée sur <strong>Accueil, Trajets, Messages, Planificateur</strong> et <strong>Favoris</strong>.</li>
+      <li>Aucun bouton de publication de trajet pour éviter toute confusion.</li>
+      <li>Recherche directe <em>Où allez-vous ?</em> par quartier/ville ou par établissement CSSDA.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <div class="card-title">Bascule en 1 clic vers Conducteur</div>
+    <ul style="margin:0;">
+      <li>Sélecteur <strong>Passager | Conducteur</strong> placé en haut de la barre latérale (et en pastille rapide en haut sur mobile).</li>
+      <li>Déverrouille l’espace <strong>Conduire</strong>, <strong>Publier un trajet</strong> et le <strong>Carnet d’impact</strong>.</li>
+      <li>Indicateur de préparation véhicule <em>Profil campus X/5</em>.</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ==================== PAGE 4 : RECHERCHE DE TRAJETS A -> B ==================== -->
+<h1 class="sec">3. Recherche de Trajets A → B &amp; Fiche Trajet</h1>
+
+<p>
+  La section <strong>Trajets (<code>/trajets</code>)</strong> permet de chercher un départ d’un <strong>point A vers un point B</strong>, de filtrer par établissement ou date, et de visualiser simultanément les trajets proches sur la carte avec la <strong>distance et l’estimation du temps de trajet (<code>~XX min</code>)</strong>.
+</p>
+
+<div class="shot-frame">
+  <div class="shot-bar">
+    <span class="shot-dots"><span class="shot-dot"></span><span class="shot-dot"></span><span class="shot-dot"></span></span>
+    <span>Recherche de trajets A → B, carte interactive et estimation du temps (/trajets)</span>
+  </div>
+  <img src="screenshots/04-trajets-search.png" alt="Recherche de trajets et carte">
+</div>
+
+<div class="shot-frame">
+  <div class="shot-bar">
+    <span class="shot-dots"><span class="shot-dot"></span><span class="shot-dot"></span><span class="shot-dot"></span></span>
+    <span>Fiche détaillée d’un trajet, tracé routier et demande de place (/trajets/[id])</span>
+  </div>
+  <img src="screenshots/05-trajet-detail.png" alt="Fiche détaillée d'un trajet">
+</div>
+
+<ul>
+  <li><strong>Demander une place :</strong> cliquez sur un trajet pour voir son tracé exact, le délai d’attente prévu au point de rencontre (ex. 15 min), le véhicule et le badge vérifié du conducteur, puis envoyez votre demande en choisissant le nombre de places et le point de rencontre public.</li>
+  <li><strong>Favoris &amp; calendrier :</strong> sauvegardez un trajet en un clic ou exportez-le dans votre agenda (<code>.ics</code>).</li>
+</ul>
+
+<!-- ==================== PAGE 5 : PLANIFICATEUR (SIMULATION PURE) ==================== -->
+<h1 class="sec">4. Planificateur d’Itinéraire (Outil de Simulation)</h1>
+
+<p>
+  Le <strong>Planificateur (<code>/planner</code>)</strong> est strictement un <strong>outil de simulation d’itinéraire</strong> : il permet d’estimer la durée réelle et la distance entre deux points en Lanaudière-Sud et de comparer les trajets étudiants existants à proximité, <strong>sans aucun bouton de publication</strong>.
+</p>
+
+<div class="shot-frame">
+  <div class="shot-bar">
+    <span class="shot-dots"><span class="shot-dot"></span><span class="shot-dot"></span><span class="shot-dot"></span></span>
+    <span>Planificateur de corridor — Mode simulation uniquement (/planner)</span>
+  </div>
+  <img src="screenshots/06-planner-simulation.png" alt="Planificateur en mode simulation">
+</div>
+
+<div class="callout callout-ok">
+  <strong>Séparation claire des fonctions :</strong> le Planificateur sert uniquement à simuler un parcours A → B et repérer les départs ouverts compatibles. La publication d’un nouveau trajet est exclusivement réservée à l’espace <strong>Conduire</strong>.
+</div>
+
+<!-- ==================== PAGE 6 : ESPACE CONDUIRE & PUBLICATION ==================== -->
+<h1 class="sec">5. Espace Conduire &amp; Publication de Trajet</h1>
+
+<p>
+  En basculant sur le rôle <strong>Conducteur</strong>, vous accédez au <strong>Centre de contrôle conducteur (<code>/my-offers</code>)</strong> et à l’assistant <strong>Publier un trajet (<code>/publish</code>)</strong>.
+</p>
+
+<div class="shot-frame">
+  <div class="shot-bar">
+    <span class="shot-dots"><span class="shot-dot"></span><span class="shot-dot"></span><span class="shot-dot"></span></span>
+    <span>Espace Conduire — Accepter/refuser les demandes et gérer les places (/my-offers)</span>
+  </div>
+  <img src="screenshots/07-driver-control.png" alt="Centre de contrôle conducteur">
+</div>
+
+<div class="shot-frame">
+  <div class="shot-bar">
+    <span class="shot-dots"><span class="shot-dot"></span><span class="shot-dot"></span><span class="shot-dot"></span></span>
+    <span>Publication — Récurrence sur 3 à 4 semaines &amp; attente 15 min (/publish)</span>
+  </div>
+  <img src="screenshots/08-publish-ride.png" alt="Assistant de publication conducteur">
+</div>
+
+<h2>Paramètres clés à la disposition du conducteur</h2>
+<ul>
+  <li><strong>Accepter ou refuser chaque demande :</strong> validation manuelle en un clic (ou acceptation automatique pour les membres vérifiés / passagers habituels), avec ajustement instantané des places libres (<code>- / +</code>).</li>
+  <li><strong>Récurrence sur 3 à 4 semaines &amp; Aller-retour :</strong> sélectionnez vos jours de cours (Lun–Ven) et la durée souhaitée (1 à 4 semaines, <strong>3 semaines par défaut</strong>).</li>
+  <li><strong>Délai d’attente au point de rencontre (15 min par défaut) :</strong> indique clairement aux passagers la fenêtre d’attente prévue avant le départ.</li>
+  <li><strong>Photo du véhicule &amp; confort :</strong> à l’étape 3 (<em>Véhicule &amp; confort</em>), ajoutez le modèle, la couleur, les préférences (non-fumeur, espace sac) et une <strong>photo du véhicule</strong> pour faciliter le repérage.</li>
+</ul>
+
+<!-- ==================== PAGE 7 : MESSAGERIE EN DIRECT & PROFIL LOI 25 ==================== -->
+<h1 class="sec">6. Messagerie Contextuelle &amp; Profil Loi 25</h1>
+
+<p>
+  Chaque demande de place ouvre une conversation liée au trajet dans <strong>Messages (<code>/messages</code>)</strong>, synchronisée en direct, permettant au conducteur d’accepter ou de refuser la demande et de coordonner le point de rencontre sans divulguer de numéro de téléphone personnel.
+</p>
+
+<div class="shot-frame">
+  <div class="shot-bar">
+    <span class="shot-dots"><span class="shot-dot"></span><span class="shot-dot"></span><span class="shot-dot"></span></span>
+    <span>Messagerie en direct avec aperçu cartographique et messages rapides (/messages)</span>
+  </div>
+  <img src="screenshots/09-messages-live.png" alt="Messagerie en direct">
+</div>
+
+<div class="shot-frame">
+  <div class="shot-bar">
+    <span class="shot-dots"><span class="shot-dot"></span><span class="shot-dot"></span><span class="shot-dot"></span></span>
+    <span>Profil, préparation conducteur (pneus d’hiver, véhicule) et droits Loi 25 (/profile)</span>
+  </div>
+  <img src="screenshots/10-profile-install.png" alt="Profil et confidentialité Loi 25">
+</div>
+
+<ul>
+  <li><strong>Modèles rapides &amp; édition :</strong> envoyez en un clic <em>« Je suis arrivé au point de rencontre »</em>, modifiez ou supprimez vos messages envoyés, et recevez une alerte courriel lors des mises à jour importantes.</li>
+  <li><strong>Conformité Loi 25 :</strong> depuis <code>/profile</code>, masquez votre plaque jusqu’à 30 min avant le départ, exportez l’intégralité de vos données en JSON ou supprimez votre compte à tout moment.</li>
+</ul>
+
+<!-- ==================== PAGE 8 : DÉPLOIEMENT PLANETHOSTER N0C, SUPABASE & DOCKER ==================== -->
+<h1 class="sec">7. Guide Technique : PlanetHoster N0C, Supabase &amp; Docker</h1>
+
+<p>
+  L’application est prête pour un déploiement multi-environnements : <strong>VPS / hébergement PlanetHoster N0C</strong> (Node.js standalone ou Docker), base PostgreSQL sur <strong>Supabase</strong> ou <strong>PostgreSQL local N0C</strong>, ainsi que <strong>Vercel</strong> et <strong>Cloudflare Workers</strong>.
+</p>
+
+<div class="shot-frame">
+  <div class="shot-bar">
+    <span class="shot-dots"><span class="shot-dot"></span><span class="shot-dot"></span><span class="shot-dot"></span></span>
+    <span>Panneau PlanetHoster N0C — Création de la base PostgreSQL ou connexion Supabase</span>
+  </div>
+  <img src="screenshots/11-planethoster-n0c.png" alt="Panneau PlanetHoster N0C PostgreSQL">
+</div>
+
+<table>
+  <thead>
+    <tr>
+      <th>Cible d’infrastructure</th>
+      <th>Configuration prête dans le dépôt</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Supabase PostgreSQL</strong><br>(région <code>ca-central-1</code> Montréal)</td>
+      <td>Pilote auto-TLS intégré dans <code>src/db/index.ts</code>. Renseigner <code>DATABASE_URL</code> (pooler <code>6543</code>) et <code>DATABASE_URL_UNPOOLED</code> (direct <code>5432</code>), puis lancer <code>bun run db:push</code> et <code>bun run db:supabase:check</code>.</td>
+    </tr>
+    <tr>
+      <td><strong>PlanetHoster N0C</strong><br>(Node.js intégré + PostgreSQL N0C)</td>
+      <td>Dans N0C → <em>Langages → Node.js</em> : Node 22, fichier de démarrage <code>server.js</code>. Exécuter <code>npm run build:n0c</code>. SSL désactivé automatiquement pour PostgreSQL local <code>127.0.0.1:5432</code>.</td>
+    </tr>
+    <tr>
+      <td><strong>VPS Docker Compose</strong></td>
+      <td><code>Dockerfile</code> multi-stage Node 22 Alpine non-root + <code>docker-compose.yml</code> avec healthcheck <code>/api/health</code> : <code>docker compose up -d --build</code>.</td>
+    </tr>
+    <tr>
+      <td><strong>Domaine de production</strong></td>
+      <td>Définir <code>NEXT_PUBLIC_APP_URL="https://votre-domaine.ca"</code>, <code>CORS_ALLOWED_ORIGINS</code>, <code>RESEND_API_KEY</code>, <code>MAIL_FROM</code> et <code>ALLOW_PILOT_LOGIN="false"</code> (modèle complet dans <code>.env.production.example</code>).</td>
+    </tr>
+  </tbody>
+</table>
 
 </body>
 </html>

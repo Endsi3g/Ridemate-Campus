@@ -54,10 +54,14 @@ export async function POST(
     }
 
     if (!isNeonRealtimeConfigured()) {
-      return apiError('realtime_unconfigured', 503, {
-        message: 'Neon Realtime is not configured.',
-        requestId,
-      });
+      return NextResponse.json(
+        {
+          ok: false,
+          enabled: false,
+          reason: 'realtime_unconfigured',
+        },
+        { status: 200, headers: { 'Cache-Control': 'no-store' } }
+      );
     }
 
     const sealed = await sealConversationMessagesQuery(conversationId);

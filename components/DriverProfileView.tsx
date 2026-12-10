@@ -23,6 +23,7 @@ import { useThemeLocale } from '@/components/providers/ThemeLocaleProvider';
 import { useRideMateStore } from '@/components/providers/RideMateStoreProvider';
 import { useToast } from '@/components/providers/ToastProvider';
 import { useAnalytics } from '@/components/providers/AnalyticsProvider';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -234,7 +235,8 @@ export function DriverProfileView({ driverId }: { driverId: number }) {
     return (
       <div className="mx-auto max-w-[720px] px-4 py-16 sm:px-6">
         <EmptyState
-          variant="no-results"
+          variant="not-found"
+          code="404"
           title={t.errors.notFoundTitle}
           body={t.errors.notFoundBody}
           actionLabel={t.offers.backToList}
@@ -247,7 +249,7 @@ export function DriverProfileView({ driverId }: { driverId: number }) {
   const isSelf = currentUser?.id === profile.driverId;
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:py-12">
+    <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-10">
       <button
         type="button"
         onClick={() => router.back()}
@@ -257,93 +259,114 @@ export function DriverProfileView({ driverId }: { driverId: number }) {
         {t.driverProfile.backButton}
       </button>
 
-      {/* Driver Header */}
-      <header className="mt-4 flex flex-wrap items-start justify-between gap-6">
-        <div className="flex items-start gap-4">
-          <span
-            className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-surface-muted font-display text-2xl font-bold text-ink"
-            aria-hidden="true"
-          >
-            {profile.firstName.slice(0, 1).toUpperCase()}
-          </span>
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="font-display text-3xl font-bold text-ink">
-                {profile.firstName}
-              </h1>
-              {profile.emailVerified && (
-                <Badge variant="success">
-                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                  {t.driverProfile.verifiedLabel}
-                </Badge>
-              )}
-              {profile.isNewDriver && (
-                <Badge variant="neutral">{t.driverProfile.newDriverBadge}</Badge>
-              )}
-            </div>
-            <p className="text-base text-ink-soft">
-              {profile.schoolName} ·{' '}
-              {t.driverProfile.memberSince(profile.memberSince)}
-            </p>
-            {profile.vehicleSummary && (
-              <p className="inline-flex items-center gap-1.5 text-sm text-ink-soft">
-                <Car className="h-4 w-4" aria-hidden="true" />
-                {profile.vehicleSummary}
-              </p>
-            )}
-            {profile.badges && profile.badges.length > 0 && (
-              <div className="flex flex-wrap gap-2 pt-2">
-                {profile.badges.map((badgeKey) => (
-                  <Badge
-                    key={badgeKey}
-                    variant={badgeKey === 'winter_ready' ? 'brand' : 'neutral'}
-                  >
-                    {badgeKey === 'verified_campus' && (
+      {/* Public Driver Cover Banner + Header Card */}
+      <header className="mt-4 overflow-hidden rounded-[var(--radius-container)] border border-border bg-surface">
+        <div className="relative h-28 w-full bg-gradient-to-br from-brand/15 via-surface-muted to-brand/5 sm:h-40">
+          {profile.bannerUrl && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={profile.bannerUrl}
+              alt=""
+              className="h-full w-full object-cover"
+            />
+          )}
+        </div>
+
+        <div className="px-5 pb-6 pt-0 sm:px-6">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-end sm:gap-4">
+              <div className="relative -mt-10 w-fit shrink-0 sm:-mt-12">
+                <Avatar className="size-20 border-4 border-surface bg-surface shadow-[var(--shadow-elevated)] sm:size-24">
+                  {profile.avatarUrl && (
+                    <AvatarImage src={profile.avatarUrl} alt={profile.firstName} />
+                  )}
+                  <AvatarFallback className="bg-surface-muted font-display text-2xl font-bold text-ink">
+                    {profile.firstName.slice(0, 1).toUpperCase()}
+                  </AvatarFallback>
+                </Avatar>
+              </div>
+
+              <div className="min-w-0 space-y-1 sm:pb-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="font-display text-2xl font-bold text-ink sm:text-3xl">
+                    {profile.firstName}
+                  </h1>
+                  {profile.emailVerified && (
+                    <Badge variant="success">
                       <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                    )}
-                    {badgeKey === 'winter_ready' && (
-                      <Snowflake className="h-3.5 w-3.5" aria-hidden="true" />
-                    )}
-                    {badgeKey === 'experienced_10' && (
-                      <Award className="h-3.5 w-3.5" aria-hidden="true" />
-                    )}
-                    {badgeKey === 'fast_responder' && (
-                      <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                    )}
-                    {t.driver.reputation.badges[badgeKey]}
-                  </Badge>
-                ))}
+                      {t.driverProfile.verifiedLabel}
+                    </Badge>
+                  )}
+                  {profile.isNewDriver && (
+                    <Badge variant="neutral">{t.driverProfile.newDriverBadge}</Badge>
+                  )}
+                </div>
+                <p className="text-sm text-ink-soft sm:text-base">
+                  {profile.schoolName} ·{' '}
+                  {t.driverProfile.memberSince(profile.memberSince)}
+                </p>
+                {profile.vehicleSummary && (
+                  <p className="inline-flex items-center gap-1.5 text-sm text-ink-soft">
+                    <Car className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    {profile.vehicleSummary}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {!isSelf && currentUser && (
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  href={`/report?type=offer&targetId=${upcomingRides[0]?.id ?? profile.driverId}&authorId=${profile.driverId}&authorName=${encodeURIComponent(profile.firstName)}&next=${encodeURIComponent(`/drivers/${profile.driverId}`)}`}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[var(--radius-control)] border border-border px-3 text-sm font-medium text-ink-soft hover:bg-surface-muted hover:text-ink"
+                >
+                  <Flag className="h-4 w-4" aria-hidden="true" />
+                  {t.driverProfile.reportDriver}
+                </Link>
+                <Button
+                  variant="destructiveOutline"
+                  size="compact"
+                  onClick={() => setBlockOpen(true)}
+                >
+                  <Ban className="h-4 w-4" aria-hidden="true" />
+                  {t.driverProfile.blockDriver}
+                </Button>
               </div>
             )}
           </div>
+
+          {profile.badges && profile.badges.length > 0 && (
+            <div className="mt-4 flex flex-wrap gap-2">
+              {profile.badges.map((badgeKey) => (
+                <Badge
+                  key={badgeKey}
+                  variant={badgeKey === 'winter_ready' ? 'brand' : 'neutral'}
+                >
+                  {badgeKey === 'verified_campus' && (
+                    <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  {badgeKey === 'winter_ready' && (
+                    <Snowflake className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  {badgeKey === 'experienced_10' && (
+                    <Award className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  {badgeKey === 'fast_responder' && (
+                    <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  {t.driver.reputation.badges[badgeKey]}
+                </Badge>
+              ))}
+            </div>
+          )}
+
+          {profile.bio && (
+            <p className="mt-4 max-w-[65ch] text-base leading-relaxed text-ink">
+              {profile.bio}
+            </p>
+          )}
         </div>
-
-        {!isSelf && currentUser && (
-          <div className="flex items-center gap-2">
-            <Link
-              href={`/report?type=offer&targetId=${upcomingRides[0]?.id ?? profile.driverId}&authorId=${profile.driverId}&authorName=${encodeURIComponent(profile.firstName)}&next=${encodeURIComponent(`/drivers/${profile.driverId}`)}`}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[var(--radius-control)] border border-border px-3 text-sm font-medium text-ink-soft hover:bg-surface-muted hover:text-ink"
-            >
-              <Flag className="h-4 w-4" aria-hidden="true" />
-              {t.driverProfile.reportDriver}
-            </Link>
-            <Button
-              variant="destructiveOutline"
-              size="compact"
-              onClick={() => setBlockOpen(true)}
-            >
-              <Ban className="h-4 w-4" aria-hidden="true" />
-              {t.driverProfile.blockDriver}
-            </Button>
-          </div>
-        )}
       </header>
-
-      {profile.bio && (
-        <p className="mt-6 max-w-[65ch] text-base leading-relaxed text-ink">
-          {profile.bio}
-        </p>
-      )}
 
       {/* Honest Metrics Row */}
       <dl className="mt-8 grid grid-cols-2 gap-6 border-y border-border py-6 sm:grid-cols-5">

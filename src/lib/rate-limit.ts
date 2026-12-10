@@ -104,7 +104,8 @@ export const RATE_LIMIT_TIERS: Record<string, RateLimitConfig> = {
   grounding: { windowMs: 60_000, maxRequests: 20 },
   routing: { windowMs: 60_000, maxRequests: 30 },
   mutation: { windowMs: 60_000, maxRequests: 60 },
-  default: { windowMs: 60_000, maxRequests: 120 },
+  // Higher read ceiling so multiple CSSDA students sharing a single school NAT IP never hit false 429s
+  default: { windowMs: 60_000, maxRequests: 600 },
 };
 
 export function resolveRateLimitTier(

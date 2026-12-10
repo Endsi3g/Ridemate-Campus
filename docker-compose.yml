@@ -18,5 +18,52 @@ services:
       timeout: 5s
       retries: 10
 
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_USE_MOCK_DATA: ${NEXT_PUBLIC_USE_MOCK_DATA:-false}
+        NEXT_PUBLIC_ALLOW_PILOT_LOGIN: ${NEXT_PUBLIC_ALLOW_PILOT_LOGIN:-false}
+        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
+        NEXT_PUBLIC_CSSDA_TEAMS_SIGNUP_URL: ${NEXT_PUBLIC_CSSDA_TEAMS_SIGNUP_URL:-https://teams.microsoft.com}
+    container_name: ridemate-campus-app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      HOSTNAME: "0.0.0.0"
+      NEXT_PUBLIC_USE_MOCK_DATA: ${NEXT_PUBLIC_USE_MOCK_DATA:-false}
+      NEXT_PUBLIC_ALLOW_PILOT_LOGIN: ${NEXT_PUBLIC_ALLOW_PILOT_LOGIN:-false}
+      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
+      DATABASE_URL: ${DATABASE_URL:-}
+      SQL_HOST: ${DOCKER_SQL_HOST:-postgres}
+      SQL_PORT: ${SQL_PORT:-5432}
+      SQL_USER: ${SQL_USER:-postgres}
+      SQL_PASSWORD: ${SQL_PASSWORD:-ridemate_dev_password}
+      SQL_DB_NAME: ${SQL_DB_NAME:-ridemate_campus}
+      PGSSLMODE: ${PGSSLMODE:-disable}
+      SESSION_SIGNING_SECRET: ${SESSION_SIGNING_SECRET:-change_me_min_32_chars_production_secret}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-admin@cssda.gouv.qc.ca}
+      ALLOW_PILOT_LOGIN: ${ALLOW_PILOT_LOGIN:-false}
+      ALLOW_DEV_OTP_PREVIEW: ${ALLOW_DEV_OTP_PREVIEW:-false}
+      ALLOW_RUNTIME_SEED: ${ALLOW_RUNTIME_SEED:-true}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-*}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      MAIL_FROM: ${MAIL_FROM:-RideMate CSSDA <no-reply@cssda.ca>}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
+      NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: ${NEXT_PUBLIC_GOOGLE_MAPS_API_KEY:-}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
 volumes:
   ridemate_pgdata:

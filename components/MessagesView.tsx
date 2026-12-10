@@ -392,6 +392,30 @@ export function MessagesView() {
     };
   }, [currentUser, selectedId, api, refreshMessages, t]);
 
+  // Gentle 8s fallback refresh when WebSocket realtime is not active (e.g. Supabase / VPS PostgreSQL)
+  const isRealtimeActive = Boolean(
+    liveStatusState?.convId === selectedId && liveStatusState.live
+  );
+  useEffect(() => {
+    if (!currentUser || !selectedId || isRealtimeActive) return;
+    const timer = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+        return;
+      }
+      void api
+        .getMessages(selectedId)
+        .then((res) => {
+          setThreadState((prev) =>
+            prev && prev.convId === selectedId
+              ? { ...prev, messages: res.messages, isBlocked: res.isBlocked }
+              : prev
+          );
+        })
+        .catch(() => {});
+    }, 8000);
+    return () => window.clearInterval(timer);
+  }, [api, currentUser, selectedId, isRealtimeActive]);
+
   // Live Neon Realtime subscription for the active conversation (degrades cleanly if unconfigured)
   useEffect(() => {
     if (

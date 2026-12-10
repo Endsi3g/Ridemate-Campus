@@ -19,12 +19,15 @@ export interface Translations {
     myOffers: string;
     messages: string;
     profile: string;
+    privacy: string;
+    dataAccess: string;
     postOffer: string;
     postOfferShort: string;
     ledger: string;
     report: string;
     signIn: string;
     signUp: string;
+    admin: string;
     installApp: string;
     menuOpen: string;
     menuClose: string;
@@ -36,6 +39,7 @@ export interface Translations {
     groupExplore: string;
     groupDrive: string;
     groupNetwork: string;
+    groupAccountTools: string;
     networkBadge: string;
     commandTrigger: string;
     commandPlaceholder: string;
@@ -52,6 +56,11 @@ export interface Translations {
     sidebarNewRide: string;
     sidebarNewMessage: string;
     sidebarProfileProgress: (done: number, total: number) => string;
+    roleViewPassenger: string;
+    roleViewDriver: string;
+    roleSwitchAria: string;
+    roleSwitchToDriverToast: string;
+    roleSwitchToPassengerToast: string;
     footer: {
       mission: string;
       freeBadge: string;
@@ -171,23 +180,32 @@ export interface Translations {
       highlightMeeting: string;
       highlightTransit: string;
       highlightCommunity: string;
+      piscProgramLink: string;
     };
+    carpoolSummaryTitle: string;
+    carpoolSummaryBody: string;
   };
   auth: {
     titleSignIn: string;
     titleSignUp: string;
     subtitle: string;
+    howItWorksBadge: string;
+    rolePromptTitle: string;
+    rolePromptHint: string;
     tabSignIn: string;
     tabSignUp: string;
-    teamsTitle: string;
-    teamsBody: string;
-    teamsSteps: string[];
-    teamsButton: string;
-    teamsCopyLink: string;
-    teamsLinkCopied: string;
-    teamsHelperNote: string;
+    signupSubtitle: string;
+    signupFirstNameLabel: string;
+    signupFirstNamePlaceholder: string;
+    signupFirstNameError: string;
+    signupLastNameLabel: string;
+    signupLastNamePlaceholder: string;
+    signupSchoolLabel: string;
+    signupRoleLabel: string;
+    signupSubmitButton: string;
+    signupApprovalNotice: string;
     noAccountPrompt: string;
-    goToTeamsLink: string;
+    createAccountLink: string;
     alreadyHaveAccountPrompt: string;
     backToSignInLink: string;
     emailLabel: string;
@@ -213,6 +231,7 @@ export interface Translations {
     otpCooldownError: (seconds: number) => string;
     pilotQuickLabel: string;
     pilotButton: string;
+    pilotAdminButton: string;
     pilotHelper: string;
     signOut: string;
     verifiedBadge: string;
@@ -220,12 +239,30 @@ export interface Translations {
     signingInLabel: string;
     legalPrefix: string;
     legalAnd: string;
+    setupAfterSignInHint: string;
+    pendingBannerTitle: string;
+    pendingBannerBody: string;
+    rejectedBannerTitle: string;
+    rejectedBannerBody: string;
+    driverPendingTitle: string;
+    driverPendingBody: string;
+    driverNotRequestedTitle: string;
+    driverNotRequestedBody: string;
+    driverRequestCta: string;
+    driverRequestSentToast: string;
+    driverRejectedTitle: string;
+    driverRejectedBody: string;
+    accountPendingActionError: string;
+    driverApprovalActionError: string;
   };
   onboarding: {
     heading: string;
     stepOf: (current: number, total: number) => string;
     draftRestored: string;
     skipButton: string;
+    welcomeStepLabel: string;
+    welcomeTitle: string;
+    welcomeStartButton: string;
     roleTitle: string;
     roleBody: string;
     roles: {
@@ -249,6 +286,9 @@ export interface Translations {
     amenitiesLabel: string;
     profileTitle: string;
     profileBody: string;
+    firstNameLabel: string;
+    lastNameLabel: string;
+    privacySectionLabel: string;
     bioLabel: string;
     bioPlaceholder: string;
     avatarLabel: string;
@@ -260,9 +300,14 @@ export interface Translations {
     doneTitle: string;
     doneBody: string;
     doneNextLabel: string;
+    summaryRoleLabel: string;
+    summarySchoolLabel: string;
+    summaryPrivacyLabel: string;
     goOffers: string;
+    goMyOffers: string;
     goPublish: string;
     goPlanner: string;
+    relaunchSetupButton: string;
   };
   offers: {
     heading: string;
@@ -619,6 +664,9 @@ export interface Translations {
     matchingEmptyTitle: string;
     matchingEmptyBody: string;
     publishThisCorridor: string;
+    simulationBadge: string;
+    simulationNotice: string;
+    browseAllRidesCta: string;
     liveTrackingPlay: string;
     liveTrackingPause: string;
     liveTrackingReset: string;
@@ -678,6 +726,19 @@ export interface Translations {
   profile: {
     heading: string;
     subheading: string;
+    bannerUploadLabel: string;
+    bannerChangeLabel: string;
+    bannerRemoveLabel: string;
+    photoChangeLabel: string;
+    photoSavedToast: string;
+    bannerSavedToast: string;
+    photoInvalidError: string;
+    tabs: {
+      identity: string;
+      vehicle: string;
+      privacy: string;
+      account: string;
+    };
     identitySectionTitle: string;
     vehicleSectionTitle: string;
     firstNameLabel: string;
@@ -734,6 +795,17 @@ export interface Translations {
     markReviewed: string;
     markResolved: string;
     law25SectionTitle: string;
+    backToProfile: string;
+    privacyPageTitle: string;
+    privacyPageSubtitle: string;
+    dataPageTitle: string;
+    dataPageSubtitle: string;
+    law25SummaryTitle: string;
+    law25SummaryItems: string[];
+    quickLinksLabel: string;
+    openPrivacyPage: string;
+    openDataPage: string;
+    openLegalLink: string;
     exportDataTitle: string;
     exportDataDesc: string;
     exportDataButton: string;
@@ -795,9 +867,12 @@ export interface Translations {
     signInRequiredTitle: string;
     signInRequiredBody: string;
     signInCta: string;
+    notFoundCode: string;
     notFoundTitle: string;
     notFoundBody: string;
+    notFoundPathLabel: string;
     notFoundCta: string;
+    notFoundBack: string;
     boundaryTitle: string;
     boundaryBody: string;
     boundaryReset: string;
@@ -1068,6 +1143,92 @@ export interface Translations {
       removeRegularCta: string;
       regularUpdatedToast: string;
     };
+  };
+  schoolsDirectory: {
+    navLabel: string;
+    heading: string;
+    subheading: string;
+    searchPlaceholder: string;
+    viewSchool: string;
+    viewAllLink: string;
+    backToDirectory: string;
+    addressLabel: string;
+    domainsLabel: string;
+    activeRidesHeading: string;
+    noActiveRides: string;
+    signInToViewRides: string;
+    viewAllSchoolRides: string;
+    simulateRoute: string;
+    nearbyHeading: string;
+    distanceAway: (km: number) => string;
+  };
+  adminApprovals: {
+    heading: string;
+    subheading: string;
+    noPermissionTitle: string;
+    noPermissionBody: string;
+    noPermissionCta: string;
+    openProfileModeration: string;
+    kpiPending: string;
+    kpiApprovedStudents: string;
+    kpiApprovedDrivers: string;
+    kpiTotalMembers: string;
+    preauthorizeHeading: string;
+    preauthorizeSubtitle: string;
+    preauthorizeToggleOpen: string;
+    preauthorizeToggleClose: string;
+    preauthorizeEmailLabel: string;
+    preauthorizeEmailPlaceholder: string;
+    preauthorizeFirstNameLabel: string;
+    preauthorizeFirstNamePlaceholder: string;
+    preauthorizeLastNameLabel: string;
+    preauthorizeLastNamePlaceholder: string;
+    preauthorizeSchoolLabel: string;
+    preauthorizeRoleLabel: string;
+    preauthorizeNoteLabel: string;
+    preauthorizeNotePlaceholder: string;
+    preauthorizeSubmit: string;
+    preauthorizeSuccess: string;
+    searchPlaceholder: string;
+    filters: {
+      pending: string;
+      drivers: string;
+      approved: string;
+      rejected: string;
+      all: string;
+    };
+    emptyTitle: string;
+    emptyBody: string;
+    roleLabels: {
+      passenger: string;
+      driver: string;
+      both: string;
+      admin: string;
+    };
+    statusAccount: {
+      pending: string;
+      approved: string;
+      rejected: string;
+    };
+    statusDriver: {
+      none: string;
+      pending: string;
+      approved: string;
+      rejected: string;
+    };
+    emailVerifiedBadge: string;
+    emailUnverifiedBadge: string;
+    vehicleLabel: string;
+    actions: {
+      approveStudent: string;
+      approveDriverAndStudent: string;
+      approveDriver: string;
+      revokeDriver: string;
+      rejectAccess: string;
+      reactivateStudent: string;
+    };
+    updatedToast: string;
+    noteLabel: string;
   };
 }
 

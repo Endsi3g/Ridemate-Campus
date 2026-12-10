@@ -15,6 +15,8 @@ import {
   estimateFuelShareCad,
   filterAndSortPublicOffers,
   findMatchingSpotCoords,
+  findSchoolBySlug,
+  getSchoolSlug,
   isAuthorizedSchoolEmail,
   isCssdaEmail,
   isValidEmailAddress,
@@ -40,6 +42,7 @@ import {
   formatSafetyCaseReference,
   getAdaptiveOnboardingSteps,
 } from './motion-presets';
+import { SEED_SCHOOLS } from './mock/seed-data';
 
 test('F1: strictly authorizes CSSDA domains (@ele.cssda.ca, @cssda.ca, @ele.cssda.gouv.qc.ca, @cssda.gouv.qc.ca) and rejects external domains', () => {
   assert.equal(isCssdaEmail('camille.tremblay@ele.cssda.gouv.qc.ca'), true);
@@ -569,6 +572,19 @@ test('Safety report case reference formatter outputs deterministic monospace IDs
 
   const msgRef = formatSafetyCaseReference('message', 9, 9876543210);
   assert.equal(msgRef, 'RM-MSG-9-6543');
+});
+
+test('CSSDA schools expose 20 unique deterministic slugs and resolve via findSchoolBySlug', () => {
+  assert.equal(SEED_SCHOOLS.length, 20);
+  const slugs = SEED_SCHOOLS.map((s) => getSchoolSlug(s));
+  assert.equal(new Set(slugs).size, 20);
+  for (const school of SEED_SCHOOLS) {
+    const slug = getSchoolSlug(school);
+    assert.ok(slug.length > 5 && !slug.includes('--'));
+    assert.equal(findSchoolBySlug(SEED_SCHOOLS, slug)?.id, school.id);
+    assert.equal(findSchoolBySlug(SEED_SCHOOLS, String(school.id))?.id, school.id);
+  }
+  assert.equal(findSchoolBySlug(SEED_SCHOOLS, 'ecole-inexistante'), null);
 });
 
 

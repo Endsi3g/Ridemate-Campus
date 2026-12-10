@@ -75,6 +75,16 @@ export async function POST(req: NextRequest) {
     if (!authUser) {
       return apiError('unauthorized', 401, { requestId });
     }
+    if (
+      authUser.role !== 'admin' &&
+      authUser.accountApprovalStatus !== 'approved'
+    ) {
+      return apiError('account_approval_required', 403, {
+        message:
+          'Votre compte CSSDA doit être approuvé par un administrateur avant de réserver une place.',
+        requestId,
+      });
+    }
 
     const parsed = await parseJsonBody(req, CreateBookingSchema);
     if (!parsed.ok) return parsed.response;

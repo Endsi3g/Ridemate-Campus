@@ -7,6 +7,7 @@ import {
   Compass,
   FilterX,
   Lock,
+  MapPinOff,
   SearchX,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -25,12 +26,15 @@ export type EmptyStateVariant =
   | 'no-results'
   | 'filtered-out'
   | 'no-permission'
-  | 'error';
+  | 'error'
+  | 'not-found';
 
 export interface EmptyStateProps {
   variant: EmptyStateVariant;
   title: string;
   body: string;
+  code?: string;
+  details?: string;
   actionLabel?: string;
   onAction?: () => void;
   secondaryActionLabel?: string;
@@ -45,12 +49,15 @@ const VARIANT_ICON = {
   'filtered-out': FilterX,
   'no-permission': Lock,
   error: AlertCircle,
+  'not-found': MapPinOff,
 } as const;
 
 export function EmptyState({
   variant,
   title,
   body,
+  code,
+  details,
   actionLabel,
   onAction,
   secondaryActionLabel,
@@ -67,7 +74,7 @@ export function EmptyState({
       transition={{ duration: 0.18, ease: 'easeOut' }}
     >
       <Empty
-        role={variant === 'error' ? 'alert' : 'status'}
+        role={variant === 'error' || variant === 'not-found' ? 'alert' : 'status'}
         className={cn(
           'rounded-[var(--radius-container)] border border-border bg-surface px-6 py-12',
           className
@@ -92,12 +99,23 @@ export function EmptyState({
             )}
           </EmptyMedia>
 
+          {code && (
+            <span className="rounded-full border border-border bg-surface-muted px-2.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-ink-soft">
+              {code}
+            </span>
+          )}
+
           <EmptyTitle className="font-display text-lg font-semibold text-ink">
             {title}
           </EmptyTitle>
           <EmptyDescription className="max-w-md text-sm leading-relaxed text-ink-soft">
             {body}
           </EmptyDescription>
+          {details && (
+            <p className="max-w-md break-all font-mono text-xs text-ink-soft">
+              {details}
+            </p>
+          )}
         </EmptyHeader>
 
         {(actionLabel || secondaryActionLabel) && (

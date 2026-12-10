@@ -1,4 +1,6 @@
 import type {
+  AccountApprovalStatus,
+  AdminMemberItem,
   AdminReportItem,
   ApprovedMeetingSpot,
   BlockedUserItem,
@@ -9,6 +11,7 @@ import type {
   CostShareMode,
   DeclineReasonCode,
   DemoPersonaId,
+  DriverApprovalStatus,
   DriverDemandSignal,
   DriverFuelLedgerEntry,
   DriverLedgerSummary,
@@ -100,6 +103,7 @@ export interface CreateOfferPayload {
   vehicleColor?: string;
   photoUrl?: string | null;
   ridePreferences?: string[];
+  nonSmoking?: boolean;
   recurrenceDays?: WeekdayCode[];
   weeksCount?: number;
   createReturnTrip?: boolean;
@@ -122,6 +126,7 @@ export interface UpdateOfferPayload extends Partial<CreateOfferPayload> {
 
 export interface UpdateProfilePayload {
   firstName?: string;
+  lastName?: string;
   schoolId?: number | null;
   commuteRole?: 'driver' | 'passenger' | 'both';
   nurturingOptIn?: boolean;
@@ -144,6 +149,7 @@ export interface UpdateProfilePayload {
   preferredAmenities?: string[];
   bio?: string;
   avatarUrl?: string | null;
+  bannerUrl?: string | null;
 }
 
 export interface CreateBookingPayload {
@@ -230,13 +236,15 @@ export interface RideMateApiClient {
 
   // Session & Auth
   getSession(): Promise<SessionPayload>;
-  signInPilot(): Promise<{ token: string; user: UserProfile }>;
+  signInPilot(role?: 'student' | 'admin'): Promise<{ token: string; user: UserProfile }>;
   requestEmailVerification(params: {
     email: string;
     firstName?: string;
+    lastName?: string;
     schoolId?: number | null;
     commuteRole?: 'driver' | 'passenger' | 'both';
     nurturingOptIn?: boolean;
+    registrationMode?: 'signin' | 'signup';
     locale?: Locale;
   }): Promise<{ ok: boolean; codeSent: boolean; isCampusDomain: boolean; previewCode?: string }>;
   verifyEmailCode(params: {
@@ -412,6 +420,23 @@ export interface RideMateApiClient {
     id: number,
     status: 'reviewed' | 'resolved'
   ): Promise<{ report: AdminReportItem }>;
+  listAdminMembers(): Promise<AdminMemberItem[]>;
+  preauthorizeAdminMember(params: {
+    email: string;
+    firstName: string;
+    lastName?: string;
+    schoolId?: number | null;
+    commuteRole: 'passenger' | 'driver' | 'both';
+    approvalNote?: string;
+  }): Promise<{ member: AdminMemberItem; created: boolean }>;
+  updateAdminMemberApproval(
+    id: number,
+    params: {
+      accountApprovalStatus?: AccountApprovalStatus;
+      driverApprovalStatus?: DriverApprovalStatus;
+      approvalNote?: string;
+    }
+  ): Promise<{ member: AdminMemberItem }>;
 
   // Routing, Nurturing, Alerts & Grounding
   planRoute(payload: PlanRoutePayload): Promise<PlannedRouteSummary>;

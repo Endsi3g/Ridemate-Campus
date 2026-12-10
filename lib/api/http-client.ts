@@ -1,8 +1,11 @@
 import type {
+  AccountApprovalStatus,
+  AdminMemberItem,
   AdminReportItem,
   ChatMessage,
   ConversationSummary,
   CorridorAlertItem,
+  DriverApprovalStatus,
   DriverDemandSignal,
   DriverFuelLedgerEntry,
   DriverLedgerSummary,
@@ -172,10 +175,15 @@ export class HttpApiClient implements RideMateApiClient {
     }
   }
 
-  async signInPilot(): Promise<{ token: string; user: UserProfile }> {
+  async signInPilot(
+    role?: 'student' | 'admin'
+  ): Promise<{ token: string; user: UserProfile }> {
     const data = await this.request<{ token: string; user: UserProfile }>(
       '/api/auth/school-verify',
-      { method: 'POST', body: JSON.stringify({ action: 'pilot' }) }
+      {
+        method: 'POST',
+        body: JSON.stringify({ action: 'pilot', ...(role ? { role } : {}) }),
+      }
     );
     this.token = data.token;
     return data;
@@ -184,9 +192,11 @@ export class HttpApiClient implements RideMateApiClient {
   async requestEmailVerification(params: {
     email: string;
     firstName?: string;
+    lastName?: string;
     schoolId?: number | null;
     commuteRole?: 'driver' | 'passenger' | 'both';
     nurturingOptIn?: boolean;
+    registrationMode?: 'signin' | 'signup';
     locale?: Locale;
   }) {
     return this.request<{
@@ -287,6 +297,7 @@ export class HttpApiClient implements RideMateApiClient {
     if (filters.destination) qs.set('destination', filters.destination);
     if (filters.date) qs.set('date', filters.date);
     if (filters.sameSchoolOnly) qs.set('sameSchool', '1');
+    if (filters.nonSmoking) qs.set('nonSmoking', '1');
     const data = await this.request<{ offers: RideOffer[] }>(
       `/api/offers${qs.toString() ? `?${qs.toString()}` : ''}`
     );
@@ -735,6 +746,47 @@ export class HttpApiClient implements RideMateApiClient {
       method: 'PATCH',
       body: JSON.stringify({ id, status }),
     });
+  }
+
+  async listAdminMembers(): Promise<AdminMemberItem[]> {
+    const data = await this.request<{ members: AdminMemberItem[] }>(
+      '/api/admin/members'
+    );
+    return data.members ?? [];
+  }
+
+  async preauthorizeAdminMember(params: {
+    email: string;
+    firstName: string;
+    lastName?: string;
+    schoolId?: number | null;
+    commuteRole: 'passenger' | 'driver' | 'both';
+    approvalNote?: string;
+  }): Promise<{ member: AdminMemberItem; created: boolean }> {
+    return this.request<{ member: AdminMemberItem; created: boolean }>(
+      '/api/admin/members',
+      {
+        method: 'POST',
+        body: JSON.stringify(params),
+      }
+    );
+  }
+
+  async updateAdminMemberApproval(
+    id: number,
+    params: {
+      accountApprovalStatus?: AccountApprovalStatus;
+      driverApprovalStatus?: DriverApprovalStatus;
+      approvalNote?: string;
+    }
+  ): Promise<{ member: AdminMemberItem }> {
+    return this.request<{ member: AdminMemberItem }>(
+      `/api/admin/members/${id}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(params),
+      }
+    );
   }
 
   async planRoute(payload: PlanRoutePayload): Promise<PlannedRouteSummary> {

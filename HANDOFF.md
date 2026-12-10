@@ -44,8 +44,9 @@
 | 4 | Domaines `@ele.cssda.ca` / `@cssda.ca`, OTP Resend + bouton Démo séparé, polish `/auth` | Terminé | `@gmail.com` → `403`, `@ele.cssda.ca` → `503` sans `previewCode`, démo → `200` |
 | 5 | Sidebar Attio, Footer SaaS, mise à l'échelle grands écrans, photos CFP des Riverains, fix mobile `375px` & `og:image` prod | Terminé | Captures live `1600px`, `OG_PROD: true` |
 | 6 | Chat temps réel WebSocket en direct (`@neon/realtime/client`) + origine Neon autorisée | Terminé | Push live vérifié : insert, edit (`edited_at`) & delete (`deleted_at`) |
-| 7 | Guide PDF complet simplifié pour tous (utilisation, architecture, migration VPS) | Terminé | [Tutoriel-RideMate-CSSDA.pdf](docs/tutoriel/Tutoriel-RideMate-CSSDA.pdf) (18 pages) |
-| 8 | Audit E2E & visuel live + pilote Neon HTTP/WS Workers + auto-recovery chunks + Cult UI | Terminé | `tsc --noEmit` (0 err), `eslint .` (0 err, 0 warn), `bun test` (**65 pass, 1 skip**), Playwright live (0 bug / 17 vues), `next build` & `deploy:vinext` OK |
+| 7 | Guide PDF utilisateur complet avec vraies captures HD + déploiement PlanetHoster N0C / Supabase / Docker | Terminé | [Tutoriel-RideMate-CSSDA.pdf](docs/tutoriel/Tutoriel-RideMate-CSSDA.pdf) & [DEPLOY-PLANETHOSTER-N0C.md](docs/DEPLOY-PLANETHOSTER-N0C.md) |
+| 8 | Décisions réunion CSSDA : accueil sans transporteurs externes, fonctionnement dès `/auth`, switcher Passager ⇄ Conducteur, `/planner` simulation pure, ETA `~XX min`, récurrence 3–4 sem. & attente 15 min | Terminé | `tsc --noEmit` (0 err), `eslint .` (0 err, 0 warn), `bun test` (**65 pass, 1 skip**), Playwright live (0 bug / 0 fuite transporteur), `build:n0c` & `deploy:vinext` OK |
+| 9 | Fusion `dev/frontend` + `dev/reda` (`b4134a4`) : migration `0001_pretty_cammi` (`users.last_name`, `offers.non_smoking`), `DEPLOY.md` unifié PlanetHoster N0C, `server.js`, `Dockerfile`/`docker-compose.yml` & `scripts/migrate-to-planethoster.mjs` (`backups/planethoster-data.sql` exporté) | Terminé | `tsc --noEmit` (0 err), `eslint .` (0 err), `bun test` (**66 pass, 1 skip**), `next build` OK |
 
 ---
 
@@ -83,9 +84,11 @@ bun run db:seed      # Seed CLI des 20 établissements CSSDA & pilote
 bun x next typegen   # Regénère les types de routes Next.js (à faire après build:vinext)
 bun run typecheck    # tsc --noEmit
 bun run lint         # ESLint flat config
-bun test             # 61 tests (unitaires, intégration, parité i18n, sécurité, Neon)
+bun test             # 67 tests (unitaires, intégration, parité i18n, sécurité, Neon)
 npm.cmd run build    # Build production Next.js standalone (Windows PowerShell)
+npm.cmd run db:export-planethoster # Exporte la BD courante vers backups/planethoster-data.sql
 ```
 
+Pour héberger sur **PlanetHoster N0C** (`mg.n0c.com` / Passenger / Docker) et migrer depuis Neon, suivre [DEPLOY.md](DEPLOY.md).  
 Pour héberger sur un **VPS Linux** (Ubuntu, PostgreSQL Docker, Nginx, HTTPS, Resend, MinIO), suivre la Partie 3 du guide [docs/tutoriel/Tutoriel-RideMate-CSSDA.pdf](docs/tutoriel/Tutoriel-RideMate-CSSDA.pdf).  
 Pour le workflow multi-développeurs (`dev/frontend`, `dev/reda` → `dev/shared` → `main`), consulter [docs/GIT-WORKFLOW.md](docs/GIT-WORKFLOW.md).

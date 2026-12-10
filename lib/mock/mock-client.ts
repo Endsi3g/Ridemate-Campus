@@ -1,10 +1,13 @@
 import type {
+  AccountApprovalStatus,
+  AdminMemberItem,
   AdminReportItem,
   BlockedUserItem,
   ChatMessage,
   ConversationSummary,
   CorridorAlertItem,
   DemoPersonaId,
+  DriverApprovalStatus,
   DriverDemandSignal,
   DriverFuelLedgerEntry,
   DriverLedgerSummary,
@@ -440,6 +443,7 @@ function buildSessionPayload(store: MockStoreSnapshot): SessionPayload {
         role: user.role,
         authProvider: user.authProvider,
         avatarUrl: user.avatarUrl ?? null,
+        bannerUrl: user.bannerUrl ?? null,
         commuteRole: user.commuteRole ?? 'both',
         nurturingOptIn: user.nurturingOptIn ?? true,
         showSchoolOnProfile: user.showSchoolOnProfile ?? true,
@@ -462,6 +466,17 @@ function buildSessionPayload(store: MockStoreSnapshot): SessionPayload {
         preferredAmenities: user.preferredAmenities ?? [],
         bio: user.bio ?? '',
         memberSince: user.memberSince ?? '2026',
+        accountApprovalStatus:
+          user.role === 'admin'
+            ? 'approved'
+            : (user.accountApprovalStatus ?? 'approved'),
+        driverApprovalStatus:
+          user.role === 'admin'
+            ? 'approved'
+            : (user.driverApprovalStatus ??
+              (user.commuteRole === 'passenger' ? 'none' : 'approved')),
+        approvalReviewedAt: user.approvalReviewedAt ?? null,
+        approvalNote: user.approvalNote ?? '',
       }
     : null;
   return {
@@ -559,11 +574,28 @@ export class MockApiClient implements RideMateApiClient {
     return buildSessionPayload(store);
   }
 
-  async signInPilot(): Promise<{ token: string; user: UserProfile }> {
+  async signInPilot(
+    role?: 'student' | 'admin'
+  ): Promise<{ token: string; user: UserProfile }> {
     await applyResilienceGate();
     const store = loadMockStore();
-    store.activeUserId = 101;
-    appendMockEvent(store, 'auth', 'pilot_signin', 'Signed in as Alex Roy (CFP des Riverains — CSSDA)');
+    if (role === 'admin') {
+      store.activeUserId = 109;
+      appendMockEvent(
+        store,
+        'auth',
+        'pilot_admin_signin',
+        'Signed in as Équipe CSSDA (Admin)'
+      );
+    } else {
+      store.activeUserId = 101;
+      appendMockEvent(
+        store,
+        'auth',
+        'pilot_signin',
+        'Signed in as Alex Roy (CFP des Riverains — CSSDA)'
+      );
+    }
     saveMockStore(store);
     const session = buildSessionPayload(store);
     return { token: session.token!, user: session.user! };
@@ -572,9 +604,11 @@ export class MockApiClient implements RideMateApiClient {
   async requestEmailVerification(params: {
     email: string;
     firstName?: string;
+    lastName?: string;
     schoolId?: number | null;
     commuteRole?: 'driver' | 'passenger' | 'both';
     nurturingOptIn?: boolean;
+    registrationMode?: 'signin' | 'signup';
     locale?: Locale;
   }): Promise<{
     ok: boolean;
@@ -624,20 +658,31 @@ export class MockApiClient implements RideMateApiClient {
       const inferredFirst =
         params.firstName?.trim() ||
         email.split('@')[0].split('.')[0].replace(/^\w/, (c) => c.toUpperCase());
+      const isAdmin = ADMIN_EMAILS.includes(email);
+      const reqRole = params.commuteRole ?? 'both';
       user = {
         id,
         uid,
         schoolEmail: email,
         firstName: inferredFirst,
+        lastName: params.lastName?.trim() || '',
         schoolId: chosenSchool?.id ?? 1,
         schoolName:
           chosenSchool?.name ??
           'Centre de formation professionnelle des Riverains (CFPR)',
-        role: ADMIN_EMAILS.includes(email) ? 'admin' : 'student',
+        role: isAdmin ? 'admin' : 'student',
         authProvider: 'email',
-        commuteRole: params.commuteRole ?? 'both',
+        commuteRole: reqRole,
         nurturingOptIn: params.nurturingOptIn ?? true,
         emailVerified: domainCheck.valid,
+        accountApprovalStatus: isAdmin ? 'approved' : 'pending',
+        driverApprovalStatus: isAdmin
+          ? 'approved'
+          : reqRole === 'passenger'
+            ? 'none'
+            : 'pending',
+        approvalReviewedAt: null,
+        approvalNote: '',
         defaultSeats: 3,
         preferredAmenities: ['non_fumeur'],
         verificationCode: code,
@@ -646,11 +691,6 @@ export class MockApiClient implements RideMateApiClient {
       };
       store.users.push(user);
     } else {
-      if (params.firstName?.trim()) user.firstName = params.firstName.trim();
-      if (chosenSchool) {
-        user.schoolId = chosenSchool.id;
-        user.schoolName = chosenSchool.name;
-      }
       user.verificationCode = code;
       user.verificationExpiresAt = expiresAt;
     }
@@ -747,6 +787,10 @@ export class MockApiClient implements RideMateApiClient {
       user.firstName = trimmed;
     }
 
+    if (payload.lastName !== undefined) {
+      user.lastName = payload.lastName.trim().slice(0, 60);
+    }
+
     if (payload.schoolId !== undefined && payload.schoolId !== null) {
       const school = store.schools.find((s) => s.id === payload.schoolId);
       if (school) {
@@ -755,7 +799,17 @@ export class MockApiClient implements RideMateApiClient {
       }
     }
 
-    if (payload.commuteRole !== undefined) user.commuteRole = payload.commuteRole;
+    if (payload.commuteRole !== undefined) {
+      user.commuteRole = payload.commuteRole;
+      if (
+        user.role !== 'admin' &&
+        (payload.commuteRole === 'driver' || payload.commuteRole === 'both') &&
+        (user.driverApprovalStatus === undefined ||
+          user.driverApprovalStatus === 'none')
+      ) {
+        user.driverApprovalStatus = 'pending';
+      }
+    }
     if (payload.nurturingOptIn !== undefined)
       user.nurturingOptIn = payload.nurturingOptIn;
     if (payload.showSchoolOnProfile !== undefined)
@@ -814,6 +868,16 @@ export class MockApiClient implements RideMateApiClient {
         });
       }
       user.avatarUrl = check.sanitized;
+    }
+    if (payload.bannerUrl !== undefined) {
+      const check = validatePhotoDataUrl(payload.bannerUrl);
+      if (!check.valid) {
+        throw new ApiError('Invalid banner photo format or size', {
+          code: 'photo_invalid',
+          status: 400,
+        });
+      }
+      user.bannerUrl = check.sanitized;
     }
 
     appendMockEvent(store, 'auth', 'profile_updated', `Updated profile for ${user.firstName}`);
@@ -912,6 +976,7 @@ export class MockApiClient implements RideMateApiClient {
     user.emailVerified = false;
     user.bio = '';
     user.avatarUrl = null;
+    user.bannerUrl = null;
     user.licensePlate = '';
     user.favoriteCorridors = [];
     user.deletedAt = nowIso;
@@ -1030,6 +1095,13 @@ export class MockApiClient implements RideMateApiClient {
         ) {
           return false;
         }
+        if (
+          filters.nonSmoking &&
+          !o.ridePreferences?.includes('non_fumeur') &&
+          o.nonSmoking !== true
+        ) {
+          return false;
+        }
         return true;
       })
       .map((o) => hydrateOffer(store, o));
@@ -1061,6 +1133,25 @@ export class MockApiClient implements RideMateApiClient {
     await applyResilienceGate();
     const store = loadMockStore();
     const user = requireActiveUser(store);
+
+    if (
+      user.role !== 'admin' &&
+      (user.accountApprovalStatus ?? 'approved') !== 'approved'
+    ) {
+      throw new ApiError(
+        'Votre compte CSSDA est en attente de validation par un administrateur.',
+        { code: 'account_approval_required', status: 403 }
+      );
+    }
+    const effectiveDriverStatus =
+      user.driverApprovalStatus ??
+      (user.commuteRole === 'passenger' ? 'none' : 'approved');
+    if (user.role !== 'admin' && effectiveDriverStatus !== 'approved') {
+      throw new ApiError(
+        'Votre statut conducteur doit être accepté par un administrateur CSSDA avant de publier un trajet.',
+        { code: 'driver_approval_required', status: 403 }
+      );
+    }
 
     const photoCheck = validatePhotoDataUrl(payload.photoUrl);
     if (!photoCheck.valid) {
@@ -1595,6 +1686,15 @@ export class MockApiClient implements RideMateApiClient {
     await applyResilienceGate();
     const store = loadMockStore();
     const user = requireActiveUser(store);
+    if (
+      user.role !== 'admin' &&
+      (user.accountApprovalStatus ?? 'approved') !== 'approved'
+    ) {
+      throw new ApiError(
+        'Votre compte CSSDA doit être approuvé par un administrateur avant de réserver une place.',
+        { code: 'account_approval_required', status: 403 }
+      );
+    }
     const offer = store.offers.find(
       (o) => o.id === payload.offerId && o.status !== 'deleted'
     );
@@ -2063,6 +2163,15 @@ export class MockApiClient implements RideMateApiClient {
     await applyResilienceGate();
     const store = loadMockStore();
     const user = requireActiveUser(store);
+    if (
+      user.role !== 'admin' &&
+      (user.accountApprovalStatus ?? 'approved') !== 'approved'
+    ) {
+      throw new ApiError(
+        'Votre compte CSSDA doit être approuvé par un administrateur avant de démarrer une conversation.',
+        { code: 'account_approval_required', status: 403 }
+      );
+    }
     const offer = store.offers.find(
       (o) => o.id === params.offerId && o.status !== 'deleted'
     );
@@ -2326,6 +2435,8 @@ export class MockApiClient implements RideMateApiClient {
       driverId: user.id,
       firstName: user.firstName,
       schoolName: user.schoolName ?? 'Campus',
+      avatarUrl: user.hideAvatarPublicly ? null : (user.avatarUrl ?? null),
+      bannerUrl: user.bannerUrl ?? null,
       emailVerified: user.emailVerified,
       rating: realMetrics.rating ?? authorStats.rating ?? null,
       reviewCount: reviews.length,
@@ -2519,6 +2630,213 @@ export class MockApiClient implements RideMateApiClient {
     return { report: structuredClone(report) };
   }
 
+  private toAdminMemberItem(u: StoredMockUser): AdminMemberItem {
+    const isAdmin = u.role === 'admin' || ADMIN_EMAILS.includes(normalizeEmail(u.schoolEmail));
+    return {
+      id: u.id,
+      firstName: u.firstName,
+      lastName: u.lastName ?? '',
+      schoolEmail: u.schoolEmail,
+      schoolId: u.schoolId,
+      schoolName: u.schoolName,
+      role: isAdmin ? 'admin' : 'student',
+      commuteRole: u.commuteRole ?? 'both',
+      emailVerified: u.emailVerified,
+      accountApprovalStatus: isAdmin
+        ? 'approved'
+        : (u.accountApprovalStatus ?? 'approved'),
+      driverApprovalStatus: isAdmin
+        ? 'approved'
+        : (u.driverApprovalStatus ??
+          (u.commuteRole === 'passenger' ? 'none' : 'approved')),
+      approvalReviewedAt: u.approvalReviewedAt ?? null,
+      approvalNote: u.approvalNote ?? '',
+      vehicleModel: u.vehicleModel ?? '',
+      vehicleColor: u.vehicleColor ?? '',
+      createdAt: new Date().toISOString(),
+    };
+  }
+
+  async listAdminMembers(): Promise<AdminMemberItem[]> {
+    await applyResilienceGate({ allowOffline: true });
+    const store = loadMockStore();
+    const user = requireActiveUser(store);
+    if (user.role !== 'admin') {
+      throw new ApiError('Admin access required', {
+        code: 'forbidden',
+        status: 403,
+      });
+    }
+    const items = store.users
+      .filter((u) => !u.deletedAt)
+      .map((u) => this.toAdminMemberItem(u));
+    items.sort((a, b) => {
+      const aPending =
+        a.accountApprovalStatus === 'pending' ||
+        a.driverApprovalStatus === 'pending';
+      const bPending =
+        b.accountApprovalStatus === 'pending' ||
+        b.driverApprovalStatus === 'pending';
+      if (aPending !== bPending) return aPending ? -1 : 1;
+      return b.id - a.id;
+    });
+    return items;
+  }
+
+  async preauthorizeAdminMember(params: {
+    email: string;
+    firstName: string;
+    lastName?: string;
+    schoolId?: number | null;
+    commuteRole: 'passenger' | 'driver' | 'both';
+    approvalNote?: string;
+  }): Promise<{ member: AdminMemberItem; created: boolean }> {
+    await applyResilienceGate();
+    const store = loadMockStore();
+    const adminUser = requireActiveUser(store);
+    if (adminUser.role !== 'admin') {
+      throw new ApiError('Admin access required', {
+        code: 'forbidden',
+        status: 403,
+      });
+    }
+    const email = normalizeEmail(params.email);
+    if (!isValidEmailAddress(email)) {
+      throw new ApiError('Invalid email address', {
+        code: 'invalid_email',
+        status: 400,
+      });
+    }
+    if (!isCssdaEmail(email)) {
+      throw new ApiError(
+        'Accès réservé au CSSDA (@ele.cssda.ca, @cssda.ca, @ele.cssda.gouv.qc.ca ou @cssda.gouv.qc.ca).',
+        { code: 'cssda_domain_required', status: 403 }
+      );
+    }
+    const chosenSchool =
+      store.schools.find((s) => s.id === params.schoolId) ?? store.schools[0];
+    const uid = `school_${email}`;
+    const existing = store.users.find(
+      (u) => (u.uid === uid || normalizeEmail(u.schoolEmail) === email) && !u.deletedAt
+    );
+    const nowIso = new Date().toISOString();
+
+    if (existing) {
+      existing.firstName = params.firstName.trim() || existing.firstName;
+      if (params.lastName !== undefined) existing.lastName = params.lastName.trim();
+      if (params.schoolId && chosenSchool) {
+        existing.schoolId = chosenSchool.id;
+        existing.schoolName = chosenSchool.name;
+      }
+      existing.commuteRole = params.commuteRole;
+      existing.accountApprovalStatus = 'approved';
+      existing.driverApprovalStatus =
+        params.commuteRole === 'passenger'
+          ? (existing.driverApprovalStatus ?? 'none')
+          : 'approved';
+      existing.approvalReviewedAt = nowIso;
+      if (params.approvalNote !== undefined) {
+        existing.approvalNote = params.approvalNote.trim();
+      }
+      appendMockEvent(store, 'system', 'admin_member_approved', `${email} authorized`);
+      saveMockStore(store);
+      return { member: this.toAdminMemberItem(existing), created: false };
+    }
+
+    const id = ++store.nextIds.users;
+    const isAdmin = ADMIN_EMAILS.includes(email);
+    const created: StoredMockUser = {
+      id,
+      uid,
+      schoolEmail: email,
+      firstName: params.firstName.trim(),
+      lastName: params.lastName?.trim() ?? '',
+      schoolId: chosenSchool?.id ?? 1,
+      schoolName: chosenSchool?.name ?? 'Campus',
+      role: isAdmin ? 'admin' : 'student',
+      authProvider: 'email',
+      commuteRole: params.commuteRole,
+      nurturingOptIn: true,
+      emailVerified: false,
+      accountApprovalStatus: 'approved',
+      driverApprovalStatus: isAdmin
+        ? 'approved'
+        : params.commuteRole === 'passenger'
+          ? 'none'
+          : 'approved',
+      approvalReviewedAt: nowIso,
+      approvalNote: params.approvalNote?.trim() ?? '',
+      defaultSeats: 3,
+      preferredAmenities: ['non_fumeur'],
+      memberSince: 'Dec 2026',
+    };
+    store.users.push(created);
+    appendMockEvent(store, 'system', 'admin_member_preauthorized', `${email} pre-authorized`);
+    saveMockStore(store);
+    return { member: this.toAdminMemberItem(created), created: true };
+  }
+
+  async updateAdminMemberApproval(
+    id: number,
+    params: {
+      accountApprovalStatus?: AccountApprovalStatus;
+      driverApprovalStatus?: DriverApprovalStatus;
+      approvalNote?: string;
+    }
+  ): Promise<{ member: AdminMemberItem }> {
+    await applyResilienceGate();
+    const store = loadMockStore();
+    const adminUser = requireActiveUser(store);
+    if (adminUser.role !== 'admin') {
+      throw new ApiError('Admin access required', {
+        code: 'forbidden',
+        status: 403,
+      });
+    }
+    const target = store.users.find((u) => u.id === id && !u.deletedAt);
+    if (!target) {
+      throw new ApiError('Member not found', { code: 'not_found', status: 404 });
+    }
+    if (
+      target.id === adminUser.id &&
+      (params.accountApprovalStatus === 'rejected' ||
+        params.driverApprovalStatus === 'rejected')
+    ) {
+      throw new ApiError('Cannot reject own admin account', {
+        code: 'cannot_modify_self',
+        status: 400,
+      });
+    }
+
+    if (params.accountApprovalStatus !== undefined) {
+      target.accountApprovalStatus = params.accountApprovalStatus;
+    }
+    if (params.driverApprovalStatus !== undefined) {
+      target.driverApprovalStatus = params.driverApprovalStatus;
+      if (
+        params.driverApprovalStatus === 'approved' &&
+        params.accountApprovalStatus !== 'rejected'
+      ) {
+        target.accountApprovalStatus = 'approved';
+        if (target.commuteRole === 'passenger') {
+          target.commuteRole = 'both';
+        }
+      }
+    }
+    if (params.approvalNote !== undefined) {
+      target.approvalNote = params.approvalNote.trim();
+    }
+    target.approvalReviewedAt = new Date().toISOString();
+    appendMockEvent(
+      store,
+      'system',
+      'admin_member_updated',
+      `${target.schoolEmail} → account:${target.accountApprovalStatus}, driver:${target.driverApprovalStatus}`
+    );
+    saveMockStore(store);
+    return { member: this.toAdminMemberItem(target) };
+  }
+
   async planRoute(payload: PlanRoutePayload): Promise<PlannedRouteSummary> {
     await applyResilienceGate({ allowOffline: true });
     const originResolved =
@@ -2538,7 +2856,8 @@ export class MockApiClient implements RideMateApiClient {
         lng: -73.4437,
       };
 
-    const originLabel = payload.originLabel?.trim() || 'Gare Exo Repentigny';
+    const originLabel =
+      payload.originLabel?.trim() || 'Repentigny — Secteur Le Gardeur';
     const destinationLabel =
       payload.destinationLabel?.trim() ||
       'Centre de formation professionnelle des Riverains (CFPR)';
@@ -2668,7 +2987,7 @@ export class MockApiClient implements RideMateApiClient {
           `### Recommended public meeting points near **${loc}**`,
           '',
           `- **Main drop-off zone** (${loc}) — well-lit curb, cameras, and easy turnaround for drivers.`,
-          `- **Closest Exo station or bus shelter** — sheltered waiting area with steady foot traffic.`,
+          `- **Municipal public parking lot** (${loc}) — sheltered, well-lit waiting area with easy vehicle access.`,
           `- **CSSDA school / centre main entrance**${params.destination ? ` (${params.destination})` : ''} — clear landmark for return pickups.`,
         ].join('\n'),
         places: [
@@ -2686,7 +3005,7 @@ export class MockApiClient implements RideMateApiClient {
         `### Points de rencontre publics recommandés près de **${loc}**`,
         '',
         `- **Dépose-minute principal** (${loc}) — zone éclairée, achalandée et facile d'arrêt pour la voiture.`,
-        `- **Abri Exo ou arrêt d'autobus principal** — abri visible en hiver et repère clair.`,
+        `- **Stationnement public municipal** (${loc}) — repère visible, éclairé et accessible en hiver.`,
         `- **Entrée principale de l'établissement CSSDA**${params.destination ? ` (${params.destination})` : ''} — repère simple et sécuritaire pour le retour.`,
       ].join('\n'),
       places: [
@@ -2752,11 +3071,11 @@ export class MockApiClient implements RideMateApiClient {
           '',
           '- **Peak window (07:20–08:30):** Allow 5–10 extra minutes along A-640, A-40, and boul. des Seigneurs / Notre-Dame.',
           '- **Winter readiness:** Confirm pickup spot visibility 10 minutes ahead in snow or freezing rain.',
-          '- **Transit backup:** Main meeting spots connect directly to Exo Mascouche train stations and Exo Terrebonne/Repentigny buses.',
+          '- **Carpool coordination:** Confirm your exact public meeting spot with the driver via RideMate messages before leaving.',
         ].join('\n'),
         sources: [
           { title: 'Québec 511 — Live road conditions', uri: 'https://www.quebec511.info/' },
-          { title: 'Exo — Lanaudière transit status', uri: 'https://exo.quebec/' },
+          { title: 'CSSDA — Establishments directory', uri: 'https://cssda.gouv.qc.ca/' },
         ],
       };
     }
@@ -2767,11 +3086,11 @@ export class MockApiClient implements RideMateApiClient {
         '',
         '- **Pointe matinale (7 h 20 – 8 h 30) :** Prévoyez 5 à 10 minutes de marge sur les autoroutes 640 et 40 ainsi que sur les axes Notre-Dame et des Seigneurs.',
         '- **Météo & hiver :** Confirmez le repère exact 10 minutes avant le départ par messagerie.',
-        '- **Correspondances :** Les points de rencontre sont reliés aux gares Exo Mascouche / Terrebonne / Repentigny et aux autobus Exo.',
+        '- **Coordination covoiturage :** Confirmez le point de rencontre public exact avec le conducteur dans la messagerie avant de partir.',
       ].join('\n'),
       sources: [
         { title: 'Québec 511 — État du réseau routier', uri: 'https://www.quebec511.info/' },
-        { title: 'Exo — État du service train et autobus', uri: 'https://exo.quebec/' },
+        { title: 'CSSDA — Répertoire des établissements', uri: 'https://cssda.gouv.qc.ca/' },
       ],
     };
   }

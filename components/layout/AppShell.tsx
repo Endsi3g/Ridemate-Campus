@@ -5,12 +5,16 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  AlertTriangle,
   BarChart3,
   Bookmark,
+  Building2,
   Car,
   ChevronDown,
   ChevronsUpDown,
+  Clock,
   Compass,
+  Database,
   Globe,
   Home,
   LogOut,
@@ -21,7 +25,9 @@ import {
   Plus,
   PlusCircle,
   Search,
+  Shield,
   ShieldAlert,
+  ShieldCheck,
   Smartphone,
   Sun,
   User,
@@ -83,9 +89,24 @@ import {
   useRouteTransition,
 } from '@/components/layout/RouteTransitionProvider';
 import { cn } from '@/lib/utils';
-import { computeDriverReadiness } from '@/lib/ridemate-rules';
+import { computeDriverReadiness, getSchoolSlug } from '@/lib/ridemate-rules';
 
-const PUBLIC_ROUTES = ['/auth', '/legal'];
+const PUBLIC_ROUTES = ['/auth', '/legal', '/etablissements'];
+const PROTECTED_ROUTE_PREFIXES = [
+  '/trajets',
+  '/offers',
+  '/planner',
+  '/publish',
+  '/my-offers',
+  '/favorites',
+  '/messages',
+  '/drivers',
+  '/profile',
+  '/onboarding',
+  '/admin',
+  '/report',
+  '/install',
+];
 const FOCUSED_MOBILE_PREFIXES = ['/auth', '/legal', '/onboarding', '/report'];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -96,8 +117,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const {
     sessionReady,
     currentUser,
+    activeRoleView,
+    setActiveRoleView,
     unreadMessagesCount,
     pendingDriverRequestsCount,
+    pendingApprovalsCount,
     isOffline,
     hideMobileBottomNav,
     signOut,
@@ -108,21 +132,42 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isPublicRoute = PUBLIC_ROUTES.some((prefix) =>
     pathname.startsWith(prefix)
   );
+  const isGuestOnlyPublicRoute =
+    isPublicRoute &&
+    (!currentUser ||
+      pathname.startsWith('/auth') ||
+      pathname.startsWith('/legal'));
+  const isProtectedRoute = PROTECTED_ROUTE_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+  );
+  const isUnknownRoute = pathname !== '/' && !isPublicRoute && !isProtectedRoute;
   const isPublicLanding = sessionReady && !currentUser && pathname === '/';
+  const isOnboardingRoute = pathname.startsWith('/onboarding');
   const isMessagesRoute = pathname.startsWith('/messages');
   const isLiveDrivingRoute =
     pathname.startsWith('/my-offers/') && pathname.endsWith('/live');
 
-  // Strict global CSSDA auth gate: every route except /, /auth and /legal requires an active CSSDA session
+  // Auto-sync workspace role view if user directly visits a Driver workspace URL (/my-offers, /publish)
   useEffect(() => {
-    if (sessionReady && !currentUser && !isPublicRoute && pathname !== '/') {
+    if (
+      currentUser &&
+      (pathname.startsWith('/my-offers') || pathname.startsWith('/publish')) &&
+      activeRoleView !== 'driver'
+    ) {
+      setActiveRoleView('driver', true);
+    }
+  }, [currentUser, pathname, activeRoleView, setActiveRoleView]);
+
+  // Strict global CSSDA auth gate: every protected route requires an active CSSDA session (unknown 404 routes stay on not-found)
+  useEffect(() => {
+    if (sessionReady && !currentUser && isProtectedRoute) {
       const nextParam =
         pathname && pathname !== '/'
           ? `?next=${encodeURIComponent(pathname)}`
           : '';
       router.replace(`/auth${nextParam}`);
     }
-  }, [sessionReady, currentUser, isPublicRoute, pathname, router]);
+  }, [sessionReady, currentUser, isProtectedRoute, pathname, router]);
 
   const isFocusedMobile =
     FOCUSED_MOBILE_PREFIXES.some((prefix) => pathname.startsWith(prefix)) ||
@@ -137,7 +182,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       ? pathname === '/'
       : href === '/my-offers'
         ? pathname === '/my-offers'
-        : pathname.startsWith(href);
+        : href === '/profile'
+          ? pathname === '/profile'
+          : pathname.startsWith(href);
 
   // Build crisp Vercel-style breadcrumb label for active route
   const currentBreadcrumb = (() => {
@@ -149,19 +196,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (pathname.startsWith('/my-offers')) return t.nav.myOffers;
     if (pathname.startsWith('/favorites')) return t.nav.favorites;
     if (pathname.startsWith('/messages')) return t.nav.messages;
+    if (pathname === '/profile/privacy') return t.nav.privacy;
+    if (pathname === '/profile/data') return t.nav.dataAccess;
     if (pathname.startsWith('/profile')) return t.nav.profile;
     if (pathname.startsWith('/drivers')) return t.offers.driverLabel;
     if (pathname.startsWith('/install')) return t.nav.installApp;
     if (pathname.startsWith('/report')) return t.nav.report;
     if (pathname.startsWith('/onboarding')) return t.onboarding.heading;
+    if (pathname.startsWith('/admin')) return t.nav.admin;
+    if (pathname.startsWith('/etablissements')) return t.schoolsDirectory.navLabel;
     if (pathname.startsWith('/legal')) return t.legal.termsLink;
+    if (isUnknownRoute) return t.errors.notFoundCode;
     return t.brand;
   })();
 
   // Unauthenticated / hydrating gate screen (never flashes wrong workspace)
-  if (!isPublicRoute && (!sessionReady || (!currentUser && pathname !== '/'))) {
+  if (isProtectedRoute && (!sessionReady || !currentUser)) {
     return (
-      <div className="flex min-h-screen flex-col bg-bg text-ink">
+      <div className="flex min-h-dvh flex-col bg-bg text-ink">
         <DemoPersonaBar />
         <div className="flex flex-1 items-center justify-center p-6">
           <LoadingStateCard
@@ -174,10 +226,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  // Focused full-bleed shell for / (unauthenticated landing), /auth, /legal, and live driving cockpit
-  if (isPublicRoute || isPublicLanding || isLiveDrivingRoute) {
+  // Focused full-bleed shell for / (unauthenticated landing), /auth, /legal, guest /etablissements, /onboarding, guest 404, and live driving cockpit
+  if (
+    isGuestOnlyPublicRoute ||
+    isPublicLanding ||
+    isLiveDrivingRoute ||
+    isOnboardingRoute ||
+    (isUnknownRoute && !currentUser)
+  ) {
     return (
-      <div className="flex min-h-screen flex-col bg-bg text-ink">
+      <div className="flex min-h-dvh flex-col bg-bg text-ink">
         <a
           href="#main-content"
           className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[80] focus:rounded-[var(--radius-control)] focus:bg-brand focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-brand-fg"
@@ -226,7 +284,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         </li>
                         <li>
                           <NavigationMenuLink
-                            render={<Link href="/#how-it-works" />}
+                            render={<Link href="/auth?mode=signup" />}
                           >
                             <div className="text-xs font-semibold text-ink">
                               {t.nav.publicMenu.howItWorks}
@@ -275,31 +333,41 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                             {
                               title: 'CFP des Riverains',
                               sub: 'Repentigny',
+                              slugSource: 'Centre de formation professionnelle des Riverains (CFPR)',
                             },
                             {
                               title: 'CFP des Moulins',
                               sub: 'Terrebonne & Mascouche',
+                              slugSource: 'Centre de formation professionnelle des Moulins — Terrebonne',
                             },
                             {
                               title: 'É.S. Félix-Leclerc',
                               sub: 'Repentigny',
+                              slugSource: 'École secondaire Félix-Leclerc',
                             },
                             {
                               title: 'É.S. Armand-Corbeil',
                               sub: 'Terrebonne',
+                              slugSource: 'École secondaire Armand-Corbeil',
                             },
                             {
                               title: 'É.S. Jean-Baptiste-Meilleur',
                               sub: 'Repentigny',
+                              slugSource: 'École secondaire Jean-Baptiste-Meilleur',
                             },
                             {
                               title: "Centre L'Avenir",
                               sub: 'Terrebonne',
+                              slugSource: "Centre L'Avenir — Éducation des adultes",
                             },
                           ].map((school) => (
                             <li key={school.title}>
                               <NavigationMenuLink
-                                render={<Link href="/auth" />}
+                                render={
+                                  <Link
+                                    href={`/etablissements/${getSchoolSlug({ name: school.slugSource })}`}
+                                  />
+                                }
                                 className="p-2"
                               >
                                 <span className="text-xs font-semibold text-ink">
@@ -312,9 +380,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                             </li>
                           ))}
                         </ul>
-                        <p className="border-t border-border px-2 pt-2 text-[11px] text-ink-soft">
-                          {t.nav.publicMenu.schoolsFooter}
-                        </p>
+                        <Link
+                          href="/etablissements"
+                          className="block border-t border-border px-2 pt-2 text-[11px] font-medium text-brand hover:underline"
+                        >
+                          {t.schoolsDirectory.viewAllLink} →
+                        </Link>
                       </div>
                     </NavigationMenuContent>
                   </NavigationMenuItem>
@@ -445,7 +516,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     </li>
                     <li>
                       <Link
-                        href="/#how-it-works"
+                        href="/auth#how-it-works"
                         className="transition-colors hover:text-ink"
                       >
                         {t.nav.footer.howLink}
@@ -469,22 +540,28 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   </h2>
                   <ul className="space-y-2.5 text-sm text-ink-soft">
                     <li>
-                      <Link href="/auth" className="transition-colors hover:text-ink">
+                      <Link
+                        href="/etablissements/centre-de-formation-professionnelle-des-riverains-cfpr"
+                        className="transition-colors hover:text-ink"
+                      >
                         {t.nav.footer.riverains}
                       </Link>
                     </li>
                     <li>
-                      <Link href="/auth" className="transition-colors hover:text-ink">
+                      <Link
+                        href="/etablissements/centre-de-formation-professionnelle-des-moulins-terrebonne"
+                        className="transition-colors hover:text-ink"
+                      >
                         {t.nav.footer.moulins}
                       </Link>
                     </li>
                     <li>
-                      <Link href="/auth" className="transition-colors hover:text-ink">
+                      <Link href="/etablissements" className="transition-colors hover:text-ink">
                         {t.nav.footer.adultCentres}
                       </Link>
                     </li>
                     <li>
-                      <Link href="/auth" className="transition-colors hover:text-ink">
+                      <Link href="/etablissements" className="transition-colors hover:text-ink">
                         {t.nav.footer.secondarySchools}
                       </Link>
                     </li>
@@ -570,6 +647,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     },
     { href: '/planner', label: t.nav.planner, icon: MapIcon },
     { href: '/favorites', label: t.nav.favorites, icon: Bookmark },
+    { href: '/etablissements', label: t.schoolsDirectory.navLabel, icon: Building2 },
   ];
 
   const driveLinks = [
@@ -583,28 +661,55 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { href: '/my-offers/ledger', label: t.nav.ledger, icon: BarChart3 },
   ];
 
-  const networkLinks = [
+  const accountToolLinks = [
+    { href: '/profile', label: t.nav.profile, icon: User },
+    { href: '/profile/privacy', label: t.nav.privacy, icon: Shield },
+    { href: '/profile/data', label: t.nav.dataAccess, icon: Database },
+    ...(currentUser?.role === 'admin'
+      ? [
+          {
+            href: '/admin',
+            label: t.nav.admin,
+            icon: ShieldCheck,
+            badge: pendingApprovalsCount,
+          },
+        ]
+      : []),
     { href: '/install', label: t.nav.installApp, icon: Smartphone },
     { href: '/report', label: t.nav.report, icon: ShieldAlert },
   ];
 
-  const mobileLinks = [
-    { href: '/', label: t.nav.home, icon: Home },
-    { href: '/trajets', label: t.nav.offers, icon: Compass },
-    { href: '/publish', label: t.nav.postOfferShort, icon: PlusCircle },
-    {
-      href: '/my-offers',
-      label: t.nav.myOffers,
-      icon: Car,
-      badge: pendingDriverRequestsCount,
-    },
-    {
-      href: '/messages',
-      label: t.nav.messages,
-      icon: MessageSquare,
-      badge: unreadMessagesCount,
-    },
-  ];
+  const mobileLinks =
+    activeRoleView === 'driver'
+      ? [
+          {
+            href: '/my-offers',
+            label: t.nav.myOffers,
+            icon: Car,
+            badge: pendingDriverRequestsCount,
+          },
+          { href: '/publish', label: t.nav.postOfferShort, icon: PlusCircle },
+          { href: '/trajets', label: t.nav.offers, icon: Compass },
+          {
+            href: '/messages',
+            label: t.nav.messages,
+            icon: MessageSquare,
+            badge: unreadMessagesCount,
+          },
+          { href: '/profile', label: t.nav.profile, icon: User },
+        ]
+      : [
+          { href: '/', label: t.nav.home, icon: Home },
+          { href: '/trajets', label: t.nav.offers, icon: Compass },
+          { href: '/favorites', label: t.nav.favorites, icon: Bookmark },
+          {
+            href: '/messages',
+            label: t.nav.messages,
+            icon: MessageSquare,
+            badge: unreadMessagesCount,
+          },
+          { href: '/profile', label: t.nav.profile, icon: User },
+        ];
 
   const initials = (currentUser?.firstName || 'RM').slice(0, 2).toUpperCase();
   const readiness = computeDriverReadiness(currentUser);
@@ -654,6 +759,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <User className="size-4" strokeWidth={1.75} />
                   <span>{t.nav.profile}</span>
                 </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => router.push('/profile/privacy')}>
+                  <Shield className="size-4" strokeWidth={1.75} />
+                  <span>{t.nav.privacy}</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => router.push('/profile/data')}>
+                  <Database className="size-4" strokeWidth={1.75} />
+                  <span>{t.nav.dataAccess}</span>
+                </DropdownMenuItem>
                 <DropdownMenuItem onClick={toggleTheme}>
                   {theme === 'dark' ? (
                     <Sun className="size-4" strokeWidth={1.75} />
@@ -687,7 +800,51 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </Tooltip>
           </div>
 
-          {/* Attio Search + Quick Action Row */}
+          {/* 1-Click Passenger ⇄ Driver Role Switcher */}
+          <div
+            role="group"
+            aria-label={t.nav.roleSwitchAria}
+            className="grid grid-cols-2 gap-1 rounded-[var(--radius-control)] border border-border bg-surface-muted p-0.5 group-data-[collapsible=icon]:hidden"
+          >
+            <button
+              type="button"
+              aria-pressed={activeRoleView === 'passenger'}
+              onClick={() => {
+                setActiveRoleView('passenger');
+                if (
+                  pathname.startsWith('/my-offers') ||
+                  pathname.startsWith('/publish')
+                ) {
+                  router.push('/trajets');
+                }
+              }}
+              className={cn(
+                'inline-flex h-7 items-center justify-center gap-1.5 rounded-[calc(var(--radius-control)-3px)] px-2 text-xs font-medium transition-colors duration-150',
+                activeRoleView === 'passenger'
+                  ? 'border border-border/80 bg-surface text-ink shadow-2xs'
+                  : 'text-ink-soft hover:text-ink'
+              )}
+            >
+              <Compass className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+              <span className="truncate">{t.nav.roleViewPassenger}</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={activeRoleView === 'driver'}
+              onClick={() => setActiveRoleView('driver')}
+              className={cn(
+                'inline-flex h-7 items-center justify-center gap-1.5 rounded-[calc(var(--radius-control)-3px)] px-2 text-xs font-medium transition-colors duration-150',
+                activeRoleView === 'driver'
+                  ? 'border border-border/80 bg-surface text-ink shadow-2xs'
+                  : 'text-ink-soft hover:text-ink'
+              )}
+            >
+              <Car className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+              <span className="truncate">{t.nav.roleViewDriver}</span>
+            </button>
+          </div>
+
+          {/* Attio Search + Quick Action Row (Publish reserved strictly to Driver workspace) */}
           <div className="flex items-center gap-1.5 group-data-[collapsible=icon]:justify-center">
             <Tooltip content={t.nav.commandTrigger} side="right">
               <button
@@ -706,49 +863,63 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </button>
             </Tooltip>
 
-            <Tooltip content={t.nav.sidebarQuickPublish} side="right">
-              <Link
-                href="/publish"
-                aria-label={t.nav.sidebarQuickPublish}
-                className="inline-flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-border bg-surface text-ink-soft transition-colors duration-150 hover:border-brand/50 hover:bg-surface-muted hover:text-brand group-data-[collapsible=icon]:hidden"
-              >
-                <PlusCircle className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
-              </Link>
-            </Tooltip>
+            {activeRoleView === 'driver' && (
+              <Tooltip content={t.nav.sidebarQuickPublish} side="right">
+                <Link
+                  href="/publish"
+                  aria-label={t.nav.sidebarQuickPublish}
+                  className="inline-flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-border bg-surface text-ink-soft transition-colors duration-150 hover:border-brand/50 hover:bg-surface-muted hover:text-brand group-data-[collapsible=icon]:hidden"
+                >
+                  <PlusCircle className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+                </Link>
+              </Tooltip>
+            )}
           </div>
         </SidebarHeader>
 
-        <SidebarContent className="gap-1 py-1.5">
-          {/* Flat Primary Links (Attio top rail) */}
-          <NavGroup
-            label={t.nav.groupExplore}
-            items={exploreLinks}
-            isActive={isActive}
-            hideHeader={true}
-          />
+        <SidebarContent className="flex flex-col gap-1 py-1.5">
+          {activeRoleView === 'driver' ? (
+            <>
+              {/* Driver Workspace first when in Driver role */}
+              <NavGroup
+                label={t.nav.groupDrive}
+                items={driveLinks}
+                isActive={isActive}
+                badgedIcons={true}
+              />
+              <NavGroup
+                label={t.nav.groupExplore}
+                items={exploreLinks}
+                isActive={isActive}
+                hideHeader={true}
+              />
+            </>
+          ) : (
+            /* Passenger Workspace: clean discovery, simulation planner, favorites, messages (zero publish clutter) */
+            <NavGroup
+              label={t.nav.groupExplore}
+              items={exploreLinks}
+              isActive={isActive}
+              hideHeader={true}
+            />
+          )}
 
-          {/* Collapsible Records-style Badged Group (Drive + Network) */}
-          <NavGroup
-            label={t.nav.groupDrive}
-            items={[...driveLinks, ...networkLinks]}
-            isActive={isActive}
-            badgedIcons={true}
-          />
-
-          {/* Attio Quick Action Rows (+ New ride / + New message) */}
+          {/* Attio Quick Action Rows (+ New ride only in Driver workspace / + New message always) */}
           <div className="space-y-3 px-3 pt-2 group-data-[collapsible=icon]:hidden">
-            <div className="space-y-1.5">
-              <p className="px-1 text-xs font-medium text-ink-soft">
-                {t.nav.sidebarQuickLists}
-              </p>
-              <Link
-                href="/publish"
-                className="flex h-8 w-full items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-dashed border-border bg-surface/70 text-xs font-medium text-ink-soft transition-colors duration-150 hover:border-brand/50 hover:bg-surface-muted hover:text-ink"
-              >
-                <Plus className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
-                <span>{t.nav.sidebarNewRide}</span>
-              </Link>
-            </div>
+            {activeRoleView === 'driver' && (
+              <div className="space-y-1.5">
+                <p className="px-1 text-xs font-medium text-ink-soft">
+                  {t.nav.sidebarQuickLists}
+                </p>
+                <Link
+                  href="/publish"
+                  className="flex h-8 w-full items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-dashed border-border bg-surface/70 text-xs font-medium text-ink-soft transition-colors duration-150 hover:border-brand/50 hover:bg-surface-muted hover:text-ink"
+                >
+                  <Plus className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+                  <span>{t.nav.sidebarNewRide}</span>
+                </Link>
+              </div>
+            )}
 
             <div className="space-y-1.5">
               <p className="px-1 text-xs font-medium text-ink-soft">
@@ -763,11 +934,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </Link>
             </div>
           </div>
+
+          {/* Dedicated collapsible account, privacy, data access, mobile app & report group near bottom profile */}
+          <div className="mt-auto border-t border-border/60 pt-1">
+            <NavGroup
+              label={t.nav.groupAccountTools}
+              items={accountToolLinks}
+              isActive={isActive}
+              defaultOpen={false}
+            />
+          </div>
         </SidebarContent>
 
         <SidebarFooter className="gap-2 border-t border-border/70 p-2.5">
-          {/* Attio-style Getting Started / Campus Profile Progress Pill */}
-          {currentUser && (
+          {/* Driver Readiness Pill shown only in Driver workspace */}
+          {currentUser && activeRoleView === 'driver' && (
             <Link
               href="/profile"
               className="group/pill block overflow-hidden rounded-full border border-border bg-surface px-3.5 py-2 text-center transition-colors duration-150 hover:border-brand/40 hover:bg-surface-muted/50 group-data-[collapsible=icon]:hidden"
@@ -832,6 +1013,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       <User className="size-4" strokeWidth={1.75} />
                       <span>{t.nav.profile}</span>
                     </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => router.push('/profile/privacy')}>
+                      <Shield className="size-4" strokeWidth={1.75} />
+                      <span>{t.nav.privacy}</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => router.push('/profile/data')}>
+                      <Database className="size-4" strokeWidth={1.75} />
+                      <span>{t.nav.dataAccess}</span>
+                    </DropdownMenuItem>
                     <DropdownMenuItem onClick={toggleTheme}>
                       {theme === 'dark' ? (
                         <Sun className="size-4" strokeWidth={1.75} />
@@ -869,7 +1058,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           'flex min-w-0 flex-col bg-bg',
           isMessagesRoute
             ? 'h-dvh overflow-hidden'
-            : 'min-h-screen overflow-x-clip'
+            : 'min-h-dvh overflow-x-clip'
         )}
       >
         {/* Single sticky header — Vercel precision */}
@@ -920,6 +1109,32 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex items-center gap-1.5">
+            {/* Mobile 1-tap Role Switcher pill */}
+            {currentUser && (
+              <button
+                type="button"
+                aria-label={t.nav.roleSwitchAria}
+                onClick={() =>
+                  setActiveRoleView(
+                    activeRoleView === 'driver' ? 'passenger' : 'driver'
+                  )
+                }
+                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 text-[11px] font-medium text-ink transition-colors duration-150 hover:bg-surface-muted md:hidden"
+              >
+                {activeRoleView === 'driver' ? (
+                  <>
+                    <Car className="size-3.5 text-brand" strokeWidth={1.75} aria-hidden="true" />
+                    <span>{t.nav.roleViewDriver}</span>
+                  </>
+                ) : (
+                  <>
+                    <Compass className="size-3.5 text-brand" strokeWidth={1.75} aria-hidden="true" />
+                    <span>{t.nav.roleViewPassenger}</span>
+                  </>
+                )}
+              </button>
+            )}
+
             {/* Mobile quick search (desktop already has Attio sidebar Search ⌘K) */}
             <Tooltip content={t.nav.commandTrigger} side="bottom">
               <button
@@ -1015,6 +1230,50 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
         )}
+
+        {/* Member Approval Status Banner (non-admin pending / rejected) */}
+        {currentUser &&
+          currentUser.role !== 'admin' &&
+          (currentUser.accountApprovalStatus === 'pending' ||
+            currentUser.accountApprovalStatus === 'rejected') && (
+            <div
+              role="status"
+              className={cn(
+                'border-b px-4 py-2.5 text-sm text-ink sm:px-6',
+                currentUser.accountApprovalStatus === 'rejected'
+                  ? 'border-danger/30 bg-danger/10'
+                  : 'border-warning/30 bg-warning/10'
+              )}
+            >
+              <div className="flex items-start gap-2.5">
+                {currentUser.accountApprovalStatus === 'rejected' ? (
+                  <AlertTriangle
+                    className="mt-0.5 h-4 w-4 shrink-0 text-danger"
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <Clock
+                    className="mt-0.5 h-4 w-4 shrink-0 text-warning"
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
+                )}
+                <div>
+                  <p className="font-semibold text-ink">
+                    {currentUser.accountApprovalStatus === 'rejected'
+                      ? t.auth.rejectedBannerTitle
+                      : t.auth.pendingBannerTitle}
+                  </p>
+                  <p className="text-xs text-ink-soft">
+                    {currentUser.accountApprovalStatus === 'rejected'
+                      ? t.auth.rejectedBannerBody
+                      : t.auth.pendingBannerBody}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
 
         {/* Main Content */}
         <main

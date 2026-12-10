@@ -313,6 +313,12 @@ export function serializeOfferRow(params: {
     ridePreferences: offer.ridePreferences
       ? offer.ridePreferences.split(',').filter(Boolean)
       : [],
+    nonSmoking:
+      offer.nonSmoking ??
+      Boolean(
+        offer.ridePreferences &&
+          offer.ridePreferences.split(',').includes('non_fumeur')
+      ),
     status: effectiveStatus,
     createdAt: offer.createdAt.toISOString(),
     recurrenceDays: parseRecurrenceDays(offer.recurrenceDays),
@@ -565,6 +571,7 @@ export async function ensureSeedData(): Promise<void> {
           uid: 'pilot-driver-camille',
           schoolEmail: 'camille.tremblay@cssda.gouv.qc.ca',
           firstName: 'Camille',
+          lastName: 'Tremblay',
           schoolId: moulinsTbId,
           role: 'student',
           emailVerified: true,
@@ -573,6 +580,7 @@ export async function ensureSeedData(): Promise<void> {
           uid: 'pilot-driver-malik',
           schoolEmail: 'malik.benali@ele.cssda.gouv.qc.ca',
           firstName: 'Malik',
+          lastName: 'Benali',
           schoolId: moulinsMaId,
           role: 'student',
           emailVerified: true,
@@ -581,6 +589,7 @@ export async function ensureSeedData(): Promise<void> {
           uid: 'pilot-driver-sophie',
           schoolEmail: 'sophie.gagne@cssda.gouv.qc.ca',
           firstName: 'Sophie',
+          lastName: 'Gagné',
           schoolId: riverainsId,
           role: 'student',
           emailVerified: true,
@@ -589,6 +598,7 @@ export async function ensureSeedData(): Promise<void> {
           uid: 'pilot-driver-thomas',
           schoolEmail: 'thomas.lavoie@cssda.gouv.qc.ca',
           firstName: 'Thomas',
+          lastName: 'Lavoie',
           schoolId: moulinsTbId,
           role: 'student',
           emailVerified: true,
@@ -602,7 +612,7 @@ export async function ensureSeedData(): Promise<void> {
           .values(d)
           .onConflictDoUpdate({
             target: users.uid,
-            set: { firstName: d.firstName },
+            set: { firstName: d.firstName, lastName: d.lastName },
           })
           .returning();
         driverIds[d.uid] = u.id;
@@ -618,7 +628,7 @@ export async function ensureSeedData(): Promise<void> {
       await db.insert(offers).values([
         {
           authorId: driverIds['pilot-driver-camille'],
-          departure: 'Gare Exo Mascouche — Stationnement incitatif',
+          departure: 'Mascouche — Centre-ville',
           destination: 'Centre de formation professionnelle des Moulins — Terrebonne',
           departureLat: 45.7478,
           departureLng: -73.6052,
@@ -627,7 +637,7 @@ export async function ensureSeedData(): Promise<void> {
           departureTime: futureAt(1, 7, 45),
           seats: 3,
           description:
-            'Rendez-vous devant le dépose-minute principal de la gare Mascouche. Trajet 100 % gratuit.',
+            'Rendez-vous au stationnement municipal du centre-ville de Mascouche. Trajet 100 % gratuit.',
           vehicleModel: 'Honda Civic 2022',
           vehicleColor: 'Gris métallisé',
           ridePreferences: 'non_fumeur,bagages,musique_calme',
@@ -636,7 +646,7 @@ export async function ensureSeedData(): Promise<void> {
         },
         {
           authorId: driverIds['pilot-driver-malik'],
-          departure: 'Terminus Terrebonne — Exo',
+          departure: 'Terrebonne — Boul. des Seigneurs',
           destination: 'Centre de formation professionnelle des Moulins — Édifice des Industries',
           departureLat: 45.7061,
           departureLng: -73.6435,
@@ -654,7 +664,7 @@ export async function ensureSeedData(): Promise<void> {
         },
         {
           authorId: driverIds['pilot-driver-sophie'],
-          departure: 'Gare Exo Repentigny — Stationnement incitatif',
+          departure: 'Repentigny — Secteur Le Gardeur',
           destination: 'Centre de formation professionnelle des Riverains (CFPR)',
           departureLat: 45.7623,
           departureLng: -73.4757,
@@ -663,7 +673,7 @@ export async function ensureSeedData(): Promise<void> {
           departureTime: futureAt(2, 8, 0),
           seats: 4,
           description:
-            "Départ devant l'abri Exo Repentigny vers le 120, rue Valmont (CFP des Riverains).",
+            'Départ depuis le secteur Le Gardeur à Repentigny vers le 120, rue Valmont (CFP des Riverains).',
           vehicleModel: 'Toyota Corolla Hybride 2023',
           vehicleColor: 'Blanc perle',
           ridePreferences: 'non_fumeur,bagages,detour_flexible',
@@ -802,6 +812,7 @@ export async function listPublicOffers(params: {
   sameSchoolOnly?: boolean;
   schoolId?: number | null;
   minSeats?: number | null;
+  nonSmoking?: boolean;
   departure?: string;
   destination?: string;
   date?: string;
@@ -837,6 +848,9 @@ export async function listPublicOffers(params: {
         params.minSeats > 1
       ) {
         conditions.push(gte(offers.seats, params.minSeats));
+      }
+      if (params.nonSmoking) {
+        conditions.push(eq(offers.nonSmoking, true));
       }
 
       const upcomingRows = await db

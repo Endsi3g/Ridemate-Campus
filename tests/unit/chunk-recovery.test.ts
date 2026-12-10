@@ -87,13 +87,29 @@ test('CHUNK_RECOVERY_INIT_SCRIPT listens for vite:preloadError and /_next/static
   assert.ok(CHUNK_RECOVERY_INIT_SCRIPT.includes('unhandledrejection'));
 });
 
-test('buildContentSecurityPolicy allows Neon Realtime WebSockets and removes legacy Firebase origins', () => {
+test('buildContentSecurityPolicy allows Neon & Supabase endpoints and removes legacy Firebase origins', async () => {
+  const { isNeonDatabaseUrl, isSupabaseDatabaseUrl } = await import(
+    '../../src/db/index'
+  );
   const prodCsp = buildContentSecurityPolicy(false);
   assert.ok(prodCsp.includes('wss://*.neon.tech'));
   assert.ok(prodCsp.includes('https://*.neon.tech'));
+  assert.ok(prodCsp.includes('wss://*.supabase.co'));
+  assert.ok(prodCsp.includes('https://*.supabase.co'));
   assert.ok(prodCsp.includes("font-src 'self' https://fonts.gstatic.com data:"));
   assert.equal(prodCsp.includes('firebaseio.com'), false);
   assert.equal(prodCsp.includes('identitytoolkit.googleapis.com'), false);
   assert.equal(prodCsp.includes('apis.google.com'), false);
   assert.equal(prodCsp.includes('perplexity.ai'), false);
+
+  assert.equal(
+    isNeonDatabaseUrl('postgresql://u:p@ep-cool-pooler.us-east-2.aws.neon.tech/neondb'),
+    true
+  );
+  assert.equal(
+    isSupabaseDatabaseUrl('postgresql://postgres.ref:pw@aws-0-ca-central-1.pooler.supabase.com:6543/postgres'),
+    true
+  );
+  assert.equal(isNeonDatabaseUrl('postgresql://postgres:pw@localhost:5432/db'), false);
+  assert.equal(isSupabaseDatabaseUrl('postgresql://postgres:pw@localhost:5432/db'), false);
 });

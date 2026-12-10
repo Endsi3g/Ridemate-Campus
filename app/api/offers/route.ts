@@ -20,6 +20,7 @@ import {
   apiError,
   getRequestId,
   parseJsonBody,
+  syncNonSmokingPreferences,
 } from '../../../src/lib/api-utils.ts';
 import { logger } from '../../../src/lib/logger.ts';
 import type { RideOffer } from '../../../components/types';
@@ -40,6 +41,7 @@ const CreateOfferSchema = z.object({
   vehicleColor: z.string().trim().max(40).optional().default(''),
   photoUrl: z.string().max(600_000).nullable().optional(),
   ridePreferences: z.union([z.array(z.string()), z.string()]).optional(),
+  nonSmoking: z.boolean().optional(),
   recurrenceDays: z
     .array(z.enum(['mon', 'tue', 'wed', 'thu', 'fri']))
     .max(5)
@@ -95,6 +97,7 @@ export async function GET(req: NextRequest) {
       sameSchoolOnly,
       schoolId,
       minSeats,
+      nonSmoking: searchParams.get('nonSmoking') === '1',
       departure,
       destination,
       date,
@@ -123,12 +126,38 @@ export async function POST(req: NextRequest) {
     if (!authUser) {
       return apiError('unauthorized', 401, { requestId });
     }
+    if (
+      authUser.role !== 'admin' &&
+      authUser.accountApprovalStatus !== 'approved'
+    ) {
+      return apiError('account_approval_required', 403, {
+        message:
+          'Votre compte CSSDA est en attente de validation par un administrateur.',
+        requestId,
+      });
+    }
+    if (
+      authUser.role !== 'admin' &&
+      authUser.driverApprovalStatus !== 'approved'
+    ) {
+      return apiError('driver_approval_required', 403, {
+        message:
+          'Votre statut conducteur doit être accepté par un administrateur CSSDA avant de publier un trajet.',
+        requestId,
+      });
+    }
 
     const parsed = await parseJsonBody(req, CreateOfferSchema);
     if (!parsed.ok) return parsed.response;
     const body = parsed.data;
 
-    const ridePreferences = sanitizeRidePreferences(body.ridePreferences);
+    const sanitizedRaw = sanitizeRidePreferences(
+      body.ridePreferences !== undefined ? body.ridePreferences : ['non_fumeur']
+    );
+    const { ridePreferences, nonSmoking } = syncNonSmokingPreferences(
+      sanitizedRaw,
+      body.nonSmoking
+    );
     const photoCheck = validatePhotoDataUrl(body.photoUrl);
 
     if (!photoCheck.valid) {
@@ -205,6 +234,7 @@ export async function POST(req: NextRequest) {
           vehicleColor: body.vehicleColor,
           photoUrl: photoCheck.sanitized,
           ridePreferences,
+          nonSmoking,
           recurrenceDays: recurrenceDays.join(','),
           seriesId,
           estimatedKm,
@@ -244,6 +274,7 @@ export async function POST(req: NextRequest) {
             vehicleColor: body.vehicleColor,
             photoUrl: photoCheck.sanitized,
             ridePreferences,
+            nonSmoking,
             recurrenceDays: recurrenceDays.join(','),
             returnOfferId: primary.id,
             seriesId,
@@ -292,6 +323,7 @@ export async function POST(req: NextRequest) {
               vehicleColor: body.vehicleColor,
               photoUrl: photoCheck.sanitized,
               ridePreferences,
+              nonSmoking,
               recurrenceDays: recurrenceDays.join(','),
               seriesId,
               estimatedKm,

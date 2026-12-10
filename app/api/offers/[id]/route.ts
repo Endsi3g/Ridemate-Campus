@@ -22,6 +22,7 @@ import {
   getRequestId,
   parseJsonBody,
   parsePositiveIntId,
+  syncNonSmokingPreferences,
 } from '../../../../src/lib/api-utils.ts';
 import { logger } from '../../../../src/lib/logger.ts';
 
@@ -44,6 +45,7 @@ const PatchOfferSchema = z.object({
   vehicleColor: z.string().trim().max(40).optional(),
   photoUrl: z.string().max(600_000).nullable().optional(),
   ridePreferences: z.union([z.array(z.string()), z.string()]).optional(),
+  nonSmoking: z.boolean().optional(),
 });
 
 export async function GET(
@@ -244,10 +246,14 @@ export async function PATCH(
     const description = body.description ?? existing.description;
     const vehicleModel = body.vehicleModel ?? existing.vehicleModel;
     const vehicleColor = body.vehicleColor ?? existing.vehicleColor;
-    const ridePreferences =
+    const basePreferences =
       body.ridePreferences !== undefined
         ? sanitizeRidePreferences(body.ridePreferences)
         : existing.ridePreferences;
+    const { ridePreferences, nonSmoking } = syncNonSmokingPreferences(
+      basePreferences,
+      body.nonSmoking ?? (body.ridePreferences === undefined ? existing.nonSmoking : undefined)
+    );
     const photoCheck =
       body.photoUrl !== undefined
         ? validatePhotoDataUrl(body.photoUrl)
@@ -298,6 +304,7 @@ export async function PATCH(
         vehicleColor,
         photoUrl: photoCheck.sanitized,
         ridePreferences,
+        nonSmoking,
         status: body.status ?? (seats === 0 ? 'full' : existing.status),
         updatedAt: new Date(),
       })

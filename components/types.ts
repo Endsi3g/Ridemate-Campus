@@ -40,16 +40,41 @@ export interface VerifiedSchoolCandidate {
   verifiedByGoogle: boolean;
 }
 
+export type AccountApprovalStatus = 'pending' | 'approved' | 'rejected';
+
+export type DriverApprovalStatus = 'none' | 'pending' | 'approved' | 'rejected';
+
+export interface AdminMemberItem {
+  id: number;
+  firstName: string;
+  lastName: string;
+  schoolEmail: string;
+  schoolId: number | null;
+  schoolName: string | null;
+  role: 'student' | 'admin';
+  commuteRole: 'driver' | 'passenger' | 'both';
+  emailVerified: boolean;
+  accountApprovalStatus: AccountApprovalStatus;
+  driverApprovalStatus: DriverApprovalStatus;
+  approvalReviewedAt: string | null;
+  approvalNote: string;
+  vehicleModel: string;
+  vehicleColor: string;
+  createdAt: string;
+}
+
 export interface UserProfile {
   id: number;
   uid: string;
   schoolEmail: string;
   firstName: string;
+  lastName?: string;
   schoolId: number | null;
   schoolName: string | null;
   role: 'student' | 'admin';
   authProvider?: 'google' | 'apple' | 'email' | 'pilot';
   avatarUrl?: string | null;
+  bannerUrl?: string | null;
   commuteRole?: 'driver' | 'passenger' | 'both';
   nurturingOptIn?: boolean;
   showSchoolOnProfile?: boolean;
@@ -72,6 +97,10 @@ export interface UserProfile {
   preferredAmenities?: string[];
   bio?: string;
   memberSince?: string;
+  accountApprovalStatus?: AccountApprovalStatus;
+  driverApprovalStatus?: DriverApprovalStatus;
+  approvalReviewedAt?: string | null;
+  approvalNote?: string;
 }
 
 export interface PublicAuthor {
@@ -113,6 +142,8 @@ export interface DriverTrackRecord {
   driverId: number;
   firstName: string;
   schoolName: string;
+  avatarUrl?: string | null;
+  bannerUrl?: string | null;
   emailVerified: boolean;
   rating: number | null;
   reviewCount: number;
@@ -148,6 +179,7 @@ export interface RideOffer {
   vehicleColor: string;
   photoUrl: string | null;
   ridePreferences: string[];
+  nonSmoking?: boolean;
   status: OfferStatus;
   createdAt: string;
   author: PublicAuthor;
@@ -220,6 +252,7 @@ export interface OfferSearchFilters {
   timeSlot?: OfferTimeSlot;
   minSeats?: number;
   sameSchoolOnly?: boolean;
+  nonSmoking?: boolean;
   preferences?: string[];
   sortBy?: OfferSortBy;
 }

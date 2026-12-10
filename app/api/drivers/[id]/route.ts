@@ -147,6 +147,8 @@ export async function GET(
       driverId: driverRow.id,
       firstName: driverRow.firstName,
       schoolName: schoolRow?.name ?? 'Campus',
+      avatarUrl: driverRow.hideAvatarPublicly ? null : (driverRow.avatarUrl ?? null),
+      bannerUrl: driverRow.bannerUrl ?? null,
       emailVerified: driverRow.emailVerified,
       rating: agg?.rating ?? null,
       reviewCount: reviewRows.length,

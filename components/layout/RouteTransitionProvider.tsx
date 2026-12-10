@@ -11,7 +11,9 @@ import React, {
   useState,
 } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
+import { useThemeLocale } from '@/components/providers/ThemeLocaleProvider';
+import { Spinner } from '@/components/ui/spinner';
 
 type TransitionPhase = 'idle' | 'loading' | 'completing';
 
@@ -52,6 +54,7 @@ export function RouteTransitionProvider({
 }: {
   children: React.ReactNode;
 }) {
+  const { t } = useThemeLocale();
   const [state, setState] = useState<{
     phase: TransitionPhase;
     pendingHref: string | null;
@@ -179,6 +182,23 @@ export function RouteTransitionProvider({
           />
         </div>
       )}
+
+      <AnimatePresence>
+        {state.phase === 'loading' && (
+          <motion.div
+            role="status"
+            aria-live="polite"
+            initial={{ opacity: 0, y: 6, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 4, scale: 0.96 }}
+            transition={{ duration: 0.15, ease: 'easeOut' }}
+            className="pointer-events-none fixed bottom-20 right-4 z-[70] inline-flex items-center gap-2 rounded-full border border-border bg-surface/95 px-3 py-1.5 text-xs font-medium text-ink shadow-[var(--shadow-elevated)] backdrop-blur-sm md:bottom-5 md:right-5"
+          >
+            <Spinner className="size-3.5 text-brand" aria-hidden="true" />
+            <span>{t.common.loading}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {children}
     </RouteTransitionContext.Provider>

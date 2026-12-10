@@ -53,6 +53,7 @@ const FavoriteCorridorSchema = z.object({
 
 const UpdateProfileSchema = z.object({
   firstName: z.string().trim().min(1).max(60).optional(),
+  lastName: z.string().trim().max(60).optional(),
   schoolId: z.number().int().positive().nullable().optional(),
   commuteRole: z.enum(['driver', 'passenger', 'both']).optional(),
   nurturingOptIn: z.boolean().optional(),
@@ -77,6 +78,7 @@ const UpdateProfileSchema = z.object({
   preferredAmenities: z.array(z.string().max(40)).max(12).optional(),
   bio: z.string().trim().max(400).optional(),
   avatarUrl: z.string().max(600_000).nullable().optional(),
+  bannerUrl: z.string().max(600_000).nullable().optional(),
 });
 
 export async function GET(req: NextRequest) {
@@ -163,6 +165,22 @@ export async function PATCH(req: NextRequest) {
       }
     }
 
+    let bannerUrl = authUser.bannerUrl;
+    if (body.bannerUrl !== undefined) {
+      if (body.bannerUrl === null || body.bannerUrl === '') {
+        bannerUrl = null;
+      } else {
+        const bannerCheck = validatePhotoDataUrl(body.bannerUrl);
+        if (!bannerCheck.valid) {
+          return apiError('invalid_banner', 400, {
+            message: 'Invalid banner format or size.',
+            requestId,
+          });
+        }
+        bannerUrl = bannerCheck.sanitized;
+      }
+    }
+
     const preferredAmenitiesCsv =
       body.preferredAmenities !== undefined
         ? sanitizeRidePreferences(body.preferredAmenities)
@@ -179,12 +197,23 @@ export async function PATCH(req: NextRequest) {
             ? new Date(authUser.driverAttestationAcceptedAt)
             : null;
 
+    const nextCommuteRole = body.commuteRole ?? authUser.commuteRole;
+    const nextDriverApprovalStatus =
+      authUser.role === 'admin'
+        ? 'approved'
+        : (nextCommuteRole === 'driver' || nextCommuteRole === 'both') &&
+            authUser.driverApprovalStatus === 'none'
+          ? 'pending'
+          : authUser.driverApprovalStatus;
+
     const [updated] = await db
       .update(users)
       .set({
         firstName: body.firstName ?? authUser.firstName,
+        lastName: body.lastName ?? authUser.lastName,
         schoolId,
-        commuteRole: body.commuteRole ?? authUser.commuteRole,
+        commuteRole: nextCommuteRole,
+        driverApprovalStatus: nextDriverApprovalStatus,
         nurturingOptIn: body.nurturingOptIn ?? authUser.nurturingOptIn,
         showSchoolOnProfile:
           body.showSchoolOnProfile ?? authUser.showSchoolOnProfile,
@@ -214,6 +243,7 @@ export async function PATCH(req: NextRequest) {
         preferredAmenities: preferredAmenitiesCsv,
         bio: body.bio ?? authUser.bio,
         avatarUrl,
+        bannerUrl,
         updatedAt: new Date(),
       })
       .where(eq(users.id, authUser.id))
@@ -233,6 +263,7 @@ export async function PATCH(req: NextRequest) {
       user: {
         ...authUser,
         firstName: updated.firstName,
+        lastName: updated.lastName || '',
         schoolId: updated.schoolId,
         schoolName: schoolRow?.name ?? null,
         commuteRole:
@@ -261,6 +292,19 @@ export async function PATCH(req: NextRequest) {
           : [],
         bio: updated.bio || '',
         avatarUrl: updated.avatarUrl ?? null,
+        bannerUrl: updated.bannerUrl ?? null,
+        accountApprovalStatus:
+          authUser.role === 'admin'
+            ? 'approved'
+            : (updated.accountApprovalStatus as typeof authUser.accountApprovalStatus),
+        driverApprovalStatus:
+          authUser.role === 'admin'
+            ? 'approved'
+            : (updated.driverApprovalStatus as typeof authUser.driverApprovalStatus),
+        approvalReviewedAt: updated.approvalReviewedAt
+          ? updated.approvalReviewedAt.toISOString()
+          : null,
+        approvalNote: updated.approvalNote || '',
       },
     });
   } catch (error) {
@@ -373,8 +417,10 @@ export async function DELETE(req: NextRequest) {
         .update(users)
         .set({
           firstName: 'Compte supprimé',
+          lastName: '',
           schoolEmail: `deleted-${authUser.id}@deleted.invalid`,
           avatarUrl: null,
+          bannerUrl: null,
           vehicleModel: '',
           vehicleColor: '',
           licensePlate: '',

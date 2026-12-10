@@ -125,7 +125,9 @@ export function PublishOfferForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { t } = useThemeLocale();
-  const { currentUser, sessionReady, myOffers } = useRideMateStore();
+  const { currentUser, sessionReady, myOffers, refreshAll } = useRideMateStore();
+  const { pushToast } = useToast();
+  const api = getApiClient();
 
   const editId = Number(searchParams.get('edit') ?? '0') || null;
   const duplicateId = Number(searchParams.get('duplicate') ?? '0') || null;
@@ -166,11 +168,84 @@ export function PublishOfferForm() {
     );
   }
 
+  if (
+    currentUser.role !== 'admin' &&
+    currentUser.accountApprovalStatus &&
+    currentUser.accountApprovalStatus !== 'approved'
+  ) {
+    return (
+      <div className="mx-auto max-w-[720px] px-4 py-16 sm:px-6">
+        <EmptyState
+          variant="no-permission"
+          title={
+            currentUser.accountApprovalStatus === 'rejected'
+              ? t.auth.rejectedBannerTitle
+              : t.auth.pendingBannerTitle
+          }
+          body={
+            currentUser.accountApprovalStatus === 'rejected'
+              ? t.auth.rejectedBannerBody
+              : t.auth.pendingBannerBody
+          }
+          actionLabel={t.common.back}
+          onAction={() => router.push('/')}
+        />
+      </div>
+    );
+  }
+
+  if (
+    currentUser.role !== 'admin' &&
+    currentUser.driverApprovalStatus &&
+    currentUser.driverApprovalStatus !== 'approved'
+  ) {
+    const isRejected = currentUser.driverApprovalStatus === 'rejected';
+    const isNone = currentUser.driverApprovalStatus === 'none';
+    return (
+      <div className="mx-auto max-w-[720px] px-4 py-16 sm:px-6">
+        <EmptyState
+          variant="no-permission"
+          title={
+            isRejected
+              ? t.auth.driverRejectedTitle
+              : isNone
+                ? t.auth.driverNotRequestedTitle
+                : t.auth.driverPendingTitle
+          }
+          body={
+            isRejected
+              ? t.auth.driverRejectedBody
+              : isNone
+                ? t.auth.driverNotRequestedBody
+                : t.auth.driverPendingBody
+          }
+          actionLabel={isNone ? t.auth.driverRequestCta : t.common.back}
+          onAction={() => {
+            if (isNone) {
+              void api
+                .updateProfile({ commuteRole: 'both' })
+                .then(() => refreshAll())
+                .then(() => {
+                  pushToast({
+                    message: t.auth.driverRequestSentToast,
+                    variant: 'success',
+                  });
+                });
+            } else {
+              router.push('/');
+            }
+          }}
+        />
+      </div>
+    );
+  }
+
   if (editId && !editingOffer) {
     return (
       <div className="mx-auto max-w-[720px] px-4 py-16 sm:px-6">
         <EmptyState
-          variant="no-results"
+          variant="not-found"
+          code="404"
           title={t.errors.notFoundTitle}
           body={t.errors.notFoundBody}
           actionLabel={t.myOffers.heading}
@@ -274,13 +349,13 @@ function PublishOfferWizard({
   const [recurrenceDays, setRecurrenceDays] = useState<WeekdayCode[]>(
     source?.recurrenceDays ?? []
   );
-  const [weeksCount, setWeeksCount] = useState<1 | 2 | 3 | 4>(1);
+  const [weeksCount, setWeeksCount] = useState<1 | 2 | 3 | 4>(3);
 
   const [approvalMode, setApprovalMode] = useState<BookingApprovalMode>(
     source?.approvalMode ?? 'manual'
   );
   const [waitWindowMinutes, setWaitWindowMinutes] = useState<5 | 10 | 15>(
-    source?.waitWindowMinutes ?? 5
+    source?.waitWindowMinutes ?? 15
   );
   const [campusOnly, setCampusOnly] = useState(Boolean(source?.campusOnly));
   const [maxBackSeatTwo, setMaxBackSeatTwo] = useState(
@@ -565,9 +640,9 @@ function PublishOfferWizard({
     setCreateReturnTrip(false);
     setReturnTime('17:00');
     setRecurrenceDays([]);
-    setWeeksCount(1);
+    setWeeksCount(3);
     setApprovalMode('manual');
-    setWaitWindowMinutes(5);
+    setWaitWindowMinutes(15);
     setCampusOnly(false);
     setMaxBackSeatTwo(false);
     setDescription('');
@@ -581,7 +656,12 @@ function PublishOfferWizard({
       if (validation.errors.departure || validation.errors.destination) return;
     }
     if (step === 1) {
-      setTouched((prev) => ({ ...prev, departureTime: true, seats: true }));
+      setTouched((prev) => ({
+        ...prev,
+        departureTime: true,
+        seats: true,
+        returnTime: true,
+      }));
       if (
         validation.errors.departureTime ||
         validation.errors.seats ||
@@ -591,6 +671,7 @@ function PublishOfferWizard({
       }
     }
     if (step === 2 && !nonProfitCheck.allowed) {
+      setTouched((prev) => ({ ...prev, description: true }));
       return;
     }
     const next = Math.min(3, step + 1);
@@ -638,7 +719,12 @@ function PublishOfferWizard({
       validation.errors.seats ||
       returnTimeInvalid
     ) {
-      setTouched((p) => ({ ...p, departureTime: true, seats: true }));
+      setTouched((p) => ({
+        ...p,
+        departureTime: true,
+        seats: true,
+        returnTime: true,
+      }));
       setStep(1);
       return;
     }
@@ -958,6 +1044,8 @@ function PublishOfferWizard({
                   : undefined
               }
               onChange={(val, coords) => {
+                setTouched((p) => ({ ...p, departure: false }));
+                setSubmitError(null);
                 setDeparture(val);
                 if (coords) setDepCoords(coords);
               }}
@@ -996,6 +1084,8 @@ function PublishOfferWizard({
                   : undefined
               }
               onChange={(val, coords) => {
+                setTouched((p) => ({ ...p, destination: false }));
+                setSubmitError(null);
                 setDestination(val);
                 if (coords) setDestCoords(coords);
               }}
@@ -1140,7 +1230,11 @@ function PublishOfferWizard({
                   type="date"
                   min={todayIso}
                   value={dateStr}
-                  onChange={(e) => setDateStr(e.target.value)}
+                  onChange={(e) => {
+                    setTouched((p) => ({ ...p, departureTime: false }));
+                    setSubmitError(null);
+                    setDateStr(e.target.value);
+                  }}
                   onBlur={() =>
                     setTouched((p) => ({ ...p, departureTime: true }))
                   }
@@ -1159,7 +1253,11 @@ function PublishOfferWizard({
                   id="publish-time"
                   type="time"
                   value={timeStr}
-                  onChange={(e) => setTimeStr(e.target.value)}
+                  onChange={(e) => {
+                    setTouched((p) => ({ ...p, departureTime: false }));
+                    setSubmitError(null);
+                    setTimeStr(e.target.value);
+                  }}
                   onBlur={() =>
                     setTouched((p) => ({ ...p, departureTime: true }))
                   }
@@ -1273,10 +1371,17 @@ function PublishOfferWizard({
                         id="publish-return-time"
                         type="time"
                         value={returnTime}
-                        onChange={(e) => setReturnTime(e.target.value)}
+                        onChange={(e) => {
+                          setTouched((p) => ({ ...p, returnTime: false }));
+                          setSubmitError(null);
+                          setReturnTime(e.target.value);
+                        }}
+                        onBlur={() =>
+                          setTouched((p) => ({ ...p, returnTime: true }))
+                        }
                         className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-surface px-3 text-sm text-ink"
                       />
-                      {returnTimeInvalid && (
+                      {touched.returnTime && returnTimeInvalid && (
                         <p role="alert" className="text-xs font-medium text-danger">
                           {t.driver.publishExtra.returnTimeError}
                         </p>
@@ -1529,15 +1634,20 @@ function PublishOfferWizard({
                 rows={4}
                 maxLength={MAX_DESCRIPTION_LENGTH}
                 value={description}
-                onChange={(e) => setDescription(e.target.value)}
+                onChange={(e) => {
+                  setTouched((p) => ({ ...p, description: false }));
+                  setSubmitError(null);
+                  setDescription(e.target.value);
+                }}
+                onBlur={() => setTouched((p) => ({ ...p, description: true }))}
                 placeholder={t.publish.descriptionPlaceholder}
-                aria-invalid={!nonProfitCheck.allowed || undefined}
+                aria-invalid={(touched.description && !nonProfitCheck.allowed) || undefined}
                 className={cn(
                   'bg-surface p-3 text-sm text-ink',
-                  !nonProfitCheck.allowed ? 'border-danger' : 'border-border'
+                  touched.description && !nonProfitCheck.allowed ? 'border-danger' : 'border-border'
                 )}
               />
-              {!nonProfitCheck.allowed && (
+              {touched.description && !nonProfitCheck.allowed && (
                 <p role="alert" className="text-xs font-medium text-danger">
                   {t.driver.publishExtra.guardrailCommercialError}
                 </p>

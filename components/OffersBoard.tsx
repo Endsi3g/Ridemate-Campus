@@ -10,15 +10,11 @@ import {
   Bell,
   Bookmark,
   Building2,
-  Calendar,
   Check,
   ChevronDown,
   ChevronRight,
-  Clock,
   List,
   Map as MapIcon,
-  Repeat,
-  Route,
   ShieldCheck,
   SlidersHorizontal,
   Star,
@@ -76,16 +72,6 @@ import {
 } from '@/lib/ridemate-rules';
 import { formatRideDate, formatRideTime24 } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
-
-const QUICK_CAMPUSES = [
-  { key: '', label: null },
-  { key: 'Riverains', label: 'CFP des Riverains' },
-  { key: 'Félix-Leclerc', label: 'É.S. Félix-Leclerc' },
-  { key: 'Moulins — Terrebonne', label: 'CFP des Moulins (TB)' },
-  { key: 'Industries', label: 'CFP des Moulins (Masc.)' },
-  { key: 'Jean-Baptiste-Meilleur', label: 'Jean-Baptiste-Meilleur' },
-  { key: 'Armand-Corbeil', label: 'Armand-Corbeil' },
-];
 
 export function OffersBoard() {
   const router = useAppRouter();
@@ -562,31 +548,9 @@ export function OffersBoard() {
           </div>
         </div>
 
-        {/* Single-line campus scroll strip + unified right toolbar */}
-        <div className="mt-3 flex flex-col gap-2.5 border-t border-border pt-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="no-scrollbar flex min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5">
-            {QUICK_CAMPUSES.map((c) => {
-              const active = campus === c.key;
-              return (
-                <button
-                  key={c.key || 'all'}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setCampus(c.key)}
-                  className={cn(
-                    'h-8 shrink-0 whitespace-nowrap rounded-full border px-3 text-xs font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.96]',
-                    active
-                      ? 'border-brand bg-brand/10 text-brand'
-                      : 'border-border bg-bg text-ink-soft hover:text-ink'
-                  )}
-                >
-                  {c.label ?? t.offers.allCampuses}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+        {/* Clean 1-row quick filter toolbar (zero clipped chips) */}
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+          <div className="flex flex-wrap items-center gap-2">
             {/* 20-School Searchable Combobox */}
             <Popover
               open={schoolComboboxOpen}
@@ -600,10 +564,8 @@ export function OffersBoard() {
                     role="combobox"
                     aria-expanded={schoolComboboxOpen}
                     className={cn(
-                      'h-9 max-w-[200px] justify-between gap-1.5 text-xs',
-                      campus &&
-                        !QUICK_CAMPUSES.some((q) => q.key === campus) &&
-                        'border-brand bg-brand/10 text-brand'
+                      'h-9 max-w-[240px] justify-between gap-1.5 text-xs',
+                      campus && 'border-brand bg-brand/10 text-brand'
                     )}
                   >
                     <Building2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -617,7 +579,7 @@ export function OffersBoard() {
                   </Button>
                 }
               />
-              <PopoverContent align="end" className="w-[300px] p-0">
+              <PopoverContent align="start" className="w-[300px] p-0">
                 <Command>
                   <CommandInput placeholder={t.offers.searchSchoolsPlaceholder} />
                   <CommandList>
@@ -664,34 +626,6 @@ export function OffersBoard() {
               </PopoverContent>
             </Popover>
 
-            {/* Saved Rides Filter Toggle */}
-            <Tooltip content={t.offers.savedOnlyToggle}>
-              <button
-                type="button"
-                aria-pressed={savedOnly}
-                onClick={() => setSavedOnly((prev) => !prev)}
-                className={cn(
-                  'inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] border px-3 text-xs font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.96]',
-                  savedOnly
-                    ? 'border-brand bg-brand/10 text-brand'
-                    : 'border-border bg-bg text-ink-soft hover:text-ink'
-                )}
-              >
-                <Bookmark
-                  className="h-3.5 w-3.5"
-                  fill={savedOnly ? 'currentColor' : 'none'}
-                  strokeWidth={1.75}
-                  aria-hidden="true"
-                />
-                <span>{t.offers.savedOnlyToggle}</span>
-                {favoriteIds.length > 0 && (
-                  <span className="rounded-full bg-surface-muted px-1.5 font-mono text-[11px] tabular-nums text-ink">
-                    {favoriteIds.length}
-                  </span>
-                )}
-              </button>
-            </Tooltip>
-
             {/* Quick Today / Tomorrow pills */}
             <button
               type="button"
@@ -719,6 +653,36 @@ export function OffersBoard() {
             >
               {t.offers.dateQuick.tomorrow}
             </button>
+          </div>
+
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {/* Saved Rides Filter Toggle */}
+            <Tooltip content={t.offers.savedOnlyToggle}>
+              <button
+                type="button"
+                aria-pressed={savedOnly}
+                onClick={() => setSavedOnly((prev) => !prev)}
+                className={cn(
+                  'inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] border px-3 text-xs font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.96]',
+                  savedOnly
+                    ? 'border-brand bg-brand/10 text-brand'
+                    : 'border-border bg-bg text-ink-soft hover:text-ink'
+                )}
+              >
+                <Bookmark
+                  className="h-3.5 w-3.5"
+                  fill={savedOnly ? 'currentColor' : 'none'}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+                <span>{t.offers.savedOnlyToggle}</span>
+                {favoriteIds.length > 0 && (
+                  <span className="font-mono text-[11px] tabular-nums opacity-80">
+                    ({favoriteIds.length})
+                  </span>
+                )}
+              </button>
+            </Tooltip>
 
             {/* Compact Filters Popover */}
             <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
@@ -923,18 +887,15 @@ export function OffersBoard() {
       </AnimatePresence>
 
       {/* Results Header + Non-Destructive Live Spinner */}
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <p className="text-sm font-medium text-ink-soft" aria-live="polite">
-            {loading && displayedOffers.length === 0
-              ? t.common.loading
-              : t.offers.resultsCount(displayedOffers.length)}
-          </p>
-          {loading && (
-            <Spinner className="size-3.5 text-brand" aria-hidden="true" />
-          )}
-        </div>
-        <p className="text-xs text-ink-soft">{t.offers.costSharingNotice}</p>
+      <div className="mt-4 flex items-center gap-2">
+        <p className="text-sm font-medium text-ink-soft" aria-live="polite">
+          {loading && displayedOffers.length === 0
+            ? t.common.loading
+            : t.offers.resultsCount(displayedOffers.length)}
+        </p>
+        {loading && (
+          <Spinner className="size-3.5 text-brand" aria-hidden="true" />
+        )}
       </div>
 
       {errorMsg && (
@@ -987,12 +948,12 @@ export function OffersBoard() {
               actionLabel={
                 hasActiveFilter
                   ? t.offers.clearFilters
-                  : t.offers.emptyCtaPublish
+                  : t.planner.simulationBadge
               }
               onAction={
                 hasActiveFilter
                   ? clearAllFilters
-                  : () => router.push('/publish')
+                  : () => router.push('/planner')
               }
               secondaryActionLabel={
                 hasActiveFilter ? t.offers.createCorridorAlert : undefined
@@ -1014,6 +975,7 @@ export function OffersBoard() {
                 const isSaved = favoriteIds.includes(offer.id);
                 const isFavBusy = favBusyId === offer.id;
                 const km = offer.estimatedKm ?? estimateOfferDistanceKm(offer);
+                const estMinutes = Math.max(4, Math.round(km * 1.6 + 2));
 
                 return (
                   <motion.li
@@ -1029,46 +991,36 @@ export function OffersBoard() {
                     onMouseLeave={() => setHoveredOfferId(null)}
                     className="group relative rounded-[var(--radius-container)] border border-border bg-surface p-4 transition-[transform,border-color,box-shadow] duration-150 hover:-translate-y-[1px] hover:border-brand/50 hover:shadow-[var(--shadow-elevated)] sm:p-5"
                   >
-                    {/* Top meta row: Date/Time + Seats + Save button */}
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex flex-wrap items-center gap-3 font-mono text-sm tabular-nums text-ink">
-                        <span className="inline-flex items-center gap-1.5 font-semibold">
-                          <Clock
-                            className="h-4 w-4 text-brand"
-                            strokeWidth={1.75}
-                            aria-hidden="true"
-                          />
+                    {/* Top meta row: Time · Date + Seats + Save button */}
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                        <span className="font-mono font-semibold tabular-nums text-ink">
                           {formatRideTime24(offer.departureTime, locale)}
                         </span>
-                        <span className="inline-flex items-center gap-1.5 text-ink-soft">
-                          <Calendar
-                            className="h-4 w-4"
-                            strokeWidth={1.75}
-                            aria-hidden="true"
-                          />
+                        <span className="text-ink-soft" aria-hidden="true">
+                          ·
+                        </span>
+                        <span className="text-ink-soft">
                           {formatRideDate(offer.departureTime, locale)}
                         </span>
                         {offer.recurrenceDays &&
                           offer.recurrenceDays.length > 0 && (
-                            <Badge variant="neutral">
-                              <Repeat className="h-3 w-3" aria-hidden="true" />
-                              {t.offers.recurringBadge}
-                            </Badge>
+                            <span className="text-xs text-ink-soft">
+                              · {t.offers.recurringBadge}
+                            </span>
                           )}
                         {offer.returnOfferId && (
-                          <Tooltip content={t.offers.roundTripBadge}>
-                            <Badge variant="neutral">
-                              {t.offers.roundTripBadge}
-                            </Badge>
-                          </Tooltip>
+                          <span className="text-xs text-ink-soft">
+                            · {t.offers.roundTripBadge}
+                          </span>
                         )}
                       </div>
 
-                      <div className="relative z-10 flex items-center gap-2">
+                      <div className="relative z-10 flex shrink-0 items-center gap-1.5">
                         <Badge
                           variant={offer.seats > 0 ? 'success' : 'neutral'}
                         >
-                          <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                          <Users className="h-3 w-3" aria-hidden="true" />
                           {t.offers.seatsLabel(offer.seats)}
                         </Badge>
                         <Tooltip
@@ -1089,10 +1041,10 @@ export function OffersBoard() {
                             }
                             onClick={() => void handleToggleFavorite(offer.id)}
                             className={cn(
-                              'inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-control)] border transition-[transform,background-color,border-color,color] duration-150 active:scale-90 disabled:opacity-60',
+                              'inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-control)] transition-[transform,background-color,color] duration-150 active:scale-90 disabled:opacity-60',
                               isSaved
-                                ? 'border-brand bg-brand/10 text-brand'
-                                : 'border-border bg-bg text-ink-soft hover:text-ink'
+                                ? 'bg-brand/10 text-brand'
+                                : 'text-ink-soft hover:bg-surface-muted hover:text-ink'
                             )}
                           >
                             {isFavBusy ? (
@@ -1198,10 +1150,10 @@ export function OffersBoard() {
                         </Link>
                       </div>
 
-                      <div className="flex items-center gap-2 font-mono text-xs tabular-nums text-ink-soft">
-                        <span className="inline-flex items-center gap-1">
-                          <Route className="h-3.5 w-3.5" aria-hidden="true" />
-                          {km} {t.common.kmUnit}
+                      <div className="flex items-center gap-1.5 font-mono text-xs tabular-nums text-ink-soft">
+                        <span>
+                          {km} {t.common.kmUnit} · ~{estMinutes}{' '}
+                          {t.common.minutesUnit}
                         </span>
                         <ChevronRight
                           className="h-4 w-4 text-ink-soft transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-brand"

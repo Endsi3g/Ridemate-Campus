@@ -58,11 +58,57 @@ export function isCloudflareWorkersRuntime(): boolean {
   );
 }
 
+export function isNeonDatabaseUrl(url = process.env.DATABASE_URL): boolean {
+  return Boolean(url && /\.neon\.tech\b/i.test(url));
+}
+
+export function isSupabaseDatabaseUrl(url = process.env.DATABASE_URL): boolean {
+  return Boolean(url && /\.supabase\.(co|com)\b/i.test(url));
+}
+
+export function isLocalDatabaseHost(
+  url = process.env.DATABASE_URL,
+  sqlHost = process.env.SQL_HOST
+): boolean {
+  if (url) {
+    try {
+      const parsed = new URL(url);
+      const h = parsed.hostname.toLowerCase();
+      return (
+        h === 'localhost' ||
+        h === '127.0.0.1' ||
+        h === '::1' ||
+        h === 'postgres' ||
+        h === 'db'
+      );
+    } catch {
+      return /@(localhost|127\.0\.0\.1|postgres)\b/i.test(url);
+    }
+  }
+  const host = (sqlHost ?? '').trim().toLowerCase();
+  return (
+    !host ||
+    host === 'localhost' ||
+    host === '127.0.0.1' ||
+    host === '::1' ||
+    host === 'postgres' ||
+    host.startsWith('/')
+  );
+}
+
 function buildSslOption(): PoolConfig['ssl'] {
   const mode = (process.env.PGSSLMODE ?? '').toLowerCase();
   if (mode === 'disable' || mode === 'false') return false;
   if (mode === 'verify-full') return { rejectUnauthorized: true };
-  if (mode === 'require' || process.env.NODE_ENV === 'production') {
+  if (mode === 'require') return { rejectUnauthorized: false };
+  // Local PostgreSQL on PlanetHoster N0C (127.0.0.1) or Docker (postgres) does not use TLS by default
+  if (isLocalDatabaseHost()) return false;
+  // Remote cloud Postgres (Supabase pooler/direct, Neon, managed cloud DBs)
+  if (
+    isSupabaseDatabaseUrl() ||
+    isNeonDatabaseUrl() ||
+    process.env.NODE_ENV === 'production'
+  ) {
     return { rejectUnauthorized: false };
   }
   return undefined;
@@ -71,6 +117,11 @@ function buildSslOption(): PoolConfig['ssl'] {
 function buildPoolConfig(): PoolConfig {
   const ssl = buildSslOption();
   const inWorkers = isCloudflareWorkersRuntime();
+  const configuredMax = Number(process.env.PG_POOL_MAX ?? '10');
+  const poolMax =
+    Number.isFinite(configuredMax) && configuredMax >= 1
+      ? Math.min(30, Math.floor(configuredMax))
+      : 10;
   const baseLimits: Partial<PoolConfig> = inWorkers
     ? {
         max: 1,
@@ -80,8 +131,8 @@ function buildPoolConfig(): PoolConfig {
         allowExitOnIdle: true,
       }
     : {
-        max: 10,
-        idleTimeoutMillis: 10_000,
+        max: poolMax,
+        idleTimeoutMillis: 60_000,
         connectionTimeoutMillis: 20_000,
         keepAlive: true,
         keepAliveInitialDelayMillis: 10_000,
@@ -135,9 +186,8 @@ export const createPool = (): Pool => {
 
 function getDbInstance(): DrizzleDb {
   if (isCloudflareWorkersRuntime()) {
-    // Use Neon stateless HTTP driver in Workers to avoid TCP pool exhaustion
-    // (Cloudflare Workers caps simultaneous outbound TCP sockets per isolate).
-    if (process.env.DATABASE_URL) {
+    // Use Neon stateless HTTP driver in Workers when connected to Neon
+    if (process.env.DATABASE_URL && isNeonDatabaseUrl()) {
       const sql = neon(process.env.DATABASE_URL);
       return drizzleNeonHttp(sql, { schema }) as unknown as DrizzleDb;
     }
@@ -152,30 +202,41 @@ function getDbInstance(): DrizzleDb {
 /**
  * Lazy Drizzle client proxy: defers driver construction until an actual query
  * runs so builds never open sockets and Cloudflare Workers read per-request env.
+ * Works transparently across Neon, Supabase, Docker VPS (PlanetHoster), Vercel, and Cloudflare Workers.
  */
 export const db: DrizzleDb = new Proxy({} as DrizzleDb, {
   get(_target, prop) {
-    // neon-http does not support interactive multi-statement transactions.
-    // In Cloudflare Workers, route db.transaction(...) through a scoped
-    // @neondatabase/serverless WebSocket Pool and always close it cleanly.
-    if (
-      prop === 'transaction' &&
-      isCloudflareWorkersRuntime() &&
-      process.env.DATABASE_URL
-    ) {
+    if (prop === 'transaction' && isCloudflareWorkersRuntime()) {
+      if (process.env.DATABASE_URL && isNeonDatabaseUrl()) {
+        return async <T,>(
+          callback: Parameters<DrizzleDb['transaction']>[0],
+          config?: Parameters<DrizzleDb['transaction']>[1]
+        ): Promise<T> => {
+          const wsPool = new NeonWsPool({
+            connectionString: process.env.DATABASE_URL,
+            max: 1,
+          });
+          const wsDb = drizzleNeonWs(wsPool, { schema }) as unknown as DrizzleDb;
+          try {
+            return (await wsDb.transaction(callback, config)) as T;
+          } finally {
+            await wsPool.end().catch(() => {});
+          }
+        };
+      }
+
+      // Non-Neon Postgres on Cloudflare Workers (e.g. Supabase pooler / Hyperdrive):
+      // run transaction on a scoped single-connection pg.Pool and close it immediately.
       return async <T,>(
         callback: Parameters<DrizzleDb['transaction']>[0],
         config?: Parameters<DrizzleDb['transaction']>[1]
       ): Promise<T> => {
-        const wsPool = new NeonWsPool({
-          connectionString: process.env.DATABASE_URL,
-          max: 1,
-        });
-        const wsDb = drizzleNeonWs(wsPool, { schema }) as unknown as DrizzleDb;
+        const scopedPool = createPool();
+        const scopedDb = drizzle(scopedPool, { schema });
         try {
-          return (await wsDb.transaction(callback, config)) as T;
+          return (await scopedDb.transaction(callback, config)) as T;
         } finally {
-          await wsPool.end().catch(() => {});
+          await scopedPool.end().catch(() => {});
         }
       };
     }
@@ -189,7 +250,7 @@ export const db: DrizzleDb = new Proxy({} as DrizzleDb, {
 export async function checkDbHealth(): Promise<{ ok: boolean; latencyMs: number }> {
   const started = Date.now();
   const inWorkers = isCloudflareWorkersRuntime();
-  if (inWorkers && process.env.DATABASE_URL) {
+  if (inWorkers && process.env.DATABASE_URL && isNeonDatabaseUrl()) {
     try {
       const sql = neon(process.env.DATABASE_URL);
       await sql`SELECT 1`;

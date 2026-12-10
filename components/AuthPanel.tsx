@@ -14,15 +14,14 @@ import {
   Map as MapIcon,
   MapPin,
   Navigation,
-  PlusCircle,
   Route,
+  UserPlus,
   Users,
 } from 'lucide-react';
 import type { PlannedRouteSummary, PublicAuthor } from '@/components/types';
 import { useThemeLocale } from '@/components/providers/ThemeLocaleProvider';
 import { useRideMateStore } from '@/components/providers/RideMateStoreProvider';
 import { useAnalytics } from '@/components/providers/AnalyticsProvider';
-import { MicrosoftTeamsLogo } from '@/components/BrandLogos';
 import {
   CampusOffersMap,
   RouteStudioMap,
@@ -46,7 +45,7 @@ import {
 } from '@/components/ui/minimal-card';
 import { RollingNumber } from '@/components/ui/rolling-number';
 import { formatRideTime24 } from '@/lib/i18n';
-import { findMatchingSpotCoords } from '@/lib/ridemate-rules';
+import { findMatchingSpotCoords, getSchoolSlug } from '@/lib/ridemate-rules';
 
 const QUICK_CSSDA_DESTINATIONS = [
   {
@@ -96,9 +95,9 @@ const QUICK_CSSDA_DESTINATIONS = [
 const POPULAR_CSSDA_CORRIDORS = [
   {
     id: 'repentigny-cfpr',
-    origin: 'Gare Exo Repentigny — Stationnement incitatif',
+    origin: 'Repentigny — Secteur Le Gardeur',
     destination: 'Centre de formation professionnelle des Riverains (CFPR)',
-    originShort: 'Gare Exo Repentigny',
+    originShort: 'Repentigny (Le Gardeur)',
     destinationShort: 'CFP des Riverains',
     sector: 'Repentigny',
     distanceKm: '5.4',
@@ -108,9 +107,9 @@ const POPULAR_CSSDA_CORRIDORS = [
   },
   {
     id: 'mascouche-moulins',
-    origin: 'Gare Exo Mascouche — Stationnement incitatif',
+    origin: 'Mascouche — Centre-ville',
     destination: 'Centre de formation professionnelle des Moulins — Terrebonne',
-    originShort: 'Gare Exo Mascouche',
+    originShort: 'Mascouche (Centre)',
     destinationShort: 'CFP des Moulins (TB)',
     sector: 'Mascouche → Terrebonne',
     distanceKm: '8.6',
@@ -132,9 +131,9 @@ const POPULAR_CSSDA_CORRIDORS = [
   },
   {
     id: 'terrebonne-industries',
-    origin: 'Terminus Terrebonne — Exo',
+    origin: 'Terrebonne — Boul. des Seigneurs',
     destination: 'Centre de formation professionnelle des Moulins — Édifice des Industries',
-    originShort: 'Terminus Terrebonne',
+    originShort: 'Terrebonne (Des Seigneurs)',
     destinationShort: 'CFP des Moulins (Masc.)',
     sector: 'Terrebonne → Mascouche',
     distanceKm: '9.2',
@@ -150,9 +149,9 @@ const TRUSTED_AVATARS = [
   { alt: 'Nadia T.' },
 ];
 
-/** Pre-computed public CSSDA showcase corridor (zero auth / zero network 401 on guest landing). */
+/** Pre-computed public CSSDA showcase corridor (zero auth / zero external transit carriers). */
 const LANDING_DEMO_ROUTE: PlannedRouteSummary = {
-  originLabel: 'Gare Exo Repentigny — Stationnement incitatif',
+  originLabel: 'Repentigny — Secteur Le Gardeur',
   destinationLabel: 'Centre de formation professionnelle des Riverains (CFPR)',
   origin: { lat: 45.7623, lng: -73.4757 },
   destination: { lat: 45.7517, lng: -73.4437 },
@@ -184,6 +183,7 @@ export function AuthPanel() {
     offersHydrated,
     myOffers,
     currentUser,
+    activeRoleView,
     mockMode,
     signInPilot,
   } = useRideMateStore();
@@ -346,7 +346,7 @@ export function AuthPanel() {
                 href="/auth?mode=signup"
                 className="inline-flex h-11 min-h-[44px] items-center justify-center gap-2 rounded-[var(--radius-control)] border border-border bg-surface px-5 text-sm font-medium text-ink transition-colors duration-150 hover:bg-surface-muted"
               >
-                <MicrosoftTeamsLogo className="h-4 w-4" />
+                <UserPlus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                 <span>{t.nav.signUp}</span>
               </Link>
 
@@ -357,7 +357,17 @@ export function AuthPanel() {
                   loading={pilotBusy}
                   onClick={() => {
                     setPilotBusy(true);
-                    void signInPilot().finally(() => setPilotBusy(false));
+                    void signInPilot()
+                      .then(() => {
+                        try {
+                          if (!window.localStorage.getItem('ridemate_onboarding_done_v1')) {
+                            router.push('/onboarding');
+                          }
+                        } catch {
+                          // Ignore storage errors
+                        }
+                      })
+                      .finally(() => setPilotBusy(false));
                   }}
                 >
                   {t.hero.pilotCta}
@@ -445,6 +455,18 @@ export function AuthPanel() {
                   </li>
                 ))}
               </ul>
+
+              <div>
+                <a
+                  href="https://lepisc.com"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-brand hover:underline"
+                >
+                  <span>{t.hero.riverainsShowcase.piscProgramLink}</span>
+                  <ArrowRight className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+                </a>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:col-span-7">
@@ -489,33 +511,26 @@ export function AuthPanel() {
           </div>
         </section>
 
-        {/* 3-Step Minimalist Bento Grid */}
-        <section
-          id="how-it-works"
-          className="scroll-mt-16 space-y-5 border-t border-border py-12"
-        >
-          <h2 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">
-            {t.hero.howHeading}
-          </h2>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            {t.hero.howSteps.map((step, idx) => (
-              <Card
-                key={step.title}
-                className="rounded-[var(--radius-container)] border border-border bg-surface shadow-none"
+        {/* Brief Carpooling-Only Overview (How-it-works details presented at /auth registration) */}
+        <section className="border-t border-border py-10">
+          <div className="rounded-[var(--radius-container)] border border-border bg-surface p-6 sm:p-8">
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+              <div className="max-w-3xl space-y-2">
+                <h2 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">
+                  {t.hero.carpoolSummaryTitle}
+                </h2>
+                <p className="text-sm leading-relaxed text-ink-soft sm:text-base">
+                  {t.hero.carpoolSummaryBody}
+                </p>
+              </div>
+              <Link
+                href="/auth"
+                className="inline-flex h-10 min-h-[40px] shrink-0 items-center justify-center gap-2 rounded-[var(--radius-control)] border border-border bg-bg px-4 text-sm font-medium text-ink transition-colors duration-150 hover:border-brand/50 hover:text-brand"
               >
-                <CardContent className="space-y-2 p-5">
-                  <span className="font-mono text-xs font-semibold text-brand">
-                    0{idx + 1}
-                  </span>
-                  <h3 className="text-base font-semibold text-ink">
-                    {step.title}
-                  </h3>
-                  <p className="text-sm leading-relaxed text-ink-soft">
-                    {step.body}
-                  </p>
-                </CardContent>
-              </Card>
-            ))}
+                <span>{t.nav.signIn}</span>
+                <ArrowRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+              </Link>
+            </div>
           </div>
         </section>
 
@@ -551,7 +566,7 @@ export function AuthPanel() {
             {QUICK_CSSDA_DESTINATIONS.map((spot) => (
               <Link
                 key={spot.id}
-                href="/auth"
+                href={`/etablissements/${getSchoolSlug({ name: spot.query })}`}
                 className="group flex items-center justify-between gap-3 rounded-[var(--radius-container)] border border-border bg-surface px-3.5 py-3 transition-colors duration-150 hover:border-brand/50 hover:bg-surface-muted/40"
               >
                 <div className="flex min-w-0 items-center gap-2.5">
@@ -577,7 +592,7 @@ export function AuthPanel() {
               </Link>
             ))}
             <Link
-              href="/auth"
+              href="/etablissements"
               className="group flex items-center justify-between gap-3 rounded-[var(--radius-container)] border border-dashed border-border bg-surface-muted/50 px-3.5 py-3 transition-colors duration-150 hover:border-brand/50 hover:bg-surface-muted"
             >
               <div className="min-w-0">
@@ -802,13 +817,15 @@ export function AuthPanel() {
             <Badge variant="neutral" className="font-mono text-[11px]">
               Lanaudière-Sud · CSSDA
             </Badge>
-            <Link
-              href="/publish"
-              className="inline-flex min-h-[32px] items-center gap-1.5 text-xs font-medium text-ink-soft hover:text-brand"
-            >
-              <PlusCircle className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-              {t.nav.postOffer}
-            </Link>
+            {activeRoleView === 'driver' && (
+              <Link
+                href="/my-offers"
+                className="inline-flex min-h-[32px] items-center gap-1.5 text-xs font-medium text-ink-soft hover:text-brand"
+              >
+                <Car className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                {t.nav.myOffers}
+              </Link>
+            )}
           </div>
           <CampusOffersMap
             offers={publicOffers}

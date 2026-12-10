@@ -13,14 +13,19 @@ import { logger } from '../../../../src/lib/logger.ts';
 export const dynamic = 'force-dynamic';
 
 const SchoolVerifySchema = z.discriminatedUnion('action', [
-  z.object({ action: z.literal('pilot') }),
+  z.object({
+    action: z.literal('pilot'),
+    role: z.enum(['student', 'admin']).optional(),
+  }),
   z.object({
     action: z.literal('request'),
     email: z.string().min(3).max(160),
     firstName: z.string().max(60).optional(),
+    lastName: z.string().max(60).optional(),
     schoolId: z.number().int().positive().nullable().optional(),
     commuteRole: z.enum(['driver', 'passenger', 'both']).optional(),
     nurturingOptIn: z.boolean().optional(),
+    registrationMode: z.enum(['signin', 'signup']).optional(),
     locale: z.enum(['fr', 'en']).optional(),
   }),
   z.object({
@@ -44,7 +49,11 @@ export async function POST(req: NextRequest) {
     const body = parsed.data;
 
     if (body.action === 'pilot') {
-      return executePilotLogin({ requestId, includeBlockedUsers: false });
+      return executePilotLogin({
+        requestId,
+        role: body.role,
+        includeBlockedUsers: false,
+      });
     }
 
     const emailCheck = validateCssdaEmailInput(body.email, requestId);
@@ -55,9 +64,11 @@ export async function POST(req: NextRequest) {
         email: emailCheck.email,
         isCampusDomain: emailCheck.isCampusDomain,
         firstName: body.firstName,
+        lastName: body.lastName,
         schoolId: body.schoolId,
         commuteRole: body.commuteRole,
         nurturingOptIn: body.nurturingOptIn,
+        registrationMode: body.registrationMode,
         locale: body.locale,
       });
     }

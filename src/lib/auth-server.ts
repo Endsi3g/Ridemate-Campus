@@ -9,6 +9,8 @@ import {
   normalizeEmail,
 } from '../../lib/ridemate-rules.ts';
 import type {
+  AccountApprovalStatus,
+  DriverApprovalStatus,
   FavoriteCorridor,
   TrunkCapacity,
   VehicleBodyType,
@@ -52,11 +54,13 @@ export interface AuthenticatedUser {
   uid: string;
   schoolEmail: string;
   firstName: string;
+  lastName: string;
   schoolId: number | null;
   schoolName: string | null;
   role: 'student' | 'admin';
   authProvider: 'google' | 'apple' | 'email' | 'pilot';
   avatarUrl: string | null;
+  bannerUrl: string | null;
   commuteRole: 'driver' | 'passenger' | 'both';
   nurturingOptIn: boolean;
   showSchoolOnProfile: boolean;
@@ -64,6 +68,10 @@ export interface AuthenticatedUser {
   sameSchoolOnly: boolean;
   hideAvatarPublicly: boolean;
   emailVerified: boolean;
+  accountApprovalStatus: AccountApprovalStatus;
+  driverApprovalStatus: DriverApprovalStatus;
+  approvalReviewedAt: string | null;
+  approvalNote: string;
   vehicleModel: string;
   vehicleColor: string;
   vehicleBodyType: VehicleBodyType;
@@ -196,12 +204,14 @@ function mapUserRowToAuthenticated(
     uid: userRow.uid,
     schoolEmail: userRow.schoolEmail,
     firstName: userRow.firstName,
+    lastName: userRow.lastName || '',
     schoolId: userRow.schoolId,
     schoolName,
     role: isAdmin ? 'admin' : 'student',
     authProvider:
       (userRow.authProvider as AuthenticatedUser['authProvider']) || 'email',
     avatarUrl: userRow.avatarUrl ?? null,
+    bannerUrl: userRow.bannerUrl ?? null,
     commuteRole:
       (userRow.commuteRole as AuthenticatedUser['commuteRole']) || 'both',
     nurturingOptIn: userRow.nurturingOptIn,
@@ -210,6 +220,16 @@ function mapUserRowToAuthenticated(
     sameSchoolOnly: userRow.sameSchoolOnly ?? false,
     hideAvatarPublicly: userRow.hideAvatarPublicly ?? false,
     emailVerified: userRow.emailVerified,
+    accountApprovalStatus: isAdmin
+      ? 'approved'
+      : ((userRow.accountApprovalStatus as AccountApprovalStatus) || 'approved'),
+    driverApprovalStatus: isAdmin
+      ? 'approved'
+      : ((userRow.driverApprovalStatus as DriverApprovalStatus) || 'approved'),
+    approvalReviewedAt: userRow.approvalReviewedAt
+      ? userRow.approvalReviewedAt.toISOString()
+      : null,
+    approvalNote: userRow.approvalNote || '',
     vehicleModel: userRow.vehicleModel || '',
     vehicleColor: userRow.vehicleColor || '',
     vehicleBodyType:
@@ -277,17 +297,32 @@ export async function getOrCreateDbUser(params: {
   uid: string;
   email: string;
   firstName?: string;
+  lastName?: string;
   schoolId?: number | null;
   emailVerified?: boolean;
   authProvider?: 'google' | 'apple' | 'email' | 'pilot';
   avatarUrl?: string | null;
   commuteRole?: 'driver' | 'passenger' | 'both';
+  role?: 'student' | 'admin';
   nurturingOptIn?: boolean;
   allowReactivateDeleted?: boolean;
+  accountApprovalStatus?: AccountApprovalStatus;
+  driverApprovalStatus?: DriverApprovalStatus;
+  approvalReviewedAt?: Date | null;
+  approvalNote?: string;
 }): Promise<AuthenticatedUser> {
   const normalized = normalizeEmail(params.email);
   const adminEmails = getAdminEmails();
-  const isAdmin = adminEmails.includes(normalized);
+  const isAdmin = params.role === 'admin' || adminEmails.includes(normalized);
+  const resolvedAccountStatus: AccountApprovalStatus = isAdmin
+    ? 'approved'
+    : (params.accountApprovalStatus ?? 'approved');
+  const resolvedDriverStatus: DriverApprovalStatus = isAdmin
+    ? 'approved'
+    : (params.driverApprovalStatus ?? 'approved');
+  const resolvedApprovalReviewedAt =
+    params.approvalReviewedAt ?? null;
+  const resolvedApprovalNote = params.approvalNote ?? '';
   const domainCheck = isAuthorizedSchoolEmail(normalized);
 
   const existing = await withDbRetry(() =>
@@ -321,12 +356,22 @@ export async function getOrCreateDbUser(params: {
     }
   }
 
+  const emailParts = normalized.split('@')[0].split('.');
   const fallbackFirstName =
     (params.firstName || '').trim() ||
-    normalized.split('@')[0].split('.')[0].replace(/[^a-zA-ZÀ-ÿ-]/g, '') ||
+    (emailParts[0] || '').replace(/[^a-zA-ZÀ-ÿ-]/g, '') ||
     'Étudiant';
   const formattedFirstName =
     fallbackFirstName.charAt(0).toUpperCase() + fallbackFirstName.slice(1);
+  const rawLastName =
+    (params.lastName || '').trim() ||
+    (emailParts.length > 1 ? emailParts.slice(1).join(' ') : '').replace(
+      /[^a-zA-ZÀ-ÿ\s-]/g,
+      ''
+    );
+  const formattedLastName = rawLastName
+    ? rawLastName.charAt(0).toUpperCase() + rawLastName.slice(1)
+    : '';
 
   const [upserted] = await withDbRetry(() =>
     db
@@ -335,6 +380,7 @@ export async function getOrCreateDbUser(params: {
         uid: params.uid,
         schoolEmail: normalized,
         firstName: formattedFirstName,
+        lastName: formattedLastName,
         schoolId: defaultSchoolId,
         role: isAdmin ? 'admin' : 'student',
         authProvider: params.authProvider ?? 'email',
@@ -342,6 +388,10 @@ export async function getOrCreateDbUser(params: {
         commuteRole: params.commuteRole ?? 'both',
         nurturingOptIn: params.nurturingOptIn ?? true,
         emailVerified: params.emailVerified ?? false,
+        accountApprovalStatus: resolvedAccountStatus,
+        driverApprovalStatus: resolvedDriverStatus,
+        approvalReviewedAt: resolvedApprovalReviewedAt,
+        approvalNote: resolvedApprovalNote,
         tokenVersion: 1,
         deletedAt: null,
       })
@@ -350,8 +400,13 @@ export async function getOrCreateDbUser(params: {
         set: {
           schoolEmail: normalized,
           firstName: formattedFirstName,
+          lastName: formattedLastName,
           schoolId: defaultSchoolId,
           emailVerified: params.emailVerified ?? false,
+          accountApprovalStatus: resolvedAccountStatus,
+          driverApprovalStatus: resolvedDriverStatus,
+          approvalReviewedAt: resolvedApprovalReviewedAt,
+          approvalNote: resolvedApprovalNote,
           tokenVersion: sql`${users.tokenVersion} + 1`,
           deletedAt: null,
           updatedAt: new Date(),
