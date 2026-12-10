@@ -592,7 +592,7 @@ test(
       assert.equal(blockedFollowUp.status, 403);
       assert.equal((await blockedFollowUp.json()).error, 'messages_disabled_by_user');
 
-      // Realtime conversation endpoint checks participant authorization (403) vs unconfigured (503)
+      // Realtime conversation endpoint checks participant authorization (403) vs unconfigured graceful fallback (200 ok:false)
       const rtForbidden = await realtimeConvRoute.POST(
         makeRequest(
           `http://localhost:3000/api/realtime/conversations/${conversationId}`,
@@ -609,7 +609,9 @@ test(
         ),
         { params: Promise.resolve({ id: String(conversationId) }) }
       );
-      assert.equal(rtAllowed.status, 503);
+      assert.equal(rtAllowed.status, 200);
+      const rtPayload = (await rtAllowed.json()) as { ok: boolean; enabled?: boolean };
+      assert.equal(rtPayload.ok, false);
 
       // Complete offer -> seatDelta afterward must reject with 409 offer_expired
       const completeRes = await offerByIdRoute.PATCH(

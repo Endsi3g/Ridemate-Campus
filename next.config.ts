@@ -28,6 +28,7 @@ export default function createNextConfig(phase: string): NextConfig {
   return {
     distDir: phase === PHASE_DEVELOPMENT_SERVER ? '.next-dev' : '.next',
     reactStrictMode: true,
+    compress: true,
     poweredByHeader: false,
     eslint: {
       ignoreDuringBuilds: false,
@@ -37,6 +38,7 @@ export default function createNextConfig(phase: string): NextConfig {
     },
     images: {
       unoptimized: false,
+      formats: ['image/avif', 'image/webp'],
       remotePatterns: [
         {
           protocol: 'https',
@@ -59,6 +61,24 @@ export default function createNextConfig(phase: string): NextConfig {
             {
               key: 'Cache-Control',
               value: 'public, max-age=31536000, immutable',
+            },
+          ],
+        },
+        {
+          source: '/images/:path*',
+          headers: [
+            {
+              key: 'Cache-Control',
+              value: 'public, max-age=31536000, immutable',
+            },
+          ],
+        },
+        {
+          source: '/og-image.png',
+          headers: [
+            {
+              key: 'Cache-Control',
+              value: 'public, max-age=86400, stale-while-revalidate=604800',
             },
           ],
         },
