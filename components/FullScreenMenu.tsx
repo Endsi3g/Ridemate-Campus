@@ -6,8 +6,10 @@ import { usePathname } from 'next/navigation';
 import {
   BarChart3,
   Bookmark,
+  Building2,
   Car,
   Compass,
+  Database,
   Globe,
   Home,
   LogIn,
@@ -16,6 +18,7 @@ import {
   MessageSquare,
   Moon,
   PlusCircle,
+  Shield,
   ShieldAlert,
   Smartphone,
   Sun,
@@ -59,6 +62,7 @@ export function FullScreenMenu({ open, onOpenChange }: FullScreenMenuProps) {
   const passengerItems = [
     { href: '/', label: t.nav.home, icon: Home },
     { href: '/trajets', label: t.nav.offers, icon: Compass },
+    { href: '/etablissements', label: t.schoolsDirectory.navLabel, icon: Building2 },
     { href: '/planner', label: t.nav.planner, icon: MapIcon },
     { href: '/favorites', label: t.nav.favorites, icon: Bookmark },
     {
@@ -68,6 +72,8 @@ export function FullScreenMenu({ open, onOpenChange }: FullScreenMenuProps) {
       badge: unreadMessagesCount,
     },
     { href: '/profile', label: t.nav.profile, icon: User },
+    { href: '/profile/privacy', label: t.nav.privacy, icon: Shield },
+    { href: '/profile/data', label: t.nav.dataAccess, icon: Database },
     { href: '/report', label: t.nav.report, icon: ShieldAlert },
     { href: '/install', label: t.nav.installApp, icon: Smartphone },
   ];
@@ -82,6 +88,7 @@ export function FullScreenMenu({ open, onOpenChange }: FullScreenMenuProps) {
     { href: '/publish', label: t.nav.postOffer, icon: PlusCircle },
     { href: '/my-offers/ledger', label: t.nav.ledger, icon: BarChart3 },
     { href: '/trajets', label: t.nav.offers, icon: Compass },
+    { href: '/etablissements', label: t.schoolsDirectory.navLabel, icon: Building2 },
     {
       href: '/messages',
       label: t.nav.messages,
@@ -89,6 +96,8 @@ export function FullScreenMenu({ open, onOpenChange }: FullScreenMenuProps) {
       badge: unreadMessagesCount,
     },
     { href: '/profile', label: t.nav.profile, icon: User },
+    { href: '/profile/privacy', label: t.nav.privacy, icon: Shield },
+    { href: '/profile/data', label: t.nav.dataAccess, icon: Database },
     { href: '/report', label: t.nav.report, icon: ShieldAlert },
     { href: '/install', label: t.nav.installApp, icon: Smartphone },
   ];
@@ -100,7 +109,9 @@ export function FullScreenMenu({ open, onOpenChange }: FullScreenMenuProps) {
       ? pathname === '/'
       : href === '/my-offers'
         ? pathname === '/my-offers'
-        : pathname.startsWith(href);
+        : href === '/profile'
+          ? pathname === '/profile'
+          : pathname.startsWith(href);
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -203,7 +214,7 @@ export function FullScreenMenu({ open, onOpenChange }: FullScreenMenuProps) {
 
         <Separator />
 
-        <SheetFooter className="flex-col gap-3 p-4">
+        <SheetFooter className="flex-col gap-3 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
           <div className="flex w-full items-center gap-2">
             <Button variant="outline" onClick={toggleTheme} className="flex-1">
               {theme === 'dark' ? (

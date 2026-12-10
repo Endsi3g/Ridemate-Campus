@@ -32,6 +32,7 @@ export const viewport: Viewport = {
   themeColor: '#2563EB',
   width: 'device-width',
   initialScale: 1,
+  viewportFit: 'cover',
 };
 
 export const metadata: Metadata = {
@@ -115,7 +116,7 @@ export default function RootLayout({
       </head>
       <body
         suppressHydrationWarning
-        className="min-h-screen bg-bg text-ink font-sans antialiased transition-colors duration-200 selection:bg-brand/15 selection:text-brand"
+        className="min-h-dvh bg-bg text-ink font-sans antialiased transition-colors duration-200 selection:bg-brand/15 selection:text-brand"
       >
         <AppProviders>
           <AppShell>{children}</AppShell>

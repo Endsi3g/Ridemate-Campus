@@ -14,6 +14,7 @@ import {
   ChevronsUpDown,
   Clock,
   Compass,
+  Database,
   Globe,
   Home,
   LogOut,
@@ -24,6 +25,7 @@ import {
   Plus,
   PlusCircle,
   Search,
+  Shield,
   ShieldAlert,
   ShieldCheck,
   Smartphone,
@@ -180,7 +182,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       ? pathname === '/'
       : href === '/my-offers'
         ? pathname === '/my-offers'
-        : pathname.startsWith(href);
+        : href === '/profile'
+          ? pathname === '/profile'
+          : pathname.startsWith(href);
 
   // Build crisp Vercel-style breadcrumb label for active route
   const currentBreadcrumb = (() => {
@@ -192,6 +196,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (pathname.startsWith('/my-offers')) return t.nav.myOffers;
     if (pathname.startsWith('/favorites')) return t.nav.favorites;
     if (pathname.startsWith('/messages')) return t.nav.messages;
+    if (pathname === '/profile/privacy') return t.nav.privacy;
+    if (pathname === '/profile/data') return t.nav.dataAccess;
     if (pathname.startsWith('/profile')) return t.nav.profile;
     if (pathname.startsWith('/drivers')) return t.offers.driverLabel;
     if (pathname.startsWith('/install')) return t.nav.installApp;
@@ -207,7 +213,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Unauthenticated / hydrating gate screen (never flashes wrong workspace)
   if (isProtectedRoute && (!sessionReady || !currentUser)) {
     return (
-      <div className="flex min-h-screen flex-col bg-bg text-ink">
+      <div className="flex min-h-dvh flex-col bg-bg text-ink">
         <DemoPersonaBar />
         <div className="flex flex-1 items-center justify-center p-6">
           <LoadingStateCard
@@ -229,7 +235,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     (isUnknownRoute && !currentUser)
   ) {
     return (
-      <div className="flex min-h-screen flex-col bg-bg text-ink">
+      <div className="flex min-h-dvh flex-col bg-bg text-ink">
         <a
           href="#main-content"
           className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[80] focus:rounded-[var(--radius-control)] focus:bg-brand focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-brand-fg"
@@ -657,6 +663,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const networkLinks = [
     { href: '/etablissements', label: t.schoolsDirectory.navLabel, icon: Building2 },
     { href: '/profile', label: t.nav.profile, icon: User },
+    { href: '/profile/privacy', label: t.nav.privacy, icon: Shield },
+    { href: '/profile/data', label: t.nav.dataAccess, icon: Database },
     ...(currentUser?.role === 'admin'
       ? [
           {
@@ -682,20 +690,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           },
           { href: '/publish', label: t.nav.postOfferShort, icon: PlusCircle },
           { href: '/trajets', label: t.nav.offers, icon: Compass },
-          { href: '/etablissements', label: t.schoolsDirectory.navLabel, icon: Building2 },
-          { href: '/my-offers/ledger', label: t.nav.ledger, icon: BarChart3 },
           {
             href: '/messages',
             label: t.nav.messages,
             icon: MessageSquare,
             badge: unreadMessagesCount,
           },
+          { href: '/profile', label: t.nav.profile, icon: User },
         ]
       : [
           { href: '/', label: t.nav.home, icon: Home },
           { href: '/trajets', label: t.nav.offers, icon: Compass },
-          { href: '/etablissements', label: t.schoolsDirectory.navLabel, icon: Building2 },
-          { href: '/planner', label: t.nav.planner, icon: MapIcon },
           { href: '/favorites', label: t.nav.favorites, icon: Bookmark },
           {
             href: '/messages',
@@ -703,6 +708,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             icon: MessageSquare,
             badge: unreadMessagesCount,
           },
+          { href: '/profile', label: t.nav.profile, icon: User },
         ];
 
   const initials = (currentUser?.firstName || 'RM').slice(0, 2).toUpperCase();
@@ -752,6 +758,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <DropdownMenuItem onClick={() => router.push('/profile')}>
                   <User className="size-4" strokeWidth={1.75} />
                   <span>{t.nav.profile}</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => router.push('/profile/privacy')}>
+                  <Shield className="size-4" strokeWidth={1.75} />
+                  <span>{t.nav.privacy}</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => router.push('/profile/data')}>
+                  <Database className="size-4" strokeWidth={1.75} />
+                  <span>{t.nav.dataAccess}</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={toggleTheme}>
                   {theme === 'dark' ? (
@@ -989,6 +1003,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       <User className="size-4" strokeWidth={1.75} />
                       <span>{t.nav.profile}</span>
                     </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => router.push('/profile/privacy')}>
+                      <Shield className="size-4" strokeWidth={1.75} />
+                      <span>{t.nav.privacy}</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => router.push('/profile/data')}>
+                      <Database className="size-4" strokeWidth={1.75} />
+                      <span>{t.nav.dataAccess}</span>
+                    </DropdownMenuItem>
                     <DropdownMenuItem onClick={toggleTheme}>
                       {theme === 'dark' ? (
                         <Sun className="size-4" strokeWidth={1.75} />
@@ -1026,7 +1048,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           'flex min-w-0 flex-col bg-bg',
           isMessagesRoute
             ? 'h-dvh overflow-hidden'
-            : 'min-h-screen overflow-x-clip'
+            : 'min-h-dvh overflow-x-clip'
         )}
       >
         {/* Single sticky header — Vercel precision */}

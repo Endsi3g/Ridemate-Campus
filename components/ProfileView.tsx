@@ -4,11 +4,13 @@ import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
+  ArrowLeft,
   Bell,
   BellOff,
   Camera,
   Car,
   CheckCircle2,
+  Database,
   Download,
   ExternalLink,
   ImagePlus,
@@ -71,14 +73,10 @@ import {
 } from '@/lib/notifications';
 import { cn } from '@/lib/utils';
 
-type ProfileTab = 'identity' | 'vehicle' | 'privacy' | 'account';
+type ProfilePageMode = 'profile' | 'privacy' | 'data';
+type ProfileTab = 'identity' | 'vehicle';
 
-const VALID_TABS = new Set<ProfileTab>([
-  'identity',
-  'vehicle',
-  'privacy',
-  'account',
-]);
+const VALID_TABS = new Set<ProfileTab>(['identity', 'vehicle']);
 
 async function compressImageFileToDataUrl(
   file: File,
@@ -125,7 +123,11 @@ async function compressImageFileToDataUrl(
   });
 }
 
-export function ProfileView() {
+export function ProfileView({
+  pageMode = 'profile',
+}: {
+  pageMode?: ProfilePageMode;
+}) {
   const router = useRouter();
   const { t } = useThemeLocale();
   const { currentUser, sessionReady } = useRideMateStore();
@@ -133,14 +135,19 @@ export function ProfileView() {
   if (!sessionReady) {
     return (
       <div className="mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6">
-        <Skeleton className="h-48 w-full rounded-[var(--radius-container)]" />
-        <Skeleton className="h-11 w-full rounded-[var(--radius-control)]" />
+        <Skeleton className="h-12 w-full rounded-[var(--radius-control)]" />
         <Skeleton className="h-72 w-full rounded-[var(--radius-container)]" />
       </div>
     );
   }
 
   if (!currentUser) {
+    const nextPath =
+      pageMode === 'privacy'
+        ? '/profile/privacy'
+        : pageMode === 'data'
+          ? '/profile/data'
+          : '/profile';
     return (
       <div className="mx-auto max-w-[720px] px-4 py-16 sm:px-6">
         <EmptyState
@@ -148,16 +155,28 @@ export function ProfileView() {
           title={t.errors.signInRequiredTitle}
           body={t.errors.signInRequiredBody}
           actionLabel={t.errors.signInCta}
-          onAction={() => router.push('/auth?next=/profile')}
+          onAction={() => router.push(`/auth?next=${encodeURIComponent(nextPath)}`)}
         />
       </div>
     );
   }
 
-  return <ProfileViewContent key={currentUser.id} currentUser={currentUser} />;
+  return (
+    <ProfileViewContent
+      key={`${currentUser.id}-${pageMode}`}
+      currentUser={currentUser}
+      pageMode={pageMode}
+    />
+  );
 }
 
-function ProfileViewContent({ currentUser }: { currentUser: UserProfile }) {
+function ProfileViewContent({
+  currentUser,
+  pageMode,
+}: {
+  currentUser: UserProfile;
+  pageMode: ProfilePageMode;
+}) {
   const router = useRouter();
   const { t, locale, setLocale, theme, setTheme } = useThemeLocale();
   const { schools, blockedUsers, adminReports, refreshAll } =
@@ -165,6 +184,16 @@ function ProfileViewContent({ currentUser }: { currentUser: UserProfile }) {
   const { pushToast } = useToast();
   const { track } = useAnalytics();
   const api = getApiClient();
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || pageMode !== 'profile') return;
+    const raw = new URLSearchParams(window.location.search).get('tab');
+    if (raw === 'privacy') {
+      router.replace('/profile/privacy');
+    } else if (raw === 'account') {
+      router.replace('/profile/data');
+    }
+  }, [pageMode, router]);
 
   const [activeTab, setActiveTab] = useState<ProfileTab>(() => {
     if (typeof window === 'undefined') return 'identity';
@@ -576,215 +605,105 @@ function ProfileViewContent({ currentUser }: { currentUser: UserProfile }) {
   const tabItems = [
     { id: 'identity' as const, label: t.profile.tabs.identity, icon: User },
     { id: 'vehicle' as const, label: t.profile.tabs.vehicle, icon: Car },
-    { id: 'privacy' as const, label: t.profile.tabs.privacy, icon: Shield },
-    { id: 'account' as const, label: t.profile.tabs.account, icon: Lock },
   ];
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6 px-4 py-6 sm:px-6 lg:py-10">
-      {/* Cover Banner + Overlapping Avatar Hero Card */}
-      <section className="overflow-hidden rounded-[var(--radius-container)] border border-border bg-surface">
-        {/* Banner Area */}
-        <div className="relative h-36 w-full bg-gradient-to-br from-brand/15 via-surface-muted to-brand/5 sm:h-44">
-          {bannerUrl && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={bannerUrl}
-              alt=""
-              className="h-full w-full object-cover"
-            />
-          )}
-
-          <div className="absolute right-3 top-3 flex items-center gap-2">
-            <label
-              className={cn(
-                'inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-[var(--radius-control)] border border-border bg-surface/95 px-3 text-xs font-medium text-ink shadow-[var(--shadow-elevated)] backdrop-blur-sm transition-colors duration-150 hover:bg-surface',
-                bannerBusy && 'pointer-events-none opacity-70'
-              )}
-            >
-              {bannerBusy ? (
-                <Spinner className="size-3.5 text-brand" aria-hidden="true" />
-              ) : (
-                <ImagePlus
-                  className="size-3.5 text-brand"
-                  strokeWidth={1.75}
-                  aria-hidden="true"
-                />
-              )}
-              <span>
-                {bannerUrl
-                  ? t.profile.bannerChangeLabel
-                  : t.profile.bannerUploadLabel}
-              </span>
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                disabled={bannerBusy}
-                className="sr-only"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  e.target.value = '';
-                  void handleBannerFile(f);
-                }}
-              />
-            </label>
-
-            {bannerUrl && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                loading={bannerBusy}
-                aria-label={t.profile.bannerRemoveLabel}
-                onClick={() => void persistMediaPatch('banner', null)}
-                className="h-9 bg-surface/95 backdrop-blur-sm"
-              >
-                <X className="size-3.5" aria-hidden="true" />
-              </Button>
-            )}
-          </div>
-        </div>
-
-        {/* Identity Row */}
-        <div className="px-5 pb-5 pt-0 sm:px-6">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:gap-4">
-            <div className="relative -mt-10 w-fit shrink-0">
-              <Avatar className="size-20 border-4 border-surface bg-surface shadow-[var(--shadow-elevated)] sm:size-24">
-                {avatarUrl && <AvatarImage src={avatarUrl} alt={firstName} />}
-                <AvatarFallback className="bg-surface-muted font-display text-2xl font-semibold text-ink">
-                  {(firstName || 'E').slice(0, 1).toUpperCase()}
-                </AvatarFallback>
-              </Avatar>
-
-              <label
-                title={t.profile.photoChangeLabel}
-                aria-label={t.profile.photoChangeLabel}
-                className={cn(
-                  'absolute -bottom-1 -right-1 flex size-8 cursor-pointer items-center justify-center rounded-full border border-border bg-surface text-ink shadow-[var(--shadow-elevated)] transition-colors hover:bg-surface-muted focus-within:outline-2 focus-within:outline-brand',
-                  avatarBusy && 'pointer-events-none opacity-70'
-                )}
-              >
-                {avatarBusy ? (
-                  <Spinner className="size-3.5 text-brand" aria-hidden="true" />
-                ) : (
-                  <Camera className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
-                )}
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  disabled={avatarBusy}
-                  className="sr-only"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    e.target.value = '';
-                    void handleAvatarFile(f);
-                  }}
-                />
-              </label>
-            </div>
-
-            <div className="min-w-0 flex-1 space-y-1 sm:pb-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
-                  {firstName || currentUser.firstName}
-                </h1>
-                <Badge variant={currentUser.emailVerified ? 'success' : 'warning'}>
-                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                  {currentUser.emailVerified
-                    ? t.auth.verifiedBadge
-                    : t.auth.unverifiedBadge}
-                </Badge>
-              </div>
-              <p className="text-sm text-ink-soft">
-                {currentSchoolName} ·{' '}
-                <span className="font-mono text-xs break-all">{currentUser.schoolEmail}</span>
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <label
-                className={cn(
-                  'inline-flex min-h-[36px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] border border-border bg-surface px-3 text-xs font-medium text-ink transition-colors hover:bg-surface-muted',
-                  avatarBusy && 'pointer-events-none opacity-70'
-                )}
-              >
-                {avatarBusy ? (
-                  <Spinner className="size-3.5 text-brand" aria-hidden="true" />
-                ) : (
-                  <Camera className="size-3.5 text-ink-soft" strokeWidth={1.75} aria-hidden="true" />
-                )}
-                <span>{t.profile.photoChangeLabel}</span>
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  disabled={avatarBusy}
-                  className="sr-only"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    e.target.value = '';
-                    void handleAvatarFile(f);
-                  }}
-                />
-              </label>
-
-              {avatarUrl && (
-                <Button
+    <div className="mx-auto max-w-3xl space-y-5 px-4 py-5 sm:px-6 lg:py-8">
+      {pageMode === 'profile' ? (
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+          <nav
+            role="tablist"
+            aria-label={t.profile.heading}
+            className="no-scrollbar flex items-center gap-1 overflow-x-auto rounded-[var(--radius-control)] border border-border bg-surface p-1"
+          >
+            {tabItems.map((tab) => {
+              const Icon = tab.icon;
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
                   type="button"
-                  variant="ghost"
-                  size="sm"
-                  loading={avatarBusy}
-                  className="shrink-0 whitespace-nowrap"
-                  onClick={() => void persistMediaPatch('avatar', null)}
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => handleSelectTab(tab.id)}
+                  className={cn(
+                    'inline-flex min-h-[40px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-[calc(var(--radius-control)-2px)] px-3.5 text-xs font-medium transition-colors duration-150 sm:text-sm',
+                    active
+                      ? 'bg-brand text-brand-fg'
+                      : 'text-ink-soft hover:bg-surface-muted hover:text-ink'
+                  )}
                 >
-                  {t.driver.vehicle.avatarRemoveLabel}
-                </Button>
-              )}
-            </div>
+                  <Icon className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </nav>
 
-            {commuteRole !== 'passenger' && (
-              <Link
-                href={`/drivers/${currentUser.id}`}
-                className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] px-2.5 text-xs font-medium text-brand hover:underline"
-              >
-                <span>{t.driver.vehicle.viewPublicDriverProfile}</span>
-                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-              </Link>
-            )}
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/profile/privacy"
+              className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] border border-border bg-surface px-3 text-xs font-medium text-ink-soft transition-colors hover:bg-surface-muted hover:text-ink"
+            >
+              <Shield className="size-3.5 text-brand" strokeWidth={1.75} aria-hidden="true" />
+              <span>{t.profile.openPrivacyPage}</span>
+            </Link>
+            <Link
+              href="/profile/data"
+              className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] border border-border bg-surface px-3 text-xs font-medium text-ink-soft transition-colors hover:bg-surface-muted hover:text-ink"
+            >
+              <Database className="size-3.5 text-brand" strokeWidth={1.75} aria-hidden="true" />
+              <span>{t.profile.openDataPage}</span>
+            </Link>
           </div>
         </div>
-      </section>
-
-      {/* Simplified Single-Row Profile Tab Navigation */}
-      <nav
-        role="tablist"
-        aria-label={t.profile.heading}
-        className="no-scrollbar flex items-center gap-1.5 overflow-x-auto rounded-[var(--radius-control)] border border-border bg-surface p-1"
-      >
-        {tabItems.map((tab) => {
-          const Icon = tab.icon;
-          const active = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => handleSelectTab(tab.id)}
-              className={cn(
-                'inline-flex min-h-[40px] shrink-0 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-[calc(var(--radius-control)-2px)] px-3.5 text-xs font-medium transition-colors duration-150 sm:text-sm',
-                active
-                  ? 'bg-brand text-brand-fg'
-                  : 'text-ink-soft hover:bg-surface-muted hover:text-ink'
-              )}
+      ) : (
+        <header className="space-y-3 border-b border-border pb-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Link
+              href="/profile"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[var(--radius-control)] text-sm font-medium text-ink-soft transition-colors hover:text-ink"
             >
-              <Icon className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-              <span>{tab.label}</span>
-            </button>
-          );
-        })}
-      </nav>
+              <ArrowLeft className="size-4" strokeWidth={1.75} aria-hidden="true" />
+              <span>{t.profile.backToProfile}</span>
+            </Link>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {pageMode !== 'privacy' && (
+                <Link
+                  href="/profile/privacy"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[var(--radius-control)] border border-border bg-surface px-3 text-xs font-medium text-ink-soft transition-colors hover:bg-surface-muted hover:text-ink"
+                >
+                  <Shield className="size-3.5 text-brand" strokeWidth={1.75} aria-hidden="true" />
+                  <span>{t.profile.openPrivacyPage}</span>
+                </Link>
+              )}
+              {pageMode !== 'data' && (
+                <Link
+                  href="/profile/data"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[var(--radius-control)] border border-border bg-surface px-3 text-xs font-medium text-ink-soft transition-colors hover:bg-surface-muted hover:text-ink"
+                >
+                  <Database className="size-3.5 text-brand" strokeWidth={1.75} aria-hidden="true" />
+                  <span>{t.profile.openDataPage}</span>
+                </Link>
+              )}
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+              {pageMode === 'privacy'
+                ? t.profile.privacyPageTitle
+                : t.profile.dataPageTitle}
+            </h1>
+            <p className="text-sm text-ink-soft">
+              {pageMode === 'privacy'
+                ? t.profile.privacyPageSubtitle
+                : t.profile.dataPageSubtitle}
+            </p>
+          </div>
+        </header>
+      )}
 
       {saveError && (
         <ErrorBanner
@@ -793,16 +712,186 @@ function ProfileViewContent({ currentUser }: { currentUser: UserProfile }) {
         />
       )}
 
-      {/* TAB 1: Identity & Display */}
-      {activeTab === 'identity' && (
+      {/* TAB 1 (Profile default): Identity & Display Preferences FIRST */}
+      {pageMode === 'profile' && activeTab === 'identity' && (
         <form
           onSubmit={handleSave}
-          className="space-y-6 rounded-[var(--radius-container)] border border-border bg-surface p-5 sm:p-6"
+          className="overflow-hidden rounded-[var(--radius-container)] border border-border bg-surface"
           noValidate
         >
-          <h2 className="font-display text-xl font-semibold text-ink">
-            {t.profile.identitySectionTitle}
-          </h2>
+          {/* Compact Cover Banner + Avatar & Photo Header */}
+          <div className="relative h-24 w-full bg-gradient-to-br from-brand/15 via-surface-muted to-brand/5 sm:h-28">
+            {bannerUrl && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={bannerUrl}
+                alt=""
+                className="h-full w-full object-cover"
+              />
+            )}
+
+            <div className="absolute right-3 top-2.5 flex items-center gap-2">
+              <label
+                className={cn(
+                  'inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-[var(--radius-control)] border border-border bg-surface/95 px-2.5 text-xs font-medium text-ink shadow-[var(--shadow-elevated)] backdrop-blur-sm transition-colors duration-150 hover:bg-surface',
+                  bannerBusy && 'pointer-events-none opacity-70'
+                )}
+              >
+                {bannerBusy ? (
+                  <Spinner className="size-3.5 text-brand" aria-hidden="true" />
+                ) : (
+                  <ImagePlus
+                    className="size-3.5 text-brand"
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
+                )}
+                <span>
+                  {bannerUrl
+                    ? t.profile.bannerChangeLabel
+                    : t.profile.bannerUploadLabel}
+                </span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  disabled={bannerBusy}
+                  className="sr-only"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = '';
+                    void handleBannerFile(f);
+                  }}
+                />
+              </label>
+
+              {bannerUrl && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  loading={bannerBusy}
+                  aria-label={t.profile.bannerRemoveLabel}
+                  onClick={() => void persistMediaPatch('banner', null)}
+                  className="h-9 bg-surface/95 backdrop-blur-sm"
+                >
+                  <X className="size-3.5" aria-hidden="true" />
+                </Button>
+              )}
+            </div>
+          </div>
+
+          <div className="border-b border-border px-5 pb-4 pt-0 sm:px-6">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+              <div className="flex min-w-0 items-end gap-3.5">
+                <div className="relative -mt-8 w-fit shrink-0 sm:-mt-10">
+                  <Avatar className="size-16 border-4 border-surface bg-surface shadow-[var(--shadow-elevated)] sm:size-20">
+                    {avatarUrl && <AvatarImage src={avatarUrl} alt={firstName} />}
+                    <AvatarFallback className="bg-surface-muted font-display text-xl font-semibold text-ink sm:text-2xl">
+                      {(firstName || 'E').slice(0, 1).toUpperCase()}
+                    </AvatarFallback>
+                  </Avatar>
+
+                  <label
+                    title={t.profile.photoChangeLabel}
+                    aria-label={t.profile.photoChangeLabel}
+                    className={cn(
+                      'absolute -bottom-1 -right-1 flex size-7 cursor-pointer items-center justify-center rounded-full border border-border bg-surface text-ink shadow-[var(--shadow-elevated)] transition-colors hover:bg-surface-muted focus-within:outline-2 focus-within:outline-brand',
+                      avatarBusy && 'pointer-events-none opacity-70'
+                    )}
+                  >
+                    {avatarBusy ? (
+                      <Spinner className="size-3 text-brand" aria-hidden="true" />
+                    ) : (
+                      <Camera className="size-3" strokeWidth={1.75} aria-hidden="true" />
+                    )}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      disabled={avatarBusy}
+                      className="sr-only"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        e.target.value = '';
+                        void handleAvatarFile(f);
+                      }}
+                    />
+                  </label>
+                </div>
+
+                <div className="min-w-0 pb-0.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-display text-lg font-bold tracking-tight text-ink sm:text-xl">
+                      {firstName || currentUser.firstName}
+                    </span>
+                    <Badge variant={currentUser.emailVerified ? 'success' : 'warning'}>
+                      <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                      {currentUser.emailVerified
+                        ? t.auth.verifiedBadge
+                        : t.auth.unverifiedBadge}
+                    </Badge>
+                  </div>
+                  <p className="truncate text-xs text-ink-soft">
+                    {currentSchoolName}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <label
+                  className={cn(
+                    'inline-flex min-h-[36px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] border border-border bg-surface px-2.5 text-xs font-medium text-ink transition-colors hover:bg-surface-muted',
+                    avatarBusy && 'pointer-events-none opacity-70'
+                  )}
+                >
+                  {avatarBusy ? (
+                    <Spinner className="size-3.5 text-brand" aria-hidden="true" />
+                  ) : (
+                    <Camera className="size-3.5 text-ink-soft" strokeWidth={1.75} aria-hidden="true" />
+                  )}
+                  <span>{t.profile.photoChangeLabel}</span>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    disabled={avatarBusy}
+                    className="sr-only"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = '';
+                      void handleAvatarFile(f);
+                    }}
+                  />
+                </label>
+
+                {avatarUrl && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    loading={avatarBusy}
+                    className="shrink-0 whitespace-nowrap"
+                    onClick={() => void persistMediaPatch('avatar', null)}
+                  >
+                    {t.driver.vehicle.avatarRemoveLabel}
+                  </Button>
+                )}
+
+                {commuteRole !== 'passenger' && (
+                  <Link
+                    href={`/drivers/${currentUser.id}`}
+                    className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-control)] px-2 text-xs font-medium text-brand hover:underline"
+                  >
+                    <span>{t.driver.vehicle.viewPublicDriverProfile}</span>
+                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                  </Link>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-6 p-5 sm:p-6">
+            <h1 className="font-display text-xl font-bold tracking-tight text-ink sm:text-2xl">
+              {t.profile.identitySectionTitle}
+            </h1>
 
           <div className="space-y-2">
             <Label htmlFor="profile-email" className="text-sm font-medium text-ink">
@@ -861,7 +950,7 @@ function ProfileViewContent({ currentUser }: { currentUser: UserProfile }) {
             <span className="block text-sm font-medium text-ink">
               {t.profile.commuteRoleLabel}
             </span>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               {(['passenger', 'driver', 'both'] as const).map((r) => (
                 <button
                   key={r}
@@ -969,11 +1058,12 @@ function ProfileViewContent({ currentUser }: { currentUser: UserProfile }) {
               {t.profile.saveButton}
             </Button>
           </div>
+          </div>
         </form>
       )}
 
       {/* TAB 2: Vehicle, Readiness & Driving Defaults */}
-      {activeTab === 'vehicle' && (
+      {pageMode === 'profile' && activeTab === 'vehicle' && (
         <div className="space-y-6">
           {commuteRole !== 'passenger' && (
             <DriverReadinessCard
@@ -1079,7 +1169,7 @@ function ProfileViewContent({ currentUser }: { currentUser: UserProfile }) {
                 <span className="block text-sm font-medium text-ink">
                   {t.driver.vehicle.powertrainLabel}
                 </span>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                   {(['gas', 'hybrid', 'ev'] as const).map((pt) => (
                     <button
                       key={pt}
@@ -1305,8 +1395,8 @@ function ProfileViewContent({ currentUser }: { currentUser: UserProfile }) {
         </div>
       )}
 
-      {/* TAB 3: Notifications, Privacy & Blocked Users */}
-      {activeTab === 'privacy' && (
+      {/* PAGE: Privacy & Notifications (/profile/privacy) */}
+      {pageMode === 'privacy' && (
         <div className="space-y-6">
           {/* Mobile & Browser Push Notifications */}
           <section className="space-y-4 rounded-[var(--radius-container)] border border-border bg-surface p-5 sm:p-6">
@@ -1569,9 +1659,36 @@ function ProfileViewContent({ currentUser }: { currentUser: UserProfile }) {
         </div>
       )}
 
-      {/* TAB 4: Account, Admin Moderation & Quebec Law 25 */}
-      {activeTab === 'account' && (
+      {/* PAGE: Data Access & Quebec Law 25 (/profile/data) */}
+      {pageMode === 'data' && (
         <div className="space-y-6">
+          <section className="space-y-3 rounded-[var(--radius-container)] border border-border bg-surface p-5 sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-lg font-semibold text-ink">
+                {t.profile.law25SummaryTitle}
+              </h2>
+              <Link
+                href="/legal?tab=privacy"
+                className="inline-flex min-h-[36px] items-center gap-1 text-xs font-medium text-brand hover:underline"
+              >
+                <span>{t.profile.openLegalLink}</span>
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            </div>
+            <ul className="space-y-2 text-sm leading-relaxed text-ink-soft">
+              {t.profile.law25SummaryItems.map((item) => (
+                <li key={item} className="flex items-start gap-2">
+                  <ShieldCheck
+                    className="mt-1 size-4 shrink-0 text-success"
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-container)] border border-border bg-surface p-5 sm:p-6">
             <div>
               <h2 className="text-base font-semibold text-ink">

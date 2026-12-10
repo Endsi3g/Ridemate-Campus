@@ -8,12 +8,14 @@ import {
   Building2,
   Car,
   Compass,
+  Database,
   Globe,
   Home,
   Map as MapIcon,
   MessageSquare,
   Moon,
   PlusCircle,
+  Shield,
   ShieldAlert,
   Smartphone,
   Sun,
@@ -176,6 +178,14 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
             <CommandItem onSelect={() => go('/profile')}>
               <User className="h-4 w-4" strokeWidth={1.75} />
               <span>{t.nav.profile}</span>
+            </CommandItem>
+            <CommandItem onSelect={() => go('/profile/privacy')}>
+              <Shield className="h-4 w-4" strokeWidth={1.75} />
+              <span>{t.nav.privacy}</span>
+            </CommandItem>
+            <CommandItem onSelect={() => go('/profile/data')}>
+              <Database className="h-4 w-4" strokeWidth={1.75} />
+              <span>{t.nav.dataAccess}</span>
             </CommandItem>
             <CommandItem onSelect={() => go('/install')}>
               <Smartphone className="h-4 w-4" strokeWidth={1.75} />

@@ -19,6 +19,8 @@ export interface Translations {
     myOffers: string;
     messages: string;
     profile: string;
+    privacy: string;
+    dataAccess: string;
     postOffer: string;
     postOfferShort: string;
     ledger: string;
@@ -792,6 +794,17 @@ export interface Translations {
     markReviewed: string;
     markResolved: string;
     law25SectionTitle: string;
+    backToProfile: string;
+    privacyPageTitle: string;
+    privacyPageSubtitle: string;
+    dataPageTitle: string;
+    dataPageSubtitle: string;
+    law25SummaryTitle: string;
+    law25SummaryItems: string[];
+    quickLinksLabel: string;
+    openPrivacyPage: string;
+    openDataPage: string;
+    openLegalLink: string;
     exportDataTitle: string;
     exportDataDesc: string;
     exportDataButton: string;
