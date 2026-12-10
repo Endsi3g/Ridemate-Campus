@@ -809,9 +809,12 @@ export interface Translations {
     signInRequiredTitle: string;
     signInRequiredBody: string;
     signInCta: string;
+    notFoundCode: string;
     notFoundTitle: string;
     notFoundBody: string;
+    notFoundPathLabel: string;
     notFoundCta: string;
+    notFoundBack: string;
     boundaryTitle: string;
     boundaryBody: string;
     boundaryReset: string;

@@ -1062,10 +1062,13 @@ export const EN_TRANSLATIONS: Translations = {
     signInRequiredBody:
       'Sign in with your account or try the Alex demo persona to access this section.',
     signInCta: 'Sign in',
+    notFoundCode: 'Error 404',
     notFoundTitle: 'Page not found',
     notFoundBody:
       'This link may be outdated or the ride may have been removed by its driver.',
+    notFoundPathLabel: 'Requested address',
     notFoundCta: 'Return to rides',
+    notFoundBack: 'Go back',
     boundaryTitle: 'Something interrupted this view',
     boundaryBody:
       'Your local drafts and preferences are safe. Reload this section to continue.',

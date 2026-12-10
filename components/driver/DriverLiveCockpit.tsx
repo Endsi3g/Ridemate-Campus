@@ -281,7 +281,8 @@ export function DriverLiveCockpit({ offerId }: { offerId: number }) {
     return (
       <div className="mx-auto max-w-[720px] px-4 py-16">
         <EmptyState
-          variant="no-results"
+          variant="not-found"
+          code="404"
           title={t.errors.notFoundTitle}
           body={t.errors.notFoundBody}
           actionLabel={t.myOffers.heading}

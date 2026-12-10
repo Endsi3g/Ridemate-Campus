@@ -1071,10 +1071,13 @@ export const FR_TRANSLATIONS: Translations = {
     signInRequiredBody:
       'Connectez-vous ou utilisez le compte démo Alex pour accéder à cette section en toute sécurité.',
     signInCta: 'Se connecter',
+    notFoundCode: 'Erreur 404',
     notFoundTitle: 'Page introuvable',
     notFoundBody:
       'Le lien demandé n’existe plus ou ce trajet a été retiré par son auteur.',
+    notFoundPathLabel: 'Adresse demandée',
     notFoundCta: 'Retourner aux trajets',
+    notFoundBack: 'Page précédente',
     boundaryTitle: 'Une interruption inattendue s’est produite',
     boundaryBody:
       'Vos brouillons et préférences locales restent sauvegardés. Rechargez cette section pour reprendre.',

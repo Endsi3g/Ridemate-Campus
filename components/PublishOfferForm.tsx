@@ -170,7 +170,8 @@ export function PublishOfferForm() {
     return (
       <div className="mx-auto max-w-[720px] px-4 py-16 sm:px-6">
         <EmptyState
-          variant="no-results"
+          variant="not-found"
+          code="404"
           title={t.errors.notFoundTitle}
           body={t.errors.notFoundBody}
           actionLabel={t.myOffers.heading}
