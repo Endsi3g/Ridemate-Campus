@@ -142,6 +142,8 @@ export interface DriverTrackRecord {
   driverId: number;
   firstName: string;
   schoolName: string;
+  avatarUrl?: string | null;
+  bannerUrl?: string | null;
   emailVerified: boolean;
   rating: number | null;
   reviewCount: number;

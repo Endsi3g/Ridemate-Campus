@@ -32,6 +32,7 @@ export const EN_TRANSLATIONS: Translations = {
     groupExplore: 'Explore',
     groupDrive: 'Drive',
     groupNetwork: 'CSSDA Network',
+    groupAccountTools: 'Profile & privacy',
     networkBadge: 'CSSDA Network',
     commandTrigger: 'Search schools, rides…',
     commandPlaceholder: 'Type a school (Riverains, Félix-Leclerc…), page, or action…',

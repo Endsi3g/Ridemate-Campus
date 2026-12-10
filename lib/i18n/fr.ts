@@ -32,6 +32,7 @@ export const FR_TRANSLATIONS: Translations = {
     groupExplore: 'Explorer',
     groupDrive: 'Conduire',
     groupNetwork: 'Réseau CSSDA',
+    groupAccountTools: 'Profil & confidentialité',
     networkBadge: 'Réseau CSSDA',
     commandTrigger: 'Rechercher une école, un trajet…',
     commandPlaceholder: 'Taper une école (Riverains, Félix-Leclerc…), une page ou une action…',

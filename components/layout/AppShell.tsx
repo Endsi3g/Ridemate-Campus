@@ -647,6 +647,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     },
     { href: '/planner', label: t.nav.planner, icon: MapIcon },
     { href: '/favorites', label: t.nav.favorites, icon: Bookmark },
+    { href: '/etablissements', label: t.schoolsDirectory.navLabel, icon: Building2 },
   ];
 
   const driveLinks = [
@@ -660,8 +661,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { href: '/my-offers/ledger', label: t.nav.ledger, icon: BarChart3 },
   ];
 
-  const networkLinks = [
-    { href: '/etablissements', label: t.schoolsDirectory.navLabel, icon: Building2 },
+  const accountToolLinks = [
     { href: '/profile', label: t.nav.profile, icon: User },
     { href: '/profile/privacy', label: t.nav.privacy, icon: Shield },
     { href: '/profile/data', label: t.nav.dataAccess, icon: Database },
@@ -877,7 +877,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </SidebarHeader>
 
-        <SidebarContent className="gap-1 py-1.5">
+        <SidebarContent className="flex flex-col gap-1 py-1.5">
           {activeRoleView === 'driver' ? (
             <>
               {/* Driver Workspace first when in Driver role */}
@@ -889,7 +889,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               />
               <NavGroup
                 label={t.nav.groupExplore}
-                items={[...exploreLinks, ...networkLinks]}
+                items={exploreLinks}
                 isActive={isActive}
                 hideHeader={true}
               />
@@ -898,7 +898,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             /* Passenger Workspace: clean discovery, simulation planner, favorites, messages (zero publish clutter) */
             <NavGroup
               label={t.nav.groupExplore}
-              items={[...exploreLinks, ...networkLinks]}
+              items={exploreLinks}
               isActive={isActive}
               hideHeader={true}
             />
@@ -933,6 +933,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <span>{t.nav.sidebarNewMessage}</span>
               </Link>
             </div>
+          </div>
+
+          {/* Dedicated collapsible account, privacy, data access, mobile app & report group near bottom profile */}
+          <div className="mt-auto border-t border-border/60 pt-1">
+            <NavGroup
+              label={t.nav.groupAccountTools}
+              items={accountToolLinks}
+              isActive={isActive}
+              defaultOpen={false}
+            />
           </div>
         </SidebarContent>
 

@@ -2435,6 +2435,8 @@ export class MockApiClient implements RideMateApiClient {
       driverId: user.id,
       firstName: user.firstName,
       schoolName: user.schoolName ?? 'Campus',
+      avatarUrl: user.hideAvatarPublicly ? null : (user.avatarUrl ?? null),
+      bannerUrl: user.bannerUrl ?? null,
       emailVerified: user.emailVerified,
       rating: realMetrics.rating ?? authorStats.rating ?? null,
       reviewCount: reviews.length,

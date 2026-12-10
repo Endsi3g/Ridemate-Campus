@@ -134,7 +134,7 @@ export function ProfileView({
 
   if (!sessionReady) {
     return (
-      <div className="mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6">
+      <div className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
         <Skeleton className="h-12 w-full rounded-[var(--radius-control)]" />
         <Skeleton className="h-72 w-full rounded-[var(--radius-container)]" />
       </div>
@@ -608,9 +608,9 @@ function ProfileViewContent({
   ];
 
   return (
-    <div className="mx-auto max-w-3xl space-y-5 px-4 py-5 sm:px-6 lg:py-8">
+    <div className="mx-auto w-full max-w-6xl space-y-5 px-4 py-5 sm:px-6 lg:px-8 lg:py-8">
       {pageMode === 'profile' ? (
-        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center justify-between gap-3">
           <nav
             role="tablist"
             aria-label={t.profile.heading}
@@ -639,23 +639,6 @@ function ProfileViewContent({
               );
             })}
           </nav>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Link
-              href="/profile/privacy"
-              className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] border border-border bg-surface px-3 text-xs font-medium text-ink-soft transition-colors hover:bg-surface-muted hover:text-ink"
-            >
-              <Shield className="size-3.5 text-brand" strokeWidth={1.75} aria-hidden="true" />
-              <span>{t.profile.openPrivacyPage}</span>
-            </Link>
-            <Link
-              href="/profile/data"
-              className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] border border-border bg-surface px-3 text-xs font-medium text-ink-soft transition-colors hover:bg-surface-muted hover:text-ink"
-            >
-              <Database className="size-3.5 text-brand" strokeWidth={1.75} aria-hidden="true" />
-              <span>{t.profile.openDataPage}</span>
-            </Link>
-          </div>
         </div>
       ) : (
         <header className="space-y-3 border-b border-border pb-4">
@@ -893,171 +876,177 @@ function ProfileViewContent({
               {t.profile.identitySectionTitle}
             </h1>
 
-          <div className="space-y-2">
-            <Label htmlFor="profile-email" className="text-sm font-medium text-ink">
-              {t.profile.emailLabel}
-            </Label>
-            <Input
-              id="profile-email"
-              type="email"
-              readOnly
-              value={currentUser.schoolEmail}
-              className="h-11 border-border bg-surface-muted px-4 font-mono text-sm text-ink-soft"
-            />
-          </div>
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:gap-8">
+              <div className="space-y-5">
+                <div className="space-y-2">
+                  <Label htmlFor="profile-email" className="text-sm font-medium text-ink">
+                    {t.profile.emailLabel}
+                  </Label>
+                  <Input
+                    id="profile-email"
+                    type="email"
+                    readOnly
+                    value={currentUser.schoolEmail}
+                    className="h-11 border-border bg-surface-muted px-4 font-mono text-sm text-ink-soft"
+                  />
+                </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="profile-firstname" className="text-sm font-medium text-ink">
-              {t.profile.firstNameLabel}
-            </Label>
-            <Input
-              id="profile-firstname"
-              type="text"
-              required
-              maxLength={60}
-              value={firstName}
-              onChange={(e) => setFirstName(e.target.value)}
-              className="h-11 border-border bg-surface px-4 text-sm text-ink"
-            />
-          </div>
+                <div className="space-y-2">
+                  <Label htmlFor="profile-firstname" className="text-sm font-medium text-ink">
+                    {t.profile.firstNameLabel}
+                  </Label>
+                  <Input
+                    id="profile-firstname"
+                    type="text"
+                    required
+                    maxLength={60}
+                    value={firstName}
+                    onChange={(e) => setFirstName(e.target.value)}
+                    className="h-11 border-border bg-surface px-4 text-sm text-ink"
+                  />
+                </div>
 
-          <div className="space-y-2">
-            <label
-              htmlFor="profile-school"
-              className="block text-sm font-medium text-ink"
-            >
-              {t.profile.schoolLabel}
-            </label>
-            <select
-              id="profile-school"
-              value={schoolId}
-              onChange={(e) => setSchoolId(Number(e.target.value))}
-              className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-surface px-3 text-sm text-ink"
-            >
-              {groupSchoolsByCategory(schools, locale).map((group) => (
-                <optgroup key={group.key} label={group.label}>
-                  {group.schools.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {localizeSchoolName(s.nameFr ?? s.name, locale)}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
-          </div>
-
-          <div className="space-y-2">
-            <span className="block text-sm font-medium text-ink">
-              {t.profile.commuteRoleLabel}
-            </span>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-              {(['passenger', 'driver', 'both'] as const).map((r) => (
-                <button
-                  key={r}
-                  type="button"
-                  aria-pressed={commuteRole === r}
-                  onClick={() => setCommuteRole(r)}
-                  className={cn(
-                    'min-h-[44px] rounded-[var(--radius-control)] border px-3 text-sm font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.97]',
-                    commuteRole === r
-                      ? 'border-brand bg-brand/10 text-brand'
-                      : 'border-border bg-surface text-ink-soft hover:text-ink'
-                  )}
-                >
-                  {t.onboarding.roles[r].title}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <span className="block text-sm font-medium text-ink">
-                {t.profile.languageLabel}
-              </span>
-              <div className="flex gap-2">
-                {(['fr', 'en'] as const).map((lang) => (
-                  <button
-                    key={lang}
-                    type="button"
-                    aria-pressed={locale === lang}
-                    onClick={() => setLocale(lang)}
-                    className={cn(
-                      'min-h-[44px] flex-1 rounded-[var(--radius-control)] border px-3 text-sm font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.97]',
-                      locale === lang
-                        ? 'border-brand bg-brand/10 text-brand'
-                        : 'border-border bg-surface text-ink-soft hover:text-ink'
-                    )}
+                <div className="space-y-2">
+                  <label
+                    htmlFor="profile-school"
+                    className="block text-sm font-medium text-ink"
                   >
-                    {lang === 'fr' ? 'Français' : 'English'}
-                  </button>
-                ))}
+                    {t.profile.schoolLabel}
+                  </label>
+                  <select
+                    id="profile-school"
+                    value={schoolId}
+                    onChange={(e) => setSchoolId(Number(e.target.value))}
+                    className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-surface px-3 text-sm text-ink"
+                  >
+                    {groupSchoolsByCategory(schools, locale).map((group) => (
+                      <optgroup key={group.key} label={group.label}>
+                        {group.schools.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {localizeSchoolName(s.nameFr ?? s.name, locale)}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-2">
+                  <span className="block text-sm font-medium text-ink">
+                    {t.profile.commuteRoleLabel}
+                  </span>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    {(['passenger', 'driver', 'both'] as const).map((r) => (
+                      <button
+                        key={r}
+                        type="button"
+                        aria-pressed={commuteRole === r}
+                        onClick={() => setCommuteRole(r)}
+                        className={cn(
+                          'min-h-[44px] rounded-[var(--radius-control)] border px-3 text-sm font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.97]',
+                          commuteRole === r
+                            ? 'border-brand bg-brand/10 text-brand'
+                            : 'border-border bg-surface text-ink-soft hover:text-ink'
+                        )}
+                      >
+                        {t.onboarding.roles[r].title}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-5">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <span className="block text-sm font-medium text-ink">
+                      {t.profile.languageLabel}
+                    </span>
+                    <div className="flex gap-2">
+                      {(['fr', 'en'] as const).map((lang) => (
+                        <button
+                          key={lang}
+                          type="button"
+                          aria-pressed={locale === lang}
+                          onClick={() => setLocale(lang)}
+                          className={cn(
+                            'min-h-[44px] flex-1 rounded-[var(--radius-control)] border px-3 text-sm font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.97]',
+                            locale === lang
+                              ? 'border-brand bg-brand/10 text-brand'
+                              : 'border-border bg-surface text-ink-soft hover:text-ink'
+                          )}
+                        >
+                          {lang === 'fr' ? 'Français' : 'English'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <span className="block text-sm font-medium text-ink">
+                      {t.profile.themeLabel}
+                    </span>
+                    <div className="flex gap-2">
+                      {(['light', 'dark'] as const).map((mode) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          aria-pressed={theme === mode}
+                          onClick={() => setTheme(mode)}
+                          className={cn(
+                            'min-h-[44px] flex-1 rounded-[var(--radius-control)] border px-3 text-sm font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.97]',
+                            theme === mode
+                              ? 'border-brand bg-brand/10 text-brand'
+                              : 'border-border bg-surface text-ink-soft hover:text-ink'
+                          )}
+                        >
+                          {mode === 'light' ? t.nav.themeLight : t.nav.themeDark}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex items-baseline justify-between">
+                    <Label htmlFor="profile-bio" className="text-sm font-medium text-ink">
+                      {t.profile.bioLabel}
+                    </Label>
+                    <span className="text-xs text-ink-soft">
+                      {t.common.optionalTag}
+                    </span>
+                  </div>
+                  <Textarea
+                    id="profile-bio"
+                    rows={4}
+                    maxLength={300}
+                    value={bio}
+                    onChange={(e) => setBio(e.target.value)}
+                    placeholder={t.profile.bioPlaceholder}
+                    className="border-border bg-surface p-3 text-sm text-ink"
+                  />
+                </div>
+
+                <label className="flex min-h-[44px] cursor-pointer items-center gap-3">
+                  <input
+                    type="checkbox"
+                    checked={nurturingOptIn}
+                    onChange={(e) => setNurturingOptIn(e.target.checked)}
+                    className="h-4 w-4 accent-brand"
+                  />
+                  <span className="text-sm text-ink">
+                    {t.profile.nurturingOptInLabel}
+                  </span>
+                </label>
               </div>
             </div>
 
-            <div className="space-y-2">
-              <span className="block text-sm font-medium text-ink">
-                {t.profile.themeLabel}
-              </span>
-              <div className="flex gap-2">
-                {(['light', 'dark'] as const).map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    aria-pressed={theme === mode}
-                    onClick={() => setTheme(mode)}
-                    className={cn(
-                      'min-h-[44px] flex-1 rounded-[var(--radius-control)] border px-3 text-sm font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.97]',
-                      theme === mode
-                        ? 'border-brand bg-brand/10 text-brand'
-                        : 'border-border bg-surface text-ink-soft hover:text-ink'
-                    )}
-                  >
-                    {mode === 'light' ? t.nav.themeLight : t.nav.themeDark}
-                  </button>
-                ))}
-              </div>
+            <div className="border-t border-border/70 pt-4">
+              <Button type="submit" variant="primary" size="touch" loading={saving}>
+                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                {t.profile.saveButton}
+              </Button>
             </div>
-          </div>
-
-          <div className="space-y-2">
-            <div className="flex items-baseline justify-between">
-              <Label htmlFor="profile-bio" className="text-sm font-medium text-ink">
-                {t.profile.bioLabel}
-              </Label>
-              <span className="text-xs text-ink-soft">
-                {t.common.optionalTag}
-              </span>
-            </div>
-            <Textarea
-              id="profile-bio"
-              rows={3}
-              maxLength={300}
-              value={bio}
-              onChange={(e) => setBio(e.target.value)}
-              placeholder={t.profile.bioPlaceholder}
-              className="border-border bg-surface p-3 text-sm text-ink"
-            />
-          </div>
-
-          <label className="flex min-h-[44px] cursor-pointer items-center gap-3">
-            <input
-              type="checkbox"
-              checked={nurturingOptIn}
-              onChange={(e) => setNurturingOptIn(e.target.checked)}
-              className="h-4 w-4 accent-brand"
-            />
-            <span className="text-sm text-ink">
-              {t.profile.nurturingOptInLabel}
-            </span>
-          </label>
-
-          <div>
-            <Button type="submit" variant="primary" size="touch" loading={saving}>
-              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-              {t.profile.saveButton}
-            </Button>
-          </div>
           </div>
         </form>
       )}

@@ -39,6 +39,7 @@ export interface Translations {
     groupExplore: string;
     groupDrive: string;
     groupNetwork: string;
+    groupAccountTools: string;
     networkBadge: string;
     commandTrigger: string;
     commandPlaceholder: string;
