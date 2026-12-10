@@ -86,6 +86,20 @@ import { cn } from '@/lib/utils';
 import { computeDriverReadiness } from '@/lib/ridemate-rules';
 
 const PUBLIC_ROUTES = ['/auth', '/legal'];
+const PROTECTED_ROUTE_PREFIXES = [
+  '/trajets',
+  '/offers',
+  '/planner',
+  '/publish',
+  '/my-offers',
+  '/favorites',
+  '/messages',
+  '/drivers',
+  '/profile',
+  '/onboarding',
+  '/report',
+  '/install',
+];
 const FOCUSED_MOBILE_PREFIXES = ['/auth', '/legal', '/onboarding', '/report'];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -110,6 +124,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isPublicRoute = PUBLIC_ROUTES.some((prefix) =>
     pathname.startsWith(prefix)
   );
+  const isProtectedRoute = PROTECTED_ROUTE_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+  );
+  const isUnknownRoute = pathname !== '/' && !isPublicRoute && !isProtectedRoute;
   const isPublicLanding = sessionReady && !currentUser && pathname === '/';
   const isMessagesRoute = pathname.startsWith('/messages');
   const isLiveDrivingRoute =
@@ -126,16 +144,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
   }, [currentUser, pathname, activeRoleView, setActiveRoleView]);
 
-  // Strict global CSSDA auth gate: every route except /, /auth and /legal requires an active CSSDA session
+  // Strict global CSSDA auth gate: every protected route requires an active CSSDA session (unknown 404 routes stay on not-found)
   useEffect(() => {
-    if (sessionReady && !currentUser && !isPublicRoute && pathname !== '/') {
+    if (sessionReady && !currentUser && isProtectedRoute) {
       const nextParam =
         pathname && pathname !== '/'
           ? `?next=${encodeURIComponent(pathname)}`
           : '';
       router.replace(`/auth${nextParam}`);
     }
-  }, [sessionReady, currentUser, isPublicRoute, pathname, router]);
+  }, [sessionReady, currentUser, isProtectedRoute, pathname, router]);
 
   const isFocusedMobile =
     FOCUSED_MOBILE_PREFIXES.some((prefix) => pathname.startsWith(prefix)) ||
@@ -168,11 +186,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (pathname.startsWith('/report')) return t.nav.report;
     if (pathname.startsWith('/onboarding')) return t.onboarding.heading;
     if (pathname.startsWith('/legal')) return t.legal.termsLink;
+    if (isUnknownRoute) return t.errors.notFoundCode;
     return t.brand;
   })();
 
   // Unauthenticated / hydrating gate screen (never flashes wrong workspace)
-  if (!isPublicRoute && (!sessionReady || (!currentUser && pathname !== '/'))) {
+  if (isProtectedRoute && (!sessionReady || !currentUser)) {
     return (
       <div className="flex min-h-screen flex-col bg-bg text-ink">
         <DemoPersonaBar />
@@ -187,8 +206,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  // Focused full-bleed shell for / (unauthenticated landing), /auth, /legal, and live driving cockpit
-  if (isPublicRoute || isPublicLanding || isLiveDrivingRoute) {
+  // Focused full-bleed shell for / (unauthenticated landing), /auth, /legal, guest 404, and live driving cockpit
+  if (isPublicRoute || isPublicLanding || isLiveDrivingRoute || (isUnknownRoute && !currentUser)) {
     return (
       <div className="flex min-h-screen flex-col bg-bg text-ink">
         <a
