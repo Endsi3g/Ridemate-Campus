@@ -45,7 +45,7 @@ export function SchoolDetailView({ school }: { school: SchoolItem }) {
   const allSchools = storeSchools.length > 0 ? storeSchools : SEED_SCHOOLS;
   const schoolName = localizeSchoolName(school.nameFr ?? school.name, locale);
   const categoryLabel = getSchoolCategoryLabel(
-    normalizeSchoolCategory(school.name),
+    normalizeSchoolCategory(school.institutionType, school.name),
     locale
   );
 

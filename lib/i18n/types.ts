@@ -1103,6 +1103,7 @@ export interface Translations {
     heading: string;
     subheading: string;
     searchPlaceholder: string;
+    viewSchool: string;
     viewAllLink: string;
     backToDirectory: string;
     addressLabel: string;

@@ -5,6 +5,8 @@ import { SchoolDetailView } from '@/components/SchoolDetailView';
 import { SEED_SCHOOLS } from '@/lib/mock/seed-data';
 import { findSchoolBySlug, getSchoolSlug } from '@/lib/ridemate-rules';
 
+export const dynamicParams = false;
+
 export function generateStaticParams() {
   return SEED_SCHOOLS.map((school) => ({
     slug: getSchoolSlug(school),

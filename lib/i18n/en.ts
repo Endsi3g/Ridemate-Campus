@@ -1453,6 +1453,7 @@ export const EN_TRANSLATIONS: Translations = {
     subheading:
       'Pick your high school, training centre, or adult education centre to view its page, map, and rides.',
     searchPlaceholder: 'Filter by name or city (e.g. Repentigny, Terrebonne, Mascouche)…',
+    viewSchool: 'View school',
     viewAllLink: 'View all 20 establishments',
     backToDirectory: 'All establishments',
     addressLabel: 'Address',

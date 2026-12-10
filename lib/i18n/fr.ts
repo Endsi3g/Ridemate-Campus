@@ -1462,6 +1462,7 @@ export const FR_TRANSLATIONS: Translations = {
     subheading:
       'Choisissez votre école secondaire, CFP ou centre d’éducation des adultes pour consulter sa fiche, sa carte et ses trajets.',
     searchPlaceholder: 'Filtrer par nom ou ville (ex. Repentigny, Terrebonne, Mascouche)…',
+    viewSchool: 'Voir la fiche',
     viewAllLink: 'Voir les 20 établissements',
     backToDirectory: 'Tous les établissements',
     addressLabel: 'Adresse',

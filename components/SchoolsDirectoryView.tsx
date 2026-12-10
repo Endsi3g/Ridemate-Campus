@@ -122,7 +122,7 @@ export function SchoolsDirectoryView() {
                       </div>
 
                       <div className="flex items-center justify-end gap-1 text-xs font-medium text-brand">
-                        <span>{t.offers.viewDetails}</span>
+                        <span>{t.schoolsDirectory.viewSchool}</span>
                         <ArrowRight
                           className="size-3.5 transition-transform duration-150 group-hover:translate-x-0.5"
                           strokeWidth={1.75}
