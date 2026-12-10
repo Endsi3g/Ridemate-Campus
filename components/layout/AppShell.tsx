@@ -129,6 +129,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
   const isUnknownRoute = pathname !== '/' && !isPublicRoute && !isProtectedRoute;
   const isPublicLanding = sessionReady && !currentUser && pathname === '/';
+  const isOnboardingRoute = pathname.startsWith('/onboarding');
   const isMessagesRoute = pathname.startsWith('/messages');
   const isLiveDrivingRoute =
     pathname.startsWith('/my-offers/') && pathname.endsWith('/live');
@@ -206,8 +207,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  // Focused full-bleed shell for / (unauthenticated landing), /auth, /legal, guest 404, and live driving cockpit
-  if (isPublicRoute || isPublicLanding || isLiveDrivingRoute || (isUnknownRoute && !currentUser)) {
+  // Focused full-bleed shell for / (unauthenticated landing), /auth, /legal, /onboarding, guest 404, and live driving cockpit
+  if (
+    isPublicRoute ||
+    isPublicLanding ||
+    isLiveDrivingRoute ||
+    isOnboardingRoute ||
+    (isUnknownRoute && !currentUser)
+  ) {
     return (
       <div className="flex min-h-screen flex-col bg-bg text-ink">
         <a

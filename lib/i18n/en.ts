@@ -292,18 +292,23 @@ export const EN_TRANSLATIONS: Translations = {
     signingInLabel: 'Signing in…',
     legalPrefix: 'By continuing, you agree to our',
     legalAnd: 'and',
+    setupAfterSignInHint:
+      'After signing in, a short guided flow will configure your role (Passenger or Driver) and school.',
   },
   onboarding: {
     heading: 'Set up your campus profile',
     stepOf: (current, total) => `Step ${current} of ${total}`,
     draftRestored: 'Your previous setup progress was restored.',
     skipButton: 'Finish later',
+    welcomeStepLabel: 'Welcome',
+    welcomeTitle: 'Welcome to RideMate CSSDA',
+    welcomeStartButton: 'Start setup',
     roleTitle: 'How will you use RideMate?',
     roleBody: 'You can change this anytime in your profile settings.',
     roles: {
       passenger: {
         title: 'Passenger',
-        desc: 'I am looking for rides to my campus or transit hub.',
+        desc: 'I am looking for rides to my CSSDA school or training centre.',
       },
       driver: {
         title: 'Driver',
@@ -329,10 +334,14 @@ export const EN_TRANSLATIONS: Translations = {
     vehicleColorPlaceholder: 'e.g. Metallic grey',
     defaultSeatsLabel: 'Seats typically offered',
     amenitiesLabel: 'Onboard preferences',
-    profileTitle: 'Introduce yourself briefly',
+    profileTitle: 'Preferences, privacy and intro',
     profileBody: 'Only your first name, institution, and public bio are shared with students.',
+    firstNameLabel: 'First name',
+    lastNameLabel: 'Last name (optional)',
+    privacySectionLabel: 'Privacy (Quebec Law 25)',
     bioLabel: 'Short public bio',
-    bioPlaceholder: 'e.g. Engineering student commuting South Shore ↔ campus Mon–Thu.',
+    bioPlaceholder:
+      'e.g. CFP des Riverains student commuting Repentigny ↔ Terrebonne Mon–Fri.',
     avatarLabel: 'Profile photo',
     avatarAction: 'Choose an image',
     nurturingOptIn: 'Receive occasional alerts for new rides at my campus',
@@ -343,9 +352,14 @@ export const EN_TRANSLATIONS: Translations = {
     doneBody:
       'Your preferences have been saved. You can now request a seat or publish your first commute.',
     doneNextLabel: 'What would you like to do next?',
+    summaryRoleLabel: 'Active workspace mode',
+    summarySchoolLabel: 'Establishment',
+    summaryPrivacyLabel: 'Privacy',
     goOffers: 'Explore rides',
+    goMyOffers: 'Open Driver workspace',
     goPublish: 'Post a ride',
     goPlanner: 'Open route planner',
+    relaunchSetupButton: 'Run setup wizard',
   },
   offers: {
     heading: 'CSSDA rides',

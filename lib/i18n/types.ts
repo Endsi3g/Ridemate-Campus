@@ -231,12 +231,16 @@ export interface Translations {
     signingInLabel: string;
     legalPrefix: string;
     legalAnd: string;
+    setupAfterSignInHint: string;
   };
   onboarding: {
     heading: string;
     stepOf: (current: number, total: number) => string;
     draftRestored: string;
     skipButton: string;
+    welcomeStepLabel: string;
+    welcomeTitle: string;
+    welcomeStartButton: string;
     roleTitle: string;
     roleBody: string;
     roles: {
@@ -260,6 +264,9 @@ export interface Translations {
     amenitiesLabel: string;
     profileTitle: string;
     profileBody: string;
+    firstNameLabel: string;
+    lastNameLabel: string;
+    privacySectionLabel: string;
     bioLabel: string;
     bioPlaceholder: string;
     avatarLabel: string;
@@ -271,9 +278,14 @@ export interface Translations {
     doneTitle: string;
     doneBody: string;
     doneNextLabel: string;
+    summaryRoleLabel: string;
+    summarySchoolLabel: string;
+    summaryPrivacyLabel: string;
     goOffers: string;
+    goMyOffers: string;
     goPublish: string;
     goPlanner: string;
+    relaunchSetupButton: string;
   };
   offers: {
     heading: string;

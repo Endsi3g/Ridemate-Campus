@@ -292,18 +292,23 @@ export const FR_TRANSLATIONS: Translations = {
     signingInLabel: 'Connexion en cours…',
     legalPrefix: 'En continuant, vous acceptez nos',
     legalAnd: 'et notre',
+    setupAfterSignInHint:
+      'Après la connexion, un court assistant configurera votre rôle (Passager ou Conducteur) et votre établissement.',
   },
   onboarding: {
     heading: 'Configurer votre profil campus',
     stepOf: (current, total) => `Étape ${current} sur ${total}`,
     draftRestored: 'Votre progression précédente a été restaurée.',
     skipButton: 'Compléter plus tard',
+    welcomeStepLabel: 'Bienvenue',
+    welcomeTitle: 'Bienvenue sur RideMate CSSDA',
+    welcomeStartButton: 'Commencer la configuration',
     roleTitle: 'Comment utiliserez-vous RideMate ?',
     roleBody: 'Vous pourrez changer ce choix à tout moment dans votre profil.',
     roles: {
       passenger: {
         title: 'Passager',
-        desc: 'Je cherche des trajets vers mon campus ou ma station.',
+        desc: 'Je cherche des trajets vers mon école ou mon CFP du CSSDA.',
       },
       driver: {
         title: 'Conducteur',
@@ -329,10 +334,14 @@ export const FR_TRANSLATIONS: Translations = {
     vehicleColorPlaceholder: 'Ex. Gris métallisé',
     defaultSeatsLabel: 'Places généralement offertes',
     amenitiesLabel: 'Préférences à bord',
-    profileTitle: 'Présentez-vous en quelques mots',
+    profileTitle: 'Préférences, confidentialité et présentation',
     profileBody: 'Seul votre prénom, votre établissement et votre bio publique sont visibles.',
+    firstNameLabel: 'Prénom',
+    lastNameLabel: 'Nom de famille (optionnel)',
+    privacySectionLabel: 'Confidentialité (Loi 25)',
     bioLabel: 'Courte présentation',
-    bioPlaceholder: 'Ex. Étudiant en génie, trajets Rive-Sud ↔ campus du lundi au jeudi.',
+    bioPlaceholder:
+      'Ex. Élève au CFP des Riverains, trajets Repentigny ↔ Terrebonne du lundi au vendredi.',
     avatarLabel: 'Photo de profil',
     avatarAction: 'Choisir une image',
     nurturingOptIn: 'Recevoir un rappel occasionnel des nouveaux trajets sur mon campus',
@@ -343,9 +352,14 @@ export const FR_TRANSLATIONS: Translations = {
     doneBody:
       'Vos préférences ont été enregistrées. Vous pouvez maintenant réserver une place ou publier votre premier départ.',
     doneNextLabel: 'Que souhaitez-vous faire maintenant ?',
+    summaryRoleLabel: 'Mode d’interface actif',
+    summarySchoolLabel: 'Établissement',
+    summaryPrivacyLabel: 'Confidentialité',
     goOffers: 'Explorer les trajets',
+    goMyOffers: 'Ouvrir mon espace Conducteur',
     goPublish: 'Publier un trajet',
     goPlanner: 'Ouvrir le planificateur',
+    relaunchSetupButton: 'Relancer l’assistant',
   },
   offers: {
     heading: 'Trajets CSSDA',

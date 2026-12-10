@@ -357,7 +357,17 @@ export function AuthPanel() {
                   loading={pilotBusy}
                   onClick={() => {
                     setPilotBusy(true);
-                    void signInPilot().finally(() => setPilotBusy(false));
+                    void signInPilot()
+                      .then(() => {
+                        try {
+                          if (!window.localStorage.getItem('ridemate_onboarding_done_v1')) {
+                            router.push('/onboarding');
+                          }
+                        } catch {
+                          // Ignore storage errors
+                        }
+                      })
+                      .finally(() => setPilotBusy(false));
                   }}
                 >
                   {t.hero.pilotCta}

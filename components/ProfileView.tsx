@@ -455,7 +455,17 @@ function ProfileViewContent({ currentUser }: { currentUser: UserProfile }) {
             </Tooltip>
           )}
         </div>
-        <p className="text-base text-ink-soft">{t.profile.subheading}</p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-base text-ink-soft">{t.profile.subheading}</p>
+          <Button
+            type="button"
+            variant="outline"
+            size="compact"
+            onClick={() => router.push('/onboarding')}
+          >
+            {t.onboarding.relaunchSetupButton}
+          </Button>
+        </div>
       </header>
 
       {commuteRole !== 'passenger' && (
