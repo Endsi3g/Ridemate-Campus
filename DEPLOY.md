@@ -129,7 +129,7 @@ NODE_OPTIONS="--max-old-space-size=2048" npm run build
 ```
 
 > [!TIP]
-> **Si la RAM d'un plan mutualisé N0C est limitée lors de `npm run build`** : compilez localement (`npm run build` / `bun run build`) sur votre ordinateur ou via GitHub Actions, puis transférez le dossier `.next` généré vers le serveur N0C (en gardant la même version majeure de Node.js 20).
+> **Si la RAM ou la limite CloudLinux `NPROC` (`spawn node EAGAIN`) d'un plan mutualisé N0C bloque `npm run build`** : ne laissez jamais un `npm run build` interrompu sur le serveur (il vide `.next/static`). Compilez localement (`npm run build`) puis transférez `.next` (hors `.next/cache`) sur N0C et exécutez `touch tmp/restart.txt`.
 
 ---
 

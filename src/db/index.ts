@@ -132,7 +132,7 @@ function buildPoolConfig(): PoolConfig {
       }
     : {
         max: poolMax,
-        idleTimeoutMillis: 10_000,
+        idleTimeoutMillis: 60_000,
         connectionTimeoutMillis: 20_000,
         keepAlive: true,
         keepAliveInitialDelayMillis: 10_000,
