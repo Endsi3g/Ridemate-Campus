@@ -31,6 +31,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorBanner } from '@/components/ui/error-banner';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { LoadingStateCard } from '@/components/ui/loading-state-card';
 import { getApiClient, type ApiError } from '@/lib/api/client';
 import {
   groupSchoolsByCategory,
@@ -64,6 +65,7 @@ export function AdminApprovalsView() {
   const { t, locale } = useThemeLocale();
   const {
     currentUser,
+    sessionReady,
     schools,
     adminMembers,
     refreshAdminMembers,
@@ -181,6 +183,14 @@ export function AdminApprovalsView() {
       return haystack.includes(q);
     });
   }, [adminMembers, filter, searchQuery]);
+
+  if (!sessionReady) {
+    return (
+      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8">
+        <LoadingStateCard fullHeight={false} />
+      </div>
+    );
+  }
 
   if (!currentUser || currentUser.role !== 'admin') {
     return (
