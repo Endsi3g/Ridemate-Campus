@@ -52,6 +52,7 @@ export const users = pgTable(
     role: text('role').default('student').notNull(), // 'student' | 'admin'
     authProvider: text('auth_provider').default('email').notNull(), // 'google' | 'apple' | 'email' | 'pilot'
     avatarUrl: text('avatar_url'),
+    bannerUrl: text('banner_url'),
     commuteRole: text('commute_role').default('both').notNull(), // 'driver' | 'passenger' | 'both'
     nurturingOptIn: boolean('nurturing_opt_in').default(true).notNull(),
     showSchoolOnProfile: boolean('show_school_on_profile')

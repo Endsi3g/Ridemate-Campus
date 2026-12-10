@@ -656,6 +656,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const networkLinks = [
     { href: '/etablissements', label: t.schoolsDirectory.navLabel, icon: Building2 },
+    { href: '/profile', label: t.nav.profile, icon: User },
     ...(currentUser?.role === 'admin'
       ? [
           {

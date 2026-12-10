@@ -78,6 +78,7 @@ const UpdateProfileSchema = z.object({
   preferredAmenities: z.array(z.string().max(40)).max(12).optional(),
   bio: z.string().trim().max(400).optional(),
   avatarUrl: z.string().max(600_000).nullable().optional(),
+  bannerUrl: z.string().max(600_000).nullable().optional(),
 });
 
 export async function GET(req: NextRequest) {
@@ -164,6 +165,22 @@ export async function PATCH(req: NextRequest) {
       }
     }
 
+    let bannerUrl = authUser.bannerUrl;
+    if (body.bannerUrl !== undefined) {
+      if (body.bannerUrl === null || body.bannerUrl === '') {
+        bannerUrl = null;
+      } else {
+        const bannerCheck = validatePhotoDataUrl(body.bannerUrl);
+        if (!bannerCheck.valid) {
+          return apiError('invalid_banner', 400, {
+            message: 'Invalid banner format or size.',
+            requestId,
+          });
+        }
+        bannerUrl = bannerCheck.sanitized;
+      }
+    }
+
     const preferredAmenitiesCsv =
       body.preferredAmenities !== undefined
         ? sanitizeRidePreferences(body.preferredAmenities)
@@ -226,6 +243,7 @@ export async function PATCH(req: NextRequest) {
         preferredAmenities: preferredAmenitiesCsv,
         bio: body.bio ?? authUser.bio,
         avatarUrl,
+        bannerUrl,
         updatedAt: new Date(),
       })
       .where(eq(users.id, authUser.id))
@@ -274,6 +292,7 @@ export async function PATCH(req: NextRequest) {
           : [],
         bio: updated.bio || '',
         avatarUrl: updated.avatarUrl ?? null,
+        bannerUrl: updated.bannerUrl ?? null,
         accountApprovalStatus:
           authUser.role === 'admin'
             ? 'approved'
@@ -401,6 +420,7 @@ export async function DELETE(req: NextRequest) {
           lastName: '',
           schoolEmail: `deleted-${authUser.id}@deleted.invalid`,
           avatarUrl: null,
+          bannerUrl: null,
           vehicleModel: '',
           vehicleColor: '',
           licensePlate: '',

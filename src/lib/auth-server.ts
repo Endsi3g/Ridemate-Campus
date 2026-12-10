@@ -60,6 +60,7 @@ export interface AuthenticatedUser {
   role: 'student' | 'admin';
   authProvider: 'google' | 'apple' | 'email' | 'pilot';
   avatarUrl: string | null;
+  bannerUrl: string | null;
   commuteRole: 'driver' | 'passenger' | 'both';
   nurturingOptIn: boolean;
   showSchoolOnProfile: boolean;
@@ -210,6 +211,7 @@ function mapUserRowToAuthenticated(
     authProvider:
       (userRow.authProvider as AuthenticatedUser['authProvider']) || 'email',
     avatarUrl: userRow.avatarUrl ?? null,
+    bannerUrl: userRow.bannerUrl ?? null,
     commuteRole:
       (userRow.commuteRole as AuthenticatedUser['commuteRole']) || 'both',
     nurturingOptIn: userRow.nurturingOptIn,

@@ -74,6 +74,7 @@ export interface UserProfile {
   role: 'student' | 'admin';
   authProvider?: 'google' | 'apple' | 'email' | 'pilot';
   avatarUrl?: string | null;
+  bannerUrl?: string | null;
   commuteRole?: 'driver' | 'passenger' | 'both';
   nurturingOptIn?: boolean;
   showSchoolOnProfile?: boolean;

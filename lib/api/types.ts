@@ -149,6 +149,7 @@ export interface UpdateProfilePayload {
   preferredAmenities?: string[];
   bio?: string;
   avatarUrl?: string | null;
+  bannerUrl?: string | null;
 }
 
 export interface CreateBookingPayload {

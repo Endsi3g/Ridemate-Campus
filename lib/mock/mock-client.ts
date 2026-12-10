@@ -443,6 +443,7 @@ function buildSessionPayload(store: MockStoreSnapshot): SessionPayload {
         role: user.role,
         authProvider: user.authProvider,
         avatarUrl: user.avatarUrl ?? null,
+        bannerUrl: user.bannerUrl ?? null,
         commuteRole: user.commuteRole ?? 'both',
         nurturingOptIn: user.nurturingOptIn ?? true,
         showSchoolOnProfile: user.showSchoolOnProfile ?? true,
@@ -868,6 +869,16 @@ export class MockApiClient implements RideMateApiClient {
       }
       user.avatarUrl = check.sanitized;
     }
+    if (payload.bannerUrl !== undefined) {
+      const check = validatePhotoDataUrl(payload.bannerUrl);
+      if (!check.valid) {
+        throw new ApiError('Invalid banner photo format or size', {
+          code: 'photo_invalid',
+          status: 400,
+        });
+      }
+      user.bannerUrl = check.sanitized;
+    }
 
     appendMockEvent(store, 'auth', 'profile_updated', `Updated profile for ${user.firstName}`);
     saveMockStore(store);
@@ -965,6 +976,7 @@ export class MockApiClient implements RideMateApiClient {
     user.emailVerified = false;
     user.bio = '';
     user.avatarUrl = null;
+    user.bannerUrl = null;
     user.licensePlate = '';
     user.favoriteCorridors = [];
     user.deletedAt = nowIso;

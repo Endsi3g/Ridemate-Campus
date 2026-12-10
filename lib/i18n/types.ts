@@ -723,6 +723,19 @@ export interface Translations {
   profile: {
     heading: string;
     subheading: string;
+    bannerUploadLabel: string;
+    bannerChangeLabel: string;
+    bannerRemoveLabel: string;
+    photoChangeLabel: string;
+    photoSavedToast: string;
+    bannerSavedToast: string;
+    photoInvalidError: string;
+    tabs: {
+      identity: string;
+      vehicle: string;
+      privacy: string;
+      account: string;
+    };
     identitySectionTitle: string;
     vehicleSectionTitle: string;
     firstNameLabel: string;
