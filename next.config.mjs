@@ -1,5 +1,4 @@
-import type { NextConfig } from 'next';
-import { PHASE_DEVELOPMENT_SERVER } from 'next/constants';
+import { PHASE_DEVELOPMENT_SERVER } from 'next/constants.js';
 
 const securityHeaders = [
   { key: 'X-DNS-Prefetch-Control', value: 'on' },
@@ -24,7 +23,8 @@ const securityHeaders = [
     : []),
 ];
 
-export default function createNextConfig(phase: string): NextConfig {
+/** @param {string} phase @returns {import('next').NextConfig} */
+export default function createNextConfig(phase) {
   return {
     distDir: phase === PHASE_DEVELOPMENT_SERVER ? '.next-dev' : '.next',
     reactStrictMode: true,
