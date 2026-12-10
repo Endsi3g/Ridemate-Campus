@@ -132,7 +132,7 @@ export function ProfileView() {
 
   if (!sessionReady) {
     return (
-      <div className="mx-auto max-w-4xl space-y-6 px-4 py-8 sm:px-6">
+      <div className="mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6">
         <Skeleton className="h-48 w-full rounded-[var(--radius-container)]" />
         <Skeleton className="h-11 w-full rounded-[var(--radius-control)]" />
         <Skeleton className="h-72 w-full rounded-[var(--radius-container)]" />
@@ -581,7 +581,7 @@ function ProfileViewContent({ currentUser }: { currentUser: UserProfile }) {
   ];
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 px-4 py-6 sm:px-6 lg:py-10">
+    <div className="mx-auto max-w-3xl space-y-6 px-4 py-6 sm:px-6 lg:py-10">
       {/* Cover Banner + Overlapping Avatar Hero Card */}
       <section className="overflow-hidden rounded-[var(--radius-container)] border border-border bg-surface">
         {/* Banner Area */}
@@ -647,66 +647,66 @@ function ProfileViewContent({ currentUser }: { currentUser: UserProfile }) {
 
         {/* Identity Row */}
         <div className="px-5 pb-5 pt-0 sm:px-6">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:gap-4">
-              <div className="relative -mt-10 w-fit shrink-0">
-                <Avatar className="size-20 border-4 border-surface bg-surface shadow-[var(--shadow-elevated)] sm:size-24">
-                  {avatarUrl && <AvatarImage src={avatarUrl} alt={firstName} />}
-                  <AvatarFallback className="bg-surface-muted font-display text-2xl font-semibold text-ink">
-                    {(firstName || 'E').slice(0, 1).toUpperCase()}
-                  </AvatarFallback>
-                </Avatar>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:gap-4">
+            <div className="relative -mt-10 w-fit shrink-0">
+              <Avatar className="size-20 border-4 border-surface bg-surface shadow-[var(--shadow-elevated)] sm:size-24">
+                {avatarUrl && <AvatarImage src={avatarUrl} alt={firstName} />}
+                <AvatarFallback className="bg-surface-muted font-display text-2xl font-semibold text-ink">
+                  {(firstName || 'E').slice(0, 1).toUpperCase()}
+                </AvatarFallback>
+              </Avatar>
 
-                <label
-                  title={t.profile.photoChangeLabel}
-                  aria-label={t.profile.photoChangeLabel}
-                  className={cn(
-                    'absolute -bottom-1 -right-1 flex size-8 cursor-pointer items-center justify-center rounded-full border border-border bg-surface text-ink shadow-[var(--shadow-elevated)] transition-colors hover:bg-surface-muted focus-within:outline-2 focus-within:outline-brand',
-                    avatarBusy && 'pointer-events-none opacity-70'
-                  )}
-                >
-                  {avatarBusy ? (
-                    <Spinner className="size-3.5 text-brand" aria-hidden="true" />
-                  ) : (
-                    <Camera className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
-                  )}
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    disabled={avatarBusy}
-                    className="sr-only"
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      e.target.value = '';
-                      void handleAvatarFile(f);
-                    }}
-                  />
-                </label>
-              </div>
-
-              <div className="min-w-0 space-y-1 sm:pb-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
-                    {firstName || currentUser.firstName}
-                  </h1>
-                  <Badge variant={currentUser.emailVerified ? 'success' : 'warning'}>
-                    <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                    {currentUser.emailVerified
-                      ? t.auth.verifiedBadge
-                      : t.auth.unverifiedBadge}
-                  </Badge>
-                </div>
-                <p className="truncate text-sm text-ink-soft">
-                  {currentSchoolName} ·{' '}
-                  <span className="font-mono text-xs">{currentUser.schoolEmail}</span>
-                </p>
-              </div>
+              <label
+                title={t.profile.photoChangeLabel}
+                aria-label={t.profile.photoChangeLabel}
+                className={cn(
+                  'absolute -bottom-1 -right-1 flex size-8 cursor-pointer items-center justify-center rounded-full border border-border bg-surface text-ink shadow-[var(--shadow-elevated)] transition-colors hover:bg-surface-muted focus-within:outline-2 focus-within:outline-brand',
+                  avatarBusy && 'pointer-events-none opacity-70'
+                )}
+              >
+                {avatarBusy ? (
+                  <Spinner className="size-3.5 text-brand" aria-hidden="true" />
+                ) : (
+                  <Camera className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+                )}
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  disabled={avatarBusy}
+                  className="sr-only"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = '';
+                    void handleAvatarFile(f);
+                  }}
+                />
+              </label>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 sm:pb-1">
+            <div className="min-w-0 flex-1 space-y-1 sm:pb-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+                  {firstName || currentUser.firstName}
+                </h1>
+                <Badge variant={currentUser.emailVerified ? 'success' : 'warning'}>
+                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                  {currentUser.emailVerified
+                    ? t.auth.verifiedBadge
+                    : t.auth.unverifiedBadge}
+                </Badge>
+              </div>
+              <p className="text-sm text-ink-soft">
+                {currentSchoolName} ·{' '}
+                <span className="font-mono text-xs break-all">{currentUser.schoolEmail}</span>
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-3">
+            <div className="flex flex-wrap items-center gap-2">
               <label
                 className={cn(
-                  'inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-[var(--radius-control)] border border-border bg-surface px-3 text-xs font-medium text-ink transition-colors hover:bg-surface-muted',
+                  'inline-flex min-h-[36px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] border border-border bg-surface px-3 text-xs font-medium text-ink transition-colors hover:bg-surface-muted',
                   avatarBusy && 'pointer-events-none opacity-70'
                 )}
               >
@@ -735,22 +735,23 @@ function ProfileViewContent({ currentUser }: { currentUser: UserProfile }) {
                   variant="ghost"
                   size="sm"
                   loading={avatarBusy}
+                  className="shrink-0 whitespace-nowrap"
                   onClick={() => void persistMediaPatch('avatar', null)}
                 >
                   {t.driver.vehicle.avatarRemoveLabel}
                 </Button>
               )}
-
-              {commuteRole !== 'passenger' && (
-                <Link
-                  href={`/drivers/${currentUser.id}`}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[var(--radius-control)] px-2.5 text-xs font-medium text-brand hover:underline"
-                >
-                  <span>{t.driver.vehicle.viewPublicDriverProfile}</span>
-                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                </Link>
-              )}
             </div>
+
+            {commuteRole !== 'passenger' && (
+              <Link
+                href={`/drivers/${currentUser.id}`}
+                className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] px-2.5 text-xs font-medium text-brand hover:underline"
+              >
+                <span>{t.driver.vehicle.viewPublicDriverProfile}</span>
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            )}
           </div>
         </div>
       </section>
@@ -796,7 +797,7 @@ function ProfileViewContent({ currentUser }: { currentUser: UserProfile }) {
       {activeTab === 'identity' && (
         <form
           onSubmit={handleSave}
-          className="max-w-[720px] space-y-6 rounded-[var(--radius-container)] border border-border bg-surface p-5 sm:p-6"
+          className="space-y-6 rounded-[var(--radius-container)] border border-border bg-surface p-5 sm:p-6"
           noValidate
         >
           <h2 className="font-display text-xl font-semibold text-ink">
@@ -984,7 +985,7 @@ function ProfileViewContent({ currentUser }: { currentUser: UserProfile }) {
 
           <form
             onSubmit={handleSave}
-            className="max-w-[720px] space-y-6 rounded-[var(--radius-container)] border border-border bg-surface p-5 sm:p-6"
+            className="space-y-6 rounded-[var(--radius-container)] border border-border bg-surface p-5 sm:p-6"
             noValidate
           >
             <h2 className="font-display text-xl font-semibold text-ink">
@@ -1306,7 +1307,7 @@ function ProfileViewContent({ currentUser }: { currentUser: UserProfile }) {
 
       {/* TAB 3: Notifications, Privacy & Blocked Users */}
       {activeTab === 'privacy' && (
-        <div className="max-w-[720px] space-y-6">
+        <div className="space-y-6">
           {/* Mobile & Browser Push Notifications */}
           <section className="space-y-4 rounded-[var(--radius-container)] border border-border bg-surface p-5 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1570,7 +1571,7 @@ function ProfileViewContent({ currentUser }: { currentUser: UserProfile }) {
 
       {/* TAB 4: Account, Admin Moderation & Quebec Law 25 */}
       {activeTab === 'account' && (
-        <div className="max-w-[720px] space-y-6">
+        <div className="space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-container)] border border-border bg-surface p-5 sm:p-6">
             <div>
               <h2 className="text-base font-semibold text-ink">
