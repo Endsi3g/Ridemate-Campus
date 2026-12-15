@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { eq } from 'drizzle-orm';
+import { and, asc, eq, isNull, or } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import { nurturingLeads, schools, users } from '../db/schema.ts';
 import {
@@ -144,14 +144,21 @@ export async function issueEmailOtpChallenge(params: {
 }): Promise<NextResponse> {
   const uid = `school_${params.email}`;
   const allSchools = await db.select().from(schools);
-  const existingByUid = await db
+  const existingByEmailOrUid = await db
     .select()
     .from(users)
-    .where(eq(users.uid, uid))
+    .where(
+      and(
+        isNull(users.deletedAt),
+        or(eq(users.uid, uid), eq(users.schoolEmail, params.email))
+      )
+    )
+    .orderBy(asc(users.id))
     .limit(1);
 
-  if (existingByUid.length > 0 && !existingByUid[0].deletedAt) {
-    const existingRow = existingByUid[0];
+  const existingRow = existingByEmailOrUid[0] ?? null;
+
+  if (existingRow) {
     if (existingRow.verificationCode && existingRow.verificationExpiresAt) {
       const issuedAtMs = existingRow.verificationExpiresAt.getTime() - OTP_TTL_MS;
       const elapsedMs = Date.now() - issuedAtMs;
@@ -178,11 +185,12 @@ export async function issueEmailOtpChallenge(params: {
     }
   }
 
+  const targetUid = existingRow?.uid ?? uid;
   const code = generateSecureOtpCode();
-  const hashedCode = hashOtpCode(uid, code);
+  const hashedCode = hashOtpCode(targetUid, code);
   const expiresAt = new Date(Date.now() + OTP_TTL_MS);
 
-  if (existingByUid.length > 0 && !existingByUid[0].deletedAt) {
+  if (existingRow) {
     // Security: NEVER overwrite an existing user's profile fields before OTP ownership is confirmed
     await db
       .update(users)
@@ -192,7 +200,7 @@ export async function issueEmailOtpChallenge(params: {
         verificationAttempts: 0,
         updatedAt: new Date(),
       })
-      .where(eq(users.uid, uid));
+      .where(eq(users.id, existingRow.id));
   } else {
     const firstName =
       (params.firstName ?? '').trim() ||
@@ -303,11 +311,17 @@ export async function verifyEmailOtpChallenge(params: {
     const existing = await tx
       .select()
       .from(users)
-      .where(eq(users.uid, uid))
+      .where(
+        and(
+          isNull(users.deletedAt),
+          or(eq(users.uid, uid), eq(users.schoolEmail, params.email))
+        )
+      )
+      .orderBy(asc(users.id))
       .for('update')
       .limit(1);
 
-    if (existing.length === 0 || existing[0].deletedAt) {
+    if (existing.length === 0) {
       return { ok: false as const, kind: 'invalid_code' as const };
     }
     const row = existing[0];
@@ -319,7 +333,7 @@ export async function verifyEmailOtpChallenge(params: {
     const notExpired =
       Boolean(row.verificationExpiresAt) &&
       row.verificationExpiresAt!.getTime() > Date.now();
-    const matches = verifyOtpCodeHash(uid, code, row.verificationCode);
+    const matches = verifyOtpCodeHash(row.uid, code, row.verificationCode);
 
     if (!matches || !notExpired) {
       const nextAttempts = row.verificationAttempts + 1;
