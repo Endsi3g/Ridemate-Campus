@@ -38,6 +38,15 @@ const ServerEnvSchema = z.object({
   GOOGLE_MAPS_API_KEY: z.string().optional(),
   RESEND_API_KEY: z.string().optional(),
   MAIL_FROM: z.string().optional(),
+  SMTP_HOST: z.string().optional(),
+  SMTP_PORT: z.coerce.number().int().positive().optional(),
+  SMTP_SECURE: z.string().optional(),
+  SMTP_STARTTLS: z.string().optional(),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASS: z.string().optional(),
+  STORAGE_LOCAL_DIR: z.string().optional(),
+  DISABLE_LOCAL_STORAGE: z.string().optional(),
+  CRON_SECRET: z.string().optional(),
   FIREBASE_ADMIN_PROJECT_ID: z.string().optional(),
   FIREBASE_ADMIN_CLIENT_EMAIL: z.string().optional(),
   FIREBASE_ADMIN_PRIVATE_KEY: z.string().optional(),
@@ -97,6 +106,12 @@ export function getServerEnv(): ServerEnv {
       GOOGLE_MAPS_API_KEY: process.env.GOOGLE_MAPS_API_KEY,
       RESEND_API_KEY: process.env.RESEND_API_KEY,
       MAIL_FROM: process.env.MAIL_FROM,
+      SMTP_HOST: process.env.SMTP_HOST,
+      SMTP_USER: process.env.SMTP_USER,
+      SMTP_PASS: process.env.SMTP_PASS,
+      STORAGE_LOCAL_DIR: process.env.STORAGE_LOCAL_DIR,
+      DISABLE_LOCAL_STORAGE: process.env.DISABLE_LOCAL_STORAGE,
+      CRON_SECRET: process.env.CRON_SECRET,
       FIREBASE_ADMIN_PROJECT_ID: process.env.FIREBASE_ADMIN_PROJECT_ID,
       FIREBASE_ADMIN_CLIENT_EMAIL: process.env.FIREBASE_ADMIN_CLIENT_EMAIL,
       FIREBASE_ADMIN_PRIVATE_KEY: process.env.FIREBASE_ADMIN_PRIVATE_KEY,
@@ -138,4 +153,63 @@ export function isDatabaseConfigured(): boolean {
     process.env.DATABASE_URL ||
       (process.env.SQL_HOST && process.env.SQL_USER && process.env.SQL_DB_NAME)
   );
+}
+
+export interface ProductionEnvValidationResult {
+  ok: boolean;
+  errors: string[];
+  warnings: string[];
+}
+
+/**
+ * Audits critical server configuration in production without throwing or leaking secrets.
+ */
+export function validateProductionEnv(
+  env: NodeJS.ProcessEnv = process.env
+): ProductionEnvValidationResult {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  const isProd = env.NODE_ENV === 'production';
+
+  const mockDisabled = env.NEXT_PUBLIC_USE_MOCK_DATA === 'false';
+  const dbConfigured = Boolean(
+    env.DATABASE_URL?.trim() ||
+      (env.SQL_HOST?.trim() && env.SQL_USER?.trim() && env.SQL_DB_NAME?.trim())
+  );
+
+  if (isProd && mockDisabled && !dbConfigured) {
+    errors.push('database_unconfigured_in_production');
+  }
+
+  const signingSecret = env.SESSION_SIGNING_SECRET?.trim() ?? '';
+  if (isProd && signingSecret.length < 32) {
+    errors.push('session_signing_secret_too_short_or_missing');
+  }
+
+  if (isProd && env.ALLOW_PILOT_LOGIN === 'true') {
+    errors.push('pilot_login_enabled_in_production');
+  }
+
+  if (isProd && env.ALLOW_DEV_OTP_PREVIEW === 'true') {
+    warnings.push('dev_otp_preview_enabled_in_production');
+  }
+
+  if (isProd && !env.RESEND_API_KEY?.trim() && !env.SMTP_HOST?.trim()) {
+    warnings.push('no_email_provider_configured');
+  }
+
+  const cors = env.CORS_ALLOWED_ORIGINS?.trim();
+  if (isProd && cors === '*') {
+    warnings.push('cors_wildcard_in_production');
+  }
+
+  if (isProd && !env.CRON_SECRET?.trim()) {
+    warnings.push('cron_secret_unset');
+  }
+
+  return {
+    ok: errors.length === 0,
+    errors,
+    warnings,
+  };
 }

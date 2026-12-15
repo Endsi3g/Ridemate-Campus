@@ -1144,6 +1144,9 @@ export function sanitizeRidePreferences(input: unknown): string {
 
 const MAX_PHOTO_DATA_URL_BYTES = 550_000;
 
+const SAFE_STORAGE_URL_PATTERN =
+  /^\/api\/storage\/uploads\?key=(avatar|banner|offer)(?:%2F|\/)[a-zA-Z0-9_-]{1,64}(?:%2F|\/)[a-zA-Z0-9_.-]{1,120}(?:&raw=1)?$/;
+
 export function validatePhotoDataUrl(
   photoUrl: unknown
 ): { valid: boolean; sanitized: string | null } {
@@ -1160,6 +1163,13 @@ export function validatePhotoDataUrl(
   }
   if (
     /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(trimmed)
+  ) {
+    return { valid: true, sanitized: trimmed };
+  }
+  if (
+    !trimmed.includes('..') &&
+    !trimmed.includes('//') &&
+    SAFE_STORAGE_URL_PATTERN.test(trimmed)
   ) {
     return { valid: true, sanitized: trimmed };
   }

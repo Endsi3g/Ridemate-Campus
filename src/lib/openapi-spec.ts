@@ -254,6 +254,14 @@ export function getOpenApiSpec(serverUrl = 'http://localhost:3000') {
       '/api/realtime/conversations/{id}': {
         post: { summary: 'Scelle la requête Neon Realtime des messages d’une conversation', security: [{ cookieAuth: [] }, { bearerAuth: [] }], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer' } }], responses: { '200': { description: '{ ok, url, sealed }' }, '403': { description: 'forbidden' }, '503': { description: 'realtime_unconfigured' } } },
       },
+      '/api/storage/uploads': {
+        post: { summary: 'Téléverse une image avatar, bannière ou trajet (S3 ou disque local N0C)', security: [{ cookieAuth: [] }, { bearerAuth: [] }], responses: { '201': { description: '{ ok, driver, key, url }' }, '401': { description: 'unauthorized' } } },
+        get: { summary: 'Résout ou sert une image stockée (?key=...&raw=1)', security: [{ cookieAuth: [] }, { bearerAuth: [] }], responses: { '200': { description: 'Image ou URL signée' } } },
+        delete: { summary: 'Supprime une image appartenant au membre connecté', security: [{ cookieAuth: [] }, { bearerAuth: [] }], responses: { '200': { description: '{ ok, deleted: true }' } } },
+      },
+      '/api/admin/maintenance': {
+        post: { summary: 'Expire les trajets/réservations passés et purge les OTP expirés (admin ou CRON_SECRET)', security: [{ cookieAuth: [] }, { bearerAuth: [] }], responses: { '200': { description: '{ ok, expiredOffers, expiredBookings, expiredWaitlist, clearedOtps }' }, '401': { description: 'unauthorized' }, '403': { description: 'forbidden' } } },
+      },
     },
   };
 }
