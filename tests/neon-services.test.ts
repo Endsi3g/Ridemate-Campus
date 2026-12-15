@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   buildScopedStorageKey,
   getStorageBucketName,
+  hasValidImageSignature,
   isAllowedImageMimeType,
   isNeonStorageConfigured,
   isStorageKeyOwnedBy,
@@ -65,6 +66,18 @@ test('parseImageDataUrl validates allowed image payloads', () => {
 
   assert.equal(parseImageDataUrl('data:image/svg+xml;base64,PHN2Zz4='), null);
   assert.equal(parseImageDataUrl('not-a-data-url'), null);
+  assert.equal(
+    parseImageDataUrl('data:image/png;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg=='),
+    null
+  );
+  assert.equal(
+    hasValidImageSignature(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]), 'image/jpeg'),
+    true
+  );
+  assert.equal(
+    hasValidImageSignature(new Uint8Array([0x3c, 0x73, 0x76, 0x67]), 'image/jpeg'),
+    false
+  );
 });
 
 test('Neon configuration detectors return false cleanly when env vars are absent', () => {

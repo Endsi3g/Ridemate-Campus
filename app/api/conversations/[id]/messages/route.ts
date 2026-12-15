@@ -140,6 +140,18 @@ export async function POST(
     if (!authUser) {
       return apiError('unauthorized', 401, { requestId });
     }
+    if (
+      authUser.role !== 'admin' &&
+      authUser.accountApprovalStatus !== 'approved'
+    ) {
+      return apiError(
+        authUser.accountApprovalStatus === 'rejected'
+          ? 'account_rejected'
+          : 'account_approval_pending',
+        403,
+        { requestId }
+      );
+    }
 
     const { id } = await context.params;
     const conversationId = parsePositiveIntId(id);

@@ -93,6 +93,44 @@ export function middleware(req: NextRequest) {
     return res;
   }
 
+  // CSRF defense-in-depth for cookie-authenticated state-changing API calls
+  if (
+    isApi &&
+    req.method !== 'GET' &&
+    req.method !== 'HEAD' &&
+    !req.headers.get('authorization') &&
+    req.cookies.has('rm_session')
+  ) {
+    const originHeader = req.headers.get('origin')?.trim();
+    const secFetchSite = req.headers.get('sec-fetch-site')?.trim();
+    const allowedOrigins = (process.env.CORS_ALLOWED_ORIGINS ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s) => s && s !== '*');
+    const isExplicitOriginAllowed =
+      originHeader === req.nextUrl.origin ||
+      (originHeader ? allowedOrigins.includes(originHeader) : false);
+    if (
+      (originHeader && !isExplicitOriginAllowed) ||
+      (secFetchSite === 'cross-site' && !isExplicitOriginAllowed)
+    ) {
+      return NextResponse.json(
+        {
+          error: 'csrf_origin_mismatch',
+          message: 'Cross-site state-changing request rejected.',
+        },
+        {
+          status: 403,
+          headers: {
+            'x-request-id': requestId,
+            'X-Request-ID': requestId,
+            'Cache-Control': 'no-store',
+          },
+        }
+      );
+    }
+  }
+
   // Rate limit API endpoints (skip lightweight healthcheck probe)
   if (isApi && pathname !== '/api/health') {
     const ip = getClientIp(req);

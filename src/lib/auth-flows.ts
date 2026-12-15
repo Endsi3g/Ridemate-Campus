@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { eq, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import { nurturingLeads, schools, users } from '../db/schema.ts';
 import {
@@ -50,6 +50,16 @@ export async function executePilotLogin(options: {
   );
 
   const isAdminLogin = options.role === 'admin';
+  if (
+    isAdminLogin &&
+    process.env.NODE_ENV === 'production' &&
+    process.env.ALLOW_PILOT_ADMIN_LOGIN !== 'true'
+  ) {
+    return apiError('pilot_admin_login_disabled', 403, {
+      message: 'Pilot admin login is disabled in production.',
+      requestId: options.requestId,
+    });
+  }
   const pilotEmail = isAdminLogin
     ? 'admin@cssda.gouv.qc.ca'
     : 'alex.roy@ele.cssda.gouv.qc.ca';
@@ -226,21 +236,6 @@ export async function issueEmailOtpChallenge(params: {
         updatedAt: new Date(),
       })
       .where(eq(users.uid, uid));
-
-    if (nurturingOptIn) {
-      const matchedSchool = allSchools.find((s) => s.id === requestedSchoolId);
-      await db
-        .insert(nurturingLeads)
-        .values({
-          email: params.email,
-          firstName,
-          schoolName: matchedSchool?.name ?? 'Campus',
-          commuteRole,
-          locale,
-          sequenceStep: 1,
-        })
-        .onConflictDoNothing();
-    }
   }
 
   const locale = params.locale ?? 'fr';
@@ -304,59 +299,85 @@ export async function verifyEmailOtpChallenge(params: {
 }): Promise<NextResponse> {
   const uid = `school_${params.email}`;
   const code = params.rawCode.trim();
-  const existing = await db
-    .select()
-    .from(users)
-    .where(eq(users.uid, uid))
-    .limit(1);
+  const txVerdict = await db.transaction(async (tx) => {
+    const existing = await tx
+      .select()
+      .from(users)
+      .where(eq(users.uid, uid))
+      .for('update')
+      .limit(1);
 
-  if (existing.length === 0 || existing[0].deletedAt) {
-    return apiError('invalid_code', 400, { requestId: params.requestId });
-  }
-  const row = existing[0];
+    if (existing.length === 0 || existing[0].deletedAt) {
+      return { ok: false as const, kind: 'invalid_code' as const };
+    }
+    const row = existing[0];
 
-  if (row.verificationAttempts >= MAX_OTP_ATTEMPTS) {
-    return apiError('too_many_attempts', 429, {
-      message: 'Too many invalid attempts. Request a new verification code.',
-      requestId: params.requestId,
-    });
-  }
+    if (row.verificationAttempts >= MAX_OTP_ATTEMPTS) {
+      return { ok: false as const, kind: 'too_many_attempts' as const };
+    }
 
-  const notExpired =
-    Boolean(row.verificationExpiresAt) &&
-    row.verificationExpiresAt!.getTime() > Date.now();
-  const matches = verifyOtpCodeHash(uid, code, row.verificationCode);
+    const notExpired =
+      Boolean(row.verificationExpiresAt) &&
+      row.verificationExpiresAt!.getTime() > Date.now();
+    const matches = verifyOtpCodeHash(uid, code, row.verificationCode);
 
-  if (!matches || !notExpired) {
-    const [bumped] = await db
+    if (!matches || !notExpired) {
+      const nextAttempts = row.verificationAttempts + 1;
+      await tx
+        .update(users)
+        .set({
+          verificationAttempts: nextAttempts,
+          ...(nextAttempts >= MAX_OTP_ATTEMPTS
+            ? { verificationCode: null, verificationExpiresAt: null }
+            : {}),
+          updatedAt: new Date(),
+        })
+        .where(eq(users.id, row.id));
+      return { ok: false as const, kind: 'invalid_code' as const };
+    }
+
+    const [updated] = await tx
       .update(users)
       .set({
-        verificationAttempts: sql`${users.verificationAttempts} + 1`,
+        emailVerified: true,
+        verificationCode: null,
+        verificationExpiresAt: null,
+        verificationAttempts: 0,
         updatedAt: new Date(),
       })
       .where(eq(users.id, row.id))
-      .returning({ verificationAttempts: users.verificationAttempts });
+      .returning();
 
-    if ((bumped?.verificationAttempts ?? row.verificationAttempts + 1) >= MAX_OTP_ATTEMPTS) {
-      await db
-        .update(users)
-        .set({ verificationCode: null, verificationExpiresAt: null })
-        .where(eq(users.id, row.id));
+    if (updated.nurturingOptIn) {
+      const allSchools = await tx.select().from(schools);
+      const matchedSchool = allSchools.find((s) => s.id === updated.schoolId);
+      await tx
+        .insert(nurturingLeads)
+        .values({
+          email: updated.schoolEmail,
+          firstName: updated.firstName,
+          schoolName: matchedSchool?.name ?? 'Campus',
+          commuteRole:
+            (updated.commuteRole as 'passenger' | 'driver' | 'both') ?? 'both',
+          locale: 'fr',
+          sequenceStep: 1,
+        })
+        .onConflictDoNothing();
+    }
+
+    return { ok: true as const, updated };
+  });
+
+  if (!txVerdict.ok) {
+    if (txVerdict.kind === 'too_many_attempts') {
+      return apiError('too_many_attempts', 429, {
+        message: 'Too many invalid attempts. Request a new verification code.',
+        requestId: params.requestId,
+      });
     }
     return apiError('invalid_code', 400, { requestId: params.requestId });
   }
-
-  const [updated] = await db
-    .update(users)
-    .set({
-      emailVerified: true,
-      verificationCode: null,
-      verificationExpiresAt: null,
-      verificationAttempts: 0,
-      updatedAt: new Date(),
-    })
-    .where(eq(users.id, row.id))
-    .returning();
+  const updated = txVerdict.updated;
 
   const verifiedUser = await getOrCreateDbUser({
     uid: updated.uid,

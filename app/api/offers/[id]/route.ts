@@ -89,6 +89,13 @@ export async function PATCH(
     if (!authUser) {
       return apiError('unauthorized', 401, { requestId });
     }
+    if (
+      authUser.role !== 'admin' &&
+      (authUser.accountApprovalStatus !== 'approved' ||
+        authUser.driverApprovalStatus !== 'approved')
+    ) {
+      return apiError('driver_approval_required', 403, { requestId });
+    }
 
     const { id } = await context.params;
     const offerId = parsePositiveIntId(id);
@@ -330,6 +337,13 @@ export async function DELETE(
     const authUser = await resolveAuthFromRequest(req);
     if (!authUser) {
       return apiError('unauthorized', 401, { requestId });
+    }
+    if (
+      authUser.role !== 'admin' &&
+      (authUser.accountApprovalStatus !== 'approved' ||
+        authUser.driverApprovalStatus !== 'approved')
+    ) {
+      return apiError('driver_approval_required', 403, { requestId });
     }
 
     const { id } = await context.params;
