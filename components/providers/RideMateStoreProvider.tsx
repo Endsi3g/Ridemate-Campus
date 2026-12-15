@@ -311,6 +311,56 @@ export function RideMateStoreProvider({
     return () => window.clearTimeout(timer);
   }, [refreshAll]);
 
+  // Live background sync (12s visible poll + tab focus/visibility return) in HTTP mode
+  // so a driver with /my-offers open sees new passenger bookings without manual reload.
+  useEffect(() => {
+    if (typeof window === 'undefined' || mockMode || !currentUser || browserOffline) {
+      return;
+    }
+    let lastSyncMs = Date.now();
+    let inFlight = false;
+
+    const syncLiveWorkspace = async () => {
+      if (inFlight || document.visibilityState !== 'visible') return;
+      inFlight = true;
+      lastSyncMs = Date.now();
+      try {
+        const [pubRes, mineRes, bksRes, convsRes] = await Promise.allSettled([
+          api.listPublicOffers(),
+          api.listMyOffers(),
+          api.listBookings(),
+          api.listConversations(),
+        ]);
+        if (pubRes.status === 'fulfilled') setPublicOffers(pubRes.value);
+        if (mineRes.status === 'fulfilled') setMyOffers(mineRes.value);
+        if (bksRes.status === 'fulfilled') setBookings(bksRes.value);
+        if (convsRes.status === 'fulfilled') setConversations(convsRes.value);
+      } catch {
+        // Keep current UI state on transient background sync failure
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    const intervalId = window.setInterval(() => {
+      void syncLiveWorkspace();
+    }, 12_000);
+
+    const handleVisibleOrFocus = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastSyncMs >= 4_000) {
+        void syncLiveWorkspace();
+      }
+    };
+
+    window.addEventListener('focus', handleVisibleOrFocus);
+    document.addEventListener('visibilitychange', handleVisibleOrFocus);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', handleVisibleOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibleOrFocus);
+    };
+  }, [api, mockMode, currentUser, browserOffline]);
+
   useEffect(() => {
     if (typeof window === 'undefined' || !mockMode) return;
     const handleStorage = (event: StorageEvent) => {
