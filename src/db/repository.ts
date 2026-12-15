@@ -7,7 +7,6 @@ import {
   inArray,
   isNotNull,
   isNull,
-  like,
   lt,
   or,
 } from 'drizzle-orm';
@@ -305,7 +304,7 @@ export function serializeOfferRow(params: {
     destinationLng: offer.destinationLng,
     departureTime: offer.departureTime.toISOString(),
     seats: offer.seats,
-    initialSeats: offer.initialSeats ?? Math.max(1, offer.seats),
+    initialSeats: Math.max(offer.initialSeats ?? 1, offer.seats, 1),
     description: offer.description,
     vehicleModel: offer.vehicleModel || 'Véhicule personnel',
     vehicleColor: offer.vehicleColor || '',
@@ -474,234 +473,28 @@ export async function serializeBookingRow(
 }
 
 export async function ensureSeedData(): Promise<void> {
-  // Never run automatic dev seeding on live production traffic unless explicitly enabled
-  if (
-    process.env.NODE_ENV === 'production' &&
-    process.env.ALLOW_RUNTIME_SEED !== 'true'
-  ) {
-    return;
-  }
-
+  // Only ensure the 20 official CSSDA establishments exist in the `schools` table.
+  // Never seed fake/mocked users or mocked rides into PostgreSQL.
   if (seedPromise) return seedPromise;
   seedPromise = (async () => {
     try {
       const existingSchools = await db.select().from(schools).limit(1);
-      let riverainsId: number;
-      let moulinsTbId: number;
-      let moulinsMaId: number;
-
       if (existingSchools.length === 0) {
-        const insertedSchools = await db
-          .insert(schools)
-          .values(
-            SEED_SCHOOLS.map((s) => ({
-              name: s.name,
-              emailDomains: s.emailDomains,
-              campusLocation: s.campusLocation,
-              lat: s.lat,
-              lng: s.lng,
-              verifiedByGoogle: true,
-              institutionType: s.institutionType ?? 'school',
-            }))
-          )
-          .returning();
-
-        riverainsId = insertedSchools[0].id;
-        moulinsTbId = insertedSchools[1]?.id ?? riverainsId;
-        moulinsMaId = insertedSchools[2]?.id ?? riverainsId;
-      } else {
-        const allSchools = await db.select().from(schools);
-        riverainsId = allSchools[0].id;
-        moulinsTbId = allSchools[1]?.id ?? riverainsId;
-        moulinsMaId = allSchools[2]?.id ?? riverainsId;
+        await db.insert(schools).values(
+          SEED_SCHOOLS.map((s) => ({
+            name: s.name,
+            emailDomains: s.emailDomains,
+            campusLocation: s.campusLocation,
+            lat: s.lat,
+            lng: s.lng,
+            verifiedByGoogle: true,
+            institutionType: s.institutionType ?? 'school',
+          }))
+        );
       }
-
-      const existingOffers = await db.select().from(offers).limit(1);
-      if (existingOffers.length > 0) {
-        const now = new Date();
-        const openUpcoming = await db
-          .select({ id: offers.id })
-          .from(offers)
-          .where(and(eq(offers.status, 'open'), gte(offers.departureTime, now)))
-          .limit(1);
-
-        if (openUpcoming.length === 0) {
-          const pilotDrivers = await db
-            .select({ id: users.id })
-            .from(users)
-            .where(like(users.uid, 'pilot-driver-%'));
-
-          if (pilotDrivers.length > 0) {
-            const pilotOfferRows = await db
-              .select({ id: offers.id })
-              .from(offers)
-              .where(
-                inArray(
-                  offers.authorId,
-                  pilotDrivers.map((d) => d.id)
-                )
-              );
-
-            const scheduleOffsets: [number, number, number][] = [
-              [1, 7, 45],
-              [1, 8, 0],
-              [2, 7, 50],
-              [2, 16, 15],
-              [3, 8, 10],
-            ];
-
-            for (let i = 0; i < pilotOfferRows.length; i++) {
-              const [daysAhead, hour, minute] =
-                scheduleOffsets[i % scheduleOffsets.length];
-              const nextDt = new Date();
-              nextDt.setDate(nextDt.getDate() + daysAhead);
-              nextDt.setHours(hour, minute, 0, 0);
-              await db
-                .update(offers)
-                .set({ departureTime: nextDt, status: 'open' })
-                .where(eq(offers.id, pilotOfferRows[i].id));
-            }
-          }
-        }
-        return;
-      }
-
-      const seedDrivers = [
-        {
-          uid: 'pilot-driver-camille',
-          schoolEmail: 'camille.tremblay@cssda.gouv.qc.ca',
-          firstName: 'Camille',
-          lastName: 'Tremblay',
-          schoolId: moulinsTbId,
-          role: 'student',
-          emailVerified: true,
-        },
-        {
-          uid: 'pilot-driver-malik',
-          schoolEmail: 'malik.benali@ele.cssda.gouv.qc.ca',
-          firstName: 'Malik',
-          lastName: 'Benali',
-          schoolId: moulinsMaId,
-          role: 'student',
-          emailVerified: true,
-        },
-        {
-          uid: 'pilot-driver-sophie',
-          schoolEmail: 'sophie.gagne@cssda.gouv.qc.ca',
-          firstName: 'Sophie',
-          lastName: 'Gagné',
-          schoolId: riverainsId,
-          role: 'student',
-          emailVerified: true,
-        },
-        {
-          uid: 'pilot-driver-thomas',
-          schoolEmail: 'thomas.lavoie@cssda.gouv.qc.ca',
-          firstName: 'Thomas',
-          lastName: 'Lavoie',
-          schoolId: moulinsTbId,
-          role: 'student',
-          emailVerified: true,
-        },
-      ];
-
-      const driverIds: Record<string, number> = {};
-      for (const d of seedDrivers) {
-        const [u] = await db
-          .insert(users)
-          .values(d)
-          .onConflictDoUpdate({
-            target: users.uid,
-            set: { firstName: d.firstName, lastName: d.lastName },
-          })
-          .returning();
-        driverIds[d.uid] = u.id;
-      }
-
-      const futureAt = (daysAhead: number, hour: number, minute: number) => {
-        const dt = new Date();
-        dt.setDate(dt.getDate() + daysAhead);
-        dt.setHours(hour, minute, 0, 0);
-        return dt;
-      };
-
-      await db.insert(offers).values([
-        {
-          authorId: driverIds['pilot-driver-camille'],
-          departure: 'Mascouche — Centre-ville',
-          destination: 'Centre de formation professionnelle des Moulins — Terrebonne',
-          departureLat: 45.7478,
-          departureLng: -73.6052,
-          destinationLat: 45.7196,
-          destinationLng: -73.6584,
-          departureTime: futureAt(1, 7, 45),
-          seats: 3,
-          description:
-            'Rendez-vous au stationnement municipal du centre-ville de Mascouche. Trajet 100 % gratuit.',
-          vehicleModel: 'Honda Civic 2022',
-          vehicleColor: 'Gris métallisé',
-          ridePreferences: 'non_fumeur,bagages,musique_calme',
-          costShareMode: 'free',
-          status: 'open',
-        },
-        {
-          authorId: driverIds['pilot-driver-malik'],
-          departure: 'Terrebonne — Boul. des Seigneurs',
-          destination: 'Centre de formation professionnelle des Moulins — Édifice des Industries',
-          departureLat: 45.7061,
-          departureLng: -73.6435,
-          destinationLat: 45.7503,
-          destinationLng: -73.5993,
-          departureTime: futureAt(1, 7, 50),
-          seats: 2,
-          description:
-            "Trajet direct par la montée Masson jusqu'à Mascouche avant les cours de 8 h 15.",
-          vehicleModel: 'Mazda 3 2021',
-          vehicleColor: 'Noir',
-          ridePreferences: 'non_fumeur,ponctuel',
-          costShareMode: 'free',
-          status: 'open',
-        },
-        {
-          authorId: driverIds['pilot-driver-sophie'],
-          departure: 'Repentigny — Secteur Le Gardeur',
-          destination: 'Centre de formation professionnelle des Riverains (CFPR)',
-          departureLat: 45.7623,
-          departureLng: -73.4757,
-          destinationLat: 45.7517,
-          destinationLng: -73.4437,
-          departureTime: futureAt(2, 8, 0),
-          seats: 4,
-          description:
-            'Départ depuis le secteur Le Gardeur à Repentigny vers le 120, rue Valmont (CFP des Riverains).',
-          vehicleModel: 'Toyota Corolla Hybride 2023',
-          vehicleColor: 'Blanc perle',
-          ridePreferences: 'non_fumeur,bagages,detour_flexible',
-          costShareMode: 'free',
-          status: 'open',
-        },
-        {
-          authorId: driverIds['pilot-driver-thomas'],
-          departure: 'École secondaire Armand-Corbeil',
-          destination: 'École secondaire Félix-Leclerc',
-          departureLat: 45.7024,
-          departureLng: -73.6492,
-          destinationLat: 45.7568,
-          destinationLng: -73.4472,
-          departureTime: futureAt(2, 16, 15),
-          seats: 2,
-          description:
-            "Retour Terrebonne → Repentigny par l'A-640 Est. Arrêt rapide possible à Lachenaie.",
-          vehicleModel: 'Subaru Crosstrek 2022',
-          vehicleColor: 'Bleu nuit',
-          ridePreferences: 'non_fumeur,musique_calme',
-          costShareMode: 'free',
-          status: 'open',
-        },
-      ]);
     } catch (error) {
       seedPromise = null;
-      logger.warn('Seed check error', { error });
+      logger.warn('Schools seed check error', { error });
     }
   })();
 

@@ -4,8 +4,8 @@ import { eq, sql } from 'drizzle-orm';
 import { db, withDbRetry } from '../db/index.ts';
 import { schools, users } from '../db/schema.ts';
 import {
+  isAcceptedMemberEmail,
   isAuthorizedSchoolEmail,
-  isCssdaEmail,
   normalizeEmail,
 } from '../../lib/ridemate-rules.ts';
 import type {
@@ -470,13 +470,13 @@ export async function resolveAuthFromRequest(
   }
 
   const verified = verifyAppToken(token);
-  if (!verified || !isCssdaEmail(verified.email)) {
+  if (!verified || !isAcceptedMemberEmail(verified.email)) {
     return null;
   }
 
   try {
     const user = await getActiveDbUserByUid(verified.uid, verified.ver);
-    if (!user || !isCssdaEmail(user.schoolEmail)) {
+    if (!user || !isAcceptedMemberEmail(user.schoolEmail)) {
       return null;
     }
     return user;

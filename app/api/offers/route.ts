@@ -46,8 +46,37 @@ const CreateOfferSchema = z.object({
     .array(z.enum(['mon', 'tue', 'wed', 'thu', 'fri']))
     .max(5)
     .optional(),
+  weeksCount: z.coerce.number().int().min(1).max(4).optional().default(1),
   createReturnTrip: z.boolean().optional(),
   returnTime: z.string().max(10).optional(),
+  approvalMode: z.enum(['manual', 'instant']).optional().default('manual'),
+  costShareMode: z.enum(['free', 'fuel_split']).optional().default('free'),
+  waitWindowMinutes: z.coerce
+    .number()
+    .int()
+    .refine((v) => v === 5 || v === 10 || v === 15, { message: 'Invalid wait window' })
+    .optional()
+    .default(5),
+  maxDetourMinutes: z.coerce
+    .number()
+    .int()
+    .refine((v) => v === 0 || v === 5 || v === 10 || v === 15, { message: 'Invalid detour' })
+    .optional()
+    .default(5),
+  campusOnly: z.boolean().optional().default(false),
+  maxBackSeatTwo: z.boolean().optional().default(false),
+  approvedMeetingSpots: z
+    .array(
+      z.object({
+        id: z.string().trim().min(1).max(80),
+        label: z.string().trim().min(1).max(160),
+        lat: z.number().nullable().optional(),
+        lng: z.number().nullable().optional(),
+      })
+    )
+    .max(6)
+    .optional()
+    .default([]),
 });
 
 export async function GET(req: NextRequest) {
@@ -209,10 +238,27 @@ export async function POST(req: NextRequest) {
 
     const baseDate = new Date(body.departureTime);
     const recurrenceDays = [...new Set(body.recurrenceDays ?? [])].sort();
+    const weeksCount =
+      recurrenceDays.length > 0 ? Math.min(4, Math.max(1, body.weeksCount ?? 1)) : 1;
     const seriesId =
       recurrenceDays.length > 0 || body.createReturnTrip
         ? `series-${crypto.randomUUID().slice(0, 8)}`
         : null;
+    const driverRulesFields = {
+      initialSeats: body.seats,
+      approvalMode: body.approvalMode ?? 'manual',
+      costShareMode: body.costShareMode ?? 'free',
+      waitWindowMinutes: body.waitWindowMinutes ?? 5,
+      maxDetourMinutes: body.maxDetourMinutes ?? 5,
+      campusOnly: body.campusOnly ?? false,
+      maxBackSeatTwo: body.maxBackSeatTwo ?? false,
+      approvedMeetingSpots: (body.approvedMeetingSpots ?? []).map((s) => ({
+        id: s.id,
+        label: s.label,
+        lat: s.lat ?? null,
+        lng: s.lng ?? null,
+      })),
+    };
 
     const createdIds: number[] = [];
 
@@ -229,6 +275,7 @@ export async function POST(req: NextRequest) {
           destinationLng,
           departureTime: baseDate,
           seats: body.seats,
+          ...driverRulesFields,
           description: body.description,
           vehicleModel: body.vehicleModel,
           vehicleColor: body.vehicleColor,
@@ -269,6 +316,7 @@ export async function POST(req: NextRequest) {
             destinationLng: departureLng,
             departureTime: returnDate,
             seats: body.seats,
+            ...driverRulesFields,
             description: body.description,
             vehicleModel: body.vehicleModel,
             vehicleColor: body.vehicleColor,
@@ -286,7 +334,7 @@ export async function POST(req: NextRequest) {
         createdIds.push(ret.id);
       }
 
-      // Optional additional weekday occurrences within next 7 days
+      // Optional additional weekday occurrences across configured weeksCount (1..4 weeks)
       if (recurrenceDays.length > 0) {
         const weekdayToIso: Record<string, number> = {
           mon: 1,
@@ -298,39 +346,43 @@ export async function POST(req: NextRequest) {
           sun: 7,
         };
         const baseIsoDay = baseDate.getDay() === 0 ? 7 : baseDate.getDay();
-        for (const targetCode of recurrenceDays) {
-          const targetDay = weekdayToIso[targetCode];
-          if (!targetDay || targetDay === baseIsoDay) continue;
-          const offsetDays = (targetDay - baseIsoDay + 7) % 7;
-          if (offsetDays === 0) continue;
-          const nextDt = new Date(
-            baseDate.getTime() + offsetDays * 86_400_000
-          );
-          const [rec] = await tx
-            .insert(offers)
-            .values({
-              authorId: authUser.id,
-              departure: body.departure,
-              destination: body.destination,
-              departureLat,
-              departureLng,
-              destinationLat,
-              destinationLng,
-              departureTime: nextDt,
-              seats: body.seats,
-              description: body.description,
-              vehicleModel: body.vehicleModel,
-              vehicleColor: body.vehicleColor,
-              photoUrl: photoCheck.sanitized,
-              ridePreferences,
-              nonSmoking,
-              recurrenceDays: recurrenceDays.join(','),
-              seriesId,
-              estimatedKm,
-              status: 'open',
-            })
-            .returning();
-          createdIds.push(rec.id);
+        for (let week = 0; week < weeksCount; week++) {
+          for (const targetCode of recurrenceDays) {
+            const targetDay = weekdayToIso[targetCode];
+            if (!targetDay) continue;
+            const offsetInWeek = (targetDay - baseIsoDay + 7) % 7;
+            const totalOffsetDays = week * 7 + offsetInWeek;
+            if (totalOffsetDays === 0) continue;
+            const nextDt = new Date(
+              baseDate.getTime() + totalOffsetDays * 86_400_000
+            );
+            const [rec] = await tx
+              .insert(offers)
+              .values({
+                authorId: authUser.id,
+                departure: body.departure,
+                destination: body.destination,
+                departureLat,
+                departureLng,
+                destinationLat,
+                destinationLng,
+                departureTime: nextDt,
+                seats: body.seats,
+                ...driverRulesFields,
+                description: body.description,
+                vehicleModel: body.vehicleModel,
+                vehicleColor: body.vehicleColor,
+                photoUrl: photoCheck.sanitized,
+                ridePreferences,
+                nonSmoking,
+                recurrenceDays: recurrenceDays.join(','),
+                seriesId,
+                estimatedKm,
+                status: 'open',
+              })
+              .returning();
+            createdIds.push(rec.id);
+          }
         }
       }
     });

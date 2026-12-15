@@ -16,8 +16,8 @@ import {
 import { getBlockedUsersDetails } from '../db/repository.ts';
 import {
   CSSDA_ALLOWED_DOMAINS,
+  isAcceptedMemberEmail,
   isAuthorizedSchoolEmail,
-  isCssdaEmail,
   isValidEmailAddress,
   normalizeEmail,
 } from '../../lib/ridemate-rules.ts';
@@ -414,7 +414,7 @@ export function validateCssdaEmailInput(
   if (!isValidEmailAddress(email)) {
     return { ok: false, response: apiError('invalid_email', 400, { requestId }) };
   }
-  if (!isCssdaEmail(email)) {
+  if (!isAcceptedMemberEmail(email)) {
     return {
       ok: false,
       response: apiError('cssda_domain_required', 403, {

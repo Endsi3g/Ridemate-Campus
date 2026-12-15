@@ -22,6 +22,7 @@ export const EN_TRANSLATIONS: Translations = {
     signUp: 'Sign up',
     admin: 'Admin',
     installApp: 'Mobile app',
+    guide: 'User guide',
     menuOpen: 'Open menu',
     menuClose: 'Close menu',
     mainNavAria: 'Main navigation',
@@ -231,10 +232,10 @@ export const EN_TRANSLATIONS: Translations = {
       'RideMate connects verified CSSDA students and staff sharing the same route to their school or training centre — zero fees, zero external carriers, strictly mutual-aid carpooling.',
   },
   auth: {
-    titleSignIn: 'CSSDA sign in',
-    titleSignUp: 'Create your CSSDA account',
+    titleSignIn: 'RideMate CSSDA sign in',
+    titleSignUp: 'Create your RideMate account',
     subtitle:
-      'Restricted to CSSDA students (@ele.cssda.ca, @ele.cssda.gouv.qc.ca) and staff (@cssda.ca, @cssda.gouv.qc.ca).',
+      'Currently open to all valid email addresses (Gmail, Outlook, @ele.cssda.ca, @cssda.ca) for testing.',
     howItWorksBadge: 'How the platform works',
     rolePromptTitle: 'What is your primary role?',
     rolePromptHint:
@@ -242,7 +243,7 @@ export const EN_TRANSLATIONS: Translations = {
     tabSignIn: 'Sign in',
     tabSignUp: 'Sign up',
     signupSubtitle:
-      'Register directly with your CSSDA school email — no Microsoft Teams required.',
+      'Register directly with your email address and a personal password — no verification code needed.',
     signupFirstNameLabel: 'First name',
     signupFirstNamePlaceholder: 'e.g. Camille',
     signupFirstNameError: 'Enter your first name (at least 2 characters).',
@@ -250,19 +251,19 @@ export const EN_TRANSLATIONS: Translations = {
     signupLastNamePlaceholder: 'e.g. Tremblay',
     signupSchoolLabel: 'CSSDA establishment',
     signupRoleLabel: 'How do you plan to use the platform?',
-    signupSubmitButton: 'Create CSSDA account',
+    signupSubmitButton: 'Create account',
     signupApprovalNotice:
-      'Your student and/or driver access is reviewed directly in the app by a CSSDA administrator.',
+      'Your student and/or driver access is reviewed in the app by a CSSDA administrator, and an interactive user guide opens right after sign-up.',
     noAccountPrompt: 'New to RideMate CSSDA?',
     createAccountLink: 'Create an account',
     alreadyHaveAccountPrompt: 'Already registered with your CSSDA account?',
     backToSignInLink: 'Back to sign in',
-    emailLabel: 'CSSDA email',
-    emailPlaceholder: 'firstname.lastname@ele.cssda.ca',
+    emailLabel: 'Email address',
+    emailPlaceholder: 'firstname.lastname@example.com',
     cssdaAllowedDomainsHint:
-      'Allowed: @ele.cssda.ca, @cssda.ca, @ele.cssda.gouv.qc.ca, and @cssda.gouv.qc.ca.',
+      'All valid email addresses are accepted right now (Gmail, Outlook, @ele.cssda.ca, @cssda.ca…).',
     cssdaDomainError:
-      'Only CSSDA email addresses (@ele.cssda.ca, @cssda.ca, @ele.cssda.gouv.qc.ca, or @cssda.gouv.qc.ca) are accepted. Personal or other school domains are blocked.',
+      'Only CSSDA email addresses (@ele.cssda.ca, @cssda.ca, @ele.cssda.gouv.qc.ca, or @cssda.gouv.qc.ca) are accepted in restricted school mode.',
     firstNameLabel: 'Display first name',
     firstNamePlaceholder: 'e.g. Camille',
     schoolLabel: 'CSSDA establishment',
@@ -277,9 +278,9 @@ export const EN_TRANSLATIONS: Translations = {
     passwordMismatchError: 'Passwords do not match.',
     showPasswordAria: 'Show password',
     hidePasswordAria: 'Hide password',
-    invalidCredentialsError: 'Incorrect CSSDA email or password.',
+    invalidCredentialsError: 'Incorrect email address or password.',
     emailAlreadyRegisteredError:
-      'An account already exists for this CSSDA email. Please sign in instead.',
+      'An account already exists for this email address. Please sign in instead.',
     passwordSetupNotice:
       'First sign-in: choose and confirm a personal password to activate your account.',
     passwordSetupSubmitButton: 'Set password and sign in',
@@ -289,7 +290,7 @@ export const EN_TRANSLATIONS: Translations = {
     backButton: 'Change email address',
     previewCodeNotice: 'Local test code (non-production):',
     invalidEmailError:
-      'Enter a valid CSSDA email address (e.g. firstname.lastname@ele.cssda.ca or v1234567@ele.cssda.gouv.qc.ca).',
+      'Enter a valid email address (e.g. firstname.lastname@gmail.com or firstname.lastname@ele.cssda.ca).',
     invalidCodeError:
       'That code is invalid or expired. Check the 6 digits or request a new code.',
     emailDeliveryUnavailableError:
@@ -1559,8 +1560,8 @@ export const EN_TRANSLATIONS: Translations = {
       'Pre-authorize a CSSDA member so their account is active immediately on first sign-in.',
     preauthorizeToggleOpen: 'Authorize a CSSDA member',
     preauthorizeToggleClose: 'Close form',
-    preauthorizeEmailLabel: 'CSSDA email',
-    preauthorizeEmailPlaceholder: 'firstname.lastname@ele.cssda.gouv.qc.ca',
+    preauthorizeEmailLabel: 'Member email',
+    preauthorizeEmailPlaceholder: 'firstname.lastname@example.com',
     preauthorizeFirstNameLabel: 'First name',
     preauthorizeFirstNamePlaceholder: 'e.g. Chloé',
     preauthorizeLastNameLabel: 'Last name',
@@ -1612,5 +1613,85 @@ export const EN_TRANSLATIONS: Translations = {
     },
     updatedToast: 'Member approval status updated.',
     noteLabel: 'CSSDA note',
+  },
+  guide: {
+    badge: 'Interactive guide · RideMate CSSDA',
+    title: 'How to use RideMate',
+    subtitle:
+      'Everything you need to find a ride as a passenger, share daily trips as a driver, and coordinate safely.',
+    tabsAria: 'Choose guide by role',
+    tabPassenger: 'Passenger',
+    tabDriver: 'Driver',
+    tabMessaging: 'Messages & Safety',
+    passengerIntro:
+      'Find a departure matching your schedule between your neighbourhood and your school or training centre, then request a seat in 2 minutes.',
+    passengerSteps: [
+      {
+        title: '1. Search your route in “Rides”',
+        body: 'Enter your starting sector, your CSSDA school (e.g. CFP des Riverains), and your date. Use the interactive map to spot nearby departures.',
+        tip: 'Tip: filter by time slot (morning, midday, evening) or bookmark rides to keep track of regular commutes.',
+      },
+      {
+        title: '2. Request a seat & pick a meeting spot',
+        body: 'Open any ride to inspect open seats, vehicle info, and indicative fuel sharing (Quebec SAAQ framework). Choose seats and send your request.',
+        tip: 'Tip: always prefer well-lit public campus pickup zones such as entrance R-15 or the main drop-off bay.',
+      },
+      {
+        title: '3. Track confirmation & meet on time',
+        body: 'The driver reviews your request and can accept or reply in “Messages”. Once confirmed, exact vehicle details stay visible until departure.',
+        tip: 'Tip: arrive 5 minutes early (15-minute maximum wait window) or message ahead if plans change.',
+      },
+    ],
+    passengerCta: 'Explore available rides',
+    driverIntro:
+      'Publish daily departures once or as a recurring series (up to 4 weeks) while keeping full control over every seat request.',
+    driverSteps: [
+      {
+        title: '1. Add your vehicle details in Profile',
+        body: 'Enter your car model, color, and optional photo so passengers can easily spot you at the pickup zone.',
+        tip: 'Tip: displayed fuel sharing is strictly indicative and non-profit under Quebec SAAQ rules (zero platform commission).',
+      },
+      {
+        title: '2. Post a departure from “Drive”',
+        body: 'Open “Post a ride” under Drive, enter origin, destination, seats, and enable weekly recurrence (3–4 weeks) or a return trip.',
+        tip: 'Tip: the Route Planner is a simulation tool only — official ride listings are created under “Post a ride”.',
+      },
+      {
+        title: '3. Accept or decline requests in “Drive”',
+        body: 'Incoming requests show seat count and estimated detour. Confirm in one click, suggest an alternate pickup spot, or broadcast an update to confirmed riders.',
+        tip: 'Tip: open seat counts update automatically whenever a rider is confirmed or cancels.',
+      },
+    ],
+    driverCta: 'Open Driver workspace',
+    driverPublishCta: 'Post my first ride',
+    messagingIntro:
+      'Coordinate directly inside RideMate without ever sharing personal phone numbers or private email addresses.',
+    messagingSteps: [
+      {
+        title: '1. Ride-linked contextual messaging',
+        body: 'Every seat request opens a dedicated thread showing the ride card and live status (Pending, Confirmed, Declined).',
+        tip: 'Tip: use quick-reply chips to let everyone know when you are 5 minutes away.',
+      },
+      {
+        title: '2. Public pickup points & 15-min wait rule',
+        body: 'Meet only at official school entrances or well-lit public parking lots, and respect 24-hour notice whenever cancelling.',
+        tip: 'Tip: if you ever feel unsafe, use “Report” to alert coordinators or block a member immediately.',
+      },
+      {
+        title: '3. Privacy & Quebec Law 25 controls',
+        body: 'Manage visibility in Profile → Privacy (same-school filter, full JSON data export, or instant account deletion).',
+        tip: 'Tip: switch between Passenger and Driver modes anytime from the sidebar footer or your profile.',
+      },
+    ],
+    messagingCta: 'Open my messages',
+    safetyCta: 'Open Privacy & safety',
+    roleSwitchNote:
+      'You can switch between Passenger and Driver views anytime from the navigation sidebar or your profile.',
+    plannerNote:
+      'The A → B Planner lets you preview travel times and routes; to offer seats to other members, use “Post a ride”.',
+    compactHeading: 'Quick-start user guide',
+    compactSubtitle:
+      'Review the key steps for your role before getting started (revisit anytime from “User guide” in the menu).',
+    openFullGuide: 'Open full user guide',
   },
 };

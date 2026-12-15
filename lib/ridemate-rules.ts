@@ -367,6 +367,13 @@ export function extractEmailDomain(email: string): string | null {
   return parts[1];
 }
 
+export function isAllEmailDomainsAllowed(): boolean {
+  return (
+    process.env.NEXT_PUBLIC_CSSDA_ONLY_EMAILS !== 'true' &&
+    process.env.CSSDA_ONLY_EMAILS !== 'true'
+  );
+}
+
 /**
  * Strictly validates that an email belongs to the Centre de services scolaire des Affluents (CSSDA):
  * - Staff: @cssda.gouv.qc.ca or @cssda.ca
@@ -381,6 +388,15 @@ export function isCssdaEmail(email: string): boolean {
     domain === 'cssda.ca' ||
     domain.endsWith('.cssda.ca')
   );
+}
+
+/**
+ * Checks whether an email address is accepted for account creation/sign-in.
+ * Currently accepts all valid emails unless CSSDA_ONLY_EMAILS=true is explicitly set.
+ */
+export function isAcceptedMemberEmail(email: string): boolean {
+  if (!isValidEmailAddress(email)) return false;
+  return isAllEmailDomainsAllowed() ? true : isCssdaEmail(email);
 }
 
 export function isAuthorizedSchoolEmail(

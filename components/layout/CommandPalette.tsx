@@ -4,6 +4,7 @@ import React, { useEffect, useRef } from 'react';
 import { useAppRouter } from '@/components/layout/RouteTransitionProvider';
 import {
   BarChart3,
+  BookOpen,
   Bookmark,
   Building2,
   Car,
@@ -186,6 +187,10 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
             <CommandItem onSelect={() => go('/profile/data')}>
               <Database className="h-4 w-4" strokeWidth={1.75} />
               <span>{t.nav.dataAccess}</span>
+            </CommandItem>
+            <CommandItem onSelect={() => go('/guide')}>
+              <BookOpen className="h-4 w-4" strokeWidth={1.75} />
+              <span>{t.nav.guide}</span>
             </CommandItem>
             <CommandItem onSelect={() => go('/install')}>
               <Smartphone className="h-4 w-4" strokeWidth={1.75} />

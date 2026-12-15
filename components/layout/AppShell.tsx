@@ -7,6 +7,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
   BarChart3,
+  BookOpen,
   Bookmark,
   Building2,
   Car,
@@ -106,6 +107,7 @@ const PROTECTED_ROUTE_PREFIXES = [
   '/admin',
   '/report',
   '/install',
+  '/guide',
 ];
 const FOCUSED_MOBILE_PREFIXES = ['/auth', '/legal', '/onboarding', '/report'];
 
@@ -201,6 +203,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (pathname.startsWith('/profile')) return t.nav.profile;
     if (pathname.startsWith('/drivers')) return t.offers.driverLabel;
     if (pathname.startsWith('/install')) return t.nav.installApp;
+    if (pathname.startsWith('/guide')) return t.nav.guide;
     if (pathname.startsWith('/report')) return t.nav.report;
     if (pathname.startsWith('/onboarding')) return t.onboarding.heading;
     if (pathname.startsWith('/admin')) return t.nav.admin;
@@ -675,6 +678,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           },
         ]
       : []),
+    { href: '/guide', label: t.nav.guide, icon: BookOpen },
     { href: '/install', label: t.nav.installApp, icon: Smartphone },
     { href: '/report', label: t.nav.report, icon: ShieldAlert },
   ];

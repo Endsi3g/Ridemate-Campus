@@ -76,8 +76,8 @@ import {
   getMontrealTimeString,
   getSchoolCategoryLabel,
   groupSchoolsByCategory,
+  isAcceptedMemberEmail,
   isAuthorizedSchoolEmail,
-  isCssdaEmail,
   isValidEmailAddress,
   localizeSchoolName,
   MAX_SEATS,
@@ -624,7 +624,7 @@ export class MockApiClient implements RideMateApiClient {
         status: 400,
       });
     }
-    if (!isCssdaEmail(email)) {
+    if (!isAcceptedMemberEmail(email)) {
       throw new ApiError(
         'Accès réservé au CSSDA (@ele.cssda.gouv.qc.ca ou @cssda.gouv.qc.ca).',
         {
@@ -736,7 +736,7 @@ export class MockApiClient implements RideMateApiClient {
     if (!isValidEmailAddress(email)) {
       throw new ApiError('Invalid email.', { code: 'invalid_email', status: 400 });
     }
-    if (!isCssdaEmail(email)) {
+    if (!isAcceptedMemberEmail(email)) {
       throw new ApiError('CSSDA email required.', {
         code: 'cssda_domain_required',
         status: 403,
@@ -844,7 +844,7 @@ export class MockApiClient implements RideMateApiClient {
     await applyResilienceGate();
     const store = loadMockStore();
     const email = normalizeEmail(params.email);
-    if (!isCssdaEmail(email)) {
+    if (!isAcceptedMemberEmail(email)) {
       throw new ApiError(
         'Accès réservé au CSSDA (@ele.cssda.gouv.qc.ca ou @cssda.gouv.qc.ca).',
         { code: 'cssda_domain_required', status: 403 }
@@ -2824,7 +2824,7 @@ export class MockApiClient implements RideMateApiClient {
         status: 400,
       });
     }
-    if (!isCssdaEmail(email)) {
+    if (!isAcceptedMemberEmail(email)) {
       throw new ApiError(
         'Accès réservé au CSSDA (@ele.cssda.ca, @cssda.ca, @ele.cssda.gouv.qc.ca ou @cssda.gouv.qc.ca).',
         { code: 'cssda_domain_required', status: 403 }

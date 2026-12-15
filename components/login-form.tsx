@@ -33,7 +33,7 @@ import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   groupSchoolsByCategory,
-  isCssdaEmail,
+  isAcceptedMemberEmail,
   isValidEmailAddress,
   localizeSchoolName,
 } from '@/lib/ridemate-rules';
@@ -120,7 +120,7 @@ export function LoginForm({
   const inlineEmailError = (() => {
     if (!touchedEmail || !email.trim()) return undefined;
     if (!isValidEmailAddress(email)) return t.auth.invalidEmailError;
-    if (!isCssdaEmail(email)) return t.auth.cssdaDomainError;
+    if (!isAcceptedMemberEmail(email)) return t.auth.cssdaDomainError;
     return undefined;
   })();
 

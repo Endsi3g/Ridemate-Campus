@@ -21,6 +21,7 @@ import { useThemeLocale } from '@/components/providers/ThemeLocaleProvider';
 import { useRideMateStore } from '@/components/providers/RideMateStoreProvider';
 import { useToast } from '@/components/providers/ToastProvider';
 import { LoginForm } from '@/components/login-form';
+import { UserGuideView } from '@/components/UserGuideView';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ErrorBanner } from '@/components/ui/error-banner';
@@ -30,7 +31,7 @@ import { getApiClient, type ApiError } from '@/lib/api/client';
 import {
   getAdaptiveOnboardingSteps,
   groupSchoolsByCategory,
-  isCssdaEmail,
+  isAcceptedMemberEmail,
   isValidEmailAddress,
   localizeSchoolName,
   RIDE_PREFERENCE_KEYS,
@@ -156,7 +157,7 @@ export function AuthFlowView() {
       setErrorMsg(t.auth.invalidEmailError);
       return;
     }
-    if (!isCssdaEmail(email)) {
+    if (!isAcceptedMemberEmail(email)) {
       setErrorMsg(t.auth.cssdaDomainError);
       return;
     }
@@ -586,7 +587,7 @@ export function OnboardingFlowView() {
           : t.onboarding.goOffers;
 
     return (
-      <div className="mx-auto max-w-[720px] px-4 py-12 sm:px-6 sm:py-16">
+      <div className="mx-auto max-w-[780px] space-y-8 px-4 py-12 sm:px-6 sm:py-16">
         <div className="rounded-[var(--radius-container)] border border-border bg-surface p-6 sm:p-8">
           <div className="flex h-12 w-12 items-center justify-center rounded-full bg-success/15 text-success">
             <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
@@ -662,6 +663,11 @@ export function OnboardingFlowView() {
             </Button>
           </div>
         </div>
+
+        <UserGuideView
+          compact
+          initialTab={commuteRole === 'driver' ? 'driver' : 'passenger'}
+        />
       </div>
     );
   }
@@ -751,6 +757,11 @@ export function OnboardingFlowView() {
                     </div>
                   </div>
                 ))}
+              </div>
+
+              <div className="space-y-2 rounded-[var(--radius-control)] border border-border bg-bg p-4 text-xs leading-relaxed text-ink-soft sm:text-sm">
+                <p>{t.guide.roleSwitchNote}</p>
+                <p>{t.guide.plannerNote}</p>
               </div>
             </motion.div>
           )}
