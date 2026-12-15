@@ -720,6 +720,123 @@ export class MockApiClient implements RideMateApiClient {
     };
   }
 
+  async authenticateWithPassword(params: {
+    email: string;
+    password: string;
+    registrationMode: 'signin' | 'signup' | 'setup_password';
+    firstName?: string;
+    lastName?: string;
+    schoolId?: number | null;
+    commuteRole?: 'driver' | 'passenger' | 'both';
+    nurturingOptIn?: boolean;
+    locale?: Locale;
+  }): Promise<{ token: string; user: UserProfile }> {
+    await applyResilienceGate();
+    const email = normalizeEmail(params.email);
+    if (!isValidEmailAddress(email)) {
+      throw new ApiError('Invalid email.', { code: 'invalid_email', status: 400 });
+    }
+    if (!isCssdaEmail(email)) {
+      throw new ApiError('CSSDA email required.', {
+        code: 'cssda_domain_required',
+        status: 403,
+      });
+    }
+    if (params.password.length < 8 || params.password.length > 128) {
+      throw new ApiError('Invalid password.', {
+        code: 'invalid_password_format',
+        status: 400,
+      });
+    }
+    const store = loadMockStore();
+    const uid = `school_${email}`;
+    let user = store.users.find(
+      (u) => (u.uid === uid || normalizeEmail(u.schoolEmail) === email) && !u.deletedAt
+    );
+
+    if (params.registrationMode === 'signup') {
+      const firstNameClean = (params.firstName ?? '').trim();
+      if (firstNameClean.length < 2) {
+        throw new ApiError('First name required.', {
+          code: 'first_name_required',
+          status: 400,
+        });
+      }
+      if (user) {
+        if (user.passwordSecret) {
+          throw new ApiError('Already registered.', {
+            code: 'email_already_registered',
+            status: 409,
+          });
+        }
+        user.passwordSecret = params.password;
+      } else {
+        const id = ++store.nextIds.users;
+        const chosenSchool =
+          store.schools.find((s) => s.id === params.schoolId) ?? store.schools[0];
+        const isAdmin = ADMIN_EMAILS.includes(email);
+        const reqRole = params.commuteRole ?? 'both';
+        user = {
+          id,
+          uid,
+          schoolEmail: email,
+          firstName: firstNameClean,
+          lastName: params.lastName?.trim() || '',
+          schoolId: chosenSchool?.id ?? 1,
+          schoolName:
+            chosenSchool?.name ??
+            'Centre de formation professionnelle des Riverains (CFPR)',
+          role: isAdmin ? 'admin' : 'student',
+          authProvider: 'email',
+          commuteRole: reqRole,
+          nurturingOptIn: params.nurturingOptIn ?? true,
+          emailVerified: true,
+          accountApprovalStatus: isAdmin ? 'approved' : 'pending',
+          driverApprovalStatus: isAdmin
+            ? 'approved'
+            : reqRole === 'passenger'
+              ? 'none'
+              : 'pending',
+          approvalReviewedAt: null,
+          approvalNote: '',
+          defaultSeats: 3,
+          preferredAmenities: ['non_fumeur'],
+          passwordSecret: params.password,
+          memberSince: 'Nov 2026',
+        };
+        store.users.push(user);
+      }
+    } else {
+      if (!user) {
+        throw new ApiError('Invalid credentials.', {
+          code: 'invalid_credentials',
+          status: 401,
+        });
+      }
+      if (!user.passwordSecret) {
+        if (params.registrationMode === 'setup_password') {
+          user.passwordSecret = params.password;
+        } else {
+          throw new ApiError('Setup required.', {
+            code: 'password_setup_required',
+            status: 409,
+          });
+        }
+      } else if (user.passwordSecret !== params.password) {
+        throw new ApiError('Invalid credentials.', {
+          code: 'invalid_credentials',
+          status: 401,
+        });
+      }
+    }
+
+    store.activeUserId = user.id;
+    appendMockEvent(store, 'auth', 'password_auth', `Signed in ${email}`);
+    saveMockStore(store);
+    const session = buildSessionPayload(store);
+    return { token: session.token!, user: session.user! };
+  }
+
   async verifyEmailCode(params: {
     email: string;
     code: string;

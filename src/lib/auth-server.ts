@@ -89,6 +89,35 @@ export interface AuthenticatedUser {
   memberSince: string;
 }
 
+export function isValidPasswordInput(password: string): boolean {
+  return password.length >= 8 && password.length <= 128;
+}
+
+export function hashPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `scrypt$${salt}$${derived}`;
+}
+
+export function verifyPassword(
+  password: string,
+  storedHash: string | null | undefined
+): boolean {
+  if (!storedHash || !password) return false;
+  const parts = storedHash.split('$');
+  if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
+  const [, salt, hexDigest] = parts;
+  if (!salt || !hexDigest) return false;
+  try {
+    const candidate = crypto.scryptSync(password, salt, 64);
+    const expected = Buffer.from(hexDigest, 'hex');
+    if (candidate.length !== expected.length) return false;
+    return crypto.timingSafeEqual(candidate, expected);
+  } catch {
+    return false;
+  }
+}
+
 export function generateSecureOtpCode(): string {
   return String(crypto.randomInt(100_000, 1_000_000));
 }

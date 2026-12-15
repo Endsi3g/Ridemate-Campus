@@ -250,7 +250,7 @@ export const EN_TRANSLATIONS: Translations = {
     signupLastNamePlaceholder: 'e.g. Tremblay',
     signupSchoolLabel: 'CSSDA establishment',
     signupRoleLabel: 'How do you plan to use the platform?',
-    signupSubmitButton: 'Send code and create account',
+    signupSubmitButton: 'Create CSSDA account',
     signupApprovalNotice:
       'Your student and/or driver access is reviewed directly in the app by a CSSDA administrator.',
     noAccountPrompt: 'New to RideMate CSSDA?',
@@ -266,7 +266,23 @@ export const EN_TRANSLATIONS: Translations = {
     firstNameLabel: 'Display first name',
     firstNamePlaceholder: 'e.g. Camille',
     schoolLabel: 'CSSDA establishment',
-    sendCodeButton: 'Email sign-in code',
+    sendCodeButton: 'Sign in',
+    signInSubmitButton: 'Sign in',
+    passwordLabel: 'Password',
+    passwordPlaceholder: 'At least 8 characters',
+    passwordConfirmLabel: 'Confirm password',
+    passwordConfirmPlaceholder: 'Re-enter your password',
+    passwordHint: 'Minimum 8 characters. Choose a personal password.',
+    passwordMinLengthError: 'Password must contain at least 8 characters.',
+    passwordMismatchError: 'Passwords do not match.',
+    showPasswordAria: 'Show password',
+    hidePasswordAria: 'Hide password',
+    invalidCredentialsError: 'Incorrect CSSDA email or password.',
+    emailAlreadyRegisteredError:
+      'An account already exists for this CSSDA email. Please sign in instead.',
+    passwordSetupNotice:
+      'First sign-in: choose and confirm a personal password to activate your account.',
+    passwordSetupSubmitButton: 'Set password and sign in',
     codeLabel: '6-digit verification code',
     codePlaceholder: '123456',
     verifyButton: 'Verify and continue',
@@ -279,7 +295,7 @@ export const EN_TRANSLATIONS: Translations = {
     emailDeliveryUnavailableError:
       'Email delivery is not enabled on this server yet (Resend API key missing). Use the Demo account button below to explore the app.',
     tooManyAttemptsError:
-      'Too many invalid attempts. Please request a fresh verification code by email.',
+      'Too many failed attempts. Please wait 15 minutes before trying again.',
     codeSentHint:
       'Check your CSSDA inbox (and spam folder) for the 6-digit verification code.',
     resendCodeButton: 'Send a new code',

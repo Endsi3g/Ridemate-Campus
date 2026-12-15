@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { ensureSeedData } from '../../../../src/db/repository.ts';
 import { apiError, getRequestId, parseJsonBody } from '../../../../src/lib/api-utils.ts';
 import {
+  authenticateWithPassword,
   executePilotLogin,
   issueEmailOtpChallenge,
   validateCssdaEmailInput,
@@ -28,13 +29,14 @@ const LoginSchema = z.discriminatedUnion('provider', [
   z.object({
     provider: z.literal('email'),
     email: z.string().min(3).max(160),
+    password: z.string().min(1).max(128).optional(),
     code: z.string().min(4).max(12).optional(),
     firstName: z.string().max(60).optional(),
     lastName: z.string().max(60).optional(),
     schoolId: z.number().int().positive().nullable().optional(),
     commuteRole: z.enum(['driver', 'passenger', 'both']).optional(),
     nurturingOptIn: z.boolean().optional(),
-    registrationMode: z.enum(['signin', 'signup']).optional(),
+    registrationMode: z.enum(['signin', 'signup', 'setup_password']).optional(),
     locale: z.enum(['fr', 'en']).optional(),
   }),
 ]);
@@ -66,6 +68,22 @@ export async function POST(req: NextRequest) {
     const emailCheck = validateCssdaEmailInput(body.email, requestId);
     if (!emailCheck.ok) return emailCheck.response;
 
+    if (body.password !== undefined) {
+      return authenticateWithPassword({
+        email: emailCheck.email,
+        password: body.password,
+        registrationMode: body.registrationMode ?? 'signin',
+        firstName: body.firstName,
+        lastName: body.lastName,
+        schoolId: body.schoolId,
+        commuteRole: body.commuteRole,
+        nurturingOptIn: body.nurturingOptIn,
+        locale: body.locale,
+        requestId,
+        includeBlockedUsers: true,
+      });
+    }
+
     if (!body.code) {
       return issueEmailOtpChallenge({
         email: emailCheck.email,
@@ -75,7 +93,8 @@ export async function POST(req: NextRequest) {
         schoolId: body.schoolId,
         commuteRole: body.commuteRole,
         nurturingOptIn: body.nurturingOptIn,
-        registrationMode: body.registrationMode,
+        registrationMode:
+          body.registrationMode === 'signup' ? 'signup' : 'signin',
         locale: body.locale,
       });
     }

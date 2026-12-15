@@ -27,6 +27,7 @@ import {
 
 export interface StoredMockUser extends UserProfile {
   deletedAt?: string | null;
+  passwordSecret?: string | null;
   verificationCode?: string | null;
   verificationExpiresAt?: string | null;
 }

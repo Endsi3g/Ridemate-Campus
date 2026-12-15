@@ -7,8 +7,11 @@ import {
   generateSecureOtpCode,
   getOrCreateDbUser,
   hashOtpCode,
+  hashPassword,
+  isValidPasswordInput,
   signAppToken,
   verifyOtpCodeHash,
+  verifyPassword,
 } from './auth-server.ts';
 import { getBlockedUsersDetails } from '../db/repository.ts';
 import {
@@ -23,6 +26,8 @@ import { getAdminEmails, isPilotLoginAllowed } from './env.ts';
 import { sendTransactionalEmail } from './mailer.ts';
 
 const MAX_OTP_ATTEMPTS = 5;
+const MAX_PASSWORD_ATTEMPTS = 8;
+const PASSWORD_LOCK_MS = 15 * 60 * 1000;
 const OTP_TTL_MS = 15 * 60 * 1000;
 const OTP_RESEND_COOLDOWN_MS = 45 * 1000;
 
@@ -96,6 +101,301 @@ export async function executePilotLogin(options: {
 
   const payload: Record<string, unknown> = { token, user };
   if (options.includeBlockedUsers) {
+    payload.blockedUsers = await getBlockedUsersDetails(user.id);
+  }
+  const res = NextResponse.json(payload);
+  attachSessionCookie(res, token);
+  return res;
+}
+
+/**
+ * Authenticates or registers a CSSDA user directly with email + password (no OTP required).
+ */
+export async function authenticateWithPassword(params: {
+  email: string;
+  password: string;
+  registrationMode: 'signin' | 'signup' | 'setup_password';
+  firstName?: string;
+  lastName?: string;
+  schoolId?: number | null;
+  commuteRole?: 'driver' | 'passenger' | 'both';
+  nurturingOptIn?: boolean;
+  locale?: 'fr' | 'en';
+  requestId: string;
+  includeBlockedUsers?: boolean;
+}): Promise<NextResponse> {
+  if (!isValidPasswordInput(params.password)) {
+    return apiError('invalid_password_format', 400, {
+      message: 'Password must be between 8 and 128 characters.',
+      requestId: params.requestId,
+    });
+  }
+
+  const uid = `school_${params.email}`;
+
+  if (params.registrationMode === 'signup') {
+    const firstNameClean = (params.firstName ?? '').trim();
+    if (firstNameClean.length < 2) {
+      return apiError('first_name_required', 400, {
+        message: 'First name must be at least 2 characters.',
+        requestId: params.requestId,
+      });
+    }
+
+    const allSchools = await db.select().from(schools);
+    const existingRows = await db
+      .select()
+      .from(users)
+      .where(
+        and(
+          isNull(users.deletedAt),
+          or(eq(users.uid, uid), eq(users.schoolEmail, params.email))
+        )
+      )
+      .orderBy(asc(users.id))
+      .limit(1);
+
+    const existing = existingRows[0] ?? null;
+    if (existing) {
+      if (existing.passwordHash) {
+        return apiError('email_already_registered', 409, {
+          message: 'An account already exists for this CSSDA email.',
+          requestId: params.requestId,
+        });
+      }
+      if (
+        existing.role === 'admin' ||
+        getAdminEmails().includes(params.email)
+      ) {
+        return apiError('email_already_registered', 409, {
+          message: 'Use password sign-in for administrator accounts.',
+          requestId: params.requestId,
+        });
+      }
+
+      const [claimed] = await db
+        .update(users)
+        .set({
+          passwordHash: hashPassword(params.password),
+          emailVerified: true,
+          verificationAttempts: 0,
+          verificationExpiresAt: null,
+          updatedAt: new Date(),
+        })
+        .where(eq(users.id, existing.id))
+        .returning();
+
+      const hydrated = await getOrCreateDbUser({
+        uid: claimed.uid,
+        email: claimed.schoolEmail,
+        firstName: claimed.firstName,
+        lastName: claimed.lastName,
+        schoolId: claimed.schoolId,
+        authProvider: 'email',
+        emailVerified: true,
+      });
+      const token = signAppToken({
+        uid: hydrated.uid,
+        email: hydrated.schoolEmail,
+        ver: claimed.tokenVersion,
+      });
+      const payload: Record<string, unknown> = { token, user: hydrated };
+      if (params.includeBlockedUsers) {
+        payload.blockedUsers = await getBlockedUsersDetails(hydrated.id);
+      }
+      const res = NextResponse.json(payload, { status: 201 });
+      attachSessionCookie(res, token);
+      return res;
+    }
+
+    const requestedSchoolId =
+      params.schoolId && allSchools.some((s) => s.id === params.schoolId)
+        ? params.schoolId
+        : allSchools[0]?.id ?? null;
+    const commuteRole = params.commuteRole ?? 'both';
+    const nurturingOptIn = params.nurturingOptIn ?? true;
+    const locale = params.locale ?? 'fr';
+    const isAdmin = getAdminEmails().includes(params.email);
+
+    const createdUser = await getOrCreateDbUser({
+      uid,
+      email: params.email,
+      firstName: firstNameClean,
+      lastName: params.lastName?.trim() || '',
+      schoolId: requestedSchoolId,
+      authProvider: 'email',
+      role: isAdmin ? 'admin' : 'student',
+      commuteRole,
+      nurturingOptIn,
+      emailVerified: true,
+      accountApprovalStatus: isAdmin ? 'approved' : 'pending',
+      driverApprovalStatus: isAdmin
+        ? 'approved'
+        : commuteRole === 'passenger'
+          ? 'none'
+          : 'pending',
+    });
+
+    await db
+      .update(users)
+      .set({
+        passwordHash: hashPassword(params.password),
+        emailVerified: true,
+        verificationAttempts: 0,
+        verificationExpiresAt: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(users.id, createdUser.id));
+
+    if (nurturingOptIn) {
+      const matchedSchool = allSchools.find((s) => s.id === requestedSchoolId);
+      await db
+        .insert(nurturingLeads)
+        .values({
+          email: params.email,
+          firstName: firstNameClean,
+          schoolName: matchedSchool?.name ?? 'Campus',
+          commuteRole,
+          locale,
+          sequenceStep: 1,
+        })
+        .onConflictDoNothing();
+    }
+
+    const token = signAppToken({
+      uid: createdUser.uid,
+      email: createdUser.schoolEmail,
+      ver: 1,
+    });
+    const payload: Record<string, unknown> = { token, user: createdUser };
+    if (params.includeBlockedUsers) {
+      payload.blockedUsers = [];
+    }
+    const res = NextResponse.json(payload, { status: 201 });
+    attachSessionCookie(res, token);
+    return res;
+  }
+
+  // Sign in or first-time password setup for legacy pre-password accounts
+  const txResult = await db.transaction(async (tx) => {
+    const rows = await tx
+      .select()
+      .from(users)
+      .where(
+        and(
+          isNull(users.deletedAt),
+          or(eq(users.uid, uid), eq(users.schoolEmail, params.email))
+        )
+      )
+      .orderBy(asc(users.id))
+      .for('update')
+      .limit(1);
+
+    if (rows.length === 0) {
+      return { ok: false as const, kind: 'invalid_credentials' as const };
+    }
+    const row = rows[0];
+
+    if (
+      row.verificationAttempts >= MAX_PASSWORD_ATTEMPTS &&
+      row.verificationExpiresAt &&
+      row.verificationExpiresAt.getTime() > Date.now()
+    ) {
+      return { ok: false as const, kind: 'too_many_attempts' as const };
+    }
+
+    if (!row.passwordHash) {
+      if (row.role === 'admin' || getAdminEmails().includes(params.email)) {
+        return { ok: false as const, kind: 'invalid_credentials' as const };
+      }
+      if (params.registrationMode === 'setup_password') {
+        const [updated] = await tx
+          .update(users)
+          .set({
+            passwordHash: hashPassword(params.password),
+            emailVerified: true,
+            verificationAttempts: 0,
+            verificationExpiresAt: null,
+            updatedAt: new Date(),
+          })
+          .where(eq(users.id, row.id))
+          .returning();
+        return { ok: true as const, updated };
+      }
+      return { ok: false as const, kind: 'password_setup_required' as const };
+    }
+
+    if (!verifyPassword(params.password, row.passwordHash)) {
+      const nextAttempts =
+        row.verificationExpiresAt && row.verificationExpiresAt.getTime() <= Date.now()
+          ? 1
+          : row.verificationAttempts + 1;
+      await tx
+        .update(users)
+        .set({
+          verificationAttempts: nextAttempts,
+          verificationExpiresAt:
+            nextAttempts >= MAX_PASSWORD_ATTEMPTS
+              ? new Date(Date.now() + PASSWORD_LOCK_MS)
+              : row.verificationExpiresAt,
+          updatedAt: new Date(),
+        })
+        .where(eq(users.id, row.id));
+      return { ok: false as const, kind: 'invalid_credentials' as const };
+    }
+
+    const [updated] = await tx
+      .update(users)
+      .set({
+        emailVerified: true,
+        verificationAttempts: 0,
+        verificationExpiresAt: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(users.id, row.id))
+      .returning();
+
+    return { ok: true as const, updated };
+  });
+
+  if (!txResult.ok) {
+    if (txResult.kind === 'too_many_attempts') {
+      return apiError('too_many_attempts', 429, {
+        message: 'Too many failed sign-in attempts. Please wait 15 minutes.',
+        requestId: params.requestId,
+      });
+    }
+    if (txResult.kind === 'password_setup_required') {
+      return apiError('password_setup_required', 409, {
+        message: 'First password setup required for this account.',
+        requestId: params.requestId,
+      });
+    }
+    return apiError('invalid_credentials', 401, {
+      message: 'Invalid CSSDA email or password.',
+      requestId: params.requestId,
+    });
+  }
+
+  const updated = txResult.updated;
+  const user = await getOrCreateDbUser({
+    uid: updated.uid,
+    email: updated.schoolEmail,
+    firstName: updated.firstName,
+    lastName: updated.lastName,
+    schoolId: updated.schoolId,
+    authProvider: 'email',
+    emailVerified: true,
+  });
+
+  const token = signAppToken({
+    uid: user.uid,
+    email: user.schoolEmail,
+    ver: updated.tokenVersion,
+  });
+
+  const payload: Record<string, unknown> = { token, user };
+  if (params.includeBlockedUsers) {
     payload.blockedUsers = await getBlockedUsersDetails(user.id);
   }
   const res = NextResponse.json(payload);

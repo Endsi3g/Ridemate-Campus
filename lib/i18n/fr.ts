@@ -250,7 +250,7 @@ export const FR_TRANSLATIONS: Translations = {
     signupLastNamePlaceholder: 'Ex. Tremblay',
     signupSchoolLabel: 'Établissement CSSDA',
     signupRoleLabel: 'Comment souhaitez-vous utiliser la plateforme ?',
-    signupSubmitButton: 'Envoyer mon code et créer mon compte',
+    signupSubmitButton: 'Créer mon compte CSSDA',
     signupApprovalNotice:
       'Votre accès élève et/ou conducteur est validé directement dans l’application par l’équipe CSSDA.',
     noAccountPrompt: 'Pas encore inscrit sur RideMate CSSDA ?',
@@ -266,7 +266,23 @@ export const FR_TRANSLATIONS: Translations = {
     firstNameLabel: 'Prénom affiché',
     firstNamePlaceholder: 'Ex. Camille',
     schoolLabel: 'Établissement CSSDA',
-    sendCodeButton: 'Envoyer le code par courriel',
+    sendCodeButton: 'Se connecter',
+    signInSubmitButton: 'Se connecter',
+    passwordLabel: 'Mot de passe',
+    passwordPlaceholder: 'Au moins 8 caractères',
+    passwordConfirmLabel: 'Confirmer le mot de passe',
+    passwordConfirmPlaceholder: 'Saisissez le même mot de passe',
+    passwordHint: 'Minimum 8 caractères. Choisissez un mot de passe personnel.',
+    passwordMinLengthError: 'Le mot de passe doit contenir au moins 8 caractères.',
+    passwordMismatchError: 'Les deux mots de passe ne correspondent pas.',
+    showPasswordAria: 'Afficher le mot de passe',
+    hidePasswordAria: 'Masquer le mot de passe',
+    invalidCredentialsError: 'Courriel CSSDA ou mot de passe incorrect.',
+    emailAlreadyRegisteredError:
+      'Un compte existe déjà pour ce courriel CSSDA. Utilisez l’onglet « Se connecter ».',
+    passwordSetupNotice:
+      'Première connexion sans code : choisissez et confirmez votre mot de passe personnel pour activer votre accès.',
+    passwordSetupSubmitButton: 'Définir mon mot de passe et entrer',
     codeLabel: 'Code de vérification à 6 chiffres',
     codePlaceholder: '123456',
     verifyButton: 'Valider et accéder',
@@ -279,7 +295,7 @@ export const FR_TRANSLATIONS: Translations = {
     emailDeliveryUnavailableError:
       'L’envoi de courriel n’est pas encore activé sur ce serveur (clé Resend manquante). Vous pouvez utiliser le bouton Compte démo ci-dessous pour explorer l’application.',
     tooManyAttemptsError:
-      'Trop de tentatives invalides. Veuillez demander un nouveau code par courriel.',
+      'Trop de tentatives invalides. Veuillez patienter 15 minutes avant de réessayer.',
     codeSentHint:
       'Consultez votre boîte courriel CSSDA (et vos courriels indésirables) pour récupérer le code à 6 chiffres.',
     resendCodeButton: 'Renvoyer un nouveau code',

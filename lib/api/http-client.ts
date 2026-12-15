@@ -189,6 +189,28 @@ export class HttpApiClient implements RideMateApiClient {
     return data;
   }
 
+  async authenticateWithPassword(params: {
+    email: string;
+    password: string;
+    registrationMode: 'signin' | 'signup' | 'setup_password';
+    firstName?: string;
+    lastName?: string;
+    schoolId?: number | null;
+    commuteRole?: 'driver' | 'passenger' | 'both';
+    nurturingOptIn?: boolean;
+    locale?: Locale;
+  }): Promise<{ token: string; user: UserProfile }> {
+    const data = await this.request<{ token: string; user: UserProfile }>(
+      '/api/auth/login',
+      {
+        method: 'POST',
+        body: JSON.stringify({ provider: 'email', ...params }),
+      }
+    );
+    this.token = data.token;
+    return data;
+  }
+
   async requestEmailVerification(params: {
     email: string;
     firstName?: string;

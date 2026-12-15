@@ -97,7 +97,8 @@ export const users = pgTable(
     defaultSeats: integer('default_seats').default(3).notNull(),
     preferredAmenities: text('preferred_amenities').default('non_fumeur').notNull(), // comma-separated
     bio: text('bio').default('').notNull(),
-    verificationCode: text('verification_code'), // SHA-256 hashed OTP
+    passwordHash: text('password_hash'), // scrypt$<salt>$<hash>
+    verificationCode: text('verification_code'), // SHA-256 hashed OTP (legacy)
     verificationExpiresAt: timestamp('verification_expires_at', {
       withTimezone: true,
     }),

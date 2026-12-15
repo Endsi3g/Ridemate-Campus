@@ -237,6 +237,17 @@ export interface RideMateApiClient {
   // Session & Auth
   getSession(): Promise<SessionPayload>;
   signInPilot(role?: 'student' | 'admin'): Promise<{ token: string; user: UserProfile }>;
+  authenticateWithPassword(params: {
+    email: string;
+    password: string;
+    registrationMode: 'signin' | 'signup' | 'setup_password';
+    firstName?: string;
+    lastName?: string;
+    schoolId?: number | null;
+    commuteRole?: 'driver' | 'passenger' | 'both';
+    nurturingOptIn?: boolean;
+    locale?: Locale;
+  }): Promise<{ token: string; user: UserProfile }>;
   requestEmailVerification(params: {
     email: string;
     firstName?: string;

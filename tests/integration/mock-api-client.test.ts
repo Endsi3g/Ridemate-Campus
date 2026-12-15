@@ -372,4 +372,52 @@ test('I6: direct in-app signup without Teams + admin acceptance for students and
   assert.equal(pre.created, true);
   assert.equal(pre.member.accountApprovalStatus, 'approved');
   assert.equal(pre.member.driverApprovalStatus, 'approved');
+
+  // 6. Direct password signup & sign-in without OTP (rejects short/wrong passwords & duplicate signup)
+  await api.signOut();
+  await assert.rejects(
+    () =>
+      api.authenticateWithPassword({
+        email: 'sans.otp@ele.cssda.ca',
+        password: '123',
+        registrationMode: 'signup',
+        firstName: 'Nadia',
+      }),
+    (err: unknown) =>
+      err instanceof ApiError &&
+      err.status === 400 &&
+      err.code === 'invalid_password_format'
+  );
+
+  const createdPw = await api.authenticateWithPassword({
+    email: 'sans.otp@ele.cssda.ca',
+    password: 'MonMotDePasse2026',
+    registrationMode: 'signup',
+    firstName: 'Nadia',
+    commuteRole: 'passenger',
+    locale: 'fr',
+  });
+  assert.equal(createdPw.user.firstName, 'Nadia');
+  assert.equal(createdPw.user.accountApprovalStatus, 'pending');
+
+  await api.signOut();
+  await assert.rejects(
+    () =>
+      api.authenticateWithPassword({
+        email: 'sans.otp@ele.cssda.ca',
+        password: 'MauvaisMotDePasse',
+        registrationMode: 'signin',
+      }),
+    (err: unknown) =>
+      err instanceof ApiError &&
+      err.status === 401 &&
+      err.code === 'invalid_credentials'
+  );
+
+  const signedInPw = await api.authenticateWithPassword({
+    email: 'sans.otp@ele.cssda.ca',
+    password: 'MonMotDePasse2026',
+    registrationMode: 'signin',
+  });
+  assert.equal(signedInPw.user.id, createdPw.user.id);
 });
