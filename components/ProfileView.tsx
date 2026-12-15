@@ -970,7 +970,7 @@ function ProfileViewContent({
                           aria-pressed={locale === lang}
                           onClick={() => setLocale(lang)}
                           className={cn(
-                            'min-h-[44px] flex-1 rounded-[var(--radius-control)] border px-3 text-sm font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.97]',
+                            'min-h-[44px] flex-1 whitespace-nowrap rounded-[var(--radius-control)] border px-2.5 text-xs font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.97] sm:text-sm',
                             locale === lang
                               ? 'border-brand bg-brand/10 text-brand'
                               : 'border-border bg-surface text-ink-soft hover:text-ink'
@@ -994,7 +994,7 @@ function ProfileViewContent({
                           aria-pressed={theme === mode}
                           onClick={() => setTheme(mode)}
                           className={cn(
-                            'min-h-[44px] flex-1 rounded-[var(--radius-control)] border px-3 text-sm font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.97]',
+                            'min-h-[44px] flex-1 whitespace-nowrap rounded-[var(--radius-control)] border px-2.5 text-xs font-medium transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.97] sm:text-sm',
                             theme === mode
                               ? 'border-brand bg-brand/10 text-brand'
                               : 'border-border bg-surface text-ink-soft hover:text-ink'

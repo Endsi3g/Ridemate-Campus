@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { AnimatePresence, motion } from 'motion/react';
+import { motion } from 'motion/react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -162,15 +162,17 @@ export function SafetyReportFlow() {
         <p className="text-base text-ink-soft">{t.report.subtitle}</p>
       </header>
 
-      <div className="mt-6 rounded-[var(--radius-control)] border border-border bg-surface-muted px-4 py-3 text-sm text-ink">
-        <span className="text-xs font-semibold uppercase tracking-[0.05em] text-ink-soft">
-          {t.report.contextPreviewLabel} :{' '}
-        </span>
-        <span className="font-mono">
-          {targetType.toUpperCase()} #{targetId}
-        </span>
-        {authorName && <span> · {authorName}</span>}
-      </div>
+      {targetId > 0 && (
+        <div className="mt-6 rounded-[var(--radius-control)] border border-border bg-surface-muted px-4 py-3 text-sm text-ink">
+          <span className="text-xs font-semibold uppercase tracking-[0.05em] text-ink-soft">
+            {t.report.contextPreviewLabel} :{' '}
+          </span>
+          <span className="font-mono">
+            {targetType.toUpperCase()} #{targetId}
+          </span>
+          {authorName && <span> · {authorName}</span>}
+        </div>
+      )}
 
       {errorMsg && (
         <div className="mt-6">
@@ -217,32 +219,27 @@ export function SafetyReportFlow() {
           </div>
         </fieldset>
 
-        <AnimatePresence initial={false}>
-          {isUrgent && (
-            <motion.div
-              key="urgent-callout"
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              exit={{ opacity: 0, height: 0 }}
-              transition={{ duration: 0.18, ease: 'easeOut' }}
-              className="overflow-hidden"
-            >
-              <div
-                role="note"
-                className="flex items-start gap-3 rounded-[var(--radius-container)] border border-danger/35 bg-danger/8 p-4 text-sm text-ink"
-              >
-                <PhoneCall
-                  className="mt-0.5 h-5 w-5 shrink-0 text-danger"
-                  aria-hidden="true"
-                />
-                <div>
-                  <p className="font-semibold">{t.report.emergencyTitle}</p>
-                  <p className="mt-1 text-ink-soft">{t.report.emergencyBody}</p>
-                </div>
-              </div>
-            </motion.div>
+        <div
+          role="note"
+          className={cn(
+            'flex items-start gap-3 rounded-[var(--radius-container)] border p-4 text-sm text-ink transition-colors duration-150',
+            isUrgent
+              ? 'border-danger/35 bg-danger/8'
+              : 'border-border bg-surface-muted'
           )}
-        </AnimatePresence>
+        >
+          <PhoneCall
+            className={cn(
+              'mt-0.5 h-5 w-5 shrink-0',
+              isUrgent ? 'text-danger' : 'text-brand'
+            )}
+            aria-hidden="true"
+          />
+          <div>
+            <p className="font-semibold">{t.report.emergencyTitle}</p>
+            <p className="mt-1 text-ink-soft">{t.report.emergencyBody}</p>
+          </div>
+        </div>
 
         <div className="space-y-2">
           <div className="flex items-baseline justify-between">
