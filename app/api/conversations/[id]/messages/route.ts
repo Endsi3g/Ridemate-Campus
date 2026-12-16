@@ -18,6 +18,8 @@ import {
   parsePositiveIntId,
 } from '../../../../../src/lib/api-utils.ts';
 import { logger } from '../../../../../src/lib/logger.ts';
+import { getPublicAppUrl } from '../../../../../src/lib/env.ts';
+import { notifyRideParticipantEmail } from '../../../../../src/lib/notifications.ts';
 
 export const dynamic = 'force-dynamic';
 
@@ -140,6 +142,18 @@ export async function POST(
     if (!authUser) {
       return apiError('unauthorized', 401, { requestId });
     }
+    if (
+      authUser.role !== 'admin' &&
+      authUser.accountApprovalStatus !== 'approved'
+    ) {
+      return apiError(
+        authUser.accountApprovalStatus === 'rejected'
+          ? 'account_rejected'
+          : 'account_approval_pending',
+        403,
+        { requestId }
+      );
+    }
 
     const { id } = await context.params;
     const conversationId = parsePositiveIntId(id);
@@ -210,6 +224,45 @@ export async function POST(
       })
       .returning();
 
+    // Keep sender's read cursor up to date immediately after writing a message
+    const now = new Date();
+    const isInitiator = access.conversation.initiatorId === authUser.id;
+    await db
+      .update(conversations)
+      .set(
+        isInitiator
+          ? { lastReadByInitiatorAt: now }
+          : { lastReadByDriverAt: now }
+      )
+      .where(eq(conversations.id, conversationId));
+
+    // Dispatch optional email notification to the other participant (non-blocking if Resend is unconfigured)
+    const previewText =
+      created.body.length > 280
+        ? `${created.body.slice(0, 277)}…`
+        : created.body;
+    const threadUrl = `${getPublicAppUrl()}/messages?c=${conversationId}`;
+    const emailDelivered = await notifyRideParticipantEmail({
+      recipientUserId: access.peerId,
+      subject: `Nouveau message de ${authUser.firstName} — RideMate CSSDA`,
+      text: [
+        `Bonjour,`,
+        ``,
+        `${authUser.firstName} vous a envoyé un message concernant le trajet ${access.offer.departure} → ${access.offer.destination} :`,
+        ``,
+        `« ${previewText} »`,
+        ``,
+        `Répondre dans RideMate CSSDA : ${threadUrl}`,
+      ].join('\n'),
+    });
+
+    if (emailDelivered) {
+      await db
+        .update(messages)
+        .set({ emailNotified: true })
+        .where(eq(messages.id, created.id));
+    }
+
     return NextResponse.json(
       {
         message: {
@@ -220,7 +273,7 @@ export async function POST(
           body: created.body,
           messageType: 'text' as const,
           systemMeta: null,
-          emailNotified: created.emailNotified,
+          emailNotified: emailDelivered,
           readAt: null,
           editedAt: null,
           deletedAt: null,

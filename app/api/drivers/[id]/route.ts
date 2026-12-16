@@ -146,7 +146,10 @@ export async function GET(
     const driver: DriverTrackRecord = {
       driverId: driverRow.id,
       firstName: driverRow.firstName,
-      schoolName: schoolRow?.name ?? 'Campus',
+      schoolName:
+        driverRow.showSchoolOnProfile !== false
+          ? schoolRow?.name ?? 'Campus'
+          : 'Campus',
       avatarUrl: driverRow.hideAvatarPublicly ? null : (driverRow.avatarUrl ?? null),
       bannerUrl: driverRow.bannerUrl ?? null,
       emailVerified: driverRow.emailVerified,

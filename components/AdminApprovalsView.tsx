@@ -35,7 +35,7 @@ import { LoadingStateCard } from '@/components/ui/loading-state-card';
 import { getApiClient, type ApiError } from '@/lib/api/client';
 import {
   groupSchoolsByCategory,
-  isCssdaEmail,
+  isAcceptedMemberEmail,
   isValidEmailAddress,
   localizeSchoolName,
 } from '@/lib/ridemate-rules';
@@ -103,7 +103,7 @@ export function AdminApprovalsView() {
     }
     if (!preTouchedEmail || !preEmail.trim()) return undefined;
     if (!isValidEmailAddress(preEmail)) return t.auth.invalidEmailError;
-    if (!isCssdaEmail(preEmail)) return t.auth.cssdaDomainError;
+    if (!isAcceptedMemberEmail(preEmail)) return t.auth.cssdaDomainError;
     return undefined;
   })();
 
@@ -243,7 +243,7 @@ export function AdminApprovalsView() {
       setPreSubmitError(t.auth.invalidEmailError);
       return;
     }
-    if (!isCssdaEmail(preEmail)) {
+    if (!isAcceptedMemberEmail(preEmail)) {
       setPreSubmitError(t.auth.cssdaDomainError);
       return;
     }

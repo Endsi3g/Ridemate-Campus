@@ -7,6 +7,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
   BarChart3,
+  BookOpen,
   Bookmark,
   Building2,
   Car,
@@ -106,6 +107,7 @@ const PROTECTED_ROUTE_PREFIXES = [
   '/admin',
   '/report',
   '/install',
+  '/guide',
 ];
 const FOCUSED_MOBILE_PREFIXES = ['/auth', '/legal', '/onboarding', '/report'];
 
@@ -201,6 +203,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (pathname.startsWith('/profile')) return t.nav.profile;
     if (pathname.startsWith('/drivers')) return t.offers.driverLabel;
     if (pathname.startsWith('/install')) return t.nav.installApp;
+    if (pathname.startsWith('/guide')) return t.nav.guide;
     if (pathname.startsWith('/report')) return t.nav.report;
     if (pathname.startsWith('/onboarding')) return t.onboarding.heading;
     if (pathname.startsWith('/admin')) return t.nav.admin;
@@ -675,6 +678,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           },
         ]
       : []),
+    { href: '/guide', label: t.nav.guide, icon: BookOpen },
     { href: '/install', label: t.nav.installApp, icon: Smartphone },
     { href: '/report', label: t.nav.report, icon: ShieldAlert },
   ];
@@ -727,9 +731,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Desktop Attio-style collapsible Sidebar */}
       <Sidebar collapsible="icon" variant="sidebar" className="border-r border-border">
-        {/* Top Workspace Header (Brand Dropdown + Collapse Toggle) */}
-        <SidebarHeader className="gap-2 border-b border-border/70 px-2.5 py-2.5">
-          <div className="flex items-center justify-between gap-1 group-data-[collapsible=icon]:justify-center">
+        {/* Top Workspace Header (Brand Dropdown + Collapse Toggle) — exact h-12 alignment with main header */}
+        <SidebarHeader className="gap-0 p-0">
+          <div className="flex h-12 shrink-0 items-center justify-between gap-1 border-b border-border px-2.5 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={
@@ -800,80 +804,82 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </Tooltip>
           </div>
 
-          {/* 1-Click Passenger ⇄ Driver Role Switcher */}
-          <div
-            role="group"
-            aria-label={t.nav.roleSwitchAria}
-            className="grid grid-cols-2 gap-1 rounded-[var(--radius-control)] border border-border bg-surface-muted p-0.5 group-data-[collapsible=icon]:hidden"
-          >
-            <button
-              type="button"
-              aria-pressed={activeRoleView === 'passenger'}
-              onClick={() => {
-                setActiveRoleView('passenger');
-                if (
-                  pathname.startsWith('/my-offers') ||
-                  pathname.startsWith('/publish')
-                ) {
-                  router.push('/trajets');
-                }
-              }}
-              className={cn(
-                'inline-flex h-7 items-center justify-center gap-1.5 rounded-[calc(var(--radius-control)-3px)] px-2 text-xs font-medium transition-colors duration-150',
-                activeRoleView === 'passenger'
-                  ? 'border border-border/80 bg-surface text-ink shadow-2xs'
-                  : 'text-ink-soft hover:text-ink'
-              )}
+          <div className="flex flex-col gap-2 px-2.5 pb-1.5 pt-2.5 group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:px-2">
+            {/* 1-Click Passenger ⇄ Driver Role Switcher */}
+            <div
+              role="group"
+              aria-label={t.nav.roleSwitchAria}
+              className="grid grid-cols-2 gap-1 rounded-[var(--radius-control)] border border-border bg-surface-muted p-0.5 group-data-[collapsible=icon]:hidden"
             >
-              <Compass className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-              <span className="truncate">{t.nav.roleViewPassenger}</span>
-            </button>
-            <button
-              type="button"
-              aria-pressed={activeRoleView === 'driver'}
-              onClick={() => setActiveRoleView('driver')}
-              className={cn(
-                'inline-flex h-7 items-center justify-center gap-1.5 rounded-[calc(var(--radius-control)-3px)] px-2 text-xs font-medium transition-colors duration-150',
-                activeRoleView === 'driver'
-                  ? 'border border-border/80 bg-surface text-ink shadow-2xs'
-                  : 'text-ink-soft hover:text-ink'
-              )}
-            >
-              <Car className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-              <span className="truncate">{t.nav.roleViewDriver}</span>
-            </button>
-          </div>
-
-          {/* Attio Search + Quick Action Row (Publish reserved strictly to Driver workspace) */}
-          <div className="flex items-center gap-1.5 group-data-[collapsible=icon]:justify-center">
-            <Tooltip content={t.nav.commandTrigger} side="right">
               <button
                 type="button"
-                onClick={() => setCommandOpen(true)}
-                aria-label={t.nav.commandTrigger}
-                className="flex h-8 min-w-0 flex-1 items-center justify-between gap-2 rounded-[var(--radius-control)] border border-border bg-surface px-2.5 text-xs text-ink-soft transition-colors duration-150 hover:bg-surface-muted hover:text-ink group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:flex-none group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
+                aria-pressed={activeRoleView === 'passenger'}
+                onClick={() => {
+                  setActiveRoleView('passenger');
+                  if (
+                    pathname.startsWith('/my-offers') ||
+                    pathname.startsWith('/publish')
+                  ) {
+                    router.push('/trajets');
+                  }
+                }}
+                className={cn(
+                  'inline-flex h-7 items-center justify-center gap-1.5 rounded-[calc(var(--radius-control)-3px)] px-2 text-xs font-medium transition-colors duration-150',
+                  activeRoleView === 'passenger'
+                    ? 'border border-border/80 bg-surface text-ink shadow-2xs'
+                    : 'text-ink-soft hover:text-ink'
+                )}
               >
-                <span className="flex min-w-0 items-center gap-2">
-                  <Search className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                  <span className="truncate group-data-[collapsible=icon]:hidden">
-                    {t.nav.sidebarSearchPlaceholder}
-                  </span>
-                </span>
-                <Kbd className="group-data-[collapsible=icon]:hidden">⌘K</Kbd>
+                <Compass className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                <span className="truncate">{t.nav.roleViewPassenger}</span>
               </button>
-            </Tooltip>
+              <button
+                type="button"
+                aria-pressed={activeRoleView === 'driver'}
+                onClick={() => setActiveRoleView('driver')}
+                className={cn(
+                  'inline-flex h-7 items-center justify-center gap-1.5 rounded-[calc(var(--radius-control)-3px)] px-2 text-xs font-medium transition-colors duration-150',
+                  activeRoleView === 'driver'
+                    ? 'border border-border/80 bg-surface text-ink shadow-2xs'
+                    : 'text-ink-soft hover:text-ink'
+                )}
+              >
+                <Car className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                <span className="truncate">{t.nav.roleViewDriver}</span>
+              </button>
+            </div>
 
-            {activeRoleView === 'driver' && (
-              <Tooltip content={t.nav.sidebarQuickPublish} side="right">
-                <Link
-                  href="/publish"
-                  aria-label={t.nav.sidebarQuickPublish}
-                  className="inline-flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-border bg-surface text-ink-soft transition-colors duration-150 hover:border-brand/50 hover:bg-surface-muted hover:text-brand group-data-[collapsible=icon]:hidden"
+            {/* Attio Search + Quick Action Row (Publish reserved strictly to Driver workspace) */}
+            <div className="flex items-center gap-1.5 group-data-[collapsible=icon]:justify-center">
+              <Tooltip content={t.nav.commandTrigger} side="right">
+                <button
+                  type="button"
+                  onClick={() => setCommandOpen(true)}
+                  aria-label={t.nav.commandTrigger}
+                  className="flex h-8 min-w-0 flex-1 items-center justify-between gap-2 rounded-[var(--radius-control)] border border-border bg-surface px-2.5 text-xs text-ink-soft transition-colors duration-150 hover:bg-surface-muted hover:text-ink group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:flex-none group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
                 >
-                  <PlusCircle className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
-                </Link>
+                  <span className="flex min-w-0 items-center gap-2">
+                    <Search className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                    <span className="truncate group-data-[collapsible=icon]:hidden">
+                      {t.nav.sidebarSearchPlaceholder}
+                    </span>
+                  </span>
+                  <Kbd className="group-data-[collapsible=icon]:hidden">⌘K</Kbd>
+                </button>
               </Tooltip>
-            )}
+
+              {activeRoleView === 'driver' && (
+                <Tooltip content={t.nav.sidebarQuickPublish} side="right">
+                  <Link
+                    href="/publish"
+                    aria-label={t.nav.sidebarQuickPublish}
+                    className="inline-flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-border bg-surface text-ink-soft transition-colors duration-150 hover:border-brand/50 hover:bg-surface-muted hover:text-brand group-data-[collapsible=icon]:hidden"
+                  >
+                    <PlusCircle className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+                  </Link>
+                </Tooltip>
+              )}
+            </div>
           </div>
         </SidebarHeader>
 

@@ -191,7 +191,7 @@ test('I4: resilience simulator (failNextRequest, offlineMode) and corrupted stor
   assert.equal(recoveredFromNull.version, MOCK_STORE_VERSION);
 });
 
-test('I5: CSSDA domain access control (rejects external emails, accepts @ele.cssda.gouv.qc.ca & @cssda.gouv.qc.ca) and 20 CSSDA schools', async () => {
+test('I5: all valid email addresses accepted by default + CSSDA_ONLY_EMAILS=true domain gate and 20 CSSDA schools', async () => {
   resetMockStore();
   const api = new MockApiClient();
 
@@ -200,21 +200,45 @@ test('I5: CSSDA domain access control (rejects external emails, accepts @ele.css
   assert.ok(schools.some((s) => s.name.includes('des Riverains')));
   assert.ok(schools.some((s) => s.name.includes('Félix-Leclerc')));
 
-  await assert.rejects(
-    () => api.requestEmailVerification({ email: 'stranger@gmail.com', locale: 'fr' }),
-    (err: unknown) =>
-      err instanceof ApiError &&
-      err.status === 403 &&
-      err.code === 'cssda_domain_required'
-  );
+  // Default open mode accepts Gmail / any valid email address
+  const gmailReq = await api.requestEmailVerification({
+    email: 'stranger@gmail.com',
+    locale: 'fr',
+  });
+  assert.ok(gmailReq.previewCode);
+  const gmailVerified = await api.verifyEmailCode({
+    email: 'stranger@gmail.com',
+    code: gmailReq.previewCode!,
+  });
+  assert.equal(gmailVerified.user.emailVerified, true);
+  assert.equal(gmailVerified.user.schoolEmail, 'stranger@gmail.com');
 
-  await assert.rejects(
-    () => api.requestEmailVerification({ email: 'student@umontreal.ca', locale: 'fr' }),
-    (err: unknown) =>
-      err instanceof ApiError &&
-      err.status === 403 &&
-      err.code === 'cssda_domain_required'
-  );
+  // Strict CSSDA-only mode can be re-enabled via CSSDA_ONLY_EMAILS=true
+  const prevCssdaOnly = process.env.CSSDA_ONLY_EMAILS;
+  process.env.CSSDA_ONLY_EMAILS = 'true';
+  try {
+    await assert.rejects(
+      () => api.requestEmailVerification({ email: 'other@gmail.com', locale: 'fr' }),
+      (err: unknown) =>
+        err instanceof ApiError &&
+        err.status === 403 &&
+        err.code === 'cssda_domain_required'
+    );
+
+    await assert.rejects(
+      () => api.requestEmailVerification({ email: 'student@umontreal.ca', locale: 'fr' }),
+      (err: unknown) =>
+        err instanceof ApiError &&
+        err.status === 403 &&
+        err.code === 'cssda_domain_required'
+    );
+  } finally {
+    if (prevCssdaOnly === undefined) {
+      delete process.env.CSSDA_ONLY_EMAILS;
+    } else {
+      process.env.CSSDA_ONLY_EMAILS = prevCssdaOnly;
+    }
+  }
 
   const reqRes = await api.requestEmailVerification({
     email: 'nouveau.eleve@ele.cssda.gouv.qc.ca',
@@ -346,20 +370,38 @@ test('I6: direct in-app signup without Teams + admin acceptance for students and
   });
   assert.equal(created.offers.length, 1);
 
-  // 5. Admin pre-authorization accepts CSSDA student/driver immediately and rejects non-CSSDA
+  // 5. Admin pre-authorization accepts valid emails in default open mode and enforces CSSDA-only when enabled
   await api.signInPilot('admin');
-  await assert.rejects(
-    () =>
-      api.preauthorizeAdminMember({
-        email: 'outside@gmail.com',
-        firstName: 'Externe',
-        commuteRole: 'passenger',
-      }),
-    (err: unknown) =>
-      err instanceof ApiError &&
-      err.status === 403 &&
-      err.code === 'cssda_domain_required'
-  );
+  const prevCssdaOnly = process.env.CSSDA_ONLY_EMAILS;
+  process.env.CSSDA_ONLY_EMAILS = 'true';
+  try {
+    await assert.rejects(
+      () =>
+        api.preauthorizeAdminMember({
+          email: 'outside@gmail.com',
+          firstName: 'Externe',
+          commuteRole: 'passenger',
+        }),
+      (err: unknown) =>
+        err instanceof ApiError &&
+        err.status === 403 &&
+        err.code === 'cssda_domain_required'
+    );
+  } finally {
+    if (prevCssdaOnly === undefined) {
+      delete process.env.CSSDA_ONLY_EMAILS;
+    } else {
+      process.env.CSSDA_ONLY_EMAILS = prevCssdaOnly;
+    }
+  }
+
+  const preOpen = await api.preauthorizeAdminMember({
+    email: 'ouvert.test@gmail.com',
+    firstName: 'Maya',
+    commuteRole: 'passenger',
+  });
+  assert.equal(preOpen.member.schoolEmail, 'ouvert.test@gmail.com');
+  assert.equal(preOpen.member.accountApprovalStatus, 'approved');
 
   const pre = await api.preauthorizeAdminMember({
     email: 'preautorise.eleve@ele.cssda.gouv.qc.ca',
@@ -372,4 +414,52 @@ test('I6: direct in-app signup without Teams + admin acceptance for students and
   assert.equal(pre.created, true);
   assert.equal(pre.member.accountApprovalStatus, 'approved');
   assert.equal(pre.member.driverApprovalStatus, 'approved');
+
+  // 6. Direct password signup & sign-in without OTP (rejects short/wrong passwords & duplicate signup)
+  await api.signOut();
+  await assert.rejects(
+    () =>
+      api.authenticateWithPassword({
+        email: 'sans.otp@ele.cssda.ca',
+        password: '123',
+        registrationMode: 'signup',
+        firstName: 'Nadia',
+      }),
+    (err: unknown) =>
+      err instanceof ApiError &&
+      err.status === 400 &&
+      err.code === 'invalid_password_format'
+  );
+
+  const createdPw = await api.authenticateWithPassword({
+    email: 'sans.otp@ele.cssda.ca',
+    password: 'MonMotDePasse2026',
+    registrationMode: 'signup',
+    firstName: 'Nadia',
+    commuteRole: 'passenger',
+    locale: 'fr',
+  });
+  assert.equal(createdPw.user.firstName, 'Nadia');
+  assert.equal(createdPw.user.accountApprovalStatus, 'pending');
+
+  await api.signOut();
+  await assert.rejects(
+    () =>
+      api.authenticateWithPassword({
+        email: 'sans.otp@ele.cssda.ca',
+        password: 'MauvaisMotDePasse',
+        registrationMode: 'signin',
+      }),
+    (err: unknown) =>
+      err instanceof ApiError &&
+      err.status === 401 &&
+      err.code === 'invalid_credentials'
+  );
+
+  const signedInPw = await api.authenticateWithPassword({
+    email: 'sans.otp@ele.cssda.ca',
+    password: 'MonMotDePasse2026',
+    registrationMode: 'signin',
+  });
+  assert.equal(signedInPw.user.id, createdPw.user.id);
 });

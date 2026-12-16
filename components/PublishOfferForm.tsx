@@ -708,6 +708,11 @@ function PublishOfferWizard({
     e.preventDefault();
     setSubmitError(null);
 
+    if (!editingOffer && step < 3) {
+      handleNextStep();
+      return;
+    }
+
     // Validate all steps and jump directly to first invalid step
     if (validation.errors.departure || validation.errors.destination) {
       setTouched((p) => ({ ...p, departure: true, destination: true }));
@@ -1840,6 +1845,7 @@ function PublishOfferWizard({
         <div className="flex flex-wrap items-center gap-3 border-t border-border pt-6">
           {step < 3 ? (
             <Button
+              key="publish-next-btn"
               type="button"
               variant="primary"
               size="touch"
@@ -1849,6 +1855,7 @@ function PublishOfferWizard({
             </Button>
           ) : (
             <Button
+              key="publish-submit-btn"
               type="submit"
               variant="primary"
               size="touch"

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { eq, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, or } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import { nurturingLeads, schools, users } from '../db/schema.ts';
 import {
@@ -7,14 +7,17 @@ import {
   generateSecureOtpCode,
   getOrCreateDbUser,
   hashOtpCode,
+  hashPassword,
+  isValidPasswordInput,
   signAppToken,
   verifyOtpCodeHash,
+  verifyPassword,
 } from './auth-server.ts';
 import { getBlockedUsersDetails } from '../db/repository.ts';
 import {
   CSSDA_ALLOWED_DOMAINS,
+  isAcceptedMemberEmail,
   isAuthorizedSchoolEmail,
-  isCssdaEmail,
   isValidEmailAddress,
   normalizeEmail,
 } from '../../lib/ridemate-rules.ts';
@@ -23,6 +26,8 @@ import { getAdminEmails, isPilotLoginAllowed } from './env.ts';
 import { sendTransactionalEmail } from './mailer.ts';
 
 const MAX_OTP_ATTEMPTS = 5;
+const MAX_PASSWORD_ATTEMPTS = 8;
+const PASSWORD_LOCK_MS = 15 * 60 * 1000;
 const OTP_TTL_MS = 15 * 60 * 1000;
 const OTP_RESEND_COOLDOWN_MS = 45 * 1000;
 
@@ -50,6 +55,16 @@ export async function executePilotLogin(options: {
   );
 
   const isAdminLogin = options.role === 'admin';
+  if (
+    isAdminLogin &&
+    process.env.NODE_ENV === 'production' &&
+    process.env.ALLOW_PILOT_ADMIN_LOGIN !== 'true'
+  ) {
+    return apiError('pilot_admin_login_disabled', 403, {
+      message: 'Pilot admin login is disabled in production.',
+      requestId: options.requestId,
+    });
+  }
   const pilotEmail = isAdminLogin
     ? 'admin@cssda.gouv.qc.ca'
     : 'alex.roy@ele.cssda.gouv.qc.ca';
@@ -94,6 +109,301 @@ export async function executePilotLogin(options: {
 }
 
 /**
+ * Authenticates or registers a CSSDA user directly with email + password (no OTP required).
+ */
+export async function authenticateWithPassword(params: {
+  email: string;
+  password: string;
+  registrationMode: 'signin' | 'signup' | 'setup_password';
+  firstName?: string;
+  lastName?: string;
+  schoolId?: number | null;
+  commuteRole?: 'driver' | 'passenger' | 'both';
+  nurturingOptIn?: boolean;
+  locale?: 'fr' | 'en';
+  requestId: string;
+  includeBlockedUsers?: boolean;
+}): Promise<NextResponse> {
+  if (!isValidPasswordInput(params.password)) {
+    return apiError('invalid_password_format', 400, {
+      message: 'Password must be between 8 and 128 characters.',
+      requestId: params.requestId,
+    });
+  }
+
+  const uid = `school_${params.email}`;
+
+  if (params.registrationMode === 'signup') {
+    const firstNameClean = (params.firstName ?? '').trim();
+    if (firstNameClean.length < 2) {
+      return apiError('first_name_required', 400, {
+        message: 'First name must be at least 2 characters.',
+        requestId: params.requestId,
+      });
+    }
+
+    const allSchools = await db.select().from(schools);
+    const existingRows = await db
+      .select()
+      .from(users)
+      .where(
+        and(
+          isNull(users.deletedAt),
+          or(eq(users.uid, uid), eq(users.schoolEmail, params.email))
+        )
+      )
+      .orderBy(asc(users.id))
+      .limit(1);
+
+    const existing = existingRows[0] ?? null;
+    if (existing) {
+      if (existing.passwordHash) {
+        return apiError('email_already_registered', 409, {
+          message: 'An account already exists for this CSSDA email.',
+          requestId: params.requestId,
+        });
+      }
+      if (
+        existing.role === 'admin' ||
+        getAdminEmails().includes(params.email)
+      ) {
+        return apiError('email_already_registered', 409, {
+          message: 'Use password sign-in for administrator accounts.',
+          requestId: params.requestId,
+        });
+      }
+
+      const [claimed] = await db
+        .update(users)
+        .set({
+          passwordHash: hashPassword(params.password),
+          emailVerified: true,
+          verificationAttempts: 0,
+          verificationExpiresAt: null,
+          updatedAt: new Date(),
+        })
+        .where(eq(users.id, existing.id))
+        .returning();
+
+      const hydrated = await getOrCreateDbUser({
+        uid: claimed.uid,
+        email: claimed.schoolEmail,
+        firstName: claimed.firstName,
+        lastName: claimed.lastName,
+        schoolId: claimed.schoolId,
+        authProvider: 'email',
+        emailVerified: true,
+      });
+      const token = signAppToken({
+        uid: hydrated.uid,
+        email: hydrated.schoolEmail,
+        ver: claimed.tokenVersion,
+      });
+      const payload: Record<string, unknown> = { token, user: hydrated };
+      if (params.includeBlockedUsers) {
+        payload.blockedUsers = await getBlockedUsersDetails(hydrated.id);
+      }
+      const res = NextResponse.json(payload, { status: 201 });
+      attachSessionCookie(res, token);
+      return res;
+    }
+
+    const requestedSchoolId =
+      params.schoolId && allSchools.some((s) => s.id === params.schoolId)
+        ? params.schoolId
+        : allSchools[0]?.id ?? null;
+    const commuteRole = params.commuteRole ?? 'both';
+    const nurturingOptIn = params.nurturingOptIn ?? true;
+    const locale = params.locale ?? 'fr';
+    const isAdmin = getAdminEmails().includes(params.email);
+
+    const createdUser = await getOrCreateDbUser({
+      uid,
+      email: params.email,
+      firstName: firstNameClean,
+      lastName: params.lastName?.trim() || '',
+      schoolId: requestedSchoolId,
+      authProvider: 'email',
+      role: isAdmin ? 'admin' : 'student',
+      commuteRole,
+      nurturingOptIn,
+      emailVerified: true,
+      accountApprovalStatus: isAdmin ? 'approved' : 'pending',
+      driverApprovalStatus: isAdmin
+        ? 'approved'
+        : commuteRole === 'passenger'
+          ? 'none'
+          : 'pending',
+    });
+
+    await db
+      .update(users)
+      .set({
+        passwordHash: hashPassword(params.password),
+        emailVerified: true,
+        verificationAttempts: 0,
+        verificationExpiresAt: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(users.id, createdUser.id));
+
+    if (nurturingOptIn) {
+      const matchedSchool = allSchools.find((s) => s.id === requestedSchoolId);
+      await db
+        .insert(nurturingLeads)
+        .values({
+          email: params.email,
+          firstName: firstNameClean,
+          schoolName: matchedSchool?.name ?? 'Campus',
+          commuteRole,
+          locale,
+          sequenceStep: 1,
+        })
+        .onConflictDoNothing();
+    }
+
+    const token = signAppToken({
+      uid: createdUser.uid,
+      email: createdUser.schoolEmail,
+      ver: 1,
+    });
+    const payload: Record<string, unknown> = { token, user: createdUser };
+    if (params.includeBlockedUsers) {
+      payload.blockedUsers = [];
+    }
+    const res = NextResponse.json(payload, { status: 201 });
+    attachSessionCookie(res, token);
+    return res;
+  }
+
+  // Sign in or first-time password setup for legacy pre-password accounts
+  const txResult = await db.transaction(async (tx) => {
+    const rows = await tx
+      .select()
+      .from(users)
+      .where(
+        and(
+          isNull(users.deletedAt),
+          or(eq(users.uid, uid), eq(users.schoolEmail, params.email))
+        )
+      )
+      .orderBy(asc(users.id))
+      .for('update')
+      .limit(1);
+
+    if (rows.length === 0) {
+      return { ok: false as const, kind: 'invalid_credentials' as const };
+    }
+    const row = rows[0];
+
+    if (
+      row.verificationAttempts >= MAX_PASSWORD_ATTEMPTS &&
+      row.verificationExpiresAt &&
+      row.verificationExpiresAt.getTime() > Date.now()
+    ) {
+      return { ok: false as const, kind: 'too_many_attempts' as const };
+    }
+
+    if (!row.passwordHash) {
+      if (row.role === 'admin' || getAdminEmails().includes(params.email)) {
+        return { ok: false as const, kind: 'invalid_credentials' as const };
+      }
+      if (params.registrationMode === 'setup_password') {
+        const [updated] = await tx
+          .update(users)
+          .set({
+            passwordHash: hashPassword(params.password),
+            emailVerified: true,
+            verificationAttempts: 0,
+            verificationExpiresAt: null,
+            updatedAt: new Date(),
+          })
+          .where(eq(users.id, row.id))
+          .returning();
+        return { ok: true as const, updated };
+      }
+      return { ok: false as const, kind: 'password_setup_required' as const };
+    }
+
+    if (!verifyPassword(params.password, row.passwordHash)) {
+      const nextAttempts =
+        row.verificationExpiresAt && row.verificationExpiresAt.getTime() <= Date.now()
+          ? 1
+          : row.verificationAttempts + 1;
+      await tx
+        .update(users)
+        .set({
+          verificationAttempts: nextAttempts,
+          verificationExpiresAt:
+            nextAttempts >= MAX_PASSWORD_ATTEMPTS
+              ? new Date(Date.now() + PASSWORD_LOCK_MS)
+              : row.verificationExpiresAt,
+          updatedAt: new Date(),
+        })
+        .where(eq(users.id, row.id));
+      return { ok: false as const, kind: 'invalid_credentials' as const };
+    }
+
+    const [updated] = await tx
+      .update(users)
+      .set({
+        emailVerified: true,
+        verificationAttempts: 0,
+        verificationExpiresAt: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(users.id, row.id))
+      .returning();
+
+    return { ok: true as const, updated };
+  });
+
+  if (!txResult.ok) {
+    if (txResult.kind === 'too_many_attempts') {
+      return apiError('too_many_attempts', 429, {
+        message: 'Too many failed sign-in attempts. Please wait 15 minutes.',
+        requestId: params.requestId,
+      });
+    }
+    if (txResult.kind === 'password_setup_required') {
+      return apiError('password_setup_required', 409, {
+        message: 'First password setup required for this account.',
+        requestId: params.requestId,
+      });
+    }
+    return apiError('invalid_credentials', 401, {
+      message: 'Invalid CSSDA email or password.',
+      requestId: params.requestId,
+    });
+  }
+
+  const updated = txResult.updated;
+  const user = await getOrCreateDbUser({
+    uid: updated.uid,
+    email: updated.schoolEmail,
+    firstName: updated.firstName,
+    lastName: updated.lastName,
+    schoolId: updated.schoolId,
+    authProvider: 'email',
+    emailVerified: true,
+  });
+
+  const token = signAppToken({
+    uid: user.uid,
+    email: user.schoolEmail,
+    ver: updated.tokenVersion,
+  });
+
+  const payload: Record<string, unknown> = { token, user };
+  if (params.includeBlockedUsers) {
+    payload.blockedUsers = await getBlockedUsersDetails(user.id);
+  }
+  const res = NextResponse.json(payload);
+  attachSessionCookie(res, token);
+  return res;
+}
+
+/**
  * Validates that a raw email belongs to an authorized CSSDA domain.
  */
 export function validateCssdaEmailInput(
@@ -104,7 +414,7 @@ export function validateCssdaEmailInput(
   if (!isValidEmailAddress(email)) {
     return { ok: false, response: apiError('invalid_email', 400, { requestId }) };
   }
-  if (!isCssdaEmail(email)) {
+  if (!isAcceptedMemberEmail(email)) {
     return {
       ok: false,
       response: apiError('cssda_domain_required', 403, {
@@ -134,14 +444,21 @@ export async function issueEmailOtpChallenge(params: {
 }): Promise<NextResponse> {
   const uid = `school_${params.email}`;
   const allSchools = await db.select().from(schools);
-  const existingByUid = await db
+  const existingByEmailOrUid = await db
     .select()
     .from(users)
-    .where(eq(users.uid, uid))
+    .where(
+      and(
+        isNull(users.deletedAt),
+        or(eq(users.uid, uid), eq(users.schoolEmail, params.email))
+      )
+    )
+    .orderBy(asc(users.id))
     .limit(1);
 
-  if (existingByUid.length > 0 && !existingByUid[0].deletedAt) {
-    const existingRow = existingByUid[0];
+  const existingRow = existingByEmailOrUid[0] ?? null;
+
+  if (existingRow) {
     if (existingRow.verificationCode && existingRow.verificationExpiresAt) {
       const issuedAtMs = existingRow.verificationExpiresAt.getTime() - OTP_TTL_MS;
       const elapsedMs = Date.now() - issuedAtMs;
@@ -168,11 +485,12 @@ export async function issueEmailOtpChallenge(params: {
     }
   }
 
+  const targetUid = existingRow?.uid ?? uid;
   const code = generateSecureOtpCode();
-  const hashedCode = hashOtpCode(uid, code);
+  const hashedCode = hashOtpCode(targetUid, code);
   const expiresAt = new Date(Date.now() + OTP_TTL_MS);
 
-  if (existingByUid.length > 0 && !existingByUid[0].deletedAt) {
+  if (existingRow) {
     // Security: NEVER overwrite an existing user's profile fields before OTP ownership is confirmed
     await db
       .update(users)
@@ -182,7 +500,7 @@ export async function issueEmailOtpChallenge(params: {
         verificationAttempts: 0,
         updatedAt: new Date(),
       })
-      .where(eq(users.uid, uid));
+      .where(eq(users.id, existingRow.id));
   } else {
     const firstName =
       (params.firstName ?? '').trim() ||
@@ -226,21 +544,6 @@ export async function issueEmailOtpChallenge(params: {
         updatedAt: new Date(),
       })
       .where(eq(users.uid, uid));
-
-    if (nurturingOptIn) {
-      const matchedSchool = allSchools.find((s) => s.id === requestedSchoolId);
-      await db
-        .insert(nurturingLeads)
-        .values({
-          email: params.email,
-          firstName,
-          schoolName: matchedSchool?.name ?? 'Campus',
-          commuteRole,
-          locale,
-          sequenceStep: 1,
-        })
-        .onConflictDoNothing();
-    }
   }
 
   const locale = params.locale ?? 'fr';
@@ -304,59 +607,91 @@ export async function verifyEmailOtpChallenge(params: {
 }): Promise<NextResponse> {
   const uid = `school_${params.email}`;
   const code = params.rawCode.trim();
-  const existing = await db
-    .select()
-    .from(users)
-    .where(eq(users.uid, uid))
-    .limit(1);
+  const txVerdict = await db.transaction(async (tx) => {
+    const existing = await tx
+      .select()
+      .from(users)
+      .where(
+        and(
+          isNull(users.deletedAt),
+          or(eq(users.uid, uid), eq(users.schoolEmail, params.email))
+        )
+      )
+      .orderBy(asc(users.id))
+      .for('update')
+      .limit(1);
 
-  if (existing.length === 0 || existing[0].deletedAt) {
-    return apiError('invalid_code', 400, { requestId: params.requestId });
-  }
-  const row = existing[0];
+    if (existing.length === 0) {
+      return { ok: false as const, kind: 'invalid_code' as const };
+    }
+    const row = existing[0];
 
-  if (row.verificationAttempts >= MAX_OTP_ATTEMPTS) {
-    return apiError('too_many_attempts', 429, {
-      message: 'Too many invalid attempts. Request a new verification code.',
-      requestId: params.requestId,
-    });
-  }
+    if (row.verificationAttempts >= MAX_OTP_ATTEMPTS) {
+      return { ok: false as const, kind: 'too_many_attempts' as const };
+    }
 
-  const notExpired =
-    Boolean(row.verificationExpiresAt) &&
-    row.verificationExpiresAt!.getTime() > Date.now();
-  const matches = verifyOtpCodeHash(uid, code, row.verificationCode);
+    const notExpired =
+      Boolean(row.verificationExpiresAt) &&
+      row.verificationExpiresAt!.getTime() > Date.now();
+    const matches = verifyOtpCodeHash(row.uid, code, row.verificationCode);
 
-  if (!matches || !notExpired) {
-    const [bumped] = await db
+    if (!matches || !notExpired) {
+      const nextAttempts = row.verificationAttempts + 1;
+      await tx
+        .update(users)
+        .set({
+          verificationAttempts: nextAttempts,
+          ...(nextAttempts >= MAX_OTP_ATTEMPTS
+            ? { verificationCode: null, verificationExpiresAt: null }
+            : {}),
+          updatedAt: new Date(),
+        })
+        .where(eq(users.id, row.id));
+      return { ok: false as const, kind: 'invalid_code' as const };
+    }
+
+    const [updated] = await tx
       .update(users)
       .set({
-        verificationAttempts: sql`${users.verificationAttempts} + 1`,
+        emailVerified: true,
+        verificationCode: null,
+        verificationExpiresAt: null,
+        verificationAttempts: 0,
         updatedAt: new Date(),
       })
       .where(eq(users.id, row.id))
-      .returning({ verificationAttempts: users.verificationAttempts });
+      .returning();
 
-    if ((bumped?.verificationAttempts ?? row.verificationAttempts + 1) >= MAX_OTP_ATTEMPTS) {
-      await db
-        .update(users)
-        .set({ verificationCode: null, verificationExpiresAt: null })
-        .where(eq(users.id, row.id));
+    if (updated.nurturingOptIn) {
+      const allSchools = await tx.select().from(schools);
+      const matchedSchool = allSchools.find((s) => s.id === updated.schoolId);
+      await tx
+        .insert(nurturingLeads)
+        .values({
+          email: updated.schoolEmail,
+          firstName: updated.firstName,
+          schoolName: matchedSchool?.name ?? 'Campus',
+          commuteRole:
+            (updated.commuteRole as 'passenger' | 'driver' | 'both') ?? 'both',
+          locale: 'fr',
+          sequenceStep: 1,
+        })
+        .onConflictDoNothing();
+    }
+
+    return { ok: true as const, updated };
+  });
+
+  if (!txVerdict.ok) {
+    if (txVerdict.kind === 'too_many_attempts') {
+      return apiError('too_many_attempts', 429, {
+        message: 'Too many invalid attempts. Request a new verification code.',
+        requestId: params.requestId,
+      });
     }
     return apiError('invalid_code', 400, { requestId: params.requestId });
   }
-
-  const [updated] = await db
-    .update(users)
-    .set({
-      emailVerified: true,
-      verificationCode: null,
-      verificationExpiresAt: null,
-      verificationAttempts: 0,
-      updatedAt: new Date(),
-    })
-    .where(eq(users.id, row.id))
-    .returning();
+  const updated = txVerdict.updated;
 
   const verifiedUser = await getOrCreateDbUser({
     uid: updated.uid,

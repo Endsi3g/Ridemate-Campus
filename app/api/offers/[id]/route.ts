@@ -46,6 +46,31 @@ const PatchOfferSchema = z.object({
   photoUrl: z.string().max(600_000).nullable().optional(),
   ridePreferences: z.union([z.array(z.string()), z.string()]).optional(),
   nonSmoking: z.boolean().optional(),
+  approvalMode: z.enum(['manual', 'instant']).optional(),
+  costShareMode: z.enum(['free', 'fuel_split']).optional(),
+  waitWindowMinutes: z.coerce
+    .number()
+    .int()
+    .refine((v) => v === 5 || v === 10 || v === 15, { message: 'Invalid wait window' })
+    .optional(),
+  maxDetourMinutes: z.coerce
+    .number()
+    .int()
+    .refine((v) => v === 0 || v === 5 || v === 10 || v === 15, { message: 'Invalid detour' })
+    .optional(),
+  campusOnly: z.boolean().optional(),
+  maxBackSeatTwo: z.boolean().optional(),
+  approvedMeetingSpots: z
+    .array(
+      z.object({
+        id: z.string().trim().min(1).max(80),
+        label: z.string().trim().min(1).max(160),
+        lat: z.number().nullable().optional(),
+        lng: z.number().nullable().optional(),
+      })
+    )
+    .max(6)
+    .optional(),
 });
 
 export async function GET(
@@ -88,6 +113,13 @@ export async function PATCH(
     const authUser = await resolveAuthFromRequest(req);
     if (!authUser) {
       return apiError('unauthorized', 401, { requestId });
+    }
+    if (
+      authUser.role !== 'admin' &&
+      (authUser.accountApprovalStatus !== 'approved' ||
+        authUser.driverApprovalStatus !== 'approved')
+    ) {
+      return apiError('driver_approval_required', 403, { requestId });
     }
 
     const { id } = await context.params;
@@ -200,6 +232,7 @@ export async function PATCH(
         .update(offers)
         .set({
           seats: sql`GREATEST(0, LEAST(6, ${offers.seats} + ${delta}))`,
+          initialSeats: sql`GREATEST(${offers.initialSeats}, GREATEST(0, LEAST(6, ${offers.seats} + ${delta})))`,
           status: sql`CASE WHEN GREATEST(0, LEAST(6, ${offers.seats} + ${delta})) = 0 THEN 'full' ELSE 'open' END`,
           updatedAt: new Date(),
         })
@@ -228,6 +261,7 @@ export async function PATCH(
         .update(offers)
         .set({
           seats: nextSeats,
+          initialSeats: Math.max(existing.initialSeats ?? existing.seats, nextSeats),
           status: nextStatus,
           updatedAt: new Date(),
         })
@@ -299,12 +333,28 @@ export async function PATCH(
           body.destinationLng ?? fallbackDest?.lng ?? existing.destinationLng,
         departureTime: new Date(departureTime),
         seats,
+        initialSeats: Math.max(existing.initialSeats ?? existing.seats, seats),
         description,
         vehicleModel,
         vehicleColor,
         photoUrl: photoCheck.sanitized,
         ridePreferences,
         nonSmoking,
+        approvalMode: body.approvalMode ?? existing.approvalMode,
+        costShareMode: body.costShareMode ?? existing.costShareMode,
+        waitWindowMinutes: body.waitWindowMinutes ?? existing.waitWindowMinutes,
+        maxDetourMinutes: body.maxDetourMinutes ?? existing.maxDetourMinutes,
+        campusOnly: body.campusOnly ?? existing.campusOnly,
+        maxBackSeatTwo: body.maxBackSeatTwo ?? existing.maxBackSeatTwo,
+        approvedMeetingSpots:
+          body.approvedMeetingSpots !== undefined
+            ? body.approvedMeetingSpots.map((s) => ({
+                id: s.id,
+                label: s.label,
+                lat: s.lat ?? null,
+                lng: s.lng ?? null,
+              }))
+            : existing.approvedMeetingSpots,
         status: body.status ?? (seats === 0 ? 'full' : existing.status),
         updatedAt: new Date(),
       })
@@ -330,6 +380,13 @@ export async function DELETE(
     const authUser = await resolveAuthFromRequest(req);
     if (!authUser) {
       return apiError('unauthorized', 401, { requestId });
+    }
+    if (
+      authUser.role !== 'admin' &&
+      (authUser.accountApprovalStatus !== 'approved' ||
+        authUser.driverApprovalStatus !== 'approved')
+    ) {
+      return apiError('driver_approval_required', 403, { requestId });
     }
 
     const { id } = await context.params;

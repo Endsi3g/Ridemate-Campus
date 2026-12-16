@@ -22,6 +22,7 @@ export const FR_TRANSLATIONS: Translations = {
     signUp: 'S’inscrire',
     admin: 'Administration',
     installApp: 'Application mobile',
+    guide: 'Guide d’utilisation',
     menuOpen: 'Ouvrir le menu',
     menuClose: 'Fermer le menu',
     mainNavAria: 'Navigation principale',
@@ -231,10 +232,10 @@ export const FR_TRANSLATIONS: Translations = {
       'RideMate met directement en relation les élèves et membres du personnel vérifiés du CSSDA qui empruntent le même trajet vers leur école ou centre de formation — sans commission, sans transporteur tiers et dans un cadre d’entraide non lucratif.',
   },
   auth: {
-    titleSignIn: 'Connexion CSSDA',
-    titleSignUp: 'Créer votre compte CSSDA',
+    titleSignIn: 'Connexion RideMate CSSDA',
+    titleSignUp: 'Créer votre compte RideMate',
     subtitle:
-      'Réservé aux élèves (@ele.cssda.ca, @ele.cssda.gouv.qc.ca) et au personnel (@cssda.ca, @cssda.gouv.qc.ca) du Centre de services scolaire des Affluents.',
+      'Ouvert à tous les courriels valides pour le moment (Gmail, Outlook, @ele.cssda.ca, @cssda.ca) afin de tester la plateforme.',
     howItWorksBadge: 'Fonctionnement de la plateforme',
     rolePromptTitle: 'Quel est votre rôle principal ?',
     rolePromptHint:
@@ -242,7 +243,7 @@ export const FR_TRANSLATIONS: Translations = {
     tabSignIn: 'Se connecter',
     tabSignUp: 'Créer un compte',
     signupSubtitle:
-      'Inscrivez-vous directement avec votre courriel scolaire CSSDA, sans passer par Microsoft Teams.',
+      'Inscrivez-vous directement avec votre adresse courriel et un mot de passe personnel — aucun code par courriel requis.',
     signupFirstNameLabel: 'Prénom',
     signupFirstNamePlaceholder: 'Ex. Camille',
     signupFirstNameError: 'Saisissez votre prénom (au moins 2 caractères).',
@@ -250,36 +251,52 @@ export const FR_TRANSLATIONS: Translations = {
     signupLastNamePlaceholder: 'Ex. Tremblay',
     signupSchoolLabel: 'Établissement CSSDA',
     signupRoleLabel: 'Comment souhaitez-vous utiliser la plateforme ?',
-    signupSubmitButton: 'Envoyer mon code et créer mon compte',
+    signupSubmitButton: 'Créer mon compte',
     signupApprovalNotice:
-      'Votre accès élève et/ou conducteur est validé directement dans l’application par l’équipe CSSDA.',
+      'Votre profil est vérifié dans l’application par l’équipe CSSDA et un guide interactif s’ouvre dès votre inscription.',
     noAccountPrompt: 'Pas encore inscrit sur RideMate CSSDA ?',
     createAccountLink: 'Créer un compte',
     alreadyHaveAccountPrompt: 'Déjà inscrit avec votre compte CSSDA ?',
     backToSignInLink: 'Retour à la connexion',
-    emailLabel: 'Courriel CSSDA',
-    emailPlaceholder: 'prenom.nom@ele.cssda.ca',
+    emailLabel: 'Adresse courriel',
+    emailPlaceholder: 'prenom.nom@exemple.com',
     cssdaAllowedDomainsHint:
-      'Acceptés : @ele.cssda.ca, @cssda.ca, @ele.cssda.gouv.qc.ca et @cssda.gouv.qc.ca.',
+      'Tous les courriels valides sont acceptés pour le moment (Gmail, Outlook, @ele.cssda.ca, @cssda.ca…).',
     cssdaDomainError:
-      'Seuls les courriels du CSSDA (@ele.cssda.ca, @cssda.ca, @ele.cssda.gouv.qc.ca ou @cssda.gouv.qc.ca) sont autorisés. Les adresses Gmail, Outlook ou d’autres écoles sont refusées.',
+      'Seuls les courriels du CSSDA (@ele.cssda.ca, @cssda.ca, @ele.cssda.gouv.qc.ca ou @cssda.gouv.qc.ca) sont autorisés en mode scolaire restreint.',
     firstNameLabel: 'Prénom affiché',
     firstNamePlaceholder: 'Ex. Camille',
     schoolLabel: 'Établissement CSSDA',
-    sendCodeButton: 'Envoyer le code par courriel',
+    sendCodeButton: 'Se connecter',
+    signInSubmitButton: 'Se connecter',
+    passwordLabel: 'Mot de passe',
+    passwordPlaceholder: 'Au moins 8 caractères',
+    passwordConfirmLabel: 'Confirmer le mot de passe',
+    passwordConfirmPlaceholder: 'Saisissez le même mot de passe',
+    passwordHint: 'Minimum 8 caractères. Choisissez un mot de passe personnel.',
+    passwordMinLengthError: 'Le mot de passe doit contenir au moins 8 caractères.',
+    passwordMismatchError: 'Les deux mots de passe ne correspondent pas.',
+    showPasswordAria: 'Afficher le mot de passe',
+    hidePasswordAria: 'Masquer le mot de passe',
+    invalidCredentialsError: 'Adresse courriel ou mot de passe incorrect.',
+    emailAlreadyRegisteredError:
+      'Un compte existe déjà pour cette adresse courriel. Utilisez l’onglet « Se connecter ».',
+    passwordSetupNotice:
+      'Première connexion sans code : choisissez et confirmez votre mot de passe personnel pour activer votre accès.',
+    passwordSetupSubmitButton: 'Définir mon mot de passe et entrer',
     codeLabel: 'Code de vérification à 6 chiffres',
     codePlaceholder: '123456',
     verifyButton: 'Valider et accéder',
     backButton: 'Modifier le courriel',
     previewCodeNotice: 'Code de test local (hors production) :',
     invalidEmailError:
-      'Saisissez une adresse courriel CSSDA valide (ex. prenom.nom@ele.cssda.ca ou v1234567@ele.cssda.gouv.qc.ca).',
+      'Saisissez une adresse courriel valide (ex. prenom.nom@gmail.com ou prenom.nom@ele.cssda.ca).',
     invalidCodeError:
       'Ce code est invalide ou expiré. Vérifiez les 6 chiffres ou demandez un nouveau code.',
     emailDeliveryUnavailableError:
       'L’envoi de courriel n’est pas encore activé sur ce serveur (clé Resend manquante). Vous pouvez utiliser le bouton Compte démo ci-dessous pour explorer l’application.',
     tooManyAttemptsError:
-      'Trop de tentatives invalides. Veuillez demander un nouveau code par courriel.',
+      'Trop de tentatives invalides. Veuillez patienter 15 minutes avant de réessayer.',
     codeSentHint:
       'Consultez votre boîte courriel CSSDA (et vos courriels indésirables) pour récupérer le code à 6 chiffres.',
     resendCodeButton: 'Renvoyer un nouveau code',
@@ -795,6 +812,8 @@ export const FR_TRANSLATIONS: Translations = {
     deleteConfirmBody:
       'Le contenu de ce message sera retiré de la conversation pour les deux participants.',
     deleteConfirmAction: 'Supprimer le message',
+    messageSentToast: (name) => `Message envoyé à ${name}.`,
+    newMessageToast: (name, preview) => `Nouveau message de ${name} : ${preview}`,
     messageUpdatedToast: 'Message modifié.',
     messageDeletedToast: 'Message supprimé.',
     enableNotificationsTooltip: 'Activer les notifications sur cet appareil',
@@ -1552,8 +1571,8 @@ export const FR_TRANSLATIONS: Translations = {
       'Pré-autorisez un membre CSSDA pour qu’il soit accepté automatiquement dès sa connexion.',
     preauthorizeToggleOpen: 'Autoriser un membre CSSDA',
     preauthorizeToggleClose: 'Fermer le formulaire',
-    preauthorizeEmailLabel: 'Courriel CSSDA',
-    preauthorizeEmailPlaceholder: 'prenom.nom@ele.cssda.gouv.qc.ca',
+    preauthorizeEmailLabel: 'Courriel du membre',
+    preauthorizeEmailPlaceholder: 'prenom.nom@exemple.com',
     preauthorizeFirstNameLabel: 'Prénom',
     preauthorizeFirstNamePlaceholder: 'Ex. Chloé',
     preauthorizeLastNameLabel: 'Nom',
@@ -1605,5 +1624,85 @@ export const FR_TRANSLATIONS: Translations = {
     },
     updatedToast: 'Statut du membre mis à jour.',
     noteLabel: 'Note CSSDA',
+  },
+  guide: {
+    badge: 'Guide interactif · RideMate CSSDA',
+    title: 'Comment utiliser RideMate',
+    subtitle:
+      'Tout ce qu’il faut pour trouver un covoiturage comme passager, publier vos départs comme conducteur et communiquer en toute sécurité.',
+    tabsAria: 'Choisir le guide selon votre rôle',
+    tabPassenger: 'Passager',
+    tabDriver: 'Conducteur',
+    tabMessaging: 'Messages & Sécurité',
+    passengerIntro:
+      'Trouvez un départ compatible avec votre horaire entre votre secteur et votre école ou CFP, puis réservez votre place en 2 minutes.',
+    passengerSteps: [
+      {
+        title: '1. Recherchez votre trajet dans « Trajets »',
+        body: 'Entrez votre point de départ, votre établissement (ex. CFP des Riverains) et la date. Utilisez la carte interactive pour repérer les départs proches.',
+        tip: 'Astuce : activez les filtres par créneau horaire (matin, midi, fin de journée) ou sauvegardez un trajet en favori.',
+      },
+      {
+        title: '2. Demandez une place et choisissez le point de rencontre',
+        body: 'Sur la fiche d’un trajet, vérifiez les places libres, le véhicule et le partage d’essence indicatif (cadre SAAQ). Sélectionnez le nombre de places et envoyez votre demande.',
+        tip: 'Astuce : privilégiez un point de rencontre public éclairé, comme l’entrée R-15 ou le dépose-minute principal.',
+      },
+      {
+        title: '3. Suivez la confirmation et préparez le départ',
+        body: 'Le conducteur reçoit votre demande et peut l’accepter ou vous répondre dans « Messages ». Une fois confirmé, la plaque et le véhicule exact restent visibles jusqu’au départ.',
+        tip: 'Astuce : présentez-vous 5 minutes à l’avance (délai d’attente maximal de 15 min) ou prévenez dans Messages en cas d’imprévu.',
+      },
+    ],
+    passengerCta: 'Explorer les trajets disponibles',
+    driverIntro:
+      'Publiez vos trajets quotidiens en une fois ou de manière récurrente (jusqu’à 4 semaines) et gardez le contrôle sur chaque demande.',
+    driverSteps: [
+      {
+        title: '1. Configurez votre véhicule dans votre profil',
+        body: 'Ajoutez le modèle, la couleur et optionnellement une photo de votre véhicule. Ces repères rassurent vos passagers au point de rencontre.',
+        tip: 'Astuce : l’estimation d’essence affichée est strictement indicative (cadre non lucratif SAAQ — aucune commission).',
+      },
+      {
+        title: '2. Publiez votre départ dans « Conduire »',
+        body: 'Ouvrez « Publier un trajet » depuis l’onglet Conduire, indiquez le départ, l’école, les places disponibles et activez la récurrence (3 à 4 semaines) ou le trajet retour si souhaité.',
+        tip: 'Astuce : le « Planificateur » sert à simuler un itinéraire et la durée ; la publication officielle passe toujours par « Publier ».',
+      },
+      {
+        title: '3. Acceptez ou refusez les demandes dans « Conduire »',
+        body: 'Chaque demande s’affiche dans votre espace Conduire avec le détour estimé. Acceptez en un clic, proposez un autre point de rencontre ou envoyez un message groupé aux passagers confirmés.',
+        tip: 'Astuce : les places libres se recalculent automatiquement à chaque acceptation ou annulation.',
+      },
+    ],
+    driverCta: 'Ouvrir mon espace Conducteur',
+    driverPublishCta: 'Publier mon premier trajet',
+    messagingIntro:
+      'Communiquez directement dans RideMate sans jamais exposer votre numéro de téléphone ou votre courriel personnel.',
+    messagingSteps: [
+      {
+        title: '1. Messagerie contextuelle liée à chaque trajet',
+        body: 'Dès qu’une demande est envoyée, une conversation est ouverte avec la carte du trajet et le statut en direct (En attente, Confirmée, Refusée).',
+        tip: 'Astuce : les puces de réponse rapide vous permettent de prévenir en un clic si vous arrivez dans 5 minutes.',
+      },
+      {
+        title: '2. Points de rencontre publics & délai de 15 min',
+        body: 'Fixez toujours le rendez-vous à l’entrée officielle d’un établissement ou dans un stationnement public éclairé. Vérifiez les 24h d’avis en cas d’annulation.',
+        tip: 'Astuce : en cas de comportement inapproprié, utilisez « Signaler » pour alerter l’équipe ou bloquer un membre.',
+      },
+      {
+        title: '3. Confidentialité & Loi 25 du Québec',
+        body: 'Vous contrôlez vos préférences dans Profil → Confidentialité (visibilité limitée à votre école, téléchargement de vos données JSON ou suppression de compte).',
+        tip: 'Astuce : basculez entre Passager et Conducteur en un clic tout en bas du menu latéral.',
+      },
+    ],
+    messagingCta: 'Ouvrir mes messages',
+    safetyCta: 'Voir Confidentialité & sécurité',
+    roleSwitchNote:
+      'Vous pouvez changer votre vue entre Passager et Conducteur à tout moment depuis le menu de navigation ou votre profil.',
+    plannerNote:
+      'Le Planificateur A → B sert à explorer un itinéraire ; pour proposer des places aux autres membres, utilisez « Publier un trajet ».',
+    compactHeading: 'Guide rapide de prise en main',
+    compactSubtitle:
+      'Consultez les étapes essentielles selon votre rôle avant de commencer (accessible à tout moment dans le menu « Guide d’utilisation »).',
+    openFullGuide: 'Ouvrir le guide complet',
   },
 };

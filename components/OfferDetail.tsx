@@ -289,6 +289,10 @@ export function OfferDetail({ offerId }: { offerId: number }) {
 
   const handleFetchMeetingSpots = async () => {
     if (!offer) return;
+    if (!currentUser) {
+      router.push(`/auth?next=/trajets/${offer.id}`);
+      return;
+    }
     setSpotsLoading(true);
     setSpotsState({ offerId: offer.id, result: spotsResult, error: null });
     try {
@@ -316,6 +320,10 @@ export function OfferDetail({ offerId }: { offerId: number }) {
 
   const handleFetchCampusInfo = async (mode: 'transit' | 'rules') => {
     if (!offer) return;
+    if (!currentUser) {
+      router.push(`/auth?next=/trajets/${offer.id}`);
+      return;
+    }
     const seq = ++infoReqSeq.current;
     setInfoState({ offerId: offer.id, mode, result: infoResult, error: null });
     setInfoLoading(true);

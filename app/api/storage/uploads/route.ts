@@ -1,5 +1,9 @@
+import { isNull } from 'drizzle-orm';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { db } from '../../../../src/db/index.ts';
+import { users } from '../../../../src/db/schema.ts';
+import { getBlockedUserIdsFor } from '../../../../src/db/repository.ts';
 import { resolveAuthFromRequest } from '../../../../src/lib/auth-server.ts';
 import { apiError, getRequestId } from '../../../../src/lib/api-utils.ts';
 import { logger } from '../../../../src/lib/logger.ts';
@@ -7,6 +11,7 @@ import {
   buildScopedStorageKey,
   deleteStorageObject,
   getPresignedReadUrl,
+  hasValidImageSignature,
   isAllowedImageMimeType,
   isStorageKeyOwnedBy,
   isValidStorageKey,
@@ -14,6 +19,7 @@ import {
   parseImageDataUrl,
   readLocalStorageObject,
   resolveStorageDriver,
+  sanitizeOwnerSegment,
   type StorageUploadCategory,
   uploadStorageObject,
 } from '../../../../src/lib/neon-storage.ts';
@@ -77,6 +83,12 @@ export async function POST(req: NextRequest) {
         });
       }
       bytes = new Uint8Array(await file.arrayBuffer());
+      if (!hasValidImageSignature(bytes, mimeType)) {
+        return apiError('unsupported_media_type', 415, {
+          message: 'File binary signature does not match JPEG, PNG, or WebP.',
+          requestId,
+        });
+      }
     } else {
       const rawJson = await req.json().catch(() => null);
       const parsed = JsonUploadSchema.safeParse(rawJson);
@@ -154,6 +166,31 @@ export async function GET(req: NextRequest) {
         message: 'Invalid storage object key.',
         requestId,
       });
+    }
+
+    if (authUser.role !== 'admin' && !isStorageKeyOwnedBy(key, authUser.uid)) {
+      const [category, ownerSegment] = key.split('/');
+      const candidates = await db
+        .select({
+          id: users.id,
+          uid: users.uid,
+          hideAvatarPublicly: users.hideAvatarPublicly,
+        })
+        .from(users)
+        .where(isNull(users.deletedAt));
+      const owner = candidates.find(
+        (u) => sanitizeOwnerSegment(u.uid) === ownerSegment
+      );
+      if (!owner) {
+        return apiError('forbidden', 403, { requestId });
+      }
+      const blocked = await getBlockedUserIdsFor(authUser.id);
+      if (blocked.has(owner.id)) {
+        return apiError('forbidden', 403, { requestId });
+      }
+      if (category === 'avatar' && owner.hideAvatarPublicly) {
+        return apiError('forbidden', 403, { requestId });
+      }
     }
 
     if (wantsRaw) {

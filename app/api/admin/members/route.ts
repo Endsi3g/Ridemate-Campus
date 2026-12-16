@@ -13,7 +13,7 @@ import {
 } from '../../../../src/lib/api-utils.ts';
 import { logger } from '../../../../src/lib/logger.ts';
 import {
-  isCssdaEmail,
+  isAcceptedMemberEmail,
   isValidEmailAddress,
   normalizeEmail,
 } from '../../../../lib/ridemate-rules.ts';
@@ -101,10 +101,10 @@ export async function POST(req: NextRequest) {
         requestId,
       });
     }
-    if (!isCssdaEmail(normalizedEmail)) {
+    if (!isAcceptedMemberEmail(normalizedEmail)) {
       return apiError('cssda_domain_required', 403, {
         message:
-          'Seuls les courriels @ele.cssda.ca, @cssda.ca, @ele.cssda.gouv.qc.ca et @cssda.gouv.qc.ca sont autorisés.',
+          'Adresse courriel non autorisée pour le mode scolaire restreint.',
         requestId,
       });
     }

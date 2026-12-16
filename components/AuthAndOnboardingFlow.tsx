@@ -21,6 +21,7 @@ import { useThemeLocale } from '@/components/providers/ThemeLocaleProvider';
 import { useRideMateStore } from '@/components/providers/RideMateStoreProvider';
 import { useToast } from '@/components/providers/ToastProvider';
 import { LoginForm } from '@/components/login-form';
+import { UserGuideView } from '@/components/UserGuideView';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ErrorBanner } from '@/components/ui/error-banner';
@@ -30,7 +31,7 @@ import { getApiClient, type ApiError } from '@/lib/api/client';
 import {
   getAdaptiveOnboardingSteps,
   groupSchoolsByCategory,
-  isCssdaEmail,
+  isAcceptedMemberEmail,
   isValidEmailAddress,
   localizeSchoolName,
   RIDE_PREFERENCE_KEYS,
@@ -88,33 +89,25 @@ export function AuthFlowView() {
     modeOverride?.param === modeParam ? modeOverride.value : modeParam;
   const setMode = (value: 'signin' | 'signup') => {
     setModeOverride({ param: modeParam, value });
-    setCodeStep(false);
+    setSetupPasswordMode(false);
+    setPasswordConfirm('');
     setErrorMsg(null);
   };
 
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [passwordConfirm, setPasswordConfirm] = useState('');
+  const [setupPasswordMode, setSetupPasswordMode] = useState(false);
   const [signupFirstName, setSignupFirstName] = useState('');
   const [signupLastName, setSignupLastName] = useState('');
   const [signupSchoolId, setSignupSchoolId] = useState<number | null>(null);
   const [signupRole, setSignupRole] = useState<'passenger' | 'driver' | 'both'>('both');
-  const [codeStep, setCodeStep] = useState(false);
-  const [code, setCode] = useState('');
-  const [previewCode, setPreviewCode] = useState<string | null>(null);
-  const [resendCooldownSec, setResendCooldownSec] = useState(0);
   const [pilotBusy, setPilotBusy] = useState(false);
   const [pilotAdminBusy, setPilotAdminBusy] = useState(false);
   const [formBusy, setFormBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const effectiveSchoolId = signupSchoolId ?? schools[0]?.id ?? null;
-
-  useEffect(() => {
-    if (resendCooldownSec <= 0) return;
-    const timer = window.setInterval(() => {
-      setResendCooldownSec((prev) => (prev > 1 ? prev - 1 : 0));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [resendCooldownSec]);
 
   const navigateAfterAuth = (signedInRole?: 'student' | 'admin') => {
     if (signedInRole === 'admin') {
@@ -153,7 +146,7 @@ export function AuthFlowView() {
     }
   };
 
-  const handleRequestCode = async (e: React.FormEvent) => {
+  const handlePasswordAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
     if (mode === 'signup' && signupFirstName.trim().length < 2) {
@@ -164,74 +157,69 @@ export function AuthFlowView() {
       setErrorMsg(t.auth.invalidEmailError);
       return;
     }
-    if (!isCssdaEmail(email)) {
+    if (!isAcceptedMemberEmail(email)) {
       setErrorMsg(t.auth.cssdaDomainError);
       return;
     }
+    if (password.length < 8) {
+      setErrorMsg(t.auth.passwordMinLengthError);
+      return;
+    }
+    if ((mode === 'signup' || setupPasswordMode) && password !== passwordConfirm) {
+      setErrorMsg(t.auth.passwordMismatchError);
+      return;
+    }
+
+    const registrationMode =
+      mode === 'signup'
+        ? 'signup'
+        : setupPasswordMode
+          ? 'setup_password'
+          : 'signin';
+
     setFormBusy(true);
     try {
-      const res = await api.requestEmailVerification({
+      const res = await api.authenticateWithPassword({
         email,
+        password,
+        registrationMode,
         ...(mode === 'signup'
           ? {
               firstName: signupFirstName.trim(),
               lastName: signupLastName.trim() || undefined,
               schoolId: effectiveSchoolId,
               commuteRole: signupRole,
-              registrationMode: 'signup' as const,
             }
-          : { registrationMode: 'signin' as const }),
+          : {}),
         locale,
       });
-      setPreviewCode(res.previewCode ?? null);
-      setCode('');
-      setCodeStep(true);
-      setResendCooldownSec(45);
+      await refreshAll();
+      navigateAfterAuth(res.user?.role);
     } catch (err) {
       const apiErr = err as ApiError;
-      if (apiErr.code === 'otp_cooldown_active') {
-        const waitSec = Math.max(1, apiErr.retryAfterSeconds ?? 45);
-        setResendCooldownSec(waitSec);
-        setErrorMsg(t.auth.otpCooldownError(waitSec));
+      if (apiErr.code === 'password_setup_required') {
+        setSetupPasswordMode(true);
+        setPasswordConfirm('');
+        setErrorMsg(null);
       } else {
         setErrorMsg(
           apiErr.code === 'cssda_domain_required'
             ? t.auth.cssdaDomainError
             : apiErr.code === 'invalid_email'
               ? t.auth.invalidEmailError
-              : apiErr.code === 'email_delivery_unavailable'
-                ? t.auth.emailDeliveryUnavailableError
-                : apiErr.isOffline
-                  ? t.errors.offlineAction
-                  : t.errors.networkAction
+              : apiErr.code === 'invalid_password_format'
+                ? t.auth.passwordMinLengthError
+                : apiErr.code === 'invalid_credentials'
+                  ? t.auth.invalidCredentialsError
+                  : apiErr.code === 'email_already_registered'
+                    ? t.auth.emailAlreadyRegisteredError
+                    : apiErr.code === 'too_many_attempts'
+                      ? t.auth.tooManyAttemptsError
+                      : apiErr.isOffline
+                        ? t.errors.offlineAction
+                        : t.errors.networkAction
         );
       }
-    } finally {
-      setFormBusy(false);
-    }
-  };
-
-  const handleConfirmCode = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMsg(null);
-    setFormBusy(true);
-    try {
-      const res = await api.verifyEmailCode({ email, code });
-      await refreshAll();
-      navigateAfterAuth(res.user?.role);
-    } catch (err) {
-      const apiErr = err as ApiError;
-      setErrorMsg(
-        apiErr.code === 'cssda_domain_required'
-          ? t.auth.cssdaDomainError
-          : apiErr.code === 'too_many_attempts'
-            ? t.auth.tooManyAttemptsError
-            : apiErr.code === 'invalid_code'
-              ? t.auth.invalidCodeError
-              : apiErr.isOffline
-                ? t.errors.offlineAction
-                : t.errors.networkAction
-      );
     } finally {
       setFormBusy(false);
     }
@@ -246,7 +234,24 @@ export function AuthFlowView() {
           email={email}
           onEmailChange={(val) => {
             setEmail(val);
+            if (setupPasswordMode) setSetupPasswordMode(false);
             if (errorMsg) setErrorMsg(null);
+          }}
+          password={password}
+          onPasswordChange={(val) => {
+            setPassword(val);
+            if (errorMsg) setErrorMsg(null);
+          }}
+          passwordConfirm={passwordConfirm}
+          onPasswordConfirmChange={(val) => {
+            setPasswordConfirm(val);
+            if (errorMsg) setErrorMsg(null);
+          }}
+          setupPasswordMode={setupPasswordMode}
+          onCancelSetupPassword={() => {
+            setSetupPasswordMode(false);
+            setPasswordConfirm('');
+            setErrorMsg(null);
           }}
           firstName={signupFirstName}
           onFirstNameChange={(val) => {
@@ -260,26 +265,13 @@ export function AuthFlowView() {
           commuteRole={signupRole}
           onCommuteRoleChange={setSignupRole}
           schools={schools}
-          codeStep={codeStep}
-          onBackFromCode={() => {
-            setCodeStep(false);
-            setErrorMsg(null);
-          }}
-          code={code}
-          onCodeChange={(val) => {
-            setCode(val);
-            if (errorMsg) setErrorMsg(null);
-          }}
-          previewCode={previewCode}
-          resendCooldownSec={resendCooldownSec}
           formBusy={formBusy}
           pilotBusy={pilotBusy}
           pilotAdminBusy={pilotAdminBusy}
           mockMode={mockMode}
           allowPilotSignIn={process.env.NEXT_PUBLIC_ALLOW_PILOT_LOGIN === 'true'}
           errorMsg={errorMsg}
-          onRequestCode={handleRequestCode}
-          onConfirmCode={handleConfirmCode}
+          onSubmitPassword={(e) => void handlePasswordAuth(e)}
           onPilotSignIn={(role) => void handlePilot(role)}
         />
 
@@ -595,7 +587,7 @@ export function OnboardingFlowView() {
           : t.onboarding.goOffers;
 
     return (
-      <div className="mx-auto max-w-[720px] px-4 py-12 sm:px-6 sm:py-16">
+      <div className="mx-auto max-w-[780px] space-y-8 px-4 py-12 sm:px-6 sm:py-16">
         <div className="rounded-[var(--radius-container)] border border-border bg-surface p-6 sm:p-8">
           <div className="flex h-12 w-12 items-center justify-center rounded-full bg-success/15 text-success">
             <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
@@ -671,6 +663,11 @@ export function OnboardingFlowView() {
             </Button>
           </div>
         </div>
+
+        <UserGuideView
+          compact
+          initialTab={commuteRole === 'driver' ? 'driver' : 'passenger'}
+        />
       </div>
     );
   }
@@ -760,6 +757,11 @@ export function OnboardingFlowView() {
                     </div>
                   </div>
                 ))}
+              </div>
+
+              <div className="space-y-2 rounded-[var(--radius-control)] border border-border bg-bg p-4 text-xs leading-relaxed text-ink-soft sm:text-sm">
+                <p>{t.guide.roleSwitchNote}</p>
+                <p>{t.guide.plannerNote}</p>
               </div>
             </motion.div>
           )}

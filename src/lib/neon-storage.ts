@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
@@ -100,6 +101,43 @@ export function sanitizeOwnerSegment(uid: string): string {
   return cleaned || 'student';
 }
 
+export function hasValidImageSignature(
+  bytes: Uint8Array,
+  mimeType: string
+): boolean {
+  const normalized = mimeType.trim().toLowerCase();
+  if (normalized === 'image/jpeg') {
+    return bytes.byteLength >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  }
+  if (normalized === 'image/png') {
+    return (
+      bytes.byteLength >= 8 &&
+      bytes[0] === 0x89 &&
+      bytes[1] === 0x50 &&
+      bytes[2] === 0x4e &&
+      bytes[3] === 0x47 &&
+      bytes[4] === 0x0d &&
+      bytes[5] === 0x0a &&
+      bytes[6] === 0x1a &&
+      bytes[7] === 0x0a
+    );
+  }
+  if (normalized === 'image/webp') {
+    return (
+      bytes.byteLength >= 12 &&
+      bytes[0] === 0x52 &&
+      bytes[1] === 0x49 &&
+      bytes[2] === 0x46 &&
+      bytes[3] === 0x46 &&
+      bytes[8] === 0x57 &&
+      bytes[9] === 0x45 &&
+      bytes[10] === 0x42 &&
+      bytes[11] === 0x50
+    );
+  }
+  return false;
+}
+
 export function isAllowedImageMimeType(mimeType: string): boolean {
   return Object.prototype.hasOwnProperty.call(
     ALLOWED_MIME_TYPES,
@@ -118,7 +156,7 @@ export function buildScopedStorageKey(
     throw new Error(`Unsupported MIME type: ${mimeType}`);
   }
   const safeUid = sanitizeOwnerSegment(uid);
-  const nonce = Math.random().toString(36).slice(2, 10);
+  const nonce = crypto.randomBytes(6).toString('hex');
   return `${category}/${safeUid}/${Date.now()}-${nonce}.${ext}`;
 }
 
@@ -155,7 +193,11 @@ export function parseImageDataUrl(dataUrl: string): {
     if (buffer.byteLength === 0 || buffer.byteLength > MAX_STORAGE_UPLOAD_BYTES) {
       return null;
     }
-    return { bytes: new Uint8Array(buffer), contentType };
+    const bytes = new Uint8Array(buffer);
+    if (!hasValidImageSignature(bytes, contentType)) {
+      return null;
+    }
+    return { bytes, contentType };
   } catch {
     return null;
   }

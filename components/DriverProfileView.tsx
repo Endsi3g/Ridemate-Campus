@@ -303,7 +303,18 @@ export function DriverProfileView({ driverId }: { driverId: number }) {
                 </div>
                 <p className="text-sm text-ink-soft sm:text-base">
                   {profile.schoolName} ·{' '}
-                  {t.driverProfile.memberSince(profile.memberSince)}
+                  {t.driverProfile.memberSince(
+                    /^\d{4}-\d{2}-\d{2}/.test(profile.memberSince)
+                      ? new Intl.DateTimeFormat(
+                          locale === 'fr' ? 'fr-CA' : 'en-CA',
+                          {
+                            month: 'long',
+                            year: 'numeric',
+                            timeZone: 'America/Toronto',
+                          }
+                        ).format(new Date(profile.memberSince))
+                      : profile.memberSince
+                  )}
                 </p>
                 {profile.vehicleSummary && (
                   <p className="inline-flex items-center gap-1.5 text-sm text-ink-soft">

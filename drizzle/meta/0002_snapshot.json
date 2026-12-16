@@ -1,5 +1,5 @@
 {
-  "id": "d1b408fd-70a3-41be-9a4d-3b1ee852645c",
+  "id": "578af66c-9af2-4c8d-9f49-b23d58564f40",
   "prevId": "db3f0bad-6380-48ab-ab6e-34287ace6970",
   "version": "7",
   "dialect": "postgresql",
@@ -2631,6 +2631,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "''"
+        },
+        "password_hash": {
+          "name": "password_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "verification_code": {
           "name": "verification_code",

@@ -2,8 +2,14 @@ import { NextRequest, NextResponse } from 'next/server';
 import { and, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../../../../src/db/index.ts';
-import { regularRiders, schools, users } from '../../../../src/db/schema.ts';
+import {
+  bookings,
+  regularRiders,
+  schools,
+  users,
+} from '../../../../src/db/schema.ts';
 import { resolveAuthFromRequest } from '../../../../src/lib/auth-server.ts';
+import { getBlockedUserIdsFor } from '../../../../src/db/repository.ts';
 import {
   apiError,
   getRequestId,
@@ -40,7 +46,10 @@ export async function GET(req: NextRequest) {
       driverId: reg.driverId,
       passengerId: reg.passengerId,
       passengerName: passenger.firstName,
-      passengerSchool: school?.name ?? 'Campus',
+      passengerSchool:
+        passenger.showSchoolOnProfile !== false
+          ? school?.name ?? 'Campus'
+          : 'Campus',
       ridesTogether: reg.ridesTogether,
       autoAccept: reg.autoAccept,
       lastRideAt: reg.lastRideAt.toISOString(),
@@ -67,6 +76,25 @@ export async function POST(req: NextRequest) {
 
     if (passengerId === authUser.id) {
       return apiError('invalid_passenger_id', 400, { requestId });
+    }
+
+    const blockedSet = await getBlockedUserIdsFor(authUser.id);
+    if (blockedSet.has(passengerId)) {
+      return apiError('user_blocked', 403, { requestId });
+    }
+
+    const priorBooking = await db
+      .select({ id: bookings.id })
+      .from(bookings)
+      .where(
+        and(
+          eq(bookings.driverId, authUser.id),
+          eq(bookings.passengerId, passengerId)
+        )
+      )
+      .limit(1);
+    if (priorBooking.length === 0 && authUser.role !== 'admin') {
+      return apiError('no_shared_ride_history', 403, { requestId });
     }
 
     const passengerRows = await db
@@ -102,7 +130,10 @@ export async function POST(req: NextRequest) {
       driverId: saved.driverId,
       passengerId: saved.passengerId,
       passengerName: passengerRows[0].user.firstName,
-      passengerSchool: passengerRows[0].school?.name ?? 'Campus',
+      passengerSchool:
+        passengerRows[0].user.showSchoolOnProfile !== false
+          ? passengerRows[0].school?.name ?? 'Campus'
+          : 'Campus',
       ridesTogether: saved.ridesTogether,
       autoAccept: saved.autoAccept,
       lastRideAt: saved.lastRideAt.toISOString(),

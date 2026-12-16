@@ -29,6 +29,7 @@ export interface Translations {
     signUp: string;
     admin: string;
     installApp: string;
+    guide: string;
     menuOpen: string;
     menuClose: string;
     mainNavAria: string;
@@ -216,6 +217,20 @@ export interface Translations {
     firstNamePlaceholder: string;
     schoolLabel: string;
     sendCodeButton: string;
+    signInSubmitButton: string;
+    passwordLabel: string;
+    passwordPlaceholder: string;
+    passwordConfirmLabel: string;
+    passwordConfirmPlaceholder: string;
+    passwordHint: string;
+    passwordMinLengthError: string;
+    passwordMismatchError: string;
+    showPasswordAria: string;
+    hidePasswordAria: string;
+    invalidCredentialsError: string;
+    emailAlreadyRegisteredError: string;
+    passwordSetupNotice: string;
+    passwordSetupSubmitButton: string;
     codeLabel: string;
     codePlaceholder: string;
     verifyButton: string;
@@ -627,6 +642,8 @@ export interface Translations {
     deleteConfirmTitle: string;
     deleteConfirmBody: string;
     deleteConfirmAction: string;
+    messageSentToast: (name: string) => string;
+    newMessageToast: (name: string, preview: string) => string;
     messageUpdatedToast: string;
     messageDeletedToast: string;
     enableNotificationsTooltip: string;
@@ -1229,6 +1246,31 @@ export interface Translations {
     };
     updatedToast: string;
     noteLabel: string;
+  };
+  guide: {
+    badge: string;
+    title: string;
+    subtitle: string;
+    tabsAria: string;
+    tabPassenger: string;
+    tabDriver: string;
+    tabMessaging: string;
+    passengerIntro: string;
+    passengerSteps: Array<{ title: string; body: string; tip: string }>;
+    passengerCta: string;
+    driverIntro: string;
+    driverSteps: Array<{ title: string; body: string; tip: string }>;
+    driverCta: string;
+    driverPublishCta: string;
+    messagingIntro: string;
+    messagingSteps: Array<{ title: string; body: string; tip: string }>;
+    messagingCta: string;
+    safetyCta: string;
+    roleSwitchNote: string;
+    plannerNote: string;
+    compactHeading: string;
+    compactSubtitle: string;
+    openFullGuide: string;
   };
 }
 

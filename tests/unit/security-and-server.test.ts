@@ -3,9 +3,12 @@ import assert from 'node:assert/strict';
 import {
   generateSecureOtpCode,
   hashOtpCode,
+  hashPassword,
+  isValidPasswordInput,
   signAppToken,
   verifyAppToken,
   verifyOtpCodeHash,
+  verifyPassword,
 } from '@/src/lib/auth-server';
 import {
   SlidingWindowRateLimiter,
@@ -139,4 +142,17 @@ test('security: SQL ILIKE escaping, ID parsing, prompt sanitization, and log PII
     '[REDACTED]'
   );
   assert.equal((redacted.nested as Record<string, unknown>).status, 200);
+});
+
+test('security: scrypt password hashing uses per-user salt and timing-safe verification', () => {
+  assert.equal(isValidPasswordInput('short'), false);
+  assert.equal(isValidPasswordInput('Campus2026!'), true);
+
+  const h1 = hashPassword('Campus2026!');
+  const h2 = hashPassword('Campus2026!');
+  assert.equal(h1.startsWith('scrypt$'), true);
+  assert.notEqual(h1, h2);
+  assert.equal(verifyPassword('Campus2026!', h1), true);
+  assert.equal(verifyPassword('WrongPassword!', h1), false);
+  assert.equal(verifyPassword('Campus2026!', null), false);
 });

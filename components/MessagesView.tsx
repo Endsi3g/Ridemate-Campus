@@ -121,7 +121,6 @@ export function MessagesView() {
   const [notifState, setNotifState] = useState<BrowserNotificationState>(() =>
     getBrowserNotificationState()
   );
-  const prevUnreadRef = useRef<number | null>(null);
 
   const filterCounts = useMemo(() => {
     const counts: Record<InboxFilterKey, number> = {
@@ -162,22 +161,6 @@ export function MessagesView() {
     return () =>
       window.removeEventListener('ridemate-notif-pref-changed', syncNotif);
   }, []);
-
-  useEffect(() => {
-    if (prevUnreadRef.current !== null && totalUnread > prevUnreadRef.current) {
-      const latestUnreadConv = conversations.find((c) => (c.unreadCount ?? 0) > 0);
-      if (latestUnreadConv) {
-        void dispatchAppNotification({
-          title: `${latestUnreadConv.peer.firstName} · RideMate CSSDA`,
-          body:
-            latestUnreadConv.lastMessage?.body ||
-            `${latestUnreadConv.offer.departure} → ${latestUnreadConv.offer.destination}`,
-          tag: `conv-${latestUnreadConv.id}`,
-        });
-      }
-    }
-    prevUnreadRef.current = totalUnread;
-  }, [totalUnread, conversations]);
 
   const handleEnableDeviceNotifications = async () => {
     const next = await requestDeviceNotificationPermission();
@@ -392,7 +375,7 @@ export function MessagesView() {
     };
   }, [currentUser, selectedId, api, refreshMessages, t]);
 
-  // Gentle 8s fallback refresh when WebSocket realtime is not active (e.g. Supabase / VPS PostgreSQL)
+  // Responsive 4s fallback refresh when WebSocket realtime is not active (e.g. VPS PostgreSQL)
   const isRealtimeActive = Boolean(
     liveStatusState?.convId === selectedId && liveStatusState.live
   );
@@ -405,16 +388,50 @@ export function MessagesView() {
       void api
         .getMessages(selectedId)
         .then((res) => {
-          setThreadState((prev) =>
-            prev && prev.convId === selectedId
-              ? { ...prev, messages: res.messages, isBlocked: res.isBlocked }
-              : prev
-          );
+          let incomingMsg: ChatMessage | null = null;
+          setThreadState((prev) => {
+            if (!prev || prev.convId !== selectedId) return prev;
+            const prevMaxId = prev.messages.reduce(
+              (max, m) => (m.id > max ? m.id : max),
+              0
+            );
+            const newest = res.messages[res.messages.length - 1];
+            if (
+              newest &&
+              newest.id > prevMaxId &&
+              newest.senderId !== currentUser.id
+            ) {
+              incomingMsg = newest;
+            }
+            return {
+              ...prev,
+              messages: res.messages,
+              isBlocked: res.isBlocked,
+            };
+          });
+          if (incomingMsg) {
+            const msg = incomingMsg as ChatMessage;
+            const preview =
+              msg.body.length > 70 ? `${msg.body.slice(0, 67)}…` : msg.body;
+            pushToast({
+              message: t.messages.newMessageToast(msg.senderFirstName, preview),
+              variant: 'info',
+            });
+            void dispatchAppNotification({
+              title: `${msg.senderFirstName} · RideMate CSSDA`,
+              body: preview,
+              tag: `conv-${selectedId}-${msg.id}`,
+            });
+            void api
+              .markConversationRead(selectedId)
+              .catch(() => {})
+              .then(() => refreshMessages());
+          }
         })
         .catch(() => {});
-    }, 8000);
+    }, 4000);
     return () => window.clearInterval(timer);
-  }, [api, currentUser, selectedId, isRealtimeActive]);
+  }, [api, currentUser, selectedId, isRealtimeActive, pushToast, refreshMessages, t.messages]);
 
   // Live Neon Realtime subscription for the active conversation (degrades cleanly if unconfigured)
   useEffect(() => {
@@ -547,7 +564,24 @@ export function MessagesView() {
           isBlocked: prev?.isBlocked ?? false,
           error: null,
         }));
-        await refreshMessages();
+        pushToast({
+          message: t.messages.messageSentToast(activeConversation.peer.firstName),
+          variant: 'success',
+        });
+        // Immediately refresh authoritative thread, inbox list, and router state
+        const [freshThread] = await Promise.allSettled([
+          api.getMessages(convId),
+          refreshMessages(),
+        ]);
+        if (freshThread.status === 'fulfilled') {
+          setThreadState({
+            convId,
+            messages: freshThread.value.messages,
+            isBlocked: freshThread.value.isBlocked,
+            error: null,
+          });
+        }
+        router.refresh();
       } catch (err) {
         const apiErr = err as ApiError;
         setPendingMessages((prev) =>
@@ -566,7 +600,7 @@ export function MessagesView() {
         setSending(false);
       }
     },
-    [activeConversation, api, draft, refreshMessages, t]
+    [activeConversation, api, draft, pushToast, refreshMessages, router, t]
   );
 
   const handleInsertTemplate = (text: string) => {

@@ -14,6 +14,7 @@ import {
   sanitizePromptInput,
 } from '../../../../src/lib/api-utils.ts';
 import { logger } from '../../../../src/lib/logger.ts';
+import { resolveAuthFromRequest } from '../../../../src/lib/auth-server.ts';
 
 interface MapPlaceLink {
   title: string;
@@ -59,6 +60,10 @@ function buildFallbackMeetingSpots(
 export async function POST(req: NextRequest) {
   const requestId = getRequestId(req);
   try {
+    const authUser = await resolveAuthFromRequest(req);
+    if (!authUser) {
+      return apiError('unauthorized', 401, { requestId });
+    }
     const parsed = await parseJsonBody(req, MeetingSpotsSchema);
     if (!parsed.ok) return parsed.response;
 
