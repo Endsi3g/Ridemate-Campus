@@ -235,7 +235,7 @@ export const EN_TRANSLATIONS: Translations = {
     titleSignIn: 'RideMate CSSDA sign in',
     titleSignUp: 'Create your RideMate account',
     subtitle:
-      'Currently open to all valid email addresses (Gmail, Outlook, @ele.cssda.ca, @cssda.ca) for testing.',
+      'Open to all members of schools and school boards / CSS — all valid email addresses accepted (Gmail, Outlook, school emails…).',
     howItWorksBadge: 'How the platform works',
     rolePromptTitle: 'What is your primary role?',
     rolePromptHint:
@@ -261,7 +261,7 @@ export const EN_TRANSLATIONS: Translations = {
     emailLabel: 'Email address',
     emailPlaceholder: 'firstname.lastname@example.com',
     cssdaAllowedDomainsHint:
-      'All valid email addresses are accepted right now (Gmail, Outlook, @ele.cssda.ca, @cssda.ca…).',
+      'All members of schools and school boards are accepted (Gmail, Outlook, school emails…).',
     cssdaDomainError:
       'Only CSSDA email addresses (@ele.cssda.ca, @cssda.ca, @ele.cssda.gouv.qc.ca, or @cssda.gouv.qc.ca) are accepted in restricted school mode.',
     firstNameLabel: 'Display first name',
@@ -1536,7 +1536,8 @@ export const EN_TRANSLATIONS: Translations = {
     backToDirectory: 'All establishments',
     addressLabel: 'Address',
     domainsLabel: 'Authorized emails',
-    domainsAllValid: 'All valid emails (Gmail, Outlook, @ele.cssda.ca, @cssda.ca…) — with admin approval',
+    domainsAllValid:
+      'All members of schools and school boards (CSS) — all valid emails accepted, with admin approval',
     activeRidesHeading: 'Rides for this establishment',
     noActiveRides: 'No rides posted for this establishment yet.',
     signInToViewRides: 'Sign in to view rides',

@@ -235,7 +235,7 @@ export const FR_TRANSLATIONS: Translations = {
     titleSignIn: 'Connexion RideMate CSSDA',
     titleSignUp: 'Créer votre compte RideMate',
     subtitle:
-      'Ouvert à tous les courriels valides pour le moment (Gmail, Outlook, @ele.cssda.ca, @cssda.ca) afin de tester la plateforme.',
+      'Ouvert à tous les membres des écoles et commissions scolaires (CSS) — tous les courriels valides acceptés (Gmail, Outlook, scolaires…).',
     howItWorksBadge: 'Fonctionnement de la plateforme',
     rolePromptTitle: 'Quel est votre rôle principal ?',
     rolePromptHint:
@@ -261,7 +261,7 @@ export const FR_TRANSLATIONS: Translations = {
     emailLabel: 'Adresse courriel',
     emailPlaceholder: 'prenom.nom@exemple.com',
     cssdaAllowedDomainsHint:
-      'Tous les courriels valides sont acceptés pour le moment (Gmail, Outlook, @ele.cssda.ca, @cssda.ca…).',
+      'Tous les membres des écoles et commissions scolaires sont acceptés (Gmail, Outlook, courriels scolaires…).',
     cssdaDomainError:
       'Seuls les courriels du CSSDA (@ele.cssda.ca, @cssda.ca, @ele.cssda.gouv.qc.ca ou @cssda.gouv.qc.ca) sont autorisés en mode scolaire restreint.',
     firstNameLabel: 'Prénom affiché',
@@ -1545,7 +1545,8 @@ export const FR_TRANSLATIONS: Translations = {
     backToDirectory: 'Tous les établissements',
     addressLabel: 'Adresse',
     domainsLabel: 'Courriels autorisés',
-    domainsAllValid: 'Tous les courriels valides (Gmail, Outlook, @ele.cssda.ca, @cssda.ca…) — avec validation admin',
+    domainsAllValid:
+      'Tous les membres des écoles et commissions scolaires (CSS) — tous les courriels valides acceptés, avec validation admin',
     activeRidesHeading: 'Trajets liés à cet établissement',
     noActiveRides: 'Aucun trajet publié vers cet établissement pour le moment.',
     signInToViewRides: 'Se connecter pour voir les trajets',
