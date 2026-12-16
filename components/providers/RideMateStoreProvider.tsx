@@ -335,6 +335,20 @@ export function RideMateStoreProvider({
           api.listBookings(),
           api.listConversations(),
         ]);
+        const anyUnauthorized = [pubRes, mineRes, bksRes, convsRes].some(
+          (r) =>
+            r.status === 'rejected' &&
+            typeof r.reason === 'object' &&
+            r.reason !== null &&
+            (r.reason as { status?: number }).status === 401
+        );
+        if (anyUnauthorized) {
+          setCurrentUser(null);
+          setMyOffers([]);
+          setBookings([]);
+          setConversations([]);
+          return;
+        }
         if (pubRes.status === 'fulfilled') setPublicOffers(pubRes.value);
         if (mineRes.status === 'fulfilled') setMyOffers(mineRes.value);
         if (bksRes.status === 'fulfilled') setBookings(bksRes.value);
