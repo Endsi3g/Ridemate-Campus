@@ -812,6 +812,8 @@ export const FR_TRANSLATIONS: Translations = {
     deleteConfirmBody:
       'Le contenu de ce message sera retiré de la conversation pour les deux participants.',
     deleteConfirmAction: 'Supprimer le message',
+    messageSentToast: (name) => `Message envoyé à ${name}.`,
+    newMessageToast: (name, preview) => `Nouveau message de ${name} : ${preview}`,
     messageUpdatedToast: 'Message modifié.',
     messageDeletedToast: 'Message supprimé.',
     enableNotificationsTooltip: 'Activer les notifications sur cet appareil',

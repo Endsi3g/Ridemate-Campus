@@ -6,6 +6,7 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import type {
@@ -28,6 +29,7 @@ import type {
 import { getApiClient, isMockMode, type ApiError } from '@/lib/api/client';
 import { invalidateMemoryStoreCache, MOCK_STORE_KEY } from '@/lib/mock/store';
 import { summarizeDriverLedger } from '@/lib/ridemate-rules';
+import { dispatchAppNotification } from '@/lib/notifications';
 import { useToast } from './ToastProvider';
 import { useThemeLocale } from './ThemeLocaleProvider';
 import { useAnalytics } from './AnalyticsProvider';
@@ -117,6 +119,8 @@ export function RideMateStoreProvider({
   const [favoriteIds, setFavoriteIds] = useState<number[]>([]);
   const [bookings, setBookings] = useState<SeatBooking[]>([]);
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
+  const lastNotifiedMsgByConvRef = useRef<Map<number, number>>(new Map());
+  const convNotificationsSeededRef = useRef(false);
   const [adminReports, setAdminReports] = useState<AdminReportItem[]>([]);
   const [adminMembers, setAdminMembers] = useState<AdminMemberItem[]>([]);
   const [rideTemplates, setRideTemplates] = useState<RideTemplate[]>([]);
@@ -344,7 +348,7 @@ export function RideMateStoreProvider({
 
     const intervalId = window.setInterval(() => {
       void syncLiveWorkspace();
-    }, 12_000);
+    }, 8_000);
 
     const handleVisibleOrFocus = () => {
       if (document.visibilityState === 'visible' && Date.now() - lastSyncMs >= 4_000) {
@@ -360,6 +364,51 @@ export function RideMateStoreProvider({
       document.removeEventListener('visibilitychange', handleVisibleOrFocus);
     };
   }, [api, mockMode, currentUser, browserOffline]);
+
+  // Global in-app & device notification whenever a new incoming unread message arrives
+  useEffect(() => {
+    if (!currentUser) {
+      lastNotifiedMsgByConvRef.current.clear();
+      convNotificationsSeededRef.current = false;
+      return;
+    }
+
+    if (!convNotificationsSeededRef.current) {
+      for (const conv of conversations) {
+        if (conv.lastMessage?.id) {
+          lastNotifiedMsgByConvRef.current.set(conv.id, conv.lastMessage.id);
+        }
+      }
+      if (conversations.length > 0 || sessionReady) {
+        convNotificationsSeededRef.current = true;
+      }
+      return;
+    }
+
+    for (const conv of conversations) {
+      const latest = conv.lastMessage;
+      if (!latest?.id) continue;
+      const prevSeenId = lastNotifiedMsgByConvRef.current.get(conv.id) ?? 0;
+      if (latest.id > prevSeenId) {
+        lastNotifiedMsgByConvRef.current.set(conv.id, latest.id);
+        if ((conv.unreadCount ?? 0) > 0 && latest.senderId !== currentUser.id) {
+          const preview =
+            latest.body.length > 70
+              ? `${latest.body.slice(0, 67)}…`
+              : latest.body;
+          pushToast({
+            message: t.messages.newMessageToast(conv.peer.firstName, preview),
+            variant: 'info',
+          });
+          void dispatchAppNotification({
+            title: `${conv.peer.firstName} · RideMate CSSDA`,
+            body: preview,
+            tag: `conv-${conv.id}-${latest.id}`,
+          });
+        }
+      }
+    }
+  }, [conversations, currentUser, sessionReady, pushToast, t.messages]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !mockMode) return;

@@ -642,6 +642,8 @@ export interface Translations {
     deleteConfirmTitle: string;
     deleteConfirmBody: string;
     deleteConfirmAction: string;
+    messageSentToast: (name: string) => string;
+    newMessageToast: (name: string, preview: string) => string;
     messageUpdatedToast: string;
     messageDeletedToast: string;
     enableNotificationsTooltip: string;

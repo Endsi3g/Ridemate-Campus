@@ -147,6 +147,10 @@ export function NewMessageDialog({
       const existing = conversations.find((c) => c.offerId === selectedOffer.id);
       if (existing) {
         await api.sendMessage(existing.id, effectiveNote);
+        pushToast({
+          message: t.messages.messageSentToast(selectedOffer.author.firstName),
+          variant: 'success',
+        });
         await refreshMessages();
         onOpenChange(false);
         setDraftNote('');
@@ -171,6 +175,10 @@ export function NewMessageDialog({
         note: effectiveNote,
       });
 
+      pushToast({
+        message: t.messages.messageSentToast(selectedOffer.author.firstName),
+        variant: 'success',
+      });
       await refreshAll();
       onOpenChange(false);
       setDraftNote('');
