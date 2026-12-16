@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>RideMate Campus CSSDA — Comprendre le Backend (Guide Illustré)</title>
+<style>
+  @page {
+    size: Letter;
+    margin: 13mm 14mm 15mm 14mm;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Segoe UI", "Inter", system-ui, -apple-system, Arial, sans-serif;
+    color: #0F172A;
+    font-size: 9.8pt;
+    line-height: 1.5;
+    margin: 0;
+    background: #FFFFFF;
+  }
+
+  h1.sec {
+    font-size: 17pt;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: #0F172A;
+    margin: 0 0 3.5mm;
+    padding-bottom: 2.2mm;
+    border-bottom: 2.5px solid #2563EB;
+    page-break-before: always;
+  }
+  h2 {
+    font-size: 11.8pt;
+    font-weight: 700;
+    color: #1D4ED8;
+    margin: 4.5mm 0 1.8mm;
+    page-break-after: avoid;
+  }
+  h3 {
+    font-size: 10pt;
+    font-weight: 700;
+    color: #0F172A;
+    margin: 3mm 0 1.2mm;
+    page-break-after: avoid;
+  }
+  p { margin: 0 0 2.4mm; }
+  ul, ol { margin: 0 0 2.8mm; padding-left: 5mm; }
+  li { margin-bottom: 1.1mm; }
+  strong, b { color: #0F172A; }
+
+  code {
+    font-family: Consolas, "JetBrains Mono", monospace;
+    font-size: 8.4pt;
+    background: #EEF2F6;
+    color: #0F172A;
+    padding: 0.3mm 1.3mm;
+    border-radius: 4px;
+  }
+  pre {
+    background: #0F172A;
+    color: #E2E8F0;
+    padding: 2.8mm 3.6mm;
+    border-radius: 8px;
+    font-family: Consolas, "JetBrains Mono", monospace;
+    font-size: 8pt;
+    line-height: 1.44;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    margin: 2mm 0 3.2mm;
+    page-break-inside: avoid;
+  }
+  pre code { background: none; color: inherit; padding: 0; }
+
+  /* Cover */
+  .cover {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 0;
+  }
+  .cover-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid #E2E8F0;
+    padding-bottom: 3.2mm;
+  }
+  .cover-brand-wrap {
+    display: flex;
+    align-items: center;
+    gap: 3.2mm;
+  }
+  .cover-badge-icon {
+    width: 10.5mm;
+    height: 10.5mm;
+    border-radius: 2.8mm;
+    background: #2563EB;
+    color: #FFFFFF;
+    font-weight: 800;
+    font-size: 13pt;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .cover-brand { font-size: 12.5pt; font-weight: 700; color: #0F172A; }
+  .cover-sub { font-size: 8.6pt; color: #5B6577; }
+  .cover-pill {
+    display: inline-block;
+    background: #EFF6FF;
+    color: #1D4ED8;
+    border: 1px solid #BFDBFE;
+    border-radius: 999px;
+    padding: 0.9mm 3.4mm;
+    font-size: 8.6pt;
+    font-weight: 600;
+    margin-bottom: 3mm;
+  }
+  .cover-title {
+    font-size: 25.5pt;
+    font-weight: 800;
+    line-height: 1.12;
+    letter-spacing: -0.025em;
+    color: #0F172A;
+    margin: 0 0 3mm;
+  }
+  .cover-lead {
+    font-size: 10.8pt;
+    color: #475569;
+    max-width: 172mm;
+    line-height: 1.52;
+    margin-bottom: 4.5mm;
+  }
+
+  /* Visual Pipeline Diagram */
+  .flow-box {
+    border: 1px solid #CBD5E1;
+    border-radius: 10px;
+    background: #F8FAFC;
+    padding: 3.5mm;
+    margin: 2.5mm 0 3.5mm;
+    page-break-inside: avoid;
+  }
+  .flow-row {
+    display: flex;
+    align-items: stretch;
+    justify-content: space-between;
+    gap: 2mm;
+  }
+  .flow-step {
+    flex: 1;
+    background: #FFFFFF;
+    border: 1px solid #CBD5E1;
+    border-top: 3px solid #2563EB;
+    border-radius: 7px;
+    padding: 2.4mm 2.6mm;
+  }
+  .flow-step-num {
+    font-size: 7.5pt;
+    font-weight: 800;
+    color: #2563EB;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin-bottom: 0.8mm;
+  }
+  .flow-step-title {
+    font-size: 9pt;
+    font-weight: 700;
+    color: #0F172A;
+    margin-bottom: 0.8mm;
+  }
+  .flow-step-desc {
+    font-size: 8pt;
+    color: #475569;
+    line-height: 1.38;
+  }
+  .flow-arrow {
+    display: flex;
+    align-items: center;
+    font-weight: 800;
+    color: #2563EB;
+    font-size: 12pt;
+  }
+
+  /* Screenshot frames */
+  .shot-frame {
+    border: 1px solid #CBD5E1;
+    border-radius: 9px;
+    overflow: hidden;
+    background: #F8FAFC;
+    margin: 2.2mm 0 3.2mm;
+    page-break-inside: avoid;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+  }
+  .shot-bar {
+    background: #F1F5F9;
+    border-bottom: 1px solid #E2E8F0;
+    padding: 1.3mm 3mm;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 7.8pt;
+    color: #475569;
+    font-family: Consolas, "JetBrains Mono", monospace;
+  }
+  .shot-dots { display: inline-flex; gap: 1.2mm; }
+  .shot-dot { width: 2.1mm; height: 2.1mm; border-radius: 50%; background: #CBD5E1; }
+  .shot-tag {
+    background: #DBEAFE;
+    color: #1D4ED8;
+    padding: 0.3mm 1.8mm;
+    border-radius: 999px;
+    font-weight: 700;
+    font-size: 7.2pt;
+  }
+  .shot-frame img {
+    display: block;
+    width: 100%;
+    max-height: 82mm;
+    object-fit: cover;
+    object-position: top center;
+  }
+  .shot-frame.compact img {
+    max-height: 60mm;
+  }
+  .shot-frame.tight img {
+    max-height: 50mm;
+  }
+  .shot-frame.pair img {
+    max-height: 48mm;
+  }
+  .shot-frame.cover-shot img {
+    max-height: 62mm;
+  }
+
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 3.2mm;
+    margin: 2.2mm 0 3.2mm;
+    page-break-inside: avoid;
+  }
+  .grid-3 {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 2.8mm;
+    margin: 2.2mm 0 3.2mm;
+    page-break-inside: avoid;
+  }
+  .card {
+    border: 1px solid #E2E8F0;
+    border-radius: 8px;
+    padding: 2.8mm 3.2mm;
+    background: #F8FAFC;
+    page-break-inside: avoid;
+  }
+  .card-title {
+    font-size: 9.4pt;
+    font-weight: 700;
+    color: #0F172A;
+    margin-bottom: 1mm;
+  }
+  .callout {
+    border-left: 3.5px solid #2563EB;
+    background: #EFF6FF;
+    padding: 2.4mm 3.4mm;
+    border-radius: 0 7px 7px 0;
+    margin: 2.2mm 0 3.2mm;
+    page-break-inside: avoid;
+  }
+  .callout-ok {
+    border-left-color: #16A34A;
+    background: #F0FDF4;
+  }
+  .callout-warn {
+    border-left-color: #D97706;
+    background: #FFFBEB;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 8.6pt;
+    margin: 2mm 0 3.4mm;
+    page-break-inside: avoid;
+  }
+  th, td {
+    border: 1px solid #E2E8F0;
+    padding: 1.7mm 2.5mm;
+    text-align: left;
+    vertical-align: top;
+  }
+  th {
+    background: #F1F5F9;
+    font-weight: 700;
+    color: #0F172A;
+  }
+  .cover-footer {
+    border-top: 1px solid #E2E8F0;
+    padding-top: 2.8mm;
+    display: flex;
+    justify-content: space-between;
+    font-size: 8.4pt;
+    color: #64748B;
+  }
+  .badge {
+    display: inline-block;
+    font-size: 7.4pt;
+    font-weight: 700;
+    padding: 0.2mm 1.6mm;
+    border-radius: 4px;
+    background: #E2E8F0;
+    color: #0F172A;
+    font-family: Consolas, monospace;
+  }
+</style>
+</head>
+<body>
+
+<!-- ==================== PAGE 1 : COUVERTURE ==================== -->
+<section class="cover">
+  <div>
+    <div class="cover-top">
+      <div class="cover-brand-wrap">
+        <div class="cover-badge-icon">R</div>
+        <div>
+          <div class="cover-brand">RideMate Campus CSSDA</div>
+          <div class="cover-sub">Documentation Backend Accessible à Tous · Architecture &amp; Base de Données</div>
+        </div>
+      </div>
+      <div class="cover-sub">Next.js 15 · PostgreSQL · Drizzle ORM</div>
+    </div>
+
+    <div style="margin-top: 6mm;">
+      <span class="cover-pill">Expliqué simplement · Avec captures réelles de l'application</span>
+      <div class="cover-title">Comment fonctionne<br>le Backend de RideMate ?</div>
+      <p class="cover-lead">
+        Ce guide explique de façon claire et visuelle ce qui se passe « sous le capot » lorsqu'un élève ou un membre du personnel du CSSDA se connecte, cherche un trajet, réserve une place, discute en direct ou protège sa vie privée (Loi 25).
+      </p>
+    </div>
+
+    <div class="flow-box">
+      <div style="font-size:8.6pt;font-weight:700;color:#0F172A;margin-bottom:2.5mm;">
+        Le voyage d'un clic dans RideMate (en 5 étapes)
+      </div>
+      <div class="flow-row">
+        <div class="flow-step">
+          <div class="flow-step-num">1. Interface</div>
+          <div class="flow-step-title">Navigateur / PWA</div>
+          <div class="flow-step-desc">L'utilisateur clique (ex. <em>Réserver</em>). <code>HttpApiClient</code> envoie la requête avec son cookie <code>rm_session</code>.</div>
+        </div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-step">
+          <div class="flow-step-num">2. Vigile</div>
+          <div class="flow-step-title">middleware.ts</div>
+          <div class="flow-step-desc">Vérifie le CORS, ajoute <code>X-Request-ID</code> et bloque les abus (anti-spam <code>429</code>).</div>
+        </div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-step">
+          <div class="flow-step-num">3. Route API</div>
+          <div class="flow-step-title">app/api/...</div>
+          <div class="flow-step-desc">Vérifie l'identité et contrôle les données reçues avec <code>Zod</code>.</div>
+        </div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-step">
+          <div class="flow-step-num">4. Cerveau</div>
+          <div class="flow-step-title">src/lib &amp; rules</div>
+          <div class="flow-step-desc">Applique les règles CSSDA, la Loi 25 et verrouille la place en transaction.</div>
+        </div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-step">
+          <div class="flow-step-num">5. Mémoire</div>
+          <div class="flow-step-title">PostgreSQL</div>
+          <div class="flow-step-desc">Sauvegarde dans les <strong>18 tables</strong> via Drizzle ORM + retry automatique.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="shot-frame cover-shot">
+      <div class="shot-bar">
+        <span class="shot-dots"><span class="shot-dot"></span><span class="shot-dot"></span><span class="shot-dot"></span></span>
+        <span>Capture réelle · Authentification CSSDA (/auth)</span>
+        <span class="shot-tag">POST /api/auth/login</span>
+      </div>
+      <img src="screenshots/backend-03-auth.png" alt="Page réelle de connexion CSSDA">
+    </div>
+
+    <div class="grid-3">
+      <div class="card">
+        <div class="card-title">2 Modes, 1 Seule App</div>
+        <p style="margin:0;font-size:8.4pt;color:#475569;"><strong>Mode démo</strong> (<code>localStorage</code>) pour tester sans serveur, ou <strong>Mode réel</strong> connecté à PostgreSQL.</p>
+      </div>
+      <div class="card">
+        <div class="card-title">Zéro Mot de Passe</div>
+        <p style="margin:0;font-size:8.4pt;color:#475569;">Code à 6 chiffres envoyé par courriel CSSDA, haché en <code>HMAC-SHA256</code> et valide 15 min.</p>
+      </div>
+      <div class="card">
+        <div class="card-title">Prêt pour PlanetHoster</div>
+        <p style="margin:0;font-size:8.4pt;color:#475569;">Fonctionne sur Node.js N0C (<code>server.js</code>), Docker, Neon ou Cloudflare avec SMTP &amp; disque local.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="cover-footer" style="margin-top: 2mm;">
+    <span>Branche dev/reda · RideMate Campus CSSDA</span>
+    <span>Référence complète : docs/COMPRENDRE-LE-BACKEND.md</span>
+  </div>
+</section>
+
+<!-- ==================== PAGE 2 : VUE D'ENSEMBLE & DOSSIERS ==================== -->
+<h1 class="sec">1. Architecture Générale &amp; Rôle des Dossiers</h1>
+
+<p>
+  Le backend est l'ensemble des programmes qui tournent <strong>sur le serveur</strong> (hors de la vue de l'utilisateur) pour vérifier qui a le droit d'entrer, enregistrer les trajets en base de données, envoyer les courriels et empêcher deux personnes de prendre la même dernière place.
+</p>
+
+<div class="grid-2">
+  <div class="card">
+    <div class="card-title">Mode Démo vs Mode Réel</div>
+    <p style="margin:0;font-size:8.4pt;color:#334155;">
+      Dans <code>lib/api/client.ts</code>, une variable décide tout :
+    </p>
+    <ul style="margin:1mm 0 0;font-size:8.2pt;">
+      <li><code>NEXT_PUBLIC_USE_MOCK_DATA=true</code> → sauvegarde locale navigateur (<code>ridemate_mock_store_v5</code>).</li>
+      <li><code>NEXT_PUBLIC_USE_MOCK_DATA=false</code> → appels vers <code>/api/...</code> et PostgreSQL.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <div class="card-title">Connexion DB (<code>src/db/index.ts</code>)</div>
+    <p style="margin:0;font-size:8.4pt;color:#334155;">
+      Pilote choisi automatiquement selon l'hébergement :
+    </p>
+    <ul style="margin:1mm 0 0;font-size:8.2pt;">
+      <li>Sur <strong>PlanetHoster N0C / Docker</strong> : pool <code>pg</code>, SSL désactivé sur <code>127.0.0.1</code>.</li>
+      <li>En cas de coupure réseau : <code>withDbRetry()</code> réessaie automatiquement.</li>
+    </ul>
+  </div>
+</div>
+
+<h2>Carte simplifiée des fichiers Backend</h2>
+<table style="font-size:8.2pt;">
+  <thead>
+    <tr>
+      <th style="width:28%;">Fichier / Dossier</th>
+      <th style="width:17%;">Surnom</th>
+      <th>Ce qu'il fait concrètement</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>server.js</code></td>
+      <td>Démarreur N0C</td>
+      <td>Lance l'application Node.js sur PlanetHoster N0C et charge <code>.env.production</code> / <code>.env</code>.</td>
+    </tr>
+    <tr>
+      <td><code>middleware.ts</code> / <code>rate-limit.ts</code></td>
+      <td>Le Vigile</td>
+      <td>Limite la vitesse par IP (anti-spam), gère le CORS et les en-têtes de sécurité (CSP, HSTS).</td>
+    </tr>
+    <tr>
+      <td><code>app/api/**/route.ts</code></td>
+      <td>Les Guichets</td>
+      <td>Plus de 40 points d'entrée HTTP (connexion, trajets, réservations, messages, admin, fichiers).</td>
+    </tr>
+    <tr>
+      <td><code>src/db/schema.ts</code> / <code>drizzle/</code></td>
+      <td>Le Plan</td>
+      <td>Décrit les <strong>18 tables PostgreSQL</strong> et les migrations SQL (dont <code>0002_chief_venus.sql</code>).</td>
+    </tr>
+    <tr>
+      <td><code>src/db/repository.ts</code></td>
+      <td>Bibliothécaire</td>
+      <td>Fonctions prêtes pour chercher les trajets, gérer favoris/blocages et exécuter la maintenance.</td>
+    </tr>
+    <tr>
+      <td><code>src/lib/auth-server.ts</code> / <code>flows</code></td>
+      <td>La Sécurité</td>
+      <td>Génère/vérifie les codes OTP à 6 chiffres, signe le cookie <code>rm_session</code> et gère les rôles.</td>
+    </tr>
+    <tr>
+      <td><code>src/lib/mailer.ts</code> / <code>smtp-client</code></td>
+      <td>Le Facteur</td>
+      <td>Envoie les courriels via <strong>Resend</strong>, sinon <strong>SMTP natif</strong> (PlanetHoster), sinon log dev.</td>
+    </tr>
+    <tr>
+      <td><code>src/lib/neon-storage.ts</code></td>
+      <td>Coffre Médias</td>
+      <td>Stocke les photos (avatar, bannière, véhicule) sur S3/Neon ou sur <strong>disque local</strong> (<code>./uploads</code>).</td>
+    </tr>
+    <tr>
+      <td><code>src/lib/logger.ts</code></td>
+      <td>Boîte Noire</td>
+      <td>Journaux JSON serveur qui masquent automatiquement courriels, jetons et codes (<code>[REDACTED]</code>).</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout">
+  <strong>En résumé :</strong> Le navigateur ne touche jamais directement PostgreSQL. Tout passe par <code>middleware.ts</code> puis <code>app/api/*</code>, qui garantit les mêmes règles CSSDA en web, mobile et API.
+</div>
+
+<!-- ==================== PAGE 3 : AUTHENTIFICATION & SÉCURITÉ ==================== -->
+<h1 class="sec">2. Connexion CSSDA, Sécurité OTP &amp; Anti-Spam</h1>
+
+<p>
+  RideMate est un <strong>réseau scolaire fermé</strong> : personne de l'extérieur ne peut s'y inscrire. Toute la vérification se fait côté serveur dans <code>src/lib/auth-flows.ts</code> et <code>src/lib/auth-server.ts</code>.
+</p>
+
+<div class="grid-2">
+  <div class="card">
+    <div class="card-title">1. Filtrage strict des courriels</div>
+    <p style="margin:0;font-size:8.5pt;">
+      Le serveur n'accepte que ces 4 domaines officiels :
+    </p>
+    <ul style="margin:1.2mm 0 0;font-size:8.3pt;">
+      <li><code>@ele.cssda.ca</code> et <code>@ele.cssda.gouv.qc.ca</code> (élèves)</li>
+      <li><code>@cssda.ca</code> et <code>@cssda.gouv.qc.ca</code> (personnel)</li>
+    </ul>
+    <p style="margin:1.5mm 0 0;font-size:8.2pt;color:#475569;">
+      Gmail, Hotmail ou Yahoo sont rejetés avec l'erreur <code>403 cssda_domain_required</code>. Google/Apple OAuth sont désactivés.
+    </p>
+  </div>
+  <div class="card">
+    <div class="card-title">2. Code à 6 chiffres (OTP) jamais en clair</div>
+    <ul style="margin:0;font-size:8.3pt;">
+      <li><strong>Envoi :</strong> délai obligatoire de <strong>45 s</strong> entre deux demandes (<code>429 otp_cooldown_active</code>).</li>
+      <li><strong>Stockage :</strong> le code est haché en <code>HMAC-SHA256</code> avant d'aller dans PostgreSQL, puis expire après <strong>15 min</strong>.</li>
+      <li><strong>Essais :</strong> maximum <strong>5 tentatives</strong> fausses avant blocage du code.</li>
+    </ul>
+  </div>
+</div>
+
+<h2>Comment la session reste connectée en toute sécurité</h2>
+<div class="flow-box">
+  <div class="flow-row">
+    <div class="flow-step">
+      <div class="flow-step-num">Étape A</div>
+      <div class="flow-step-title">Signature HMAC</div>
+      <div class="flow-step-desc">Le serveur crée un jeton <code>rm_...</code> valable 7 jours, signé avec <code>SESSION_SIGNING_SECRET</code> (≥ 32 car.).</div>
+    </div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-step">
+      <div class="flow-step-num">Étape B</div>
+      <div class="flow-step-title">Cookie HttpOnly</div>
+      <div class="flow-step-desc">Déposé dans le cookie <code>rm_session</code> (illisible par du JavaScript pirate) + support <code>Bearer</code>.</div>
+    </div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-step">
+      <div class="flow-step-num">Étape C</div>
+      <div class="flow-step-title">Révocation <code>tokenVersion</code></div>
+      <div class="flow-step-desc">Lors d'un <code>POST /api/auth/logout</code>, <code>tokenVersion</code> augmente en base : tous les anciens jetons deviennent invalides.</div>
+    </div>
+  </div>
+</div>
+
+<h2>Quotas anti-abus par type d'action (<code>src/lib/rate-limit.ts</code>)</h2>
+<table>
+  <thead>
+    <tr>
+      <th>Catégorie</th>
+      <th>Routes concernées</th>
+      <th>Limite / minute (par IP)</th>
+      <th>Pourquoi ?</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><span class="badge">auth</span></td>
+      <td><code>/api/auth/login</code>, <code>/api/auth/school-verify</code>, <code>POST /api/nurturing</code></td>
+      <td><strong>15 req / min</strong></td>
+      <td>Empêche un robot de deviner les codes OTP à 6 chiffres.</td>
+    </tr>
+    <tr>
+      <td><span class="badge">grounding</span></td>
+      <td><code>/api/grounding/*</code> (appels Gemini IA)</td>
+      <td><strong>20 req / min</strong></td>
+      <td>Protège le quota d'appels vers l'API d'intelligence artificielle.</td>
+    </tr>
+    <tr>
+      <td><span class="badge">routing</span></td>
+      <td><code>/api/routes</code>, <code>/api/routes/plan</code></td>
+      <td><strong>30 req / min</strong></td>
+      <td>Évite de saturer le service de calcul d'itinéraire OSRM.</td>
+    </tr>
+    <tr>
+      <td><span class="badge">mutation</span></td>
+      <td>Tous les <code>POST / PATCH / PUT / DELETE</code></td>
+      <td><strong>60 req / min</strong></td>
+      <td>Limite la création massive de trajets, messages ou signalements.</td>
+    </tr>
+    <tr>
+      <td><span class="badge">default</span></td>
+      <td>Toutes les lectures <code>GET</code> (liste trajets, profil...)</td>
+      <td><strong>600 req / min</strong></td>
+      <td>Assez large pour que toute une école partageant la même IP Wi-Fi navigue sans blocage.</td>
+    </tr>
+  </tbody>
+</table>
+
+<!-- ==================== PAGE 4 : BASE DE DONNÉES (18 TABLES) ==================== -->
+<h1 class="sec">3. Les 18 Tables de la Base de Données PostgreSQL</h1>
+
+<p>
+  Toutes les données de RideMate sont rangées dans <strong>PostgreSQL</strong> (définies dans <code>src/db/schema.ts</code>). Chaque table a un rôle précis, regroupé ci-dessous en 5 familles faciles à retenir :
+</p>
+
+<table>
+  <thead>
+    <tr>
+      <th style="width:22%;">Famille</th>
+      <th style="width:31%;">Noms des tables PostgreSQL</th>
+      <th>Ce qu'elles stockent</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>1. Identité &amp; Écoles</strong><br><em>(3 tables)</em></td>
+      <td><code>schools</code>, <code>users</code>, <code>nurturing_leads</code></td>
+      <td>Les 20 établissements CSSDA, les comptes (nom, prénom, véhicule, avatar/bannière, statut d'approbation admin, réglages Loi 25, hash OTP) et les suivis d'accueil.</td>
+    </tr>
+    <tr>
+      <td><strong>2. Trajets &amp; Places</strong><br><em>(3 tables)</em></td>
+      <td><code>offers</code>, <code>bookings</code>, <code>offer_waitlist</code></td>
+      <td>Les offres à <strong>0 $</strong> (<code>cost_share_mode='free'</code>), coordonnées, places restantes, non-fumeur, réservations (un seul dossier actif par passager/offre) et liste d'attente.</td>
+    </tr>
+    <tr>
+      <td><strong>3. Messagerie &amp; Avis</strong><br><em>(4 tables)</em></td>
+      <td><code>conversations</code>, <code>messages</code>, <code>driver_reviews</code>, <code>passenger_reviews</code></td>
+      <td>Fils de discussion liés à un trajet, messages texte et notifications système (avec accusé de lecture, modification et suppression douce), avis vérifiés après trajet.</td>
+    </tr>
+    <tr>
+      <td><strong>4. Sécurité &amp; Extras</strong><br><em>(4 tables)</em></td>
+      <td><code>blocks</code>, <code>reports</code>, <code>favorites</code>, <code>corridor_alerts</code></td>
+      <td>Blocages mutuels entre membres, signalements de modération (référence <code>case_ref</code>), trajets favoris et alertes de corridors départ → école.</td>
+    </tr>
+    <tr>
+      <td><strong>5. Suite Conducteur</strong><br><em>(4 tables)</em></td>
+      <td><code>ride_templates</code>, <code>regular_riders</code>, <code>driver_ledger_entries</code>, <code>driver_mutation_receipts</code></td>
+      <td>Modèles de trajets réutilisables, passagers habituels, carnet d'impact 0 $ et reçus d'idempotence (empêche un clic double en faible réseau).</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="grid-2">
+  <div class="shot-frame pair" style="margin:0;">
+    <div class="shot-bar">
+      <span class="shot-dots"><span class="shot-dot"></span><span class="shot-dot"></span><span class="shot-dot"></span></span>
+      <span>20 écoles CSSDA (/etablissements)</span>
+      <span class="shot-tag">Table schools</span>
+    </div>
+    <img src="screenshots/backend-04-schools.png" alt="Répertoire des 20 écoles CSSDA">
+  </div>
+  <div class="shot-frame pair" style="margin:0;">
+    <div class="shot-bar">
+      <span class="shot-dots"><span class="shot-dot"></span><span class="shot-dot"></span><span class="shot-dot"></span></span>
+      <span>Recherche Trajets (/trajets)</span>
+      <span class="shot-tag">GET /api/offers</span>
+    </div>
+    <img src="screenshots/04-trajets-search.png" alt="Interface trajets alimentée par PostgreSQL">
+  </div>
+</div>
+
+<div class="callout">
+  <strong>Expiration &amp; filtrage automatique :</strong> dès qu'on interroge <code>GET /api/offers</code>, le backend passe automatiquement les anciens départs à <code>expired</code>, masque les auteurs que vous avez bloqués (<code>blocks</code>) ou supprimés (<code>deleted_at</code>), et applique vos filtres (école, date, non-fumeur, places minimum).
+</div>
+
+<!-- ==================== PAGE 5 : RÉSERVATIONS & VERROUS SQL ==================== -->
+<h1 class="sec">4. Derrière la Réservation, l'Itinéraire &amp; le Contrôle Conducteur</h1>
+
+<div class="shot-frame tight">
+  <div class="shot-bar">
+    <span class="shot-dots"><span class="shot-dot"></span><span class="shot-dot"></span><span class="shot-dot"></span></span>
+    <span>Détail d'un trajet, carte OSRM et réservation (/trajets/[id])</span>
+    <span class="shot-tag">GET /api/routes + POST /api/offers/[id]/reserve</span>
+  </div>
+  <img src="screenshots/05-trajet-detail.png" alt="Détail trajet et itinéraire calculé par le backend">
+</div>
+
+<h2>Comment le serveur évite les doubles réservations (Verrou <code>FOR UPDATE</code>)</h2>
+<p>
+  Que se passe-t-il si <strong>il reste 1 seule place</strong> et que deux passagers cliquent sur <em>Réserver</em> exactement à la même milliseconde ?
+</p>
+<div class="flow-box" style="padding:2.6mm;margin:1.8mm 0 2.4mm;">
+  <div class="flow-row">
+    <div class="flow-step">
+      <div class="flow-step-num">1. Transaction SQL</div>
+      <div class="flow-step-title">File d'attente interne</div>
+      <div class="flow-step-desc"><code>db.transaction(...)</code> ouvre une zone isolée dans PostgreSQL.</div>
+    </div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-step">
+      <div class="flow-step-num">2. Cadenas exclusif</div>
+      <div class="flow-step-title"><code>SELECT ... FOR UPDATE</code></div>
+      <div class="flow-step-desc">Le 1er arrivé pose un cadenas sur la ligne du trajet. Le 2e attend quelques ms.</div>
+    </div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-step">
+      <div class="flow-step-num">3. Calcul exact</div>
+      <div class="flow-step-title"><code>seats - 1</code> &amp; statut</div>
+      <div class="flow-step-desc">La place passe de 1 à 0, le trajet devient <code>full</code>. Le 2e reçoit proprement <code>409 offer_full</code>.</div>
+    </div>
+  </div>
+</div>
+
+<div class="shot-frame tight">
+  <div class="shot-bar">
+    <span class="shot-dots"><span class="shot-dot"></span><span class="shot-dot"></span><span class="shot-dot"></span></span>
+    <span>Centre de contrôle conducteur (/my-offers) · Accepter, refuser et gérer les places</span>
+    <span class="shot-tag">PATCH /api/bookings/[id] + /api/driver/*</span>
+  </div>
+  <img src="screenshots/07-driver-control.png" alt="Centre de contrôle conducteur">
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <div class="card-title">Annulation précoce vs tardive</div>
+    <p style="margin:0;font-size:8.4pt;">
+      Dans <code>PATCH /api/bookings/[id]</code>, si un passager annule une réservation acceptée : ses places sont <strong>rendues au trajet</strong> (qui repasse de <code>full</code> à <code>open</code>). Si le départ est dans ≤ 120 minutes, l'annulation est marquée <code>late</code>.
+    </p>
+  </div>
+  <div class="card">
+    <div class="card-title">Calcul d'itinéraire (<code>routing-service.ts</code>)</div>
+    <p style="margin:0;font-size:8.4pt;">
+      <code>GET /api/routes</code> interroge <strong>OSRM</strong> pour tracer la route réelle et calibrer la durée en minutes au trafic montréalais, avec repli mathématique <em>Haversine</em> si OSRM est injoignable.
+    </p>
+  </div>
+</div>
+
+<!-- ==================== PAGE 6 : MESSAGERIE & LOI 25 ==================== -->
+<h1 class="sec">5. Messagerie, Vie Privée (Loi 25) &amp; Stockage Médias</h1>
+
+<div class="shot-frame compact">
+  <div class="shot-bar">
+    <span class="shot-dots"><span class="shot-dot"></span><span class="shot-dot"></span><span class="shot-dot"></span></span>
+    <span>Messagerie interne liée aux trajets (/messages)</span>
+    <span class="shot-tag">/api/conversations/[id]/messages</span>
+  </div>
+  <img src="screenshots/09-messages-live.png" alt="Messagerie interne RideMate">
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <div class="card-title">Règles strictes des messages</div>
+    <ul style="margin:0;font-size:8.3pt;">
+      <li>Seuls les participants d'une conversation peuvent la lire ou y écrire (<code>403 forbidden</code> sinon).</li>
+      <li>Si un utilisateur a activé un blocage (<code>blocks</code>) ou désactivé les messages directs (<code>allowDirectMessages=false</code>), le serveur refuse l'envoi.</li>
+      <li>Modification (<code>PATCH</code>) et suppression douce (<code>DELETE</code>) gèrent l'historique sans casser le fil.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <div class="card-title">Vie privée Loi 25 appliquée côté serveur</div>
+    <ul style="margin:0;font-size:8.3pt;">
+      <li><code>sanitizePublicUser()</code> retire toujours le courriel et le <code>uid</code> interne avant d'envoyer une fiche au navigateur.</li>
+      <li><code>showSchoolOnProfile=false</code> cache l'école ; <code>hideAvatarPublicly=true</code> cache la photo.</li>
+      <li><code>GET /api/auth/me/export</code> exporte tout en JSON ; <code>DELETE /api/auth/me</code> anonymise et libère les places réservées.</li>
+    </ul>
+  </div>
+</div>
+
+<div class="shot-frame compact">
+  <div class="shot-bar">
+    <span class="shot-dots"><span class="shot-dot"></span><span class="shot-dot"></span><span class="shot-dot"></span></span>
+    <span>Profil, préparation véhicule et droits Loi 25 (/profile)</span>
+    <span class="shot-tag">GET/PATCH/DELETE /api/auth/me + /api/storage/uploads</span>
+  </div>
+  <img src="screenshots/10-profile-install.png" alt="Profil et paramètres Loi 25">
+</div>
+
+<!-- ==================== PAGE 7 : PLANETHOSTER N0C, SMTP & CRON ==================== -->
+<h1 class="sec">6. Services Production : PlanetHoster N0C, SMTP, Uploads &amp; Cron</h1>
+
+<p>
+  Le backend a été spécialement adapté pour fonctionner en autonomie complète sur un hébergement mutualisé ou VPS comme <strong>PlanetHoster N0C</strong>, sans dépendre obligatoirement de services payants externes.
+</p>
+
+<div class="shot-frame compact">
+  <div class="shot-bar">
+    <span class="shot-dots"><span class="shot-dot"></span><span class="shot-dot"></span><span class="shot-dot"></span></span>
+    <span>Console PlanetHoster N0C · PostgreSQL local, Node.js et Tâches Cron</span>
+    <span class="shot-tag">server.js + /api/health + /api/admin/maintenance</span>
+  </div>
+  <img src="screenshots/11-planethoster-n0c.png" alt="Panneau PlanetHoster N0C">
+</div>
+
+<table>
+  <thead>
+    <tr>
+      <th style="width:24%;">Fonction Backend</th>
+      <th>Comment ça fonctionne en production (PlanetHoster N0C / Docker)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Courriels OTP</strong><br><code>mailer.ts</code><br><code>smtp-client.ts</code></td>
+      <td>
+        Ordre de priorité automatique :
+        <strong>1.</strong> API HTTP <strong>Resend</strong> (<code>RESEND_API_KEY</code>) →
+        <strong>2.</strong> Client <strong>SMTP natif</strong> intégré (<code>SMTP_HOST</code>, port <code>465</code> SMTPS ou <code>587</code> STARTTLS, zéro dépendance npm externe) →
+        <strong>3.</strong> Log dev si aucun n'est configuré.
+      </td>
+    </tr>
+    <tr>
+      <td><strong>Photos &amp; Bannières</strong><br><code>/api/storage/uploads</code><br><code>neon-storage.ts</code></td>
+      <td>
+        Accepte JPEG, PNG, WebP (max 2 Mo). Utilise <strong>S3 / Neon Object Storage</strong> si configuré, sinon bascule automatiquement sur le <strong>disque local</strong> (<code>STORAGE_LOCAL_DIR=./uploads</code>) et sert les images via <code>?key=...&amp;raw=1</code>.
+      </td>
+    </tr>
+    <tr>
+      <td><strong>Diagnostic Santé</strong><br><code>GET /api/health</code><br><code>validateProductionEnv()</code></td>
+      <td>
+        Vérifie en temps réel si PostgreSQL répond (<code>latencyMs</code>), affiche le mode de stockage (<code>s3</code>/<code>local</code>), le fournisseur mail (<code>resend</code>/<code>smtp</code>) et contrôle que la configuration critique (secret ≥ 32 car., pilote coupé) est valide.
+      </td>
+    </tr>
+    <tr>
+      <td><strong>Nettoyage Automatique</strong><br><code>POST /api/admin/maintenance</code></td>
+      <td>
+        Route sécurisée par rôle <code>admin</code> ou secret <code>x-cron-secret</code> (<code>CRON_SECRET</code>). Appelée par une <strong>Tâche Cron N0C</strong>, elle passe les vieux trajets à <code>expired</code>, expire les réservations/listes d'attente obsolètes et efface les codes OTP expirés.
+      </td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout callout-ok">
+  <strong>En résumé pour une maintenance sereine :</strong> pour tester la santé du serveur à tout moment, ouvrez <code>/api/health</code>. Pour voir la liste technique de toutes les routes et paramètres disponibles, consultez <code>/api/openapi.json</code> ou le guide texte <code>docs/COMPRENDRE-LE-BACKEND.md</code>.
+</div>
+
+</body>
+</html>
