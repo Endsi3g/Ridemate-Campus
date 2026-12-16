@@ -654,13 +654,6 @@ export function OnboardingFlowView() {
                 {t.onboarding.goPublish}
               </Button>
             )}
-            <Button
-              variant="outline"
-              size="touch"
-              onClick={() => router.push('/planner')}
-            >
-              {t.onboarding.goPlanner}
-            </Button>
           </div>
         </div>
 
@@ -761,7 +754,6 @@ export function OnboardingFlowView() {
 
               <div className="space-y-2 rounded-[var(--radius-control)] border border-border bg-bg p-4 text-xs leading-relaxed text-ink-soft sm:text-sm">
                 <p>{t.guide.roleSwitchNote}</p>
-                <p>{t.guide.plannerNote}</p>
               </div>
             </motion.div>
           )}

@@ -33,6 +33,7 @@ import {
   computeHaversineKm,
   getSchoolCategoryLabel,
   getSchoolSlug,
+  isAllEmailDomainsAllowed,
   localizeSchoolName,
   normalizeSchoolCategory,
 } from '@/lib/ridemate-rules';
@@ -94,7 +95,6 @@ export function SchoolDetailView({ school }: { school: SchoolItem }) {
       .slice(0, 3);
   }, [allSchools, school]);
 
-  const plannerHref = `/planner?destination=${encodeURIComponent(schoolName)}&dLat=${school.lat}&dLng=${school.lng}`;
   const isRiverains = school.id === 1;
 
   return (
@@ -144,8 +144,14 @@ export function SchoolDetailView({ school }: { school: SchoolItem }) {
                   <p className="text-xs font-semibold uppercase tracking-[0.05em] text-ink-soft">
                     {t.schoolsDirectory.domainsLabel}
                   </p>
-                  <p className="mt-0.5 font-mono text-xs text-ink">
-                    @ele.cssda.ca, @cssda.ca, @ele.cssda.gouv.qc.ca, @cssda.gouv.qc.ca
+                  <p className="mt-0.5 text-xs text-ink">
+                    {isAllEmailDomainsAllowed() ? (
+                      t.schoolsDirectory.domainsAllValid
+                    ) : (
+                      <span className="font-mono">
+                        @ele.cssda.ca, @cssda.ca, @ele.cssda.gouv.qc.ca, @cssda.gouv.qc.ca
+                      </span>
+                    )}
                   </p>
                 </div>
               </div>
@@ -179,17 +185,6 @@ export function SchoolDetailView({ school }: { school: SchoolItem }) {
                   <ArrowRight className="size-4" strokeWidth={1.75} aria-hidden="true" />
                 </Button>
               )}
-
-              <Button
-                variant="outline"
-                size="touch"
-                onClick={() =>
-                  router.push(currentUser ? plannerHref : `/auth?next=${encodeURIComponent(plannerHref)}`)
-                }
-              >
-                <Route className="size-4" strokeWidth={1.75} aria-hidden="true" />
-                <span>{t.schoolsDirectory.simulateRoute}</span>
-              </Button>
             </div>
 
             {isRiverains && (

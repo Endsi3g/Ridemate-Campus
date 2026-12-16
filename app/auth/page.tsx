@@ -4,9 +4,9 @@ import { AuthFlowView } from '@/components/AuthAndOnboardingFlow';
 import { Skeleton } from '@/components/ui/skeleton';
 
 export const metadata: Metadata = {
-  title: 'Connexion CSSDA & Inscription Teams',
+  title: 'Connexion & Inscription — RideMate CSSDA',
   description:
-    'Connectez-vous avec votre courriel CSSDA (@ele.cssda.ca, @cssda.ca, @ele.cssda.gouv.qc.ca ou @cssda.gouv.qc.ca) ou inscrivez-vous sur Microsoft Teams.',
+    'Connectez-vous ou créez votre compte RideMate CSSDA avec votre adresse courriel et votre mot de passe.',
 };
 
 export default function AuthPage() {

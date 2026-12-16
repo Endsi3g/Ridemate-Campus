@@ -445,9 +445,12 @@ export interface RideMateApiClient {
     params: {
       accountApprovalStatus?: AccountApprovalStatus;
       driverApprovalStatus?: DriverApprovalStatus;
+      role?: 'student' | 'admin';
+      resetPassword?: boolean;
       approvalNote?: string;
     }
   ): Promise<{ member: AdminMemberItem }>;
+  deleteAdminMember(id: number): Promise<{ deleted: boolean; id: number }>;
 
   // Routing, Nurturing, Alerts & Grounding
   planRoute(payload: PlanRoutePayload): Promise<PlannedRouteSummary>;

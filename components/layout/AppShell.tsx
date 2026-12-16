@@ -90,13 +90,12 @@ import {
   useRouteTransition,
 } from '@/components/layout/RouteTransitionProvider';
 import { cn } from '@/lib/utils';
-import { computeDriverReadiness, getSchoolSlug } from '@/lib/ridemate-rules';
+import { getSchoolSlug } from '@/lib/ridemate-rules';
 
 const PUBLIC_ROUTES = ['/auth', '/legal', '/etablissements'];
 const PROTECTED_ROUTE_PREFIXES = [
   '/trajets',
   '/offers',
-  '/planner',
   '/publish',
   '/my-offers',
   '/favorites',
@@ -192,7 +191,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const currentBreadcrumb = (() => {
     if (pathname === '/') return t.nav.home;
     if (pathname.startsWith('/trajets') || pathname.startsWith('/offers')) return t.nav.offers;
-    if (pathname.startsWith('/planner')) return t.nav.planner;
     if (pathname.startsWith('/publish')) return t.nav.postOffer;
     if (pathname.startsWith('/my-offers/ledger')) return t.nav.ledger;
     if (pathname.startsWith('/my-offers')) return t.nav.myOffers;
@@ -648,9 +646,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       icon: MessageSquare,
       badge: unreadMessagesCount,
     },
-    { href: '/planner', label: t.nav.planner, icon: MapIcon },
     { href: '/favorites', label: t.nav.favorites, icon: Bookmark },
     { href: '/etablissements', label: t.schoolsDirectory.navLabel, icon: Building2 },
+    ...(currentUser?.role === 'admin'
+      ? [
+          {
+            href: '/admin',
+            label: t.nav.admin,
+            icon: ShieldCheck,
+            badge: pendingApprovalsCount,
+          },
+        ]
+      : []),
   ];
 
   const driveLinks = [
@@ -668,16 +675,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { href: '/profile', label: t.nav.profile, icon: User },
     { href: '/profile/privacy', label: t.nav.privacy, icon: Shield },
     { href: '/profile/data', label: t.nav.dataAccess, icon: Database },
-    ...(currentUser?.role === 'admin'
-      ? [
-          {
-            href: '/admin',
-            label: t.nav.admin,
-            icon: ShieldCheck,
-            badge: pendingApprovalsCount,
-          },
-        ]
-      : []),
     { href: '/guide', label: t.nav.guide, icon: BookOpen },
     { href: '/install', label: t.nav.installApp, icon: Smartphone },
     { href: '/report', label: t.nav.report, icon: ShieldAlert },
@@ -716,9 +713,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         ];
 
   const initials = (currentUser?.firstName || 'RM').slice(0, 2).toUpperCase();
-  const readiness = computeDriverReadiness(currentUser);
-  const readinessDone = readiness.items.filter((i) => i.done).length;
-  const readinessTotal = readiness.items.length;
 
   return (
     <SidebarProvider defaultOpen={true}>
@@ -953,26 +947,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </SidebarContent>
 
         <SidebarFooter className="gap-2 border-t border-border/70 p-2.5">
-          {/* Driver Readiness Pill shown only in Driver workspace */}
-          {currentUser && activeRoleView === 'driver' && (
-            <Link
-              href="/profile"
-              className="group/pill block overflow-hidden rounded-full border border-border bg-surface px-3.5 py-2 text-center transition-colors duration-150 hover:border-brand/40 hover:bg-surface-muted/50 group-data-[collapsible=icon]:hidden"
-            >
-              <div className="flex items-center justify-center gap-1.5 text-xs">
-                <span className="font-semibold text-ink">
-                  {t.nav.sidebarProfileProgress(readinessDone, readinessTotal)}
-                </span>
-              </div>
-              <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-surface-muted">
-                <div
-                  className="h-full rounded-full bg-brand transition-[width] duration-200"
-                  style={{ width: `${Math.max(12, readiness.score)}%` }}
-                />
-              </div>
-            </Link>
-          )}
-
           {currentUser && (
             <SidebarMenu>
               <SidebarMenuItem>

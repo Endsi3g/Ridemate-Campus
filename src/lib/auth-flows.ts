@@ -305,9 +305,6 @@ export async function authenticateWithPassword(params: {
     }
 
     if (!row.passwordHash) {
-      if (row.role === 'admin' || getAdminEmails().includes(params.email)) {
-        return { ok: false as const, kind: 'invalid_credentials' as const };
-      }
       if (params.registrationMode === 'setup_password') {
         const [updated] = await tx
           .update(users)

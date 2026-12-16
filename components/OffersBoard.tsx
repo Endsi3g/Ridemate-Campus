@@ -948,12 +948,12 @@ export function OffersBoard() {
               actionLabel={
                 hasActiveFilter
                   ? t.offers.clearFilters
-                  : t.planner.simulationBadge
+                  : t.nav.postOffer
               }
               onAction={
                 hasActiveFilter
                   ? clearAllFilters
-                  : () => router.push('/planner')
+                  : () => router.push('/publish')
               }
               secondaryActionLabel={
                 hasActiveFilter ? t.offers.createCorridorAlert : undefined

@@ -87,16 +87,16 @@ export function LegalView() {
         {tab === 'terms' ? (
           locale === 'fr' ? (
             <div className="prose max-w-none text-ink dark:prose-invert">
-              <h2>1. Réseau fermé CSSDA & inscription vérifiée</h2>
+              <h2>1. Réseau CSSDA & inscription vérifiée</h2>
               <p>
-                RideMate CSSDA est réservé exclusivement aux élèves (
-                <code>@ele.cssda.ca</code>, <code>@ele.cssda.gouv.qc.ca</code>)
-                et au personnel (<code>@cssda.ca</code>,{' '}
-                <code>@cssda.gouv.qc.ca</code>) du Centre de services scolaire
-                des Affluents. Les inscriptions se font directement sur{' '}
-                <Link href="/auth?mode=signup">/auth</Link> avec vérification par
-                code OTP à usage unique et validation d&apos;accès par
-                l&apos;administration CSSDA.
+                RideMate CSSDA est dédié aux membres et à la communauté des
+                établissements du Centre de services scolaire des Affluents
+                (élèves et personnel). Tous les courriels valides sont acceptés
+                à l&apos;inscription sur{' '}
+                <Link href="/auth?mode=signup">/auth</Link> avec mot de passe
+                sécurisé, et chaque nouveau compte est vérifié par
+                l&apos;administration avant de pouvoir réserver ou publier un
+                trajet.
               </p>
               <h2>2. Cadre non lucratif SAAQ & Code de la sécurité routière</h2>
               <p>
@@ -133,15 +133,13 @@ export function LegalView() {
             </div>
           ) : (
             <div className="prose max-w-none text-ink dark:prose-invert">
-              <h2>1. Closed CSSDA Network & Verified Sign-Up</h2>
+              <h2>1. CSSDA Network & Verified Sign-Up</h2>
               <p>
-                RideMate CSSDA is exclusively reserved for verified students (
-                <code>@ele.cssda.ca</code>, <code>@ele.cssda.gouv.qc.ca</code>)
-                and staff (<code>@cssda.ca</code>,{' '}
-                <code>@cssda.gouv.qc.ca</code>) of the Centre de services
-                scolaire des Affluents. Registration happens directly at{' '}
-                <Link href="/auth?mode=signup">/auth</Link> via single-use OTP
-                code and CSSDA admin approval.
+                RideMate CSSDA serves students and staff across the Centre de
+                services scolaire des Affluents. All valid email addresses are
+                accepted at <Link href="/auth?mode=signup">/auth</Link> with a
+                secure password, and every new account is reviewed by an
+                administrator before booking or publishing rides.
               </p>
               <h2>2. Non-Profit SAAQ & Quebec Highway Safety Code</h2>
               <p>

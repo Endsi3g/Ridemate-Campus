@@ -178,24 +178,14 @@ export function UserGuideView({
         {/* Direct action bar */}
         <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-border pt-5">
           {activeTab === 'passenger' && (
-            <>
-              <Button
-                variant={compact ? 'outline' : 'primary'}
-                size="touch"
-                onClick={() => router.push('/trajets')}
-              >
-                <Compass className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                <span>{t.guide.passengerCta}</span>
-              </Button>
-              <Button
-                variant="outline"
-                size="touch"
-                onClick={() => router.push('/planner')}
-              >
-                <MapIcon className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                <span>{t.onboarding.goPlanner}</span>
-              </Button>
-            </>
+            <Button
+              variant={compact ? 'outline' : 'primary'}
+              size="touch"
+              onClick={() => router.push('/trajets')}
+            >
+              <Compass className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+              <span>{t.guide.passengerCta}</span>
+            </Button>
           )}
 
           {activeTab === 'driver' && (
@@ -252,16 +242,6 @@ export function UserGuideView({
           />
           <p className="text-xs leading-relaxed text-ink-soft sm:text-sm">
             {t.guide.roleSwitchNote}
-          </p>
-        </div>
-        <div className="flex items-start gap-3 rounded-[var(--radius-container)] border border-border bg-surface p-4">
-          <MapIcon
-            className="mt-0.5 h-4 w-4 shrink-0 text-brand"
-            strokeWidth={1.75}
-            aria-hidden="true"
-          />
-          <p className="text-xs leading-relaxed text-ink-soft sm:text-sm">
-            {t.guide.plannerNote}
           </p>
         </div>
       </div>

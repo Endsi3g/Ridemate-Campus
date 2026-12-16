@@ -799,6 +799,8 @@ export class HttpApiClient implements RideMateApiClient {
     params: {
       accountApprovalStatus?: AccountApprovalStatus;
       driverApprovalStatus?: DriverApprovalStatus;
+      role?: 'student' | 'admin';
+      resetPassword?: boolean;
       approvalNote?: string;
     }
   ): Promise<{ member: AdminMemberItem }> {
@@ -807,6 +809,17 @@ export class HttpApiClient implements RideMateApiClient {
       {
         method: 'PATCH',
         body: JSON.stringify(params),
+      }
+    );
+  }
+
+  async deleteAdminMember(
+    id: number
+  ): Promise<{ deleted: boolean; id: number }> {
+    return this.request<{ deleted: boolean; id: number }>(
+      `/api/admin/members/${id}`,
+      {
+        method: 'DELETE',
       }
     );
   }

@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../../../../../src/db/index.ts';
-import { schools, users } from '../../../../../src/db/schema.ts';
+import { offers, schools, users } from '../../../../../src/db/schema.ts';
 import { ensureSeedData } from '../../../../../src/db/repository.ts';
 import { resolveAuthFromRequest } from '../../../../../src/lib/auth-server.ts';
 import { getAdminEmails } from '../../../../../src/lib/env.ts';
@@ -25,6 +25,8 @@ const UpdateMemberApprovalSchema = z.object({
   driverApprovalStatus: z
     .enum(['none', 'pending', 'approved', 'rejected'])
     .optional(),
+  role: z.enum(['student', 'admin']).optional(),
+  resetPassword: z.boolean().optional(),
   approvalNote: z.string().trim().max(300).optional(),
 });
 
@@ -73,21 +75,27 @@ export async function PATCH(
     if (
       existing.id === authUser.id &&
       (body.accountApprovalStatus === 'rejected' ||
-        body.driverApprovalStatus === 'rejected')
+        body.driverApprovalStatus === 'rejected' ||
+        body.role === 'student')
     ) {
       return apiError('cannot_modify_self', 400, {
-        message: 'Vous ne pouvez pas refuser votre propre compte administrateur.',
+        message: 'Vous ne pouvez pas refuser ou rétrograder votre propre compte administrateur.',
         requestId,
       });
     }
 
-    const nextDriverStatus =
-      body.driverApprovalStatus ??
-      (existing.driverApprovalStatus as DriverApprovalStatus);
+    const nextRole = body.role ?? existing.role;
+    const promotingAdmin = body.role === 'admin';
 
-    let nextAccountStatus =
-      body.accountApprovalStatus ??
-      (existing.accountApprovalStatus as AccountApprovalStatus);
+    const nextDriverStatus = promotingAdmin
+      ? 'approved'
+      : (body.driverApprovalStatus ??
+        (existing.driverApprovalStatus as DriverApprovalStatus));
+
+    let nextAccountStatus = promotingAdmin
+      ? 'approved'
+      : (body.accountApprovalStatus ??
+        (existing.accountApprovalStatus as AccountApprovalStatus));
 
     if (
       body.driverApprovalStatus === 'approved' &&
@@ -97,8 +105,9 @@ export async function PATCH(
     }
 
     const nextCommuteRole =
-      body.driverApprovalStatus === 'approved' &&
-      existing.commuteRole === 'passenger'
+      promotingAdmin ||
+      (body.driverApprovalStatus === 'approved' &&
+        existing.commuteRole === 'passenger')
         ? 'both'
         : existing.commuteRole;
 
@@ -106,9 +115,18 @@ export async function PATCH(
     const [updated] = await db
       .update(users)
       .set({
+        role: nextRole,
         accountApprovalStatus: nextAccountStatus,
         driverApprovalStatus: nextDriverStatus,
         commuteRole: nextCommuteRole,
+        ...(body.resetPassword
+          ? {
+              passwordHash: null,
+              verificationAttempts: 0,
+              verificationExpiresAt: null,
+              tokenVersion: existing.tokenVersion + 1,
+            }
+          : {}),
         approvalReviewedAt: now,
         approvalNote:
           body.approvalNote !== undefined
@@ -140,6 +158,78 @@ export async function PATCH(
     logger.error('PATCH /api/admin/members/[id] error', { requestId, error });
     return apiError('member_update_failed', 500, {
       message: 'Unable to update member approval status.',
+      requestId,
+    });
+  }
+}
+
+export async function DELETE(
+  req: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  const requestId = getRequestId(req);
+  try {
+    await ensureSeedData();
+    const authUser = await resolveAuthFromRequest(req);
+    if (!authUser) {
+      return apiError('unauthorized', 401, { requestId });
+    }
+    if (authUser.role !== 'admin') {
+      return apiError('forbidden', 403, { requestId });
+    }
+
+    const { id: rawId } = await context.params;
+    const memberId = Number(rawId);
+    if (!Number.isInteger(memberId) || memberId <= 0) {
+      return apiError('invalid_member_id', 400, {
+        message: 'Invalid member ID.',
+        requestId,
+      });
+    }
+
+    const existingRows = await db
+      .select()
+      .from(users)
+      .where(eq(users.id, memberId))
+      .limit(1);
+
+    if (existingRows.length === 0 || existingRows[0].deletedAt) {
+      return apiError('member_not_found', 404, {
+        message: 'Member not found.',
+        requestId,
+      });
+    }
+
+    const existing = existingRows[0];
+    if (existing.id === authUser.id) {
+      return apiError('cannot_modify_self', 400, {
+        message: 'Vous ne pouvez pas retirer votre propre compte administrateur.',
+        requestId,
+      });
+    }
+
+    const now = new Date();
+    await db.transaction(async (tx) => {
+      await tx
+        .update(users)
+        .set({
+          deletedAt: now,
+          tokenVersion: existing.tokenVersion + 1,
+          updatedAt: now,
+        })
+        .where(eq(users.id, memberId));
+
+      await tx
+        .update(offers)
+        .set({ status: 'deleted', updatedAt: now })
+        .where(and(eq(offers.authorId, memberId), eq(offers.status, 'open')));
+    });
+
+    return NextResponse.json({ deleted: true, id: memberId });
+  } catch (error) {
+    logger.error('DELETE /api/admin/members/[id] error', { requestId, error });
+    return apiError('member_delete_failed', 500, {
+      message: 'Unable to remove member.',
       requestId,
     });
   }

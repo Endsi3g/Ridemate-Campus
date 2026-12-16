@@ -18,6 +18,7 @@ import {
   PlusCircle,
   Shield,
   ShieldAlert,
+  ShieldCheck,
   Smartphone,
   Sun,
   User,
@@ -88,7 +89,6 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
           r: '/trajets',
           m: '/messages',
           f: '/favorites',
-          p: '/planner',
         };
         const dest = routeMap[lower];
         if (dest) {
@@ -148,11 +148,6 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
               <span>{t.nav.offers}</span>
               <CommandShortcut>G R</CommandShortcut>
             </CommandItem>
-            <CommandItem onSelect={() => go('/planner')}>
-              <MapIcon className="h-4 w-4" strokeWidth={1.75} />
-              <span>{t.nav.planner}</span>
-              <CommandShortcut>G P</CommandShortcut>
-            </CommandItem>
             <CommandItem onSelect={() => go('/publish')}>
               <PlusCircle className="h-4 w-4" strokeWidth={1.75} />
               <span>{t.nav.postOffer}</span>
@@ -188,6 +183,12 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
               <Database className="h-4 w-4" strokeWidth={1.75} />
               <span>{t.nav.dataAccess}</span>
             </CommandItem>
+            {currentUser?.role === 'admin' && (
+              <CommandItem onSelect={() => go('/admin')}>
+                <ShieldCheck className="h-4 w-4" strokeWidth={1.75} />
+                <span>{t.nav.admin}</span>
+              </CommandItem>
+            )}
             <CommandItem onSelect={() => go('/guide')}>
               <BookOpen className="h-4 w-4" strokeWidth={1.75} />
               <span>{t.nav.guide}</span>

@@ -754,6 +754,7 @@ export function RouteStudioMap({
                     color={palette.markerOutline}
                     width={6.5}
                     opacity={0.75}
+                    beforeId="route-layer-route-active-casing"
                     interactive={false}
                   />
                   <MapRoute
@@ -762,6 +763,7 @@ export function RouteStudioMap({
                     color={palette.routeAlt}
                     width={3.5}
                     opacity={0.8}
+                    beforeId="route-layer-route-active-casing"
                     interactive={Boolean(onSelectRouteIndex)}
                     onClick={
                       onSelectRouteIndex
@@ -790,6 +792,7 @@ export function RouteStudioMap({
                   color={palette.primary}
                   width={5}
                   opacity={1}
+                  active
                   interactive={false}
                 />
               </>

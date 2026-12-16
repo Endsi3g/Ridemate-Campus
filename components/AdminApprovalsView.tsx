@@ -7,10 +7,12 @@ import {
   Car,
   CheckCircle2,
   Clock,
+  KeyRound,
   MailCheck,
   Search,
   ShieldAlert,
   ShieldCheck,
+  Trash2,
   UserCheck,
   UserPlus,
   Users,
@@ -27,6 +29,7 @@ import { useToast } from '@/components/providers/ToastProvider';
 import { useAppRouter } from '@/components/layout/RouteTransitionProvider';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorBanner } from '@/components/ui/error-banner';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
@@ -77,6 +80,7 @@ export function AdminApprovalsView() {
   const [filter, setFilter] = useState<MemberFilter>('pending');
   const [searchQuery, setSearchQuery] = useState('');
   const [busyMemberId, setBusyMemberId] = useState<number | null>(null);
+  const [memberToRemove, setMemberToRemove] = useState<AdminMemberItem | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const [preauthorizeOpen, setPreauthorizeOpen] = useState(false);
@@ -211,6 +215,8 @@ export function AdminApprovalsView() {
     patch: {
       accountApprovalStatus?: AccountApprovalStatus;
       driverApprovalStatus?: DriverApprovalStatus;
+      role?: 'student' | 'admin';
+      resetPassword?: boolean;
       approvalNote?: string;
     }
   ) => {
@@ -229,6 +235,26 @@ export function AdminApprovalsView() {
       );
     } finally {
       setBusyMemberId(null);
+    }
+  };
+
+  const handleRemoveMember = async (member: AdminMemberItem) => {
+    setBusyMemberId(member.id);
+    setActionError(null);
+    try {
+      await api.deleteAdminMember(member.id);
+      await refreshAdminMembers();
+      pushToast({ message: t.adminApprovals.removedToast, variant: 'success' });
+    } catch (err) {
+      const apiErr = err as ApiError;
+      setActionError(
+        apiErr.isOffline
+          ? t.errors.offlineAction
+          : apiErr.message || t.errors.networkAction
+      );
+    } finally {
+      setBusyMemberId(null);
+      setMemberToRemove(null);
     }
   };
 
@@ -671,8 +697,25 @@ export function AdminApprovalsView() {
                   )}
                 </div>
 
-                {member.role !== 'admin' && !isSelf && (
+                {!isSelf && (
                   <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
+                    {member.role === 'admin' ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="compact"
+                        loading={isBusy}
+                        onClick={() =>
+                          void handleUpdateMember(member, {
+                            role: 'student',
+                          })
+                        }
+                      >
+                        <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                        <span>{t.adminApprovals.actions.revokeAdmin}</span>
+                      </Button>
+                    ) : (
+                      <>
                     {isPendingAccount && isPendingDriver && (
                       <>
                         <Button
@@ -781,16 +824,38 @@ export function AdminApprovalsView() {
                     {member.accountApprovalStatus === 'rejected' && (
                       <Button
                         type="button"
-                        variant="outline"
+                        variant="primary"
                         size="compact"
                         loading={isBusy}
                         onClick={() =>
                           void handleUpdateMember(member, {
                             accountApprovalStatus: 'approved',
+                            driverApprovalStatus:
+                              member.commuteRole === 'passenger'
+                                ? 'none'
+                                : 'approved',
                           })
                         }
                       >
+                        <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                         <span>{t.adminApprovals.actions.reactivateStudent}</span>
+                      </Button>
+                    )}
+
+                    {member.accountApprovalStatus === 'approved' && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="compact"
+                        loading={isBusy}
+                        onClick={() =>
+                          void handleUpdateMember(member, {
+                            role: 'admin',
+                          })
+                        }
+                      >
+                        <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                        <span>{t.adminApprovals.actions.grantAdmin}</span>
                       </Button>
                     )}
 
@@ -815,6 +880,35 @@ export function AdminApprovalsView() {
                         <span>{t.adminApprovals.actions.rejectAccess}</span>
                       </Button>
                     )}
+                      </>
+                    )}
+
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="compact"
+                      loading={isBusy}
+                      onClick={() =>
+                        void handleUpdateMember(member, {
+                          resetPassword: true,
+                        })
+                      }
+                    >
+                      <KeyRound className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                      <span>{t.adminApprovals.actions.resetPassword}</span>
+                    </Button>
+
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="compact"
+                      loading={isBusy}
+                      onClick={() => setMemberToRemove(member)}
+                      className="text-danger hover:bg-danger/10 hover:text-danger"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                      <span>{t.adminApprovals.actions.removeMember}</span>
+                    </Button>
                   </div>
                 )}
               </li>
@@ -822,6 +916,30 @@ export function AdminApprovalsView() {
           })}
         </ul>
       )}
+
+      <ConfirmDialog
+        open={Boolean(memberToRemove)}
+        onOpenChange={(open) => {
+          if (!open) setMemberToRemove(null);
+        }}
+        title={t.adminApprovals.removeConfirmTitle}
+        description={
+          memberToRemove
+            ? t.adminApprovals.removeConfirmBody(memberToRemove.schoolEmail)
+            : ''
+        }
+        confirmLabel={t.adminApprovals.removeConfirmCta}
+        cancelLabel={t.common.cancel}
+        destructive
+        loading={
+          memberToRemove !== null && busyMemberId === memberToRemove.id
+        }
+        onConfirm={() => {
+          if (memberToRemove) {
+            void handleRemoveMember(memberToRemove);
+          }
+        }}
+      />
     </div>
   );
 }

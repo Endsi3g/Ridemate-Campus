@@ -1171,6 +1171,7 @@ export interface Translations {
     backToDirectory: string;
     addressLabel: string;
     domainsLabel: string;
+    domainsAllValid: string;
     activeRidesHeading: string;
     noActiveRides: string;
     signInToViewRides: string;
@@ -1241,10 +1242,18 @@ export interface Translations {
       approveDriverAndStudent: string;
       approveDriver: string;
       revokeDriver: string;
+      grantAdmin: string;
+      revokeAdmin: string;
+      resetPassword: string;
       rejectAccess: string;
       reactivateStudent: string;
+      removeMember: string;
     };
     updatedToast: string;
+    removedToast: string;
+    removeConfirmTitle: string;
+    removeConfirmBody: (email: string) => string;
+    removeConfirmCta: string;
     noteLabel: string;
   };
   guide: {

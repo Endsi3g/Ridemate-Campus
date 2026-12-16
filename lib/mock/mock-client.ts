@@ -2898,6 +2898,8 @@ export class MockApiClient implements RideMateApiClient {
     params: {
       accountApprovalStatus?: AccountApprovalStatus;
       driverApprovalStatus?: DriverApprovalStatus;
+      role?: 'student' | 'admin';
+      resetPassword?: boolean;
       approvalNote?: string;
     }
   ): Promise<{ member: AdminMemberItem }> {
@@ -2917,12 +2919,30 @@ export class MockApiClient implements RideMateApiClient {
     if (
       target.id === adminUser.id &&
       (params.accountApprovalStatus === 'rejected' ||
-        params.driverApprovalStatus === 'rejected')
+        params.driverApprovalStatus === 'rejected' ||
+        params.role === 'student')
     ) {
-      throw new ApiError('Cannot reject own admin account', {
+      throw new ApiError('Cannot reject or demote own admin account', {
         code: 'cannot_modify_self',
         status: 400,
       });
+    }
+
+    if (params.role !== undefined) {
+      target.role = params.role;
+      if (params.role === 'admin') {
+        target.accountApprovalStatus = 'approved';
+        target.driverApprovalStatus = 'approved';
+        target.commuteRole = 'both';
+      }
+    }
+    if (params.resetPassword) {
+      appendMockEvent(
+        store,
+        'system',
+        'admin_password_reset',
+        `${target.schoolEmail} password reset`
+      );
     }
 
     if (params.accountApprovalStatus !== undefined) {
@@ -2952,6 +2972,45 @@ export class MockApiClient implements RideMateApiClient {
     );
     saveMockStore(store);
     return { member: this.toAdminMemberItem(target) };
+  }
+
+  async deleteAdminMember(
+    id: number
+  ): Promise<{ deleted: boolean; id: number }> {
+    await applyResilienceGate();
+    const store = loadMockStore();
+    const adminUser = requireActiveUser(store);
+    if (adminUser.role !== 'admin') {
+      throw new ApiError('Admin access required', {
+        code: 'forbidden',
+        status: 403,
+      });
+    }
+    const target = store.users.find((u) => u.id === id && !u.deletedAt);
+    if (!target) {
+      throw new ApiError('Member not found', { code: 'not_found', status: 404 });
+    }
+    if (target.id === adminUser.id) {
+      throw new ApiError('Cannot remove own admin account', {
+        code: 'cannot_modify_self',
+        status: 400,
+      });
+    }
+    const nowIso = new Date().toISOString();
+    target.deletedAt = nowIso;
+    for (const offer of store.offers) {
+      if (offer.authorId === target.id && offer.status === 'open') {
+        offer.status = 'deleted';
+      }
+    }
+    appendMockEvent(
+      store,
+      'system',
+      'admin_member_removed',
+      `${target.schoolEmail} removed`
+    );
+    saveMockStore(store);
+    return { deleted: true, id };
   }
 
   async planRoute(payload: PlanRoutePayload): Promise<PlannedRouteSummary> {

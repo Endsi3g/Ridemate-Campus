@@ -20,6 +20,7 @@ import {
   PlusCircle,
   Shield,
   ShieldAlert,
+  ShieldCheck,
   Smartphone,
   Sun,
   User,
@@ -63,7 +64,6 @@ export function FullScreenMenu({ open, onOpenChange }: FullScreenMenuProps) {
     { href: '/', label: t.nav.home, icon: Home },
     { href: '/trajets', label: t.nav.offers, icon: Compass },
     { href: '/etablissements', label: t.schoolsDirectory.navLabel, icon: Building2 },
-    { href: '/planner', label: t.nav.planner, icon: MapIcon },
     { href: '/favorites', label: t.nav.favorites, icon: Bookmark },
     {
       href: '/messages',
@@ -74,6 +74,9 @@ export function FullScreenMenu({ open, onOpenChange }: FullScreenMenuProps) {
     { href: '/profile', label: t.nav.profile, icon: User },
     { href: '/profile/privacy', label: t.nav.privacy, icon: Shield },
     { href: '/profile/data', label: t.nav.dataAccess, icon: Database },
+    ...(currentUser?.role === 'admin'
+      ? [{ href: '/admin', label: t.nav.admin, icon: ShieldCheck }]
+      : []),
     { href: '/report', label: t.nav.report, icon: ShieldAlert },
     { href: '/install', label: t.nav.installApp, icon: Smartphone },
   ];
@@ -98,6 +101,9 @@ export function FullScreenMenu({ open, onOpenChange }: FullScreenMenuProps) {
     { href: '/profile', label: t.nav.profile, icon: User },
     { href: '/profile/privacy', label: t.nav.privacy, icon: Shield },
     { href: '/profile/data', label: t.nav.dataAccess, icon: Database },
+    ...(currentUser?.role === 'admin'
+      ? [{ href: '/admin', label: t.nav.admin, icon: ShieldCheck }]
+      : []),
     { href: '/report', label: t.nav.report, icon: ShieldAlert },
     { href: '/install', label: t.nav.installApp, icon: Smartphone },
   ];

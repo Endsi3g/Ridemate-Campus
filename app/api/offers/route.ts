@@ -11,7 +11,9 @@ import {
 } from '../../../src/db/repository.ts';
 import {
   computeHaversineKm,
+  expandRecurringSeriesDates,
   findMatchingSpotCoords,
+  getMontrealDateString,
   sanitizeRidePreferences,
   validateOfferInput,
   validatePhotoDataUrl,
@@ -244,6 +246,21 @@ export async function POST(req: NextRequest) {
       recurrenceDays.length > 0 || body.createReturnTrip
         ? `series-${crypto.randomUUID().slice(0, 8)}`
         : null;
+    const baseDateStr = getMontrealDateString(baseDate);
+    const baseTimeStr = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'America/Toronto',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(baseDate);
+    const occurrences = expandRecurringSeriesDates({
+      baseDateStr,
+      timeStr: baseTimeStr,
+      weekdays: recurrenceDays,
+      weeksCount,
+      createReturnTrip: Boolean(body.createReturnTrip),
+      returnTime: body.returnTime,
+    });
     const driverRulesFields = {
       initialSeats: body.seats,
       approvalMode: body.approvalMode ?? 'manual',
@@ -263,58 +280,21 @@ export async function POST(req: NextRequest) {
     const createdIds: number[] = [];
 
     await db.transaction(async (tx) => {
-      const [primary] = await tx
-        .insert(offers)
-        .values({
-          authorId: authUser.id,
-          departure: body.departure,
-          destination: body.destination,
-          departureLat,
-          departureLng,
-          destinationLat,
-          destinationLng,
-          departureTime: baseDate,
-          seats: body.seats,
-          ...driverRulesFields,
-          description: body.description,
-          vehicleModel: body.vehicleModel,
-          vehicleColor: body.vehicleColor,
-          photoUrl: photoCheck.sanitized,
-          ridePreferences,
-          nonSmoking,
-          recurrenceDays: recurrenceDays.join(','),
-          seriesId,
-          estimatedKm,
-          status: 'open',
-        })
-        .returning();
+      for (let i = 0; i < occurrences.length; i++) {
+        const occ = occurrences[i];
+        const outboundDate = i === 0 ? baseDate : new Date(occ.outboundIso);
 
-      createdIds.push(primary.id);
-
-      // Optional linked return trip
-      if (body.createReturnTrip) {
-        const returnDate = new Date(baseDate.getTime());
-        if (body.returnTime && /^\d{2}:\d{2}$/.test(body.returnTime)) {
-          const [rh, rm] = body.returnTime.split(':').map(Number);
-          returnDate.setHours(rh, rm, 0, 0);
-          if (returnDate.getTime() <= baseDate.getTime()) {
-            returnDate.setTime(baseDate.getTime() + 4 * 60 * 60 * 1000);
-          }
-        } else {
-          returnDate.setTime(baseDate.getTime() + 4 * 60 * 60 * 1000);
-        }
-
-        const [ret] = await tx
+        const [outbound] = await tx
           .insert(offers)
           .values({
             authorId: authUser.id,
-            departure: body.destination,
-            destination: body.departure,
-            departureLat: destinationLat,
-            departureLng: destinationLng,
-            destinationLat: departureLat,
-            destinationLng: departureLng,
-            departureTime: returnDate,
+            departure: body.departure,
+            destination: body.destination,
+            departureLat,
+            departureLng,
+            destinationLat,
+            destinationLng,
+            departureTime: outboundDate,
             seats: body.seats,
             ...driverRulesFields,
             description: body.description,
@@ -324,65 +304,43 @@ export async function POST(req: NextRequest) {
             ridePreferences,
             nonSmoking,
             recurrenceDays: recurrenceDays.join(','),
-            returnOfferId: primary.id,
             seriesId,
             estimatedKm,
             status: 'open',
           })
           .returning();
 
-        createdIds.push(ret.id);
-      }
+        createdIds.push(outbound.id);
 
-      // Optional additional weekday occurrences across configured weeksCount (1..4 weeks)
-      if (recurrenceDays.length > 0) {
-        const weekdayToIso: Record<string, number> = {
-          mon: 1,
-          tue: 2,
-          wed: 3,
-          thu: 4,
-          fri: 5,
-          sat: 6,
-          sun: 7,
-        };
-        const baseIsoDay = baseDate.getDay() === 0 ? 7 : baseDate.getDay();
-        for (let week = 0; week < weeksCount; week++) {
-          for (const targetCode of recurrenceDays) {
-            const targetDay = weekdayToIso[targetCode];
-            if (!targetDay) continue;
-            const offsetInWeek = (targetDay - baseIsoDay + 7) % 7;
-            const totalOffsetDays = week * 7 + offsetInWeek;
-            if (totalOffsetDays === 0) continue;
-            const nextDt = new Date(
-              baseDate.getTime() + totalOffsetDays * 86_400_000
-            );
-            const [rec] = await tx
-              .insert(offers)
-              .values({
-                authorId: authUser.id,
-                departure: body.departure,
-                destination: body.destination,
-                departureLat,
-                departureLng,
-                destinationLat,
-                destinationLng,
-                departureTime: nextDt,
-                seats: body.seats,
-                ...driverRulesFields,
-                description: body.description,
-                vehicleModel: body.vehicleModel,
-                vehicleColor: body.vehicleColor,
-                photoUrl: photoCheck.sanitized,
-                ridePreferences,
-                nonSmoking,
-                recurrenceDays: recurrenceDays.join(','),
-                seriesId,
-                estimatedKm,
-                status: 'open',
-              })
-              .returning();
-            createdIds.push(rec.id);
-          }
+        if (occ.returnIso) {
+          const [ret] = await tx
+            .insert(offers)
+            .values({
+              authorId: authUser.id,
+              departure: body.destination,
+              destination: body.departure,
+              departureLat: destinationLat,
+              departureLng: destinationLng,
+              destinationLat: departureLat,
+              destinationLng: departureLng,
+              departureTime: new Date(occ.returnIso),
+              seats: body.seats,
+              ...driverRulesFields,
+              description: body.description,
+              vehicleModel: body.vehicleModel,
+              vehicleColor: body.vehicleColor,
+              photoUrl: photoCheck.sanitized,
+              ridePreferences,
+              nonSmoking,
+              recurrenceDays: recurrenceDays.join(','),
+              returnOfferId: outbound.id,
+              seriesId,
+              estimatedKm,
+              status: 'open',
+            })
+            .returning();
+
+          createdIds.push(ret.id);
         }
       }
     });

@@ -743,15 +743,6 @@ export function AuthPanel() {
                     <Compass className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                     {t.hero.searchRidesCta}
                   </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="touch"
-                    onClick={handleOpenPlanner}
-                  >
-                    <MapIcon className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                    {t.hero.openPlannerCta}
-                  </Button>
                 </div>
               </form>
             </CardContent>
@@ -862,7 +853,6 @@ export function AuthPanel() {
               drivers: [],
             };
             const ridesHref = `/trajets?campus=${encodeURIComponent(corridor.campusFilter)}`;
-            const plannerHref = `/planner?origin=${encodeURIComponent(corridor.origin)}&destination=${encodeURIComponent(corridor.destination)}&autostart=1`;
 
             return (
               <motion.div
@@ -898,7 +888,7 @@ export function AuthPanel() {
 
                 {/* Row 2: Connected A -> B Route Track */}
                 <Link
-                  href={stats.rideCount > 0 ? ridesHref : plannerHref}
+                  href={ridesHref}
                   className="group/route flex items-stretch gap-2.5 focus-visible:outline-none"
                 >
                   <div
@@ -975,20 +965,6 @@ export function AuthPanel() {
                       </Link>
                     </Tooltip>
                   </div>
-
-                  <Tooltip content={t.hero.corridorOpenPlannerTooltip} side="top">
-                    <Link
-                      href={plannerHref}
-                      className="group/plan inline-flex shrink-0 items-center gap-1 text-xs font-medium text-ink-soft transition-colors hover:text-ink"
-                    >
-                      <span>{t.hero.corridorOpenPlanner}</span>
-                      <ArrowRight
-                        className="h-3 w-3 transition-transform duration-150 group-hover/plan:translate-x-0.5"
-                        strokeWidth={1.75}
-                        aria-hidden="true"
-                      />
-                    </Link>
-                  </Tooltip>
                 </div>
               </motion.div>
             );
