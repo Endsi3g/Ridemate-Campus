@@ -3,7 +3,8 @@
 Plateforme **100 % gratuite (0 \$)**, bilingue (**FR / EN**) et sans commission pour le covoiturage réservé exclusivement aux élèves (`@ele.cssda.ca`, `@ele.cssda.gouv.qc.ca`) et au personnel (`@cssda.ca`, `@cssda.gouv.qc.ca`) du **Centre de services scolaire des Affluents (CSSDA)** — Repentigny, Terrebonne, Mascouche, L'Assomption, Charlemagne et L'Épiphanie.
 
 - **Application en ligne (Cloudflare Workers + Neon) :** `https://ridemate-campus.theminervabrand.workers.dev`
-- **Guide complet PDF (utilisation, architecture & migration VPS) :** [docs/tutoriel/Tutoriel-RideMate-CSSDA.pdf](docs/tutoriel/Tutoriel-RideMate-CSSDA.pdf)
+- **Guide complet PDF (utilisation, architecture & migration VPS) :** [docs/tutoriel/Guide-Plateforme.pdf](docs/tutoriel/Guide-Plateforme.pdf)
+- **Guide Backend PDF & Markdown :** [docs/Guide-Backend.pdf](docs/Guide-Backend.pdf) · [docs/Guide-Backend.md](docs/Guide-Backend.md)
 - **Journal technique & reconnexion :** [HANDOFF.md](HANDOFF.md) · **Workflow Git :** [docs/GIT-WORKFLOW.md](docs/GIT-WORKFLOW.md)
 
 ---
