@@ -6,7 +6,7 @@ Ce document décrit la correspondance entre le store Mock autonome (`ridemate_mo
 
 ## 1. Enveloppe Versionnée du Store Mock (`localStorage`)
 
-Clé : `ridemate_mock_store_v5` (territoire CSSDA complet : 20 établissements + 8 pôles Lanaudière-Sud, 0 \$).
+Clé : `ridemate_mock_store_v5` (territoire CSSDA complet : 20 établissements + 8 pôles du territoire CSSDA, 0 \$).
 
 - **Entités persistées** : `schools`, `users`, `offers`, `bookings`, `waitlistEntries`, `favorites`, `conversations`, `messages` (avec `editedAt`, `deletedAt`, `readAt`), `blocks`, `reports`, `reviews`, `passengerReviews`, `rideTemplates`, `regularRiders`, `ledgerEntries`, `nurturingLeads`, `corridorAlerts`, `eventLog`.
 - **Résilience** : toute version antérieure (`v1`–`v4`) ou JSON corrompu est automatiquement réinitialisé proprement, et les offres pilotes expirées sont renouvelées automatiquement.

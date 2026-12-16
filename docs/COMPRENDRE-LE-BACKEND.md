@@ -58,7 +58,7 @@ Voici le trajet complet d'une action (ex. *réserver une place* ou *modifier son
 | `src/db/index.ts` | La connexion à PostgreSQL (avec reconnexion automatique `withDbRetry()` en cas de coupure temporaire). |
 | `src/db/repository.ts` | Les fonctions prêtes à l'emploi pour lire/écrire les trajets, favoris, blocages, signalements et faire la maintenance. |
 | `drizzle/` | Les fichiers SQL de migration (`0000_...`, `0001_...`, `0002_chief_venus.sql`) qui créent ou mettent à jour les tables. |
-| `src/lib/auth-server.ts` & `auth-flows.ts` | Tout ce qui concerne les sessions, cookies, codes OTP à 6 chiffres et droits admin/étudiant. |
+| `src/lib/auth-server.ts` & `auth-flows.ts` | Tout ce qui concerne les sessions, cookies, codes OTP à 6 chiffres et droits d'accès (`student` / `admin`). |
 | `src/lib/mailer.ts` & `smtp-client.ts` | Envoi des courriels (API **Resend** en priorité, sinon **SMTP natif** PlanetHoster/serveur mail, sinon log en dev). |
 | `src/lib/neon-storage.ts` | Envoi et lecture des images (S3 / Neon Object Storage, ou **dossier local `./uploads`** sur N0C). |
 | `src/lib/logger.ts` | Journaux serveur en JSON qui masquent automatiquement (`[REDACTED]`) les courriels, jetons, mots de passe et codes OTP. |
@@ -97,7 +97,7 @@ Le backend classe chaque appel dans un quota par IP et par minute :
 - **`grounding`** (`/api/grounding/...`, IA Gemini) : **20 requêtes / min**
 - **`routing`** (`/api/routes/...`, calcul d'itinéraire) : **30 requêtes / min**
 - **`mutation`** (tous les `POST`, `PATCH`, `PUT`, `DELETE` API) : **60 requêtes / min**
-- **`default`** (`GET` de lecture) : **600 requêtes / min** *(élevé pour que plusieurs élèves connectés sur le même Wi-Fi d'école ne soient pas bloqués)*.
+- **`default`** (`GET` de lecture) : **600 requêtes / min** *(élevé pour que plusieurs utilisateurs connectés sur le même Wi-Fi ne soient pas bloqués)*.
 
 ---
 
