@@ -3,7 +3,7 @@ import { getApiClient } from '@/lib/api/client';
 
 const routeCache = new Map<string, PlannedRouteSummary>();
 const inFlightRequests = new Map<string, Promise<PlannedRouteSummary | null>>();
-const ROUTE_CACHE_STORAGE_KEY = 'ridemate_route_cache_v2';
+const ROUTE_CACHE_STORAGE_KEY = 'ridemate_route_cache_v3';
 const MAX_CACHED_ROUTES = 32;
 
 function buildCacheKey(params: {

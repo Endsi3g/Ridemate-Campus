@@ -512,6 +512,28 @@ export async function ensureSeedData(): Promise<void> {
         moulinsMaId = insertedSchools[2]?.id ?? riverainsId;
       } else {
         const allSchools = await db.select().from(schools);
+        const seedByName = new Map(
+          SEED_SCHOOLS.map((s) => [normalizeFold(s.name), s])
+        );
+        for (const existing of allSchools) {
+          const target = seedByName.get(normalizeFold(existing.name));
+          if (!target) continue;
+          const coordsDiffer =
+            Math.abs((existing.lat ?? 0) - target.lat) > 0.0002 ||
+            Math.abs((existing.lng ?? 0) - target.lng) > 0.0002 ||
+            existing.campusLocation !== target.campusLocation;
+          if (coordsDiffer) {
+            await db
+              .update(schools)
+              .set({
+                lat: target.lat,
+                lng: target.lng,
+                campusLocation: target.campusLocation,
+              })
+              .where(eq(schools.id, existing.id));
+          }
+        }
+        cachedSchoolRows = null;
         riverainsId = allSchools[0].id;
         moulinsTbId = allSchools[1]?.id ?? riverainsId;
         moulinsMaId = allSchools[2]?.id ?? riverainsId;
@@ -631,10 +653,10 @@ export async function ensureSeedData(): Promise<void> {
           authorId: driverIds['pilot-driver-camille'],
           departure: 'Mascouche — Centre-ville',
           destination: 'Centre de formation professionnelle des Moulins — Terrebonne',
-          departureLat: 45.7478,
-          departureLng: -73.6052,
-          destinationLat: 45.7196,
-          destinationLng: -73.6584,
+          departureLat: 45.7454,
+          departureLng: -73.6006,
+          destinationLat: 45.7226,
+          destinationLng: -73.704,
           departureTime: futureAt(1, 7, 45),
           seats: 3,
           description:
@@ -649,10 +671,10 @@ export async function ensureSeedData(): Promise<void> {
           authorId: driverIds['pilot-driver-malik'],
           departure: 'Terrebonne — Boul. des Seigneurs',
           destination: 'Centre de formation professionnelle des Moulins — Édifice des Industries',
-          departureLat: 45.7061,
-          departureLng: -73.6435,
-          destinationLat: 45.7503,
-          destinationLng: -73.5993,
+          departureLat: 45.7152,
+          departureLng: -73.6975,
+          destinationLat: 45.7199,
+          destinationLng: -73.5859,
           departureTime: futureAt(1, 7, 50),
           seats: 2,
           description:
@@ -667,10 +689,10 @@ export async function ensureSeedData(): Promise<void> {
           authorId: driverIds['pilot-driver-sophie'],
           departure: 'Repentigny — Secteur Le Gardeur',
           destination: 'Centre de formation professionnelle des Riverains (CFPR)',
-          departureLat: 45.7623,
-          departureLng: -73.4757,
-          destinationLat: 45.7517,
-          destinationLng: -73.4437,
+          departureLat: 45.7511,
+          departureLng: -73.4702,
+          destinationLat: 45.7635,
+          destinationLng: -73.4338,
           departureTime: futureAt(2, 8, 0),
           seats: 4,
           description:
@@ -685,10 +707,10 @@ export async function ensureSeedData(): Promise<void> {
           authorId: driverIds['pilot-driver-thomas'],
           departure: 'École secondaire Armand-Corbeil',
           destination: 'École secondaire Félix-Leclerc',
-          departureLat: 45.7024,
-          departureLng: -73.6492,
-          destinationLat: 45.7568,
-          destinationLng: -73.4472,
+          departureLat: 45.7078,
+          departureLng: -73.6417,
+          destinationLat: 45.7912,
+          destinationLng: -73.412,
           departureTime: futureAt(2, 16, 15),
           seats: 2,
           description:

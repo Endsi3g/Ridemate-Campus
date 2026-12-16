@@ -69,6 +69,7 @@ import {
   evaluateNonProfitGuardrails,
   expandRecurringSeriesDates,
   filterAndSortOffersAdvanced,
+  findFallbackCityCoords,
   findMatchingSpotCoords,
   formatSafetyCaseReference,
   generateVerificationCode,
@@ -152,24 +153,28 @@ async function geocodePlaceOnline(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 4000);
   try {
+    const hasRegion = /,?\s*(qu[eé]bec|qc|canada)\b/i.test(clean);
+    const qualified = hasRegion ? clean : `${clean}, Québec, Canada`;
     const url =
       `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=ca` +
-      `&viewbox=-74.8,46.4,-72.5,45.0&q=${encodeURIComponent(clean)}`;
+      `&viewbox=-74.8,46.4,-72.5,45.0&q=${encodeURIComponent(qualified)}`;
     const res = await fetch(url, {
       signal: controller.signal,
-      headers: { Accept: 'application/json' },
+      headers: { Accept: 'application/json', 'Accept-Language': 'fr,en' },
     });
-    if (!res.ok) return null;
+    if (!res.ok) return findFallbackCityCoords(clean);
     const items = (await res.json()) as Array<{ lat?: string; lon?: string }>;
     const first = items[0];
     const lat = first?.lat ? Number(first.lat) : Number.NaN;
     const lng = first?.lon ? Number(first.lon) : Number.NaN;
     const resolved =
-      Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
+      Number.isFinite(lat) && Number.isFinite(lng)
+        ? { lat, lng }
+        : findFallbackCityCoords(clean);
     geocodeCache.set(key, resolved);
     return resolved;
   } catch {
-    return null;
+    return findFallbackCityCoords(clean);
   } finally {
     clearTimeout(timer);
   }
@@ -1179,11 +1184,13 @@ export class MockApiClient implements RideMateApiClient {
     const depCoords =
       payload.departureLat != null && payload.departureLng != null
         ? { lat: payload.departureLat, lng: payload.departureLng }
-        : findMatchingSpotCoords(payload.departure);
+        : (findMatchingSpotCoords(payload.departure) ??
+          (await geocodePlaceOnline(payload.departure)));
     const destCoords =
       payload.destinationLat != null && payload.destinationLng != null
         ? { lat: payload.destinationLat, lng: payload.destinationLng }
-        : findMatchingSpotCoords(payload.destination);
+        : (findMatchingSpotCoords(payload.destination) ??
+          (await geocodePlaceOnline(payload.destination)));
 
     const guardrail = evaluateNonProfitGuardrails({
       description: payload.description ?? '',
@@ -2844,16 +2851,16 @@ export class MockApiClient implements RideMateApiClient {
         ? { lat: payload.originLat, lng: payload.originLng }
         : findMatchingSpotCoords(payload.originLabel ?? '') ??
           (await geocodePlaceOnline(payload.originLabel ?? ''))) ?? {
-        lat: 45.7623,
-        lng: -73.4757,
+        lat: 45.7511,
+        lng: -73.4702,
       };
     const destResolved =
       (payload.destinationLat != null && payload.destinationLng != null
         ? { lat: payload.destinationLat, lng: payload.destinationLng }
         : findMatchingSpotCoords(payload.destinationLabel ?? '') ??
           (await geocodePlaceOnline(payload.destinationLabel ?? ''))) ?? {
-        lat: 45.7517,
-        lng: -73.4437,
+        lat: 45.7635,
+        lng: -73.4338,
       };
 
     const originLabel =

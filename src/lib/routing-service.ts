@@ -2,6 +2,7 @@ import {
   calibrateCampusDrivingMinutes,
   computeHaversineKm,
   estimateDrivingMinutes,
+  findFallbackCityCoords,
   findMatchingSpotCoords,
 } from '../../lib/ridemate-rules.ts';
 import type { PlannedRouteSummary, RouteOption } from '../../components/types';
@@ -24,14 +25,14 @@ const CACHE_TTL_MS = 30 * 60 * 1000;
 const MAX_ROUTE_CACHE_ENTRIES = 500;
 
 const CSSDA_DEFAULT_ORIGIN = {
-  lat: 45.7623,
-  lng: -73.4757,
+  lat: 45.7511,
+  lng: -73.4702,
   label: 'Repentigny — Secteur Le Gardeur',
 };
 
 const CSSDA_DEFAULT_DESTINATION = {
-  lat: 45.7517,
-  lng: -73.4437,
+  lat: 45.7635,
+  lng: -73.4338,
   label: 'CFP des Riverains (CFPR)',
 };
 
@@ -81,6 +82,9 @@ export async function resolveRouteCoords(
   const trimmed = label.trim();
   if (!trimmed) return null;
 
+  const hasRegion = /,?\s*(qu[eé]bec|qc|canada)\b/i.test(trimmed);
+  const qualifiedQuery = hasRegion ? trimmed : `${trimmed}, Québec, Canada`;
+
   const apiKey = getServerMapsKey();
   if (apiKey) {
     try {
@@ -94,7 +98,7 @@ export async function resolveRouteCoords(
             'X-Goog-FieldMask': 'places.location',
           },
           body: JSON.stringify({
-            textQuery: `${trimmed}, Québec, Canada`,
+            textQuery: qualifiedQuery,
             regionCode: 'CA',
             maxResultCount: 1,
           }),
@@ -117,13 +121,14 @@ export async function resolveRouteCoords(
   }
 
   try {
-    const nominatimUrl = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=ca&q=${encodeURIComponent(
-      `${trimmed}, Québec, Canada`
-    )}`;
+    const nominatimUrl =
+      `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=ca` +
+      `&viewbox=-74.8,46.4,-72.5,45.0&q=${encodeURIComponent(qualifiedQuery)}`;
     const nomRes = await fetch(nominatimUrl, {
       headers: {
         'User-Agent': 'RideMateCampus/1.0 (campus-carpool-cssda)',
         Accept: 'application/json',
+        'Accept-Language': 'fr,en',
       },
       signal: AbortSignal.timeout(4000),
     });
@@ -141,7 +146,7 @@ export async function resolveRouteCoords(
     // Ignore geocoding timeout
   }
 
-  return null;
+  return findFallbackCityCoords(trimmed);
 }
 
 async function fetchOsmRoadAlternatives(

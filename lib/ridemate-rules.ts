@@ -80,8 +80,8 @@ export const QUEBEC_CAMPUS_SPOTS: CampusSpot[] = [
     label: 'Centre de formation professionnelle des Riverains (CFPR)',
     shortLabel: 'CFP des Riverains',
     city: 'Repentigny',
-    lat: 45.7517,
-    lng: -73.4437,
+    lat: 45.7635,
+    lng: -73.4338,
     isCampus: true,
     transitNote: '120, rue Valmont · Entrée principale éclairée',
   },
@@ -90,8 +90,8 @@ export const QUEBEC_CAMPUS_SPOTS: CampusSpot[] = [
     label: 'Centre de formation professionnelle des Moulins — Terrebonne',
     shortLabel: 'CFP des Moulins (Terrebonne)',
     city: 'Terrebonne',
-    lat: 45.7196,
-    lng: -73.6584,
+    lat: 45.7226,
+    lng: -73.704,
     isCampus: true,
     transitNote: '2525, boul. des Entreprises · Stationnement principal',
   },
@@ -100,8 +100,8 @@ export const QUEBEC_CAMPUS_SPOTS: CampusSpot[] = [
     label: 'Centre de formation professionnelle des Moulins — Édifice des Industries',
     shortLabel: 'CFP des Moulins (Mascouche)',
     city: 'Mascouche',
-    lat: 45.7503,
-    lng: -73.5993,
+    lat: 45.7199,
+    lng: -73.5859,
     isCampus: true,
     transitNote: '3275, av. de la Gare · Près de la gare Exo Mascouche',
   },
@@ -110,8 +110,8 @@ export const QUEBEC_CAMPUS_SPOTS: CampusSpot[] = [
     label: 'Service aux entreprises des Affluents (SAE)',
     shortLabel: 'SAE des Affluents',
     city: 'Mascouche',
-    lat: 45.75,
-    lng: -73.6001,
+    lat: 45.7199,
+    lng: -73.5859,
     isCampus: true,
     transitNote: '3235, av. de la Gare · Secteur gare Mascouche',
   },
@@ -121,20 +121,20 @@ export const QUEBEC_CAMPUS_SPOTS: CampusSpot[] = [
     label: "Centre L'Avenir — Éducation des adultes",
     shortLabel: "Centre L'Avenir",
     city: 'Terrebonne',
-    lat: 45.6967,
-    lng: -73.6352,
+    lat: 45.6963,
+    lng: -73.6357,
     isCampus: true,
-    transitNote: 'Secteur Vieux-Terrebonne · Dépose-minute principal',
+    transitNote: '508, montée Masson · Secteur Vieux-Terrebonne',
   },
   {
     id: 'centre-croisee',
     label: 'Centre La Croisée — Éducation des adultes',
     shortLabel: 'Centre La Croisée',
     city: 'Repentigny',
-    lat: 45.7412,
-    lng: -73.4573,
+    lat: 45.7615,
+    lng: -73.4343,
     isCampus: true,
-    transitNote: 'Repentigny · Stationnement communautaire',
+    transitNote: '77, rue Valmont · Repentigny',
   },
   // Écoles secondaires du CSSDA (14 établissements)
   {
@@ -142,8 +142,8 @@ export const QUEBEC_CAMPUS_SPOTS: CampusSpot[] = [
     label: 'École secondaire Félix-Leclerc',
     shortLabel: 'É.S. Félix-Leclerc',
     city: 'Repentigny',
-    lat: 45.7568,
-    lng: -73.4472,
+    lat: 45.7912,
+    lng: -73.412,
     isCampus: true,
     transitNote: '250, boul. Louis-Philippe-Picard · Dépose-minute avant',
   },
@@ -152,8 +152,8 @@ export const QUEBEC_CAMPUS_SPOTS: CampusSpot[] = [
     label: 'École secondaire Jean-Baptiste-Meilleur',
     shortLabel: 'É.S. Jean-Baptiste-Meilleur',
     city: 'Repentigny',
-    lat: 45.7364,
-    lng: -73.4622,
+    lat: 45.7623,
+    lng: -73.4349,
     isCampus: true,
     transitNote: '777, boul. Iberville · Siège administratif CSSDA',
   },
@@ -162,8 +162,8 @@ export const QUEBEC_CAMPUS_SPOTS: CampusSpot[] = [
     label: 'École secondaire Jean-Claude-Crevier',
     shortLabel: 'É.S. Jean-Claude-Crevier',
     city: 'Repentigny',
-    lat: 45.7361,
-    lng: -73.4754,
+    lat: 45.7523,
+    lng: -73.4712,
     isCampus: true,
     transitNote: '391, rue du Village (Le Gardeur)',
   },
@@ -172,18 +172,18 @@ export const QUEBEC_CAMPUS_SPOTS: CampusSpot[] = [
     label: "École secondaire de l'Horizon",
     shortLabel: "É.S. de l'Horizon",
     city: 'Repentigny',
-    lat: 45.7312,
-    lng: -73.4852,
+    lat: 45.7637,
+    lng: -73.4778,
     isCampus: true,
-    transitNote: 'Secteur Le Gardeur · Arrêt autobus Exo',
+    transitNote: '239, boul. J.-A.-Paré · Secteur Le Gardeur',
   },
   {
     id: 'es-armand-corbeil',
     label: 'École secondaire Armand-Corbeil',
     shortLabel: 'É.S. Armand-Corbeil',
     city: 'Terrebonne',
-    lat: 45.7024,
-    lng: -73.6492,
+    lat: 45.7078,
+    lng: -73.6417,
     isCampus: true,
     transitNote: '795, rue John-F.-Kennedy · Près du Terminus Terrebonne',
   },
@@ -192,18 +192,18 @@ export const QUEBEC_CAMPUS_SPOTS: CampusSpot[] = [
     label: 'École secondaire des Rives',
     shortLabel: 'É.S. des Rives',
     city: 'Terrebonne',
-    lat: 45.7145,
-    lng: -73.5161,
+    lat: 45.7078,
+    lng: -73.5784,
     isCampus: true,
-    transitNote: 'Secteur Lachenaie · Accès A-40 / A-640',
+    transitNote: 'Montée Dumais · Secteur Lachenaie',
   },
   {
     id: 'es-trois-saisons',
     label: 'École secondaire des Trois-Saisons',
     shortLabel: 'É.S. des Trois-Saisons',
     city: 'Terrebonne',
-    lat: 45.7091,
-    lng: -73.6512,
+    lat: 45.7142,
+    lng: -73.6715,
     isCampus: true,
     transitNote: '1658, boul. des Seigneurs',
   },
@@ -212,8 +212,8 @@ export const QUEBEC_CAMPUS_SPOTS: CampusSpot[] = [
     label: 'École secondaire du Havre',
     shortLabel: 'É.S. du Havre',
     city: 'Terrebonne',
-    lat: 45.6914,
-    lng: -73.6817,
+    lat: 45.7103,
+    lng: -73.7,
     isCampus: true,
     transitNote: '1101, av. Gabrielle-Roy (Urbanova)',
   },
@@ -222,8 +222,8 @@ export const QUEBEC_CAMPUS_SPOTS: CampusSpot[] = [
     label: "École secondaire de l'Odyssée",
     shortLabel: "É.S. de l'Odyssée",
     city: 'Terrebonne',
-    lat: 45.7644,
-    lng: -73.7336,
+    lat: 45.7682,
+    lng: -73.726,
     isCampus: true,
     transitNote: '2201, rue de la Jonquille (La Plaine)',
   },
@@ -232,18 +232,18 @@ export const QUEBEC_CAMPUS_SPOTS: CampusSpot[] = [
     label: "École secondaire l'Impact",
     shortLabel: "É.S. l'Impact",
     city: 'Terrebonne',
-    lat: 45.6995,
-    lng: -73.6388,
+    lat: 45.7078,
+    lng: -73.6417,
     isCampus: true,
-    transitNote: 'Terrebonne · Dépose-minute principal',
+    transitNote: '795, rue John-F.-Kennedy · Terrebonne',
   },
   {
     id: 'es-prelude',
     label: 'École secondaire Le Prélude',
     shortLabel: 'É.S. Le Prélude',
     city: 'Mascouche',
-    lat: 45.7524,
-    lng: -73.6085,
+    lat: 45.7457,
+    lng: -73.603,
     isCampus: true,
     transitNote: '2995, av. des Ancêtres · Près de la gare Mascouche',
   },
@@ -252,8 +252,8 @@ export const QUEBEC_CAMPUS_SPOTS: CampusSpot[] = [
     label: 'École secondaire du Coteau',
     shortLabel: 'É.S. du Coteau',
     city: 'Mascouche',
-    lat: 45.7621,
-    lng: -73.6288,
+    lat: 45.7484,
+    lng: -73.6342,
     isCampus: true,
     transitNote: "2121, rue de l'Alizé · Secteur nord Mascouche",
   },
@@ -262,8 +262,8 @@ export const QUEBEC_CAMPUS_SPOTS: CampusSpot[] = [
     label: "École secondaire de l'Amitié",
     shortLabel: "É.S. de l'Amitié",
     city: "L'Assomption",
-    lat: 45.8295,
-    lng: -73.4316,
+    lat: 45.8559,
+    lng: -73.4352,
     isCampus: true,
     transitNote: "1600, boul. de l'Ange-Gardien Nord",
   },
@@ -272,19 +272,19 @@ export const QUEBEC_CAMPUS_SPOTS: CampusSpot[] = [
     label: 'École secondaire Paul-Arseneau',
     shortLabel: 'É.S. Paul-Arseneau',
     city: "L'Assomption",
-    lat: 45.8235,
-    lng: -73.4274,
+    lat: 45.8192,
+    lng: -73.4315,
     isCampus: true,
     transitNote: '170, boul. Hector-Papin',
   },
-  // Points de rencontre publics — Secteurs & villes de Lanaudière-Sud (CSSDA)
+  // Points de rencontre publics — Secteurs & villes (CSSDA)
   {
     id: 'repentigny-legardeur',
     label: 'Repentigny — Secteur Le Gardeur',
     shortLabel: 'Repentigny (Le Gardeur)',
     city: 'Repentigny',
-    lat: 45.7623,
-    lng: -73.4757,
+    lat: 45.7511,
+    lng: -73.4702,
     transitNote: 'Stationnement public · Accès A-40',
   },
   {
@@ -292,7 +292,7 @@ export const QUEBEC_CAMPUS_SPOTS: CampusSpot[] = [
     label: 'Terrebonne — Secteur Lachenaie',
     shortLabel: 'Terrebonne (Lachenaie)',
     city: 'Terrebonne',
-    lat: 45.7228,
+    lat: 45.7023,
     lng: -73.5535,
     transitNote: 'Stationnement public · Accès A-640',
   },
@@ -301,8 +301,8 @@ export const QUEBEC_CAMPUS_SPOTS: CampusSpot[] = [
     label: 'Mascouche — Centre-ville',
     shortLabel: 'Mascouche (Centre)',
     city: 'Mascouche',
-    lat: 45.7478,
-    lng: -73.6052,
+    lat: 45.7454,
+    lng: -73.6006,
     transitNote: 'Chemin Sainte-Marie · Accès A-25 / A-640',
   },
   {
@@ -310,8 +310,8 @@ export const QUEBEC_CAMPUS_SPOTS: CampusSpot[] = [
     label: 'Terrebonne — Boul. des Seigneurs',
     shortLabel: 'Terrebonne (Des Seigneurs)',
     city: 'Terrebonne',
-    lat: 45.7061,
-    lng: -73.6435,
+    lat: 45.7152,
+    lng: -73.6975,
     transitNote: 'Point de rencontre central · Terrebonne',
   },
   {
@@ -319,8 +319,8 @@ export const QUEBEC_CAMPUS_SPOTS: CampusSpot[] = [
     label: 'Repentigny — Boul. Brien (Centre)',
     shortLabel: 'Repentigny (Boul. Brien)',
     city: 'Repentigny',
-    lat: 45.7448,
-    lng: -73.4494,
+    lat: 45.7426,
+    lng: -73.4588,
     transitNote: '100, boul. Brien · Stationnement public',
   },
   {
@@ -328,8 +328,8 @@ export const QUEBEC_CAMPUS_SPOTS: CampusSpot[] = [
     label: 'Vieux-Terrebonne — Stationnement public',
     shortLabel: 'Vieux-Terrebonne',
     city: 'Terrebonne',
-    lat: 45.6929,
-    lng: -73.6334,
+    lat: 45.6921,
+    lng: -73.6355,
     transitNote: 'Rue Saint-Pierre · Point de rencontre central',
   },
   {
@@ -337,8 +337,8 @@ export const QUEBEC_CAMPUS_SPOTS: CampusSpot[] = [
     label: 'Charlemagne — Rue Notre-Dame',
     shortLabel: 'Charlemagne (Centre)',
     city: 'Charlemagne',
-    lat: 45.7138,
-    lng: -73.4856,
+    lat: 45.7185,
+    lng: -73.4846,
     transitNote: 'Accès Pont Le Gardeur · A-40 / A-640',
   },
   {
@@ -346,8 +346,8 @@ export const QUEBEC_CAMPUS_SPOTS: CampusSpot[] = [
     label: "L'Épiphanie — Centre-ville",
     shortLabel: "L'Épiphanie (Centre)",
     city: "L'Épiphanie",
-    lat: 45.8505,
-    lng: -73.4824,
+    lat: 45.8497,
+    lng: -73.4821,
     transitNote: 'Route 339 · Stationnement municipal',
   },
 ];
@@ -1217,23 +1217,100 @@ export function calibrateCampusDrivingMinutes(
   return Math.max(6, trafficAdjusted, urbanFloor);
 }
 
+const GENERIC_LOCATION_QUERIES = new Set([
+  'centre',
+  'ecole',
+  'ecole secondaire',
+  'terrebonne',
+  'repentigny',
+  'mascouche',
+  'lachenaie',
+  'charlemagne',
+  "l'assomption",
+  'assomption',
+  "l'epiphanie",
+  'epiphanie',
+  'ville',
+  'secteur',
+  'stationnement',
+  'centre-ville',
+  'de',
+  'des',
+  'du',
+  'rue',
+  'boulevard',
+  'avenue',
+]);
+
+const CITY_FALLBACK_CENTERS: Array<{
+  tokens: string[];
+  lat: number;
+  lng: number;
+}> = [
+  { tokens: ['repentigny', 'le gardeur'], lat: 45.7426, lng: -73.4588 },
+  { tokens: ['terrebonne', 'lachenaie', 'la plaine', 'urbanova'], lat: 45.7024, lng: -73.6355 },
+  { tokens: ['mascouche'], lat: 45.7454, lng: -73.6006 },
+  { tokens: ["l'assomption", 'assomption'], lat: 45.8295, lng: -73.4285 },
+  { tokens: ['charlemagne'], lat: 45.7185, lng: -73.4846 },
+  { tokens: ["l'epiphanie", 'epiphanie'], lat: 45.8497, lng: -73.4821 },
+  { tokens: ['montreal'], lat: 45.5017, lng: -73.5673 },
+  { tokens: ['laval'], lat: 45.5608, lng: -73.7124 },
+  { tokens: ['joliette'], lat: 46.0235, lng: -73.4414 },
+  { tokens: ['longueuil'], lat: 45.5312, lng: -73.5181 },
+  { tokens: ['saint-eustache'], lat: 45.565, lng: -73.905 },
+  { tokens: ['blainville'], lat: 45.67, lng: -73.88 },
+  { tokens: ['rosemere'], lat: 45.6386, lng: -73.7995 },
+  { tokens: ['boisbriand'], lat: 45.612, lng: -73.838 },
+  { tokens: ['mirabel'], lat: 45.65, lng: -74.08 },
+];
+
+function looksLikeStreetAddress(normalized: string): boolean {
+  if (/^\d+\b/.test(normalized)) return true;
+  if (normalized.includes(',')) return true;
+  return /\b(rue|boul\.?|boulevard|av\.?|avenue|chemin|montee|route|rang|place)\b/.test(
+    normalized
+  );
+}
+
+export function findFallbackCityCoords(
+  locationName: string
+): { lat: number; lng: number } | null {
+  const q = stripDiacritics(locationName);
+  if (q.length < 3) return null;
+  for (const city of CITY_FALLBACK_CENTERS) {
+    if (city.tokens.some((tok) => q.includes(tok))) {
+      return { lat: city.lat, lng: city.lng };
+    }
+  }
+  return null;
+}
+
 export function findMatchingSpotCoords(
   locationName: string
 ): { lat: number; lng: number } | null {
   const q = stripDiacritics(locationName);
   if (q.length < 3) return null;
 
-  // Prefer exact/shortLabel match before substring match
+  // 1. Exact label / shortLabel match or sub-location label containing the full spot name
+  //    (e.g. "École secondaire Félix-Leclerc — Entrée avant")
   const exact = QUEBEC_CAMPUS_SPOTS.find((s) => {
     const sl = stripDiacritics(s.shortLabel);
     const lb = stripDiacritics(s.label);
-    return q === sl || q === lb || q.includes(sl) || sl.includes(q);
+    return q === sl || q === lb || q.includes(lb) || q.includes(sl);
   });
   if (exact) return { lat: exact.lat, lng: exact.lng };
 
+  // Never hijack street addresses or generic words/cities with partial substring matches
+  if (GENERIC_LOCATION_QUERIES.has(q) || looksLikeStreetAddress(q)) {
+    return null;
+  }
+  if (q.length < 5) return null;
+
+  // 2. Specific partial school/hub name match (e.g. "Félix-Leclerc", "Armand-Corbeil")
   const partial = QUEBEC_CAMPUS_SPOTS.find((s) => {
+    const sl = stripDiacritics(s.shortLabel);
     const lb = stripDiacritics(s.label);
-    return lb.includes(q);
+    return sl.includes(q) || lb.includes(q);
   });
   return partial ? { lat: partial.lat, lng: partial.lng } : null;
 }

@@ -14,6 +14,7 @@ import {
   estimateDrivingMinutes,
   estimateFuelShareCad,
   filterAndSortPublicOffers,
+  findFallbackCityCoords,
   findMatchingSpotCoords,
   findSchoolBySlug,
   getSchoolSlug,
@@ -482,10 +483,34 @@ test('Phase 3: CSSDA spot catalog (Riverains & Félix-Leclerc), polyline decoder
   );
   assert.ok(QUEBEC_CAMPUS_SPOTS.some((s) => s.label.includes('Félix-Leclerc')));
 
-  // Short ambiguous strings must not false-match spots
+  // Short, generic, city-only, or street-address queries must NOT hijack spot matching
   assert.equal(findMatchingSpotCoords('de'), null);
-  assert.ok(findMatchingSpotCoords('CFP des Riverains'));
-  assert.ok(findMatchingSpotCoords('Félix-Leclerc'));
+  assert.equal(findMatchingSpotCoords('centre'), null);
+  assert.equal(findMatchingSpotCoords('Terrebonne'), null);
+  assert.equal(findMatchingSpotCoords('Repentigny'), null);
+  assert.equal(findMatchingSpotCoords('150, rue Notre-Dame, Repentigny'), null);
+  assert.equal(findMatchingSpotCoords('250, boul. Louis-Philippe-Picard'), null);
+
+  assert.deepEqual(findMatchingSpotCoords('CFP des Riverains'), {
+    lat: 45.7635,
+    lng: -73.4338,
+  });
+  assert.deepEqual(findMatchingSpotCoords('Félix-Leclerc'), {
+    lat: 45.7912,
+    lng: -73.412,
+  });
+  assert.deepEqual(
+    findMatchingSpotCoords('École secondaire Félix-Leclerc — Entrée avant'),
+    { lat: 45.7912, lng: -73.412 }
+  );
+  assert.deepEqual(findFallbackCityCoords('123 Rue Exemple, Montréal, QC'), {
+    lat: 45.5017,
+    lng: -73.5673,
+  });
+  assert.deepEqual(findFallbackCityCoords('500 Boul. René-Lévesque, Mascouche'), {
+    lat: 45.7454,
+    lng: -73.6006,
+  });
 
   // Encoded polyline decoding
   const decoded = decodeEncodedPolylineToLngLat('_p~iF~ps|U_ulLnnqC_mqNvxq`@');

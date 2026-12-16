@@ -11,7 +11,6 @@ import {
 } from '../../../src/db/repository.ts';
 import {
   computeHaversineKm,
-  findMatchingSpotCoords,
   sanitizeRidePreferences,
   validateOfferInput,
   validatePhotoDataUrl,
@@ -23,6 +22,7 @@ import {
   syncNonSmokingPreferences,
 } from '../../../src/lib/api-utils.ts';
 import { logger } from '../../../src/lib/logger.ts';
+import { resolveRouteCoords } from '../../../src/lib/routing-service.ts';
 import type { RideOffer } from '../../../components/types';
 
 export const dynamic = 'force-dynamic';
@@ -183,13 +183,15 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const fallbackDep = findMatchingSpotCoords(body.departure);
-    const fallbackDest = findMatchingSpotCoords(body.destination);
+    const [resolvedDep, resolvedDest] = await Promise.all([
+      resolveRouteCoords(body.departure, body.departureLat, body.departureLng),
+      resolveRouteCoords(body.destination, body.destinationLat, body.destinationLng),
+    ]);
 
-    const departureLat = body.departureLat ?? fallbackDep?.lat ?? null;
-    const departureLng = body.departureLng ?? fallbackDep?.lng ?? null;
-    const destinationLat = body.destinationLat ?? fallbackDest?.lat ?? null;
-    const destinationLng = body.destinationLng ?? fallbackDest?.lng ?? null;
+    const departureLat = body.departureLat ?? resolvedDep?.lat ?? null;
+    const departureLng = body.departureLng ?? resolvedDep?.lng ?? null;
+    const destinationLat = body.destinationLat ?? resolvedDest?.lat ?? null;
+    const destinationLng = body.destinationLng ?? resolvedDest?.lng ?? null;
 
     const estimatedKm =
       departureLat !== null &&
