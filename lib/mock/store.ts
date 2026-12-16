@@ -291,6 +291,31 @@ export function migrateOrRecoverSnapshot(raw: unknown): MockStoreSnapshot {
   if (!Array.isArray(candidate.broadcastHistory))
     candidate.broadcastHistory = [];
 
+  // Sync canonical CSSDA school coordinates & addresses onto any cached snapshot
+  const seedSchoolMap = new Map(SEED_SCHOOLS.map((s) => [s.id, s]));
+  for (const existing of candidate.schools) {
+    const canonical = seedSchoolMap.get(existing.id);
+    if (canonical) {
+      existing.lat = canonical.lat;
+      existing.lng = canonical.lng;
+      existing.campusLocation = canonical.campusLocation;
+    }
+  }
+  const seedOfferMap = new Map(buildSeedOffers().map((o) => [o.id, o]));
+  for (const existingOffer of candidate.offers) {
+    const canonical = seedOfferMap.get(existingOffer.id);
+    if (
+      canonical &&
+      existingOffer.departure === canonical.departure &&
+      existingOffer.destination === canonical.destination
+    ) {
+      existingOffer.departureLat = canonical.departureLat;
+      existingOffer.departureLng = canonical.departureLng;
+      existingOffer.destinationLat = canonical.destinationLat;
+      existingOffer.destinationLng = canonical.destinationLng;
+    }
+  }
+
   autoRollExpiredSeedOffers(candidate);
   return candidate;
 }

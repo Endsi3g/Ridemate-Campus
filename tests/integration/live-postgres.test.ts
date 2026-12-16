@@ -84,13 +84,23 @@ test(
     process.env.ALLOW_PILOT_LOGIN = 'true';
 
     const { closePool, db } = await import('../../src/db/index.ts');
-    const { offers, schools, users } = await import('../../src/db/schema.ts');
+    const {
+      bookings,
+      conversations,
+      offers,
+      offerWaitlist,
+      schools,
+      users,
+    } = await import('../../src/db/schema.ts');
     const { resetSeedCacheForTests } = await import('../../src/db/repository.ts');
     const { getOrCreateDbUser, signAppToken } = await import(
       '../../src/lib/auth-server.ts'
     );
 
     const healthRoute = await import('../../app/api/health/route.ts');
+    const maintenanceRoute = await import(
+      '../../app/api/admin/maintenance/route.ts'
+    );
     const loginRoute = await import('../../app/api/auth/login/route.ts');
     const meRoute = await import('../../app/api/auth/me/route.ts');
     const offersRoute = await import('../../app/api/offers/route.ts');
@@ -644,6 +654,139 @@ test(
       assert.equal(ledgerRes.status, 200);
       const ledgerJson = await ledgerRes.json();
       assert.ok(Array.isArray(ledgerJson.entries));
+    });
+
+    await t.test('5. Maintenance endpoint expires past offers, stale pending bookings, waitlist, and OTPs', async () => {
+      const allSchools = await db.select().from(schools);
+      const schoolId = allSchools[0]?.id ?? null;
+
+      const driver = await createTestSession({
+        uid: 'live-maint-driver',
+        email: 'maint.driver@cssda.gouv.qc.ca',
+        firstName: 'Marc',
+        schoolId,
+      });
+      const passenger = await createTestSession({
+        uid: 'live-maint-pax',
+        email: 'maint.pax@ele.cssda.gouv.qc.ca',
+        firstName: 'Emma',
+        schoolId,
+      });
+
+      const pastTime = new Date(Date.now() - 4 * 3600 * 1000);
+      const [pastOffer] = await db
+        .insert(offers)
+        .values({
+          authorId: driver.user.id,
+          departure: 'Terrebonne',
+          destination: 'CFP des Riverains',
+          departureTime: pastTime,
+          seats: 2,
+          initialSeats: 2,
+          status: 'open',
+        })
+        .returning();
+
+      const [conv] = await db
+        .insert(conversations)
+        .values({
+          offerId: pastOffer.id,
+          initiatorId: passenger.user.id,
+        })
+        .returning();
+
+      const [staleBooking] = await db
+        .insert(bookings)
+        .values({
+          offerId: pastOffer.id,
+          conversationId: conv.id,
+          passengerId: passenger.user.id,
+          driverId: driver.user.id,
+          seatsRequested: 1,
+          status: 'pending',
+        })
+        .returning();
+
+      const [staleWaitlist] = await db
+        .insert(offerWaitlist)
+        .values({
+          offerId: pastOffer.id,
+          passengerId: passenger.user.id,
+          seatsRequested: 1,
+          status: 'waiting',
+        })
+        .returning();
+
+      await db
+        .update(users)
+        .set({
+          verificationCode: 'expired-hash-value',
+          verificationExpiresAt: pastTime,
+          verificationAttempts: 3,
+        })
+        .where(eq(users.id, passenger.user.id));
+
+      // Student role must be rejected (403)
+      const forbiddenRes = await maintenanceRoute.POST(
+        makeRequest('http://localhost:3000/api/admin/maintenance', {
+          method: 'POST',
+          token: passenger.token,
+        })
+      );
+      assert.equal(forbiddenRes.status, 403);
+
+      // Cron secret authorizes maintenance execution cleanly
+      const prevCronSecret = process.env.CRON_SECRET;
+      process.env.CRON_SECRET = 'live_test_cron_secret_123456';
+      try {
+        const headers = new Headers();
+        headers.set('x-cron-secret', 'live_test_cron_secret_123456');
+        const cronRes = await maintenanceRoute.POST(
+          new NextRequest('http://localhost:3000/api/admin/maintenance', {
+            method: 'POST',
+            headers,
+          })
+        );
+        assert.equal(cronRes.status, 200);
+        const body = (await cronRes.json()) as {
+          ok: boolean;
+          expiredOffers: number;
+          expiredBookings: number;
+          expiredWaitlist: number;
+          clearedOtps: number;
+        };
+        assert.equal(body.ok, true);
+        assert.ok(body.expiredOffers >= 1);
+        assert.ok(body.expiredBookings >= 1);
+        assert.ok(body.expiredWaitlist >= 1);
+        assert.ok(body.clearedOtps >= 1);
+
+        const [updatedOffer] = await db
+          .select()
+          .from(offers)
+          .where(eq(offers.id, pastOffer.id));
+        const [updatedBooking] = await db
+          .select()
+          .from(bookings)
+          .where(eq(bookings.id, staleBooking.id));
+        const [updatedWaitlist] = await db
+          .select()
+          .from(offerWaitlist)
+          .where(eq(offerWaitlist.id, staleWaitlist.id));
+        const [updatedUser] = await db
+          .select()
+          .from(users)
+          .where(eq(users.id, passenger.user.id));
+
+        assert.equal(updatedOffer.status, 'expired');
+        assert.equal(updatedBooking.status, 'expired');
+        assert.equal(updatedWaitlist.status, 'expired');
+        assert.equal(updatedUser.verificationCode, null);
+        assert.equal(updatedUser.verificationAttempts, 0);
+      } finally {
+        if (prevCronSecret === undefined) delete process.env.CRON_SECRET;
+        else process.env.CRON_SECRET = prevCronSecret;
+      }
     });
   }
 );

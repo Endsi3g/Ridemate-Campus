@@ -27,7 +27,7 @@ export function buildContentSecurityPolicy(isDev: boolean): string {
     `script-src ${scriptSrc}`,
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com data:",
-    "img-src 'self' data: blob: https://*.supabase.co https://*.basemaps.cartocdn.com https://tile.openstreetmap.org",
+    "img-src 'self' data: blob: https://*.supabase.co https://*.amazonaws.com https://*.r2.cloudflarestorage.com https://*.basemaps.cartocdn.com https://tile.openstreetmap.org",
     "worker-src 'self' blob:",
     "child-src 'self' blob:",
     "connect-src 'self' wss://*.neon.tech https://*.neon.tech wss://*.supabase.co https://*.supabase.co https://*.basemaps.cartocdn.com https://basemaps.cartocdn.com https://tiles.basemaps.cartocdn.com https://router.project-osrm.org https://nominatim.openstreetmap.org",
@@ -44,7 +44,17 @@ const EXPOSED_HEADERS =
   'X-Request-ID, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, Retry-After, Content-Disposition';
 
 export function resolveCorsOrigin(requestOrigin: string | null): string | null {
-  const configured = (process.env.CORS_ALLOWED_ORIGINS ?? '*').trim();
+  const rawConfigured = process.env.CORS_ALLOWED_ORIGINS?.trim();
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  let defaultFallback = '*';
+  if (!rawConfigured && process.env.NODE_ENV === 'production' && appUrl) {
+    try {
+      defaultFallback = new URL(appUrl).origin;
+    } catch {
+      defaultFallback = '*';
+    }
+  }
+  const configured = rawConfigured || defaultFallback;
   if (!configured || configured === '*') {
     return '*';
   }

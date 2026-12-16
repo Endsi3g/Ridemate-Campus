@@ -18,6 +18,7 @@ import {
   driverReviews,
   favorites,
   offers,
+  offerWaitlist,
   reports,
   schools,
   users,
@@ -491,6 +492,30 @@ export async function ensureSeedData(): Promise<void> {
             institutionType: s.institutionType ?? 'school',
           }))
         );
+      } else {
+        const allSchools = await db.select().from(schools);
+        const seedByName = new Map(
+          SEED_SCHOOLS.map((s) => [normalizeFold(s.name), s])
+        );
+        for (const existing of allSchools) {
+          const target = seedByName.get(normalizeFold(existing.name));
+          if (!target) continue;
+          const coordsDiffer =
+            Math.abs((existing.lat ?? 0) - target.lat) > 0.0002 ||
+            Math.abs((existing.lng ?? 0) - target.lng) > 0.0002 ||
+            existing.campusLocation !== target.campusLocation;
+          if (coordsDiffer) {
+            await db
+              .update(schools)
+              .set({
+                lat: target.lat,
+                lng: target.lng,
+                campusLocation: target.campusLocation,
+              })
+              .where(eq(schools.id, existing.id));
+          }
+        }
+        cachedSchoolRows = null;
       }
     } catch (error) {
       seedPromise = null;
@@ -873,5 +898,94 @@ export async function listUserFavoriteOffers(
   } catch (error) {
     logger.error('Failed to list favorite offers', { error });
     throw new Error('Unable to load favorite offers.', { cause: error });
+  }
+}
+
+export interface BackendMaintenanceReport {
+  executedAt: string;
+  expiredOffers: number;
+  expiredBookings: number;
+  expiredWaitlist: number;
+  clearedOtps: number;
+}
+
+/**
+ * Expires past offers, stale pending bookings/waitlist rows, and expired OTPs.
+ * Designed for idempotent periodic cron execution or admin manual runs.
+ */
+export async function runBackendMaintenance(
+  now = new Date()
+): Promise<BackendMaintenanceReport> {
+  try {
+    return await withDbRetry(async () => {
+      const expiredOfferRows = await db
+        .update(offers)
+        .set({ status: 'expired', updatedAt: now })
+        .where(
+          and(
+            inArray(offers.status, ['open', 'full']),
+            lt(offers.departureTime, now)
+          )
+        )
+        .returning({ id: offers.id });
+
+      const deadOffersSubquery = db
+        .select({ id: offers.id })
+        .from(offers)
+        .where(
+          or(
+            inArray(offers.status, ['expired', 'deleted']),
+            lt(offers.departureTime, now)
+          )
+        );
+
+      const expiredBookingRows = await db
+        .update(bookings)
+        .set({ status: 'expired', updatedAt: now })
+        .where(
+          and(
+            eq(bookings.status, 'pending'),
+            inArray(bookings.offerId, deadOffersSubquery)
+          )
+        )
+        .returning({ id: bookings.id });
+
+      const expiredWaitlistRows = await db
+        .update(offerWaitlist)
+        .set({ status: 'expired' })
+        .where(
+          and(
+            eq(offerWaitlist.status, 'waiting'),
+            inArray(offerWaitlist.offerId, deadOffersSubquery)
+          )
+        )
+        .returning({ id: offerWaitlist.id });
+
+      const clearedOtpRows = await db
+        .update(users)
+        .set({
+          verificationCode: null,
+          verificationExpiresAt: null,
+          verificationAttempts: 0,
+        })
+        .where(
+          and(
+            isNotNull(users.verificationExpiresAt),
+            lt(users.verificationExpiresAt, now)
+          )
+        )
+        .returning({ id: users.id });
+
+      return {
+        executedAt: now.toISOString(),
+        expiredOffers: expiredOfferRows.length,
+        expiredBookings: expiredBookingRows.length,
+        expiredWaitlist: expiredWaitlistRows.length,
+        clearedOtps: clearedOtpRows.length,
+      };
+    });
+  } catch (error) {
+    logger.error('Failed to execute backend maintenance', { error });
+    throw new Error('Unable to run database maintenance.', { cause: error });
   }
 }

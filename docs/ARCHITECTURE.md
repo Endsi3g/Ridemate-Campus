@@ -23,7 +23,7 @@ Ce document présente l'architecture **Next.js 15 App Router** de RideMate CSSDA
    │    └─ Neon Realtime WebSocket (lib/realtime-chat.ts) ──► POST /api/realtime/conversations/[id] (requête scellée)
    │
    └─ Cartographie offline-ready
-        └─ MapLibre GL + worker local (/maplibre-gl-worker.mjs) + OSRM / polylignes Lanaudière-Sud
+        └─ MapLibre GL + worker local (/maplibre-gl-worker.mjs) + OSRM / polylignes CSSDA
 ```
 
 ---

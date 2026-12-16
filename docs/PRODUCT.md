@@ -2,7 +2,7 @@
 
 ## 1. Mission & Positionnement
 
-**RideMate CSSDA** est une plateforme **100 % gratuite (0 \$)**, bilingue (**FR / EN**) et privée, dédiée au covoiturage entre les élèves et le personnel des **20 établissements du Centre de services scolaire des Affluents (CSSDA)** (Repentigny, Terrebonne, Mascouche, L'Assomption, Charlemagne, L'Épiphanie).
+**RideMate CSSDA** est une plateforme **100 % gratuite (0 \$)**, bilingue (**FR / EN**) et privée, dédiée au covoiturage entre les membres des **20 établissements du Centre de services scolaire des Affluents (CSSDA)** (Repentigny, Terrebonne, Mascouche, L'Assomption, Charlemagne, L'Épiphanie).
 
 - **Accès strictement fermé** : seuls les courriels `@ele.cssda.ca`, `@cssda.ca`, `@ele.cssda.gouv.qc.ca` et `@cssda.gouv.qc.ca` sont acceptés. Les inscriptions initiales passent par **Microsoft Teams** ; zéro connexion Google/Apple.
 - **Cadre non lucratif (SAAQ)** : aucun échange d'argent, aucune commission et aucun prix affiché dans l'application.
@@ -24,7 +24,7 @@
 
 ## 3. Parcours Utilisateurs End-to-End
 
-1. **Accueil & Authentification (`/`, `/auth`)** : découverte publique sans aucune PII d'élève, connexion par courriel CSSDA + code OTP à 6 chiffres (Resend, délai anti-spam 45 s), inscription via Teams, ou bouton séparé **Compte démo** pour les tests.
+1. **Accueil & Authentification (`/`, `/auth`)** : découverte publique sans aucune PII exposée, connexion par courriel CSSDA + code OTP à 6 chiffres (Resend, délai anti-spam 45 s), inscription via Teams, ou bouton séparé **Compte démo** pour les tests.
 2. **Recherche & Carte (`/trajets`, `/trajets/[id]`, `/planner`)** : combobox interactive sans accents (`CssdaPlaceCombobox`), filtres URL, carte MapLibre avec zoom molette direct, partage d'URL, export `.ics` et **liste d'attente** quand le trajet est complet.
 3. **Réservation & Messagerie temps réel (`/trajets/[id]/contact` → `/messages`)** : demande structurée, carte interactive `BookingStatusCard`, synchronisation en direct WebSocket (**En direct**), édition/suppression de messages, modèles rapides et notifications navigateur/courriel.
 4. **Publication & Conduite (`/publish` → `/my-offers` → `/my-offers/[id]/live` → `/my-offers/ledger`)** : brouillon auto, récurrence `Lun–Ven`, aller-retour, cockpit plein écran **Waze / Google Maps / 911**, et carnet d'impact 0 \$.

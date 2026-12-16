@@ -13,11 +13,12 @@ import {
   getPresignedReadUrl,
   hasValidImageSignature,
   isAllowedImageMimeType,
-  isNeonStorageConfigured,
   isStorageKeyOwnedBy,
   isValidStorageKey,
   MAX_STORAGE_UPLOAD_BYTES,
   parseImageDataUrl,
+  readLocalStorageObject,
+  resolveStorageDriver,
   sanitizeOwnerSegment,
   type StorageUploadCategory,
   uploadStorageObject,
@@ -26,7 +27,7 @@ import {
 export const dynamic = 'force-dynamic';
 
 const JsonUploadSchema = z.object({
-  category: z.enum(['avatar', 'offer']).default('offer'),
+  category: z.enum(['avatar', 'banner', 'offer']).default('offer'),
   dataUrl: z.string().min(20).max(3_000_000),
 });
 
@@ -38,9 +39,10 @@ export async function POST(req: NextRequest) {
       return apiError('unauthorized', 401, { requestId });
     }
 
-    if (!isNeonStorageConfigured()) {
+    const driver = resolveStorageDriver();
+    if (driver === 'unconfigured') {
       return apiError('storage_unconfigured', 503, {
-        message: 'Neon Object Storage is not configured.',
+        message: 'Object Storage is not configured.',
         requestId,
       });
     }
@@ -53,7 +55,11 @@ export async function POST(req: NextRequest) {
     if (contentTypeHeader.includes('multipart/form-data')) {
       const formData = await req.formData();
       const rawCategory = formData.get('category');
-      if (rawCategory === 'avatar' || rawCategory === 'offer') {
+      if (
+        rawCategory === 'avatar' ||
+        rawCategory === 'banner' ||
+        rawCategory === 'offer'
+      ) {
         category = rawCategory;
       }
       const file = formData.get('file');
@@ -115,6 +121,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         ok: true,
+        driver: uploaded.driver,
         bucket: uploaded.bucket,
         key: uploaded.key,
         contentType: uploaded.contentType,
@@ -126,7 +133,7 @@ export async function POST(req: NextRequest) {
   } catch (error) {
     logger.error('POST /api/storage/uploads error', { requestId, error });
     return apiError('storage_upload_failed', 500, {
-      message: 'Failed to upload image to Neon Object Storage.',
+      message: 'Failed to upload image to storage.',
       requestId,
     });
   }
@@ -140,14 +147,20 @@ export async function GET(req: NextRequest) {
       return apiError('unauthorized', 401, { requestId });
     }
 
-    if (!isNeonStorageConfigured()) {
+    const driver = resolveStorageDriver();
+    if (driver === 'unconfigured') {
       return apiError('storage_unconfigured', 503, {
-        message: 'Neon Object Storage is not configured.',
+        message: 'Object Storage is not configured.',
         requestId,
       });
     }
 
-    const key = new URL(req.url).searchParams.get('key')?.trim() ?? '';
+    const urlObj = new URL(req.url);
+    const key = urlObj.searchParams.get('key')?.trim() ?? '';
+    const wantsRaw =
+      urlObj.searchParams.get('raw') === '1' ||
+      urlObj.searchParams.get('raw') === 'true';
+
     if (!isValidStorageKey(key)) {
       return apiError('invalid_storage_key', 400, {
         message: 'Invalid storage object key.',
@@ -180,10 +193,34 @@ export async function GET(req: NextRequest) {
       }
     }
 
+    if (wantsRaw) {
+      if (driver === 'local') {
+        const localObj = await readLocalStorageObject(key);
+        if (!localObj) {
+          return apiError('not_found', 404, {
+            message: 'Stored image not found.',
+            requestId,
+          });
+        }
+        return new NextResponse(new Uint8Array(localObj.bytes), {
+          status: 200,
+          headers: {
+            'Content-Type': localObj.contentType,
+            'Content-Length': String(localObj.bytes.byteLength),
+            'Cache-Control': 'private, max-age=900',
+            'X-Content-Type-Options': 'nosniff',
+          },
+        });
+      }
+      const signed = await getPresignedReadUrl(key, 900);
+      return NextResponse.redirect(signed, 307);
+    }
+
     const url = await getPresignedReadUrl(key, 900);
     return NextResponse.json(
       {
         ok: true,
+        driver,
         key,
         url,
       },
@@ -192,7 +229,7 @@ export async function GET(req: NextRequest) {
   } catch (error) {
     logger.error('GET /api/storage/uploads error', { requestId, error });
     return apiError('storage_presign_failed', 500, {
-      message: 'Failed to sign download URL.',
+      message: 'Failed to resolve download URL.',
       requestId,
     });
   }
@@ -206,9 +243,10 @@ export async function DELETE(req: NextRequest) {
       return apiError('unauthorized', 401, { requestId });
     }
 
-    if (!isNeonStorageConfigured()) {
+    const driver = resolveStorageDriver();
+    if (driver === 'unconfigured') {
       return apiError('storage_unconfigured', 503, {
-        message: 'Neon Object Storage is not configured.',
+        message: 'Object Storage is not configured.',
         requestId,
       });
     }
@@ -231,6 +269,7 @@ export async function DELETE(req: NextRequest) {
     await deleteStorageObject(key);
     return NextResponse.json({
       ok: true,
+      driver,
       deleted: true,
       key,
     });

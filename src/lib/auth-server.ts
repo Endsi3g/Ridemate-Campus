@@ -142,6 +142,22 @@ export function verifyOtpCodeHash(
   return crypto.timingSafeEqual(a, b);
 }
 
+/**
+ * Constant-time comparison between a caller-supplied cron secret and CRON_SECRET.
+ */
+export function matchesCronSecret(
+  provided: string | null | undefined,
+  expected = process.env.CRON_SECRET
+): boolean {
+  const cleanExpected = expected?.trim() ?? '';
+  const cleanProvided = provided?.trim() ?? '';
+  if (!cleanExpected || !cleanProvided) return false;
+  const a = Buffer.from(cleanExpected, 'utf8');
+  const b = Buffer.from(cleanProvided, 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
 export function signAppToken(payload: {
   uid: string;
   email: string;

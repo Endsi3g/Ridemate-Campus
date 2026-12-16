@@ -1074,12 +1074,14 @@ export function LocationAutocompleteField({
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
       setSearchingQuery(q);
+      const hasRegion = /,?\s*(qu[eé]bec|qc|canada)\b/i.test(q);
+      const qualified = hasRegion ? q : `${q}, Québec, Canada`;
       const url =
         `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=5&countrycodes=ca` +
-        `&viewbox=-74.8,46.4,-72.5,45.0&q=${encodeURIComponent(q)}`;
+        `&viewbox=-74.8,46.4,-72.5,45.0&q=${encodeURIComponent(qualified)}`;
       fetch(url, {
         signal: controller.signal,
-        headers: { Accept: 'application/json' },
+        headers: { Accept: 'application/json', 'Accept-Language': 'fr,en' },
       })
         .then((res) => (res.ok ? res.json() : []))
         .then((raw: NominatimResultItem[]) => {
