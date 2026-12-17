@@ -72,7 +72,7 @@ export function AuthFlowView() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { t, locale } = useThemeLocale();
-  const { mockMode, schools, refreshAll, signInPilot } = useRideMateStore();
+  const { mockMode, refreshAll, signInPilot } = useRideMateStore();
   const api = getApiClient();
 
   const modeParam =
@@ -98,16 +98,10 @@ export function AuthFlowView() {
   const [password, setPassword] = useState('');
   const [passwordConfirm, setPasswordConfirm] = useState('');
   const [setupPasswordMode, setSetupPasswordMode] = useState(false);
-  const [signupFirstName, setSignupFirstName] = useState('');
-  const [signupLastName, setSignupLastName] = useState('');
-  const [signupSchoolId, setSignupSchoolId] = useState<number | null>(null);
-  const [signupRole, setSignupRole] = useState<'passenger' | 'driver' | 'both'>('both');
   const [pilotBusy, setPilotBusy] = useState(false);
   const [pilotAdminBusy, setPilotAdminBusy] = useState(false);
   const [formBusy, setFormBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  const effectiveSchoolId = signupSchoolId ?? schools[0]?.id ?? null;
 
   const navigateAfterAuth = (signedInRole?: 'student' | 'admin') => {
     if (signedInRole === 'admin') {
@@ -149,10 +143,6 @@ export function AuthFlowView() {
   const handlePasswordAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
-    if (mode === 'signup' && signupFirstName.trim().length < 2) {
-      setErrorMsg(t.auth.signupFirstNameError);
-      return;
-    }
     if (!isValidEmailAddress(email)) {
       setErrorMsg(t.auth.invalidEmailError);
       return;
@@ -183,14 +173,6 @@ export function AuthFlowView() {
         email,
         password,
         registrationMode,
-        ...(mode === 'signup'
-          ? {
-              firstName: signupFirstName.trim(),
-              lastName: signupLastName.trim() || undefined,
-              schoolId: effectiveSchoolId,
-              commuteRole: signupRole,
-            }
-          : {}),
         locale,
       });
       await refreshAll();
@@ -253,18 +235,6 @@ export function AuthFlowView() {
             setPasswordConfirm('');
             setErrorMsg(null);
           }}
-          firstName={signupFirstName}
-          onFirstNameChange={(val) => {
-            setSignupFirstName(val);
-            if (errorMsg) setErrorMsg(null);
-          }}
-          lastName={signupLastName}
-          onLastNameChange={setSignupLastName}
-          schoolId={effectiveSchoolId}
-          onSchoolIdChange={setSignupSchoolId}
-          commuteRole={signupRole}
-          onCommuteRoleChange={setSignupRole}
-          schools={schools}
           formBusy={formBusy}
           pilotBusy={pilotBusy}
           pilotAdminBusy={pilotAdminBusy}

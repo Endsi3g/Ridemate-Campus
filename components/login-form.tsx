@@ -1,21 +1,17 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
-  Car,
-  Compass,
   Eye,
   EyeOff,
   Lock,
   ShieldCheck,
   UserCheck,
   UserPlus,
-  Users,
 } from 'lucide-react';
-import type { SchoolItem } from '@/components/types';
 import { cn } from '@/lib/utils';
 import { useThemeLocale } from '@/components/providers/ThemeLocaleProvider';
 import { RideMateLogo } from '@/components/BrandLogos';
@@ -32,10 +28,8 @@ import {
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
-  groupSchoolsByCategory,
   isAcceptedMemberEmail,
   isValidEmailAddress,
-  localizeSchoolName,
 } from '@/lib/ridemate-rules';
 
 export interface CssdaLoginFormProps {
@@ -49,15 +43,6 @@ export interface CssdaLoginFormProps {
   onPasswordConfirmChange: (value: string) => void;
   setupPasswordMode?: boolean;
   onCancelSetupPassword?: () => void;
-  firstName: string;
-  onFirstNameChange: (value: string) => void;
-  lastName: string;
-  onLastNameChange: (value: string) => void;
-  schoolId: number | null;
-  onSchoolIdChange: (value: number) => void;
-  commuteRole: 'passenger' | 'driver' | 'both';
-  onCommuteRoleChange: (value: 'passenger' | 'driver' | 'both') => void;
-  schools: SchoolItem[];
   formBusy: boolean;
   pilotBusy: boolean;
   pilotAdminBusy?: boolean;
@@ -72,6 +57,7 @@ export interface CssdaLoginFormProps {
 /**
  * Direct in-app CSSDA authentication and registration form:
  * - Sign in or create an account directly with CSSDA email + password (no OTP / no Microsoft Teams)
+ * - Profile identity, school, and commute role are configured in the onboarding wizard right after sign-up
  * - Strict CSSDA email domain & password validation on blur / submit
  * - Seamless first-time password setup for pre-authorized or legacy accounts
  */
@@ -86,15 +72,6 @@ export function LoginForm({
   onPasswordConfirmChange,
   setupPasswordMode = false,
   onCancelSetupPassword,
-  firstName,
-  onFirstNameChange,
-  lastName,
-  onLastNameChange,
-  schoolId,
-  onSchoolIdChange,
-  commuteRole,
-  onCommuteRoleChange,
-  schools,
   formBusy,
   pilotBusy,
   pilotAdminBusy = false,
@@ -105,17 +82,11 @@ export function LoginForm({
   onPilotSignIn,
   className,
 }: CssdaLoginFormProps) {
-  const { t, locale } = useThemeLocale();
+  const { t } = useThemeLocale();
   const [touchedEmail, setTouchedEmail] = useState(false);
-  const [touchedFirstName, setTouchedFirstName] = useState(false);
   const [touchedPassword, setTouchedPassword] = useState(false);
   const [touchedConfirm, setTouchedConfirm] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-
-  const groupedSchools = useMemo(
-    () => groupSchoolsByCategory(schools, locale),
-    [schools, locale]
-  );
 
   const inlineEmailError = (() => {
     if (!touchedEmail || !email.trim()) return undefined;
@@ -131,19 +102,6 @@ export function LoginForm({
       : undefined;
 
   const fieldEmailError = inlineEmailError ?? emailSpecificError;
-
-  const inlineFirstNameError = (() => {
-    if (mode !== 'signup' || !touchedFirstName) return undefined;
-    if (firstName.trim().length < 2) return t.auth.signupFirstNameError;
-    return undefined;
-  })();
-
-  const firstNameSpecificError =
-    mode === 'signup' && errorMsg === t.auth.signupFirstNameError
-      ? errorMsg
-      : undefined;
-
-  const fieldFirstNameError = inlineFirstNameError ?? firstNameSpecificError;
 
   const inlinePasswordError = (() => {
     if (!touchedPassword || !password) return undefined;
@@ -173,7 +131,6 @@ export function LoginForm({
   const bannerError =
     errorMsg &&
     errorMsg !== fieldEmailError &&
-    errorMsg !== fieldFirstNameError &&
     errorMsg !== fieldPasswordError &&
     errorMsg !== fieldConfirmError
       ? errorMsg
@@ -352,7 +309,6 @@ export function LoginForm({
           const next = v === 'signup' ? 'signup' : 'signin';
           if (next !== mode) {
             setTouchedEmail(false);
-            setTouchedFirstName(false);
             setTouchedPassword(false);
             setTouchedConfirm(false);
             onModeChange(next);
@@ -482,136 +438,13 @@ export function LoginForm({
             noValidate
           >
             <FieldGroup className="gap-4">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <Field data-invalid={Boolean(fieldFirstNameError) || undefined}>
-                  <FieldLabel htmlFor="signup-firstname">
-                    {t.auth.signupFirstNameLabel}
-                  </FieldLabel>
-                  <Input
-                    id="signup-firstname"
-                    type="text"
-                    autoComplete="given-name"
-                    required
-                    maxLength={60}
-                    value={firstName}
-                    onChange={(e) => {
-                      setTouchedFirstName(false);
-                      onFirstNameChange(e.target.value);
-                    }}
-                    onBlur={() => setTouchedFirstName(true)}
-                    placeholder={t.auth.signupFirstNamePlaceholder}
-                    aria-invalid={Boolean(fieldFirstNameError) || undefined}
-                    className="h-11 rounded-[var(--radius-control)] border-border bg-surface px-3.5 text-sm text-ink"
-                  />
-                  {fieldFirstNameError && (
-                    <FieldError>{fieldFirstNameError}</FieldError>
-                  )}
-                </Field>
-
-                <Field>
-                  <FieldLabel htmlFor="signup-lastname">
-                    <span>{t.auth.signupLastNameLabel}</span>{' '}
-                    <span className="font-normal text-ink-soft">
-                      ({t.common.optionalTag})
-                    </span>
-                  </FieldLabel>
-                  <Input
-                    id="signup-lastname"
-                    type="text"
-                    autoComplete="family-name"
-                    maxLength={60}
-                    value={lastName}
-                    onChange={(e) => onLastNameChange(e.target.value)}
-                    placeholder={t.auth.signupLastNamePlaceholder}
-                    className="h-11 rounded-[var(--radius-control)] border-border bg-surface px-3.5 text-sm text-ink"
-                  />
-                </Field>
-              </div>
-
               {renderEmailField('signup-cssda-email')}
               {renderPasswordField('signup-password', 'new-password')}
               {renderConfirmPasswordField('signup-password-confirm')}
 
-              <Field>
-                <FieldLabel htmlFor="signup-school">
-                  {t.auth.signupSchoolLabel}
-                </FieldLabel>
-                <select
-                  id="signup-school"
-                  value={schoolId ?? schools[0]?.id ?? 1}
-                  onChange={(e) => onSchoolIdChange(Number(e.target.value))}
-                  className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-surface px-3 text-sm text-ink focus:border-brand focus:outline-none"
-                >
-                  {groupedSchools.map((group) => (
-                    <optgroup key={group.key} label={group.label}>
-                      {group.schools.map((school) => (
-                        <option key={school.id} value={school.id}>
-                          {localizeSchoolName(
-                            school.nameFr ?? school.name,
-                            locale
-                          )}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </select>
-              </Field>
-
-              <Field>
-                <FieldLabel>{t.auth.signupRoleLabel}</FieldLabel>
-                <div
-                  role="group"
-                  aria-label={t.auth.signupRoleLabel}
-                  className="grid grid-cols-3 gap-2"
-                >
-                  {(
-                    [
-                      {
-                        id: 'passenger',
-                        label: t.onboarding.roles.passenger.title,
-                        icon: Compass,
-                      },
-                      {
-                        id: 'driver',
-                        label: t.onboarding.roles.driver.title,
-                        icon: Car,
-                      },
-                      {
-                        id: 'both',
-                        label: t.onboarding.roles.both.title,
-                        icon: Users,
-                      },
-                    ] as const
-                  ).map((opt) => {
-                    const Icon = opt.icon;
-                    const active = commuteRole === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => onCommuteRoleChange(opt.id)}
-                        className={cn(
-                          'inline-flex min-h-[44px] flex-col items-center justify-center gap-1 rounded-[var(--radius-control)] border px-2 py-2 text-xs font-medium transition-colors duration-150',
-                          active
-                            ? 'border-brand bg-brand/10 text-brand'
-                            : 'border-border bg-surface text-ink-soft hover:text-ink'
-                        )}
-                      >
-                        <Icon
-                          className="h-4 w-4"
-                          strokeWidth={1.75}
-                          aria-hidden="true"
-                        />
-                        <span className="truncate">{opt.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-                <FieldDescription className="text-xs leading-relaxed text-ink-soft">
-                  {t.auth.signupApprovalNotice}
-                </FieldDescription>
-              </Field>
+              <FieldDescription className="text-xs leading-relaxed text-ink-soft">
+                {t.auth.signupApprovalNotice}
+              </FieldDescription>
 
               <Field>
                 <Button

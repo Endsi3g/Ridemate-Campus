@@ -760,13 +760,17 @@ export class MockApiClient implements RideMateApiClient {
     );
 
     if (params.registrationMode === 'signup') {
-      const firstNameClean = (params.firstName ?? '').trim();
-      if (firstNameClean.length < 2) {
-        throw new ApiError('First name required.', {
-          code: 'first_name_required',
-          status: 400,
-        });
-      }
+      const providedFirst = (params.firstName ?? '').trim();
+      const emailToken = email
+        .split('@')[0]
+        .split(/[._-]+/)[0]
+        .replace(/[^a-zA-ZÀ-ÿ-]/g, '');
+      const firstNameClean =
+        providedFirst.length >= 2
+          ? providedFirst.slice(0, 60)
+          : emailToken.length >= 2
+            ? emailToken.charAt(0).toUpperCase() + emailToken.slice(1, 60)
+            : 'Membre';
       if (user) {
         if (user.passwordSecret) {
           throw new ApiError('Already registered.', {

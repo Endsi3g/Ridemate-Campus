@@ -431,6 +431,15 @@ test('I6: direct in-app signup without Teams + admin acceptance for students and
       err.code === 'invalid_password_format'
   );
 
+  const createdMinimal = await api.authenticateWithPassword({
+    email: 'camille.simple@ele.cssda.ca',
+    password: 'MonMotDePasse2026',
+    registrationMode: 'signup',
+  });
+  assert.equal(createdMinimal.user.firstName, 'Camille');
+  assert.equal(createdMinimal.user.commuteRole, 'both');
+  await api.signOut();
+
   const createdPw = await api.authenticateWithPassword({
     email: 'sans.otp@ele.cssda.ca',
     password: 'MonMotDePasse2026',
