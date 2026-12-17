@@ -47,7 +47,7 @@ export async function GET(req: NextRequest) {
 
     const blockedSet = await getBlockedUserIdsFor(authUser.id);
 
-    const rows = await db
+    const allRows = await db
       .select({
         conversation: conversations,
         offer: offers,
@@ -62,8 +62,21 @@ export async function GET(req: NextRequest) {
       )
       .orderBy(desc(conversations.createdAt));
 
+    // Hide all conversations involving blocked peers (either direction)
+    const rows = allRows.filter((r) => {
+      const peerId =
+        r.conversation.initiatorId === authUser.id
+          ? r.offer.authorId
+          : r.conversation.initiatorId;
+      return !blockedSet.has(peerId);
+    });
+
     if (rows.length === 0) {
-      return NextResponse.json({ conversations: [] });
+      return NextResponse.json({
+        conversations: [],
+        nextCursor: null,
+        hasMore: false,
+      });
     }
 
     const convIds = rows.map((r) => r.conversation.id);

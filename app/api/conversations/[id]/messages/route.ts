@@ -89,6 +89,13 @@ export async function GET(
       : 100;
 
     const blockedSet = await getBlockedUserIdsFor(authUser.id);
+    if (blockedSet.has(access.peerId)) {
+      return NextResponse.json({
+        isBlocked: true,
+        messages: [],
+      });
+    }
+
     const recentDesc = await db
       .select({
         message: messages,

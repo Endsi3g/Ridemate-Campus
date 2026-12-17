@@ -608,6 +608,12 @@ export interface Translations {
     reportMessage: string;
     blockPerson: string;
     blockedNotice: string;
+    blockedManageLabel: string;
+    blockedManageTitle: string;
+    blockedManageBody: string;
+    blockedEmpty: string;
+    blockedThreadHidden: string;
+    unblockToast: (name: string) => string;
     rateLimitError: string;
     linkedRide: string;
     viewRideLink: string;
@@ -720,6 +726,12 @@ export interface Translations {
     reviewSubmittedToast: string;
     reportDriver: string;
     blockDriver: string;
+    notFoundTitle: string;
+    notFoundBody: string;
+    blockedTitle: string;
+    blockedBody: string;
+    unblockAction: string;
+    backToRides: string;
   };
   report: {
     titleOffer: string;

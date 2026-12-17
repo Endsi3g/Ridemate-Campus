@@ -769,7 +769,15 @@ export const FR_TRANSLATIONS: Translations = {
     reportMessage: 'Signaler ce message',
     blockPerson: 'Bloquer cette personne',
     blockedNotice:
-      'Cette conversation est verrouillée suite à un blocage. Débloquez l’utilisateur dans votre profil pour reprendre.',
+      'Cette conversation est verrouillée suite à un blocage. Débloquez l’utilisateur pour reprendre.',
+    blockedManageLabel: 'Bloqués',
+    blockedManageTitle: 'Personnes bloquées',
+    blockedManageBody:
+      'Les conversations et les messages des personnes bloquées sont masqués. Débloquez un membre pour y accéder à nouveau.',
+    blockedEmpty: 'Aucune personne bloquée actuellement.',
+    blockedThreadHidden:
+      'Les messages de cette personne sont masqués tant que le blocage est actif.',
+    unblockToast: (name) => `${name} a été débloqué.`,
     rateLimitError:
       'Limite anti-spam atteinte (5 nouvelles conversations par heure). Réessayez un peu plus tard.',
     linkedRide: 'Trajet associé',
@@ -956,6 +964,14 @@ export const FR_TRANSLATIONS: Translations = {
     reviewSubmittedToast: 'Merci ! Votre avis vérifié a été enregistré.',
     reportDriver: 'Signaler',
     blockDriver: 'Bloquer',
+    notFoundTitle: 'Utilisateur introuvable',
+    notFoundBody:
+      'Cet utilisateur n’existe pas, son compte a été supprimé ou son profil n’est plus accessible.',
+    blockedTitle: 'Utilisateur bloqué',
+    blockedBody:
+      'Vous avez bloqué cette personne. Son profil, ses trajets et ses messages restent masqués tant que le blocage est actif.',
+    unblockAction: 'Débloquer cet utilisateur',
+    backToRides: 'Retour aux trajets',
   },
   report: {
     titleOffer: 'Signaler un trajet',

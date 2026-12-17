@@ -7,6 +7,7 @@ import {
   offers,
 } from '../../../../../src/db/schema.ts';
 import { resolveAuthFromRequest } from '../../../../../src/lib/auth-server.ts';
+import { getBlockedUserIdsFor } from '../../../../../src/db/repository.ts';
 import {
   apiError,
   getRequestId,
@@ -49,6 +50,12 @@ export async function POST(
     const isDriver = offer.authorId === authUser.id;
     if (!isInitiator && !isDriver) {
       return apiError('forbidden', 403, { requestId });
+    }
+
+    const peerId = isInitiator ? offer.authorId : conversation.initiatorId;
+    const blockedSet = await getBlockedUserIdsFor(authUser.id);
+    if (blockedSet.has(peerId)) {
+      return apiError('user_blocked', 403, { requestId });
     }
 
     const now = new Date();

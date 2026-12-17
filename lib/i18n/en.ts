@@ -761,7 +761,15 @@ export const EN_TRANSLATIONS: Translations = {
     reportMessage: 'Report message',
     blockPerson: 'Block person',
     blockedNotice:
-      'This thread is locked due to a block. Unblock the user from your profile to resume.',
+      'This thread is locked due to a block. Unblock this user to resume.',
+    blockedManageLabel: 'Blocked',
+    blockedManageTitle: 'Blocked users',
+    blockedManageBody:
+      'Conversations and messages from blocked people are hidden. Unblock someone to restore access.',
+    blockedEmpty: 'No blocked users right now.',
+    blockedThreadHidden:
+      'Messages from this person are hidden while the block is active.',
+    unblockToast: (name) => `${name} has been unblocked.`,
     rateLimitError:
       'Anti-spam limit reached (5 new conversations per hour). Please try again shortly.',
     linkedRide: 'Linked ride',
@@ -947,6 +955,14 @@ export const EN_TRANSLATIONS: Translations = {
     reviewSubmittedToast: 'Thank you! Your verified review has been published.',
     reportDriver: 'Report',
     blockDriver: 'Block',
+    notFoundTitle: 'User not found',
+    notFoundBody:
+      'This user does not exist, their account was deleted, or their profile is no longer accessible.',
+    blockedTitle: 'User blocked',
+    blockedBody:
+      'You blocked this person. Their profile, rides, and messages remain hidden until you unblock them.',
+    unblockAction: 'Unblock this user',
+    backToRides: 'Back to rides',
   },
   report: {
     titleOffer: 'Report a ride',
