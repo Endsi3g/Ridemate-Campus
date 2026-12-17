@@ -39,7 +39,7 @@ export function DriverProfileView({ driverId }: { driverId: number }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { t, locale } = useThemeLocale();
-  const { currentUser, publicOffers, bookings, refreshAll } =
+  const { currentUser, publicOffers, bookings, blockedUsers, refreshAll } =
     useRideMateStore();
   const { pushToast } = useToast();
   const { track } = useAnalytics();
@@ -67,6 +67,11 @@ export function DriverProfileView({ driverId }: { driverId: number }) {
   const [replyBusy, setReplyBusy] = useState(false);
   const [blockOpen, setBlockOpen] = useState(false);
   const [blockBusy, setBlockBusy] = useState(false);
+  const [unblockBusy, setUnblockBusy] = useState(false);
+  const blockedRecord = useMemo(
+    () => blockedUsers.find((b) => b.id === driverId) ?? null,
+    [blockedUsers, driverId]
+  );
   const reviewFormRef = useRef<HTMLFormElement>(null);
   const scrolledBookingRef = useRef<number | null>(null);
 
@@ -232,14 +237,58 @@ export function DriverProfileView({ driverId }: { driverId: number }) {
   }
 
   if (!profile) {
+    if (blockedRecord) {
+      return (
+        <div className="mx-auto max-w-[720px] px-4 py-16 sm:px-6">
+          <EmptyState
+            variant="not-found"
+            icon={<Ban className="h-6 w-6 text-danger" aria-hidden="true" />}
+            title={t.driverProfile.blockedTitle}
+            body={t.driverProfile.blockedBody}
+            actionLabel={
+              unblockBusy ? t.common.loading : t.driverProfile.unblockAction
+            }
+            onAction={() => {
+              if (unblockBusy) return;
+              setUnblockBusy(true);
+              void (async () => {
+                try {
+                  await api.unblockUser(driverId);
+                  await refreshAll();
+                  const fresh = await api.getDriverProfile(driverId, locale);
+                  setLoadedProfile({ key: profileKey, data: fresh, error: null });
+                  pushToast({
+                    message: t.messages.unblockToast(blockedRecord.firstName),
+                    variant: 'success',
+                  });
+                } catch (err) {
+                  const apiErr = err as ApiError;
+                  pushToast({
+                    message: apiErr.isOffline
+                      ? t.errors.offlineAction
+                      : t.errors.networkAction,
+                    variant: 'error',
+                  });
+                } finally {
+                  setUnblockBusy(false);
+                }
+              })();
+            }}
+            secondaryActionLabel={t.driverProfile.backToRides}
+            onSecondaryAction={() => router.push('/trajets')}
+          />
+        </div>
+      );
+    }
+
     return (
       <div className="mx-auto max-w-[720px] px-4 py-16 sm:px-6">
         <EmptyState
           variant="not-found"
           code="404"
-          title={t.errors.notFoundTitle}
-          body={t.errors.notFoundBody}
-          actionLabel={t.offers.backToList}
+          title={t.driverProfile.notFoundTitle}
+          body={t.driverProfile.notFoundBody}
+          actionLabel={t.driverProfile.backToRides}
           onAction={() => router.push('/trajets')}
         />
       </div>

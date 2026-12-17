@@ -43,6 +43,13 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorBanner } from '@/components/ui/error-banner';
 import { Input } from '@/components/ui/input';
@@ -99,6 +106,7 @@ export function MessagesView() {
     currentUser,
     sessionReady,
     conversations,
+    blockedUsers,
     myOffers,
     bookings,
     refreshMessages,
@@ -247,6 +255,8 @@ export function MessagesView() {
   const [sendError, setSendError] = useState<string | null>(null);
   const [blockOpen, setBlockOpen] = useState(false);
   const [blockBusy, setBlockBusy] = useState(false);
+  const [blockedModalOpen, setBlockedModalOpen] = useState(false);
+  const [unblockBusyId, setUnblockBusyId] = useState<number | null>(null);
 
   const [inspectorRouteState, setInspectorRouteState] = useState<{
     offerId: number;
@@ -622,16 +632,49 @@ export function MessagesView() {
     setBlockBusy(true);
     try {
       await api.blockUser(activeConversation.peer.id);
-      await refreshAll();
-      setThreadState((prev) =>
-        prev ? { ...prev, isBlocked: true } : prev
-      );
+      setThreadState(null);
+      setSelectionOverride(null);
       setBlockOpen(false);
+      await refreshAll();
       pushToast({ message: t.offers.blockConfirmAction, variant: 'info' });
     } finally {
       setBlockBusy(false);
     }
   };
+
+  const handleUnblockUser = async (target: { id: number; firstName: string }) => {
+    setUnblockBusyId(target.id);
+    try {
+      await api.unblockUser(target.id);
+      await refreshAll();
+      if (activeConversation?.peer.id === target.id) {
+        await loadThread(activeConversation.id);
+      }
+      pushToast({
+        message: t.messages.unblockToast(target.firstName),
+        variant: 'success',
+      });
+    } catch (err) {
+      const apiErr = err as ApiError;
+      pushToast({
+        message: apiErr.isOffline
+          ? t.errors.offlineAction
+          : t.errors.networkAction,
+        variant: 'error',
+      });
+    } finally {
+      setUnblockBusyId(null);
+    }
+  };
+
+  const isPeerBlockedByMe = useMemo(
+    () =>
+      Boolean(
+        activeConversation &&
+          blockedUsers.some((b) => b.id === activeConversation.peer.id)
+      ),
+    [activeConversation, blockedUsers]
+  );
 
   const handleSaveEditMessage = async (messageId: number) => {
     if (!activeConversation) return;
@@ -832,7 +875,7 @@ export function MessagesView() {
           </div>
         </div>
       ) : conversations.length === 0 ? (
-        <div className="flex flex-1 items-center justify-center px-4">
+        <div className="flex flex-1 flex-col items-center justify-center gap-4 px-4">
           <div className="w-full max-w-[540px]">
             <EmptyState
               variant="first-run"
@@ -844,6 +887,20 @@ export function MessagesView() {
               onSecondaryAction={() => router.push('/trajets')}
             />
           </div>
+          {blockedUsers.length > 0 && (
+            <Button
+              type="button"
+              variant="outline"
+              size="compact"
+              onClick={() => setBlockedModalOpen(true)}
+              className="gap-1.5"
+            >
+              <Ban className="h-3.5 w-3.5 text-ink-soft" aria-hidden="true" />
+              <span>
+                {t.messages.blockedManageLabel} ({blockedUsers.length})
+              </span>
+            </Button>
+          )}
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 overflow-hidden">
@@ -868,6 +925,23 @@ export function MessagesView() {
               </div>
 
               <div className="flex shrink-0 items-center gap-1.5">
+                {blockedUsers.length > 0 && (
+                  <Tooltip content={t.messages.blockedManageTitle} side="bottom">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="compact"
+                      aria-label={t.messages.blockedManageTitle}
+                      onClick={() => setBlockedModalOpen(true)}
+                      className="shrink-0 gap-1"
+                    >
+                      <Ban className="h-3.5 w-3.5 text-ink-soft" aria-hidden="true" />
+                      <span className="font-mono text-[11px] tabular-nums">
+                        {blockedUsers.length}
+                      </span>
+                    </Button>
+                  </Tooltip>
+                )}
                 {notifState === 'default' && (
                   <Tooltip
                     content={t.messages.enableNotificationsTooltip}
@@ -1279,7 +1353,23 @@ export function MessagesView() {
                       </Link>
                     </Tooltip>
 
-                    {!isBlocked && (
+                    {isBlocked ? (
+                      isPeerBlockedByMe && (
+                        <Button
+                          variant="outline"
+                          size="compact"
+                          loading={unblockBusyId === activeConversation.peer.id}
+                          onClick={() =>
+                            void handleUnblockUser({
+                              id: activeConversation.peer.id,
+                              firstName: activeConversation.peer.firstName,
+                            })
+                          }
+                        >
+                          {t.profile.unblockButton}
+                        </Button>
+                      )
+                    ) : (
                       <Tooltip content={t.messages.blockPerson} side="bottom">
                         <Button
                           variant="destructiveOutline"
@@ -1324,7 +1414,16 @@ export function MessagesView() {
                     />
                   )}
 
-                  {loadingThread && messages.length === 0 ? (
+                  {isBlocked ? (
+                    <div className="flex flex-1 flex-col items-center justify-center gap-3 px-4 py-12 text-center">
+                      <div className="flex h-11 w-11 items-center justify-center rounded-full border border-border bg-surface text-danger">
+                        <ShieldAlert className="h-5 w-5" aria-hidden="true" />
+                      </div>
+                      <p className="max-w-sm text-sm text-ink-soft">
+                        {t.messages.blockedThreadHidden}
+                      </p>
+                    </div>
+                  ) : loadingThread && messages.length === 0 ? (
                     <ChatThreadSkeleton />
                   ) : (
                     <AnimatePresence initial={false}>
@@ -1619,12 +1718,30 @@ export function MessagesView() {
                 {/* Bottom Sticky Composer + Ready-to-Send Quick Templates */}
                 <div className="shrink-0 border-t border-border bg-surface p-2.5 sm:p-3">
                   {isBlocked ? (
-                    <div className="flex items-center gap-2 rounded-[var(--radius-control)] border border-border bg-bg p-3 text-sm text-ink-soft">
-                      <ShieldAlert
-                        className="h-4 w-4 shrink-0 text-danger"
-                        aria-hidden="true"
-                      />
-                      <span>{t.messages.blockedNotice}</span>
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-control)] border border-border bg-bg p-3 text-sm text-ink-soft">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <ShieldAlert
+                          className="h-4 w-4 shrink-0 text-danger"
+                          aria-hidden="true"
+                        />
+                        <span>{t.messages.blockedNotice}</span>
+                      </div>
+                      {isPeerBlockedByMe && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="compact"
+                          loading={unblockBusyId === activeConversation.peer.id}
+                          onClick={() =>
+                            void handleUnblockUser({
+                              id: activeConversation.peer.id,
+                              firstName: activeConversation.peer.firstName,
+                            })
+                          }
+                        >
+                          {t.profile.unblockButton}
+                        </Button>
+                      )}
                     </div>
                   ) : (
                     <form
@@ -1829,6 +1946,49 @@ export function MessagesView() {
           onConfirm={handleBlockPeer}
         />
       )}
+
+      <Dialog open={blockedModalOpen} onOpenChange={setBlockedModalOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t.messages.blockedManageTitle}</DialogTitle>
+            <DialogDescription>
+              {t.messages.blockedManageBody}
+            </DialogDescription>
+          </DialogHeader>
+          {blockedUsers.length === 0 ? (
+            <p className="py-4 text-center text-sm text-ink-soft">
+              {t.messages.blockedEmpty}
+            </p>
+          ) : (
+            <ul className="max-h-72 space-y-2 overflow-y-auto py-1">
+              {blockedUsers.map((b) => (
+                <li
+                  key={b.id}
+                  className="flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-border bg-bg px-3.5 py-2.5"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-ink">
+                      {b.firstName}
+                    </p>
+                    <p className="truncate text-xs text-ink-soft">
+                      {b.schoolName}
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="compact"
+                    loading={unblockBusyId === b.id}
+                    onClick={() => void handleUnblockUser(b)}
+                  >
+                    {t.profile.unblockButton}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

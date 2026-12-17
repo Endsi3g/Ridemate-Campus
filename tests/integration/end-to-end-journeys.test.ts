@@ -182,8 +182,13 @@ test('E2E-4: safety report caseRef, block filtering, zero-PII public authors & L
   });
   const alexOfferId = alexCreated.offers[0].id;
 
-  // Switch to Nadia: report & block Alex (101)
+  // Switch to Nadia: start a conversation, then report & block Alex (101)
   await api.switchDemoPersona('nadia');
+  const convBeforeBlock = await api.startConversation({
+    offerId: alexOfferId,
+    initialMessage: 'Bonjour Alex, le départ est-il toujours maintenu ?',
+  });
+
   const reportRes = await api.createReport({
     targetType: 'offer',
     targetId: alexOfferId,
@@ -199,6 +204,41 @@ test('E2E-4: safety report caseRef, block filtering, zero-PII public authors & L
     false,
     'Blocked author rides must be hidden from discovery'
   );
+  const convsWhileBlocked = await api.listConversations();
+  assert.equal(
+    convsWhileBlocked.some((c) => c.id === convBeforeBlock.conversationId),
+    false,
+    'Blocked user conversation must be hidden from inbox'
+  );
+  const threadWhileBlocked = await api.getMessages(convBeforeBlock.conversationId);
+  assert.equal(threadWhileBlocked.isBlocked, true);
+  assert.equal(
+    threadWhileBlocked.messages.length,
+    0,
+    'Messages from blocked user must not be exposed'
+  );
+  assert.equal(
+    await api.getDriverProfile(101, 'fr'),
+    null,
+    'Blocked user driver profile must return null'
+  );
+  const sessionWhileBlocked = await api.getSession();
+  assert.ok(
+    sessionWhileBlocked.blockedUsers.some((u) => u.id === 101),
+    'Blocked user must appear in session blockedUsers list for unblocking'
+  );
+
+  // Unblocking restores conversations, messages, and driver profile
+  await api.unblockUser(101);
+  const convsAfterUnblock = await api.listConversations();
+  assert.ok(
+    convsAfterUnblock.some((c) => c.id === convBeforeBlock.conversationId),
+    'Unblocked user conversation must be visible again'
+  );
+  const threadAfterUnblock = await api.getMessages(convBeforeBlock.conversationId);
+  assert.equal(threadAfterUnblock.isBlocked, false);
+  assert.ok(threadAfterUnblock.messages.length >= 1);
+  assert.ok(await api.getDriverProfile(101, 'fr'));
 
   // Verify zero PII leaks on public offer authors
   for (const offer of visibleOffers) {

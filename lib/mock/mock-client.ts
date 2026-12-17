@@ -2196,6 +2196,7 @@ export class MockApiClient implements RideMateApiClient {
       if (conv.initiatorId !== uid && offer.authorId !== uid) continue;
 
       const peerId = conv.initiatorId === uid ? offer.authorId : conv.initiatorId;
+      if (isBlockedEitherWay(store, uid, peerId)) continue;
       const peerRow = store.users.find((u) => u.id === peerId);
       const peer: PublicAuthor = peerRow
         ? computeAuthorStats(store, peerRow)
@@ -2270,12 +2271,18 @@ export class MockApiClient implements RideMateApiClient {
       throw new ApiError('Forbidden', { code: 'forbidden', status: 403 });
     }
     const peerId = conv.initiatorId === user.id ? offer.authorId : conv.initiatorId;
+    if (isBlockedEitherWay(store, user.id, peerId)) {
+      return {
+        isBlocked: true,
+        messages: [],
+      };
+    }
     const messages = store.messages
       .filter((m) => m.conversationId === conv.id)
       .sort((a, b) => new Date(a.sentAt).getTime() - new Date(b.sentAt).getTime());
 
     return {
-      isBlocked: isBlockedEitherWay(store, user.id, peerId),
+      isBlocked: false,
       messages: structuredClone(messages),
     };
   }
@@ -2505,6 +2512,13 @@ export class MockApiClient implements RideMateApiClient {
   ): Promise<DriverTrackRecord | null> {
     await applyResilienceGate({ allowOffline: true });
     const store = loadMockStore();
+    if (
+      store.activeUserId &&
+      store.activeUserId !== driverId &&
+      isBlockedEitherWay(store, store.activeUserId, driverId)
+    ) {
+      return null;
+    }
     const user = store.users.find((u) => u.id === driverId && !u.deletedAt);
     if (!user) return null;
 
