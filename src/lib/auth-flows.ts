@@ -31,6 +31,19 @@ const PASSWORD_LOCK_MS = 15 * 60 * 1000;
 const OTP_TTL_MS = 15 * 60 * 1000;
 const OTP_RESEND_COOLDOWN_MS = 45 * 1000;
 
+function deriveDefaultFirstName(email: string, provided?: string): string {
+  const trimmed = (provided ?? '').trim();
+  if (trimmed.length >= 2) return trimmed.slice(0, 60);
+  const rawToken = email
+    .split('@')[0]
+    .split(/[._-]+/)[0]
+    .replace(/[^a-zA-ZÀ-ÿ-]/g, '');
+  if (rawToken.length >= 2) {
+    return rawToken.charAt(0).toUpperCase() + rawToken.slice(1, 60);
+  }
+  return 'Membre';
+}
+
 /**
  * Authenticates the seeded CSSDA pilot student account when pilot login is enabled.
  */
@@ -134,13 +147,7 @@ export async function authenticateWithPassword(params: {
   const uid = `school_${params.email}`;
 
   if (params.registrationMode === 'signup') {
-    const firstNameClean = (params.firstName ?? '').trim();
-    if (firstNameClean.length < 2) {
-      return apiError('first_name_required', 400, {
-        message: 'First name must be at least 2 characters.',
-        requestId: params.requestId,
-      });
-    }
+    const firstNameClean = deriveDefaultFirstName(params.email, params.firstName);
 
     const allSchools = await db.select().from(schools);
     const existingRows = await db
@@ -499,10 +506,7 @@ export async function issueEmailOtpChallenge(params: {
       })
       .where(eq(users.id, existingRow.id));
   } else {
-    const firstName =
-      (params.firstName ?? '').trim() ||
-      params.email.split('@')[0].split('.')[0].replace(/[^a-zA-ZÀ-ÿ-]/g, '') ||
-      'Étudiant';
+    const firstName = deriveDefaultFirstName(params.email, params.firstName);
     const requestedSchoolId =
       params.schoolId && allSchools.some((s) => s.id === params.schoolId)
         ? params.schoolId
