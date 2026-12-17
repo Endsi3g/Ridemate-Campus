@@ -109,8 +109,14 @@ export function RideMateStoreProvider({
   const [sessionReady, setSessionReady] = useState(false);
   const [offersHydrated, setOffersHydrated] = useState(false);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
-  const [activeRoleView, setActiveRoleViewState] =
+  const [activeRoleViewState, setActiveRoleViewState] =
     useState<RoleViewMode>('passenger');
+  const activeRoleView: RoleViewMode =
+    currentUser?.commuteRole === 'passenger'
+      ? 'passenger'
+      : currentUser?.commuteRole === 'driver'
+        ? 'driver'
+        : activeRoleViewState;
   const [schools, setSchools] = useState<SchoolItem[]>([]);
   const [blockedUsers, setBlockedUsers] = useState<BlockedUserItem[]>([]);
   const [publicOffers, setPublicOffers] = useState<RideOffer[]>([]);
@@ -140,23 +146,34 @@ export function RideMateStoreProvider({
 
   const setActiveRoleView = useCallback(
     (mode: RoleViewMode, silent = false) => {
-      setActiveRoleViewState(mode);
+      const lockedMode: RoleViewMode =
+        currentUser?.commuteRole === 'passenger'
+          ? 'passenger'
+          : currentUser?.commuteRole === 'driver'
+            ? 'driver'
+            : mode;
+      setActiveRoleViewState(lockedMode);
       try {
-        window.localStorage.setItem(ROLE_VIEW_STORAGE_KEY, mode);
+        window.localStorage.setItem(ROLE_VIEW_STORAGE_KEY, lockedMode);
       } catch {
         // Ignore storage errors
       }
-      if (!silent) {
+      if (!silent && lockedMode === mode) {
         pushToast({
           message:
-            mode === 'driver'
+            lockedMode === 'driver'
               ? t.nav.roleSwitchToDriverToast
               : t.nav.roleSwitchToPassengerToast,
           variant: 'info',
         });
       }
     },
-    [pushToast, t.nav.roleSwitchToDriverToast, t.nav.roleSwitchToPassengerToast]
+    [
+      currentUser?.commuteRole,
+      pushToast,
+      t.nav.roleSwitchToDriverToast,
+      t.nav.roleSwitchToPassengerToast,
+    ]
   );
 
   const syncMockMeta = useCallback(() => {
@@ -227,13 +244,17 @@ export function RideMateStoreProvider({
       setCurrentUser(session.user);
       if (session.user) {
         try {
-          const stored = window.localStorage.getItem(ROLE_VIEW_STORAGE_KEY);
-          if (stored === 'driver' || stored === 'passenger') {
-            setActiveRoleViewState(stored);
+          if (session.user.commuteRole === 'passenger') {
+            setActiveRoleViewState('passenger');
+          } else if (session.user.commuteRole === 'driver') {
+            setActiveRoleViewState('driver');
           } else {
-            setActiveRoleViewState(
-              session.user.commuteRole === 'driver' ? 'driver' : 'passenger'
-            );
+            const stored = window.localStorage.getItem(ROLE_VIEW_STORAGE_KEY);
+            if (stored === 'driver' || stored === 'passenger') {
+              setActiveRoleViewState(stored);
+            } else {
+              setActiveRoleViewState('passenger');
+            }
           }
         } catch {
           // Ignore

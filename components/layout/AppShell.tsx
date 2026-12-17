@@ -148,16 +148,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isLiveDrivingRoute =
     pathname.startsWith('/my-offers/') && pathname.endsWith('/live');
 
-  // Auto-sync workspace role view if user directly visits a Driver workspace URL (/my-offers, /publish)
+  const canSwitchRole = !currentUser || currentUser.commuteRole === 'both';
+
+  // Auto-sync workspace role view for 'both' users, and block passenger-only users from driver routes
   useEffect(() => {
+    if (!currentUser) return;
     if (
-      currentUser &&
+      currentUser.commuteRole === 'passenger' &&
+      (pathname.startsWith('/my-offers') || pathname.startsWith('/publish'))
+    ) {
+      router.replace('/trajets');
+      return;
+    }
+    if (
+      canSwitchRole &&
       (pathname.startsWith('/my-offers') || pathname.startsWith('/publish')) &&
       activeRoleView !== 'driver'
     ) {
       setActiveRoleView('driver', true);
     }
-  }, [currentUser, pathname, activeRoleView, setActiveRoleView]);
+  }, [currentUser, canSwitchRole, pathname, activeRoleView, setActiveRoleView, router]);
 
   // Strict global CSSDA auth gate: every protected route requires an active CSSDA session (unknown 404 routes stay on not-found)
   useEffect(() => {
@@ -799,49 +809,65 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex flex-col gap-2 px-2.5 pb-1.5 pt-2.5 group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:px-2">
-            {/* 1-Click Passenger ⇄ Driver Role Switcher */}
-            <div
-              role="group"
-              aria-label={t.nav.roleSwitchAria}
-              className="grid grid-cols-2 gap-1 rounded-[var(--radius-control)] border border-border bg-surface-muted p-0.5 group-data-[collapsible=icon]:hidden"
-            >
-              <button
-                type="button"
-                aria-pressed={activeRoleView === 'passenger'}
-                onClick={() => {
-                  setActiveRoleView('passenger');
-                  if (
-                    pathname.startsWith('/my-offers') ||
-                    pathname.startsWith('/publish')
-                  ) {
-                    router.push('/trajets');
-                  }
-                }}
-                className={cn(
-                  'inline-flex h-7 items-center justify-center gap-1.5 rounded-[calc(var(--radius-control)-3px)] px-2 text-xs font-medium transition-colors duration-150',
-                  activeRoleView === 'passenger'
-                    ? 'border border-border/80 bg-surface text-ink shadow-2xs'
-                    : 'text-ink-soft hover:text-ink'
-                )}
+            {/* Role Switcher (interactive only for 'both'; locked badge for single-role users) */}
+            {canSwitchRole ? (
+              <div
+                role="group"
+                aria-label={t.nav.roleSwitchAria}
+                className="grid grid-cols-2 gap-1 rounded-[var(--radius-control)] border border-border bg-surface-muted p-0.5 group-data-[collapsible=icon]:hidden"
               >
-                <Compass className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                <span className="truncate">{t.nav.roleViewPassenger}</span>
-              </button>
-              <button
-                type="button"
-                aria-pressed={activeRoleView === 'driver'}
-                onClick={() => setActiveRoleView('driver')}
-                className={cn(
-                  'inline-flex h-7 items-center justify-center gap-1.5 rounded-[calc(var(--radius-control)-3px)] px-2 text-xs font-medium transition-colors duration-150',
-                  activeRoleView === 'driver'
-                    ? 'border border-border/80 bg-surface text-ink shadow-2xs'
-                    : 'text-ink-soft hover:text-ink'
+                <button
+                  type="button"
+                  aria-pressed={activeRoleView === 'passenger'}
+                  onClick={() => {
+                    setActiveRoleView('passenger');
+                    if (
+                      pathname.startsWith('/my-offers') ||
+                      pathname.startsWith('/publish')
+                    ) {
+                      router.push('/trajets');
+                    }
+                  }}
+                  className={cn(
+                    'inline-flex h-7 items-center justify-center gap-1.5 rounded-[calc(var(--radius-control)-3px)] px-2 text-xs font-medium transition-colors duration-150',
+                    activeRoleView === 'passenger'
+                      ? 'border border-border/80 bg-surface text-ink shadow-2xs'
+                      : 'text-ink-soft hover:text-ink'
+                  )}
+                >
+                  <Compass className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                  <span className="truncate">{t.nav.roleViewPassenger}</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={activeRoleView === 'driver'}
+                  onClick={() => setActiveRoleView('driver')}
+                  className={cn(
+                    'inline-flex h-7 items-center justify-center gap-1.5 rounded-[calc(var(--radius-control)-3px)] px-2 text-xs font-medium transition-colors duration-150',
+                    activeRoleView === 'driver'
+                      ? 'border border-border/80 bg-surface text-ink shadow-2xs'
+                      : 'text-ink-soft hover:text-ink'
+                  )}
+                >
+                  <Car className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                  <span className="truncate">{t.nav.roleViewDriver}</span>
+                </button>
+              </div>
+            ) : (
+              <div className="inline-flex h-8 items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-border bg-surface-muted px-2.5 text-xs font-medium text-ink group-data-[collapsible=icon]:hidden">
+                {activeRoleView === 'driver' ? (
+                  <>
+                    <Car className="size-3.5 shrink-0 text-brand" strokeWidth={1.75} aria-hidden="true" />
+                    <span>{t.nav.roleViewDriver}</span>
+                  </>
+                ) : (
+                  <>
+                    <Compass className="size-3.5 shrink-0 text-brand" strokeWidth={1.75} aria-hidden="true" />
+                    <span>{t.nav.roleViewPassenger}</span>
+                  </>
                 )}
-              >
-                <Car className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                <span className="truncate">{t.nav.roleViewDriver}</span>
-              </button>
-            </div>
+              </div>
+            )}
 
             {/* Attio Search + Quick Action Row (Publish reserved strictly to Driver workspace) */}
             <div className="flex items-center gap-1.5 group-data-[collapsible=icon]:justify-center">
@@ -1089,31 +1115,46 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex items-center gap-1.5">
-            {/* Mobile 1-tap Role Switcher pill */}
-            {currentUser && (
-              <button
-                type="button"
-                aria-label={t.nav.roleSwitchAria}
-                onClick={() =>
-                  setActiveRoleView(
-                    activeRoleView === 'driver' ? 'passenger' : 'driver'
-                  )
-                }
-                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 text-[11px] font-medium text-ink transition-colors duration-150 hover:bg-surface-muted md:hidden"
-              >
-                {activeRoleView === 'driver' ? (
-                  <>
-                    <Car className="size-3.5 text-brand" strokeWidth={1.75} aria-hidden="true" />
-                    <span>{t.nav.roleViewDriver}</span>
-                  </>
-                ) : (
-                  <>
-                    <Compass className="size-3.5 text-brand" strokeWidth={1.75} aria-hidden="true" />
-                    <span>{t.nav.roleViewPassenger}</span>
-                  </>
-                )}
-              </button>
-            )}
+            {/* Mobile 1-tap Role Switcher pill (read-only badge if single-role) */}
+            {currentUser &&
+              (canSwitchRole ? (
+                <button
+                  type="button"
+                  aria-label={t.nav.roleSwitchAria}
+                  onClick={() =>
+                    setActiveRoleView(
+                      activeRoleView === 'driver' ? 'passenger' : 'driver'
+                    )
+                  }
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 text-[11px] font-medium text-ink transition-colors duration-150 hover:bg-surface-muted md:hidden"
+                >
+                  {activeRoleView === 'driver' ? (
+                    <>
+                      <Car className="size-3.5 text-brand" strokeWidth={1.75} aria-hidden="true" />
+                      <span>{t.nav.roleViewDriver}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Compass className="size-3.5 text-brand" strokeWidth={1.75} aria-hidden="true" />
+                      <span>{t.nav.roleViewPassenger}</span>
+                    </>
+                  )}
+                </button>
+              ) : (
+                <span className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 text-[11px] font-medium text-ink md:hidden">
+                  {activeRoleView === 'driver' ? (
+                    <>
+                      <Car className="size-3.5 text-brand" strokeWidth={1.75} aria-hidden="true" />
+                      <span>{t.nav.roleViewDriver}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Compass className="size-3.5 text-brand" strokeWidth={1.75} aria-hidden="true" />
+                      <span>{t.nav.roleViewPassenger}</span>
+                    </>
+                  )}
+                </span>
+              ))}
 
             {/* Mobile quick search (desktop already has Attio sidebar Search ⌘K) */}
             <Tooltip content={t.nav.commandTrigger} side="bottom">

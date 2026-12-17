@@ -131,7 +131,7 @@ export function FullScreenMenu({ open, onOpenChange }: FullScreenMenuProps) {
             <span>{t.brand}</span>
           </SheetTitle>
 
-          {currentUser && (
+          {currentUser && currentUser.commuteRole === 'both' && (
             <div
               role="group"
               aria-label={t.nav.roleSwitchAria}
