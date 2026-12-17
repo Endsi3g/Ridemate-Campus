@@ -1,21 +1,24 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowRight,
   Car,
+  Check,
   CheckCircle2,
   Compass,
   Lock,
+  MapPin,
   Search,
   ShieldCheck,
   Users,
+  X,
 } from 'lucide-react';
 import type {
+  SchoolItem,
   VehiclePowertrain,
-  VerifiedSchoolCandidate,
 } from '@/components/types';
 import { useThemeLocale } from '@/components/providers/ThemeLocaleProvider';
 import { useRideMateStore } from '@/components/providers/RideMateStoreProvider';
@@ -27,14 +30,18 @@ import { Badge } from '@/components/ui/badge';
 import { ErrorBanner } from '@/components/ui/error-banner';
 import { ProgressSteps } from '@/components/ui/progress-steps';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Spinner } from '@/components/ui/spinner';
 import { getApiClient, type ApiError } from '@/lib/api/client';
 import {
   getAdaptiveOnboardingSteps,
+  getSchoolCategoryLabel,
   groupSchoolsByCategory,
   isAcceptedMemberEmail,
   isValidEmailAddress,
   localizeSchoolName,
+  normalizeSchoolCategory,
   RIDE_PREFERENCE_KEYS,
+  stripDiacritics,
   type OnboardingStepId,
   type RidePreferenceKey,
 } from '@/lib/ridemate-rules';
@@ -280,10 +287,14 @@ export function OnboardingFlowView() {
     currentUser?.schoolId ?? schools[0]?.id ?? 1
   );
   const [schoolQuery, setSchoolQuery] = useState('');
-  const [schoolCandidates, setSchoolCandidates] = useState<
-    VerifiedSchoolCandidate[]
-  >([]);
-  const [searchingSchool, setSearchingSchool] = useState(false);
+  const [schoolSearchOpen, setSchoolSearchOpen] = useState(false);
+  const [schoolActiveIndex, setSchoolActiveIndex] = useState(-1);
+  const [remoteSchoolMatches, setRemoteSchoolMatches] = useState<{
+    query: string;
+    items: SchoolItem[];
+  }>({ query: '', items: [] });
+  const [searchingSchoolQuery, setSearchingSchoolQuery] = useState<string | null>(null);
+  const schoolSearchInputRef = useRef<HTMLInputElement>(null);
 
   const [vehicleModel, setVehicleModel] = useState(
     currentUser?.vehicleModel ?? ''
@@ -428,56 +439,79 @@ export function OnboardingFlowView() {
     completed,
   ]);
 
-  const handleSearchSchool = async () => {
-    if (schoolQuery.trim().length < 2) return;
-    setSearchingSchool(true);
-    setSaveError(null);
-    try {
-      const res = await api.searchSchools({ query: schoolQuery, locale });
-      if (res.candidates.length > 0) {
-        setSchoolCandidates(res.candidates);
-      } else {
-        setSchoolCandidates(
-          res.existingMatches.map((s) => ({
-            name: localizeSchoolName(s.nameFr ?? s.name, locale),
-            formattedAddress: s.campusLocation,
-            placeId: s.googlePlaceId ?? `cssda-${s.id}`,
-            lat: s.lat,
-            lng: s.lng,
-            institutionType: 'training_center',
-            verifiedByGoogle: Boolean(s.verifiedByGoogle),
-          }))
-        );
-      }
-    } catch (err) {
-      const apiErr = err as ApiError;
-      setSaveError(
-        apiErr.isOffline ? t.errors.offlineAction : t.errors.networkAction
-      );
-    } finally {
-      setSearchingSchool(false);
-    }
-  };
+  // Automatic live CSSDA establishment suggestions as the user types (like route autocomplete)
+  useEffect(() => {
+    const q = schoolQuery.trim();
+    if (!schoolSearchOpen || q.length < 2) return;
 
-  const handleRegisterCustomSchool = async (
-    name: string,
-    candidate?: VerifiedSchoolCandidate
-  ) => {
-    setSaveError(null);
-    const localMatch = schools.find(
-      (s) =>
-        (candidate?.placeId && `cssda-${s.id}` === candidate.placeId) ||
-        localizeSchoolName(s.nameFr ?? s.name, locale).toLowerCase() ===
-          name.trim().toLowerCase() ||
-        s.name.toLowerCase() === name.trim().toLowerCase()
-    );
-    if (localMatch) {
-      setSchoolId(localMatch.id);
-      setSchoolCandidates([]);
-      setSchoolQuery('');
-      return;
+    let active = true;
+    const timer = window.setTimeout(() => {
+      setSearchingSchoolQuery(q);
+      void api
+        .searchSchools({ query: q, locale })
+        .then((res) => {
+          if (!active) return;
+          setRemoteSchoolMatches({
+            query: q,
+            items: res.existingMatches ?? [],
+          });
+        })
+        .catch(() => {
+          // Keep instant local matches if network call fails
+        })
+        .finally(() => {
+          if (active) {
+            setSearchingSchoolQuery((cur) => (cur === q ? null : cur));
+          }
+        });
+    }, 180);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [schoolQuery, schoolSearchOpen, api, locale]);
+
+  const searchingSchool =
+    schoolSearchOpen &&
+    schoolQuery.trim().length >= 2 &&
+    searchingSchoolQuery === schoolQuery.trim();
+
+  const schoolSuggestions = useMemo(() => {
+    const q = stripDiacritics(schoolQuery);
+    const trimmed = schoolQuery.trim();
+    const remoteItems =
+      trimmed.length >= 2 && remoteSchoolMatches.query === trimmed
+        ? remoteSchoolMatches.items
+        : [];
+
+    const pool = new Map<number, SchoolItem>();
+    for (const s of schools) pool.set(s.id, s);
+    for (const s of remoteItems) {
+      if (!pool.has(s.id)) pool.set(s.id, s);
     }
-    setSaveError(t.errors.schoolCreationDisabled);
+
+    const all = Array.from(pool.values());
+    if (!q) return all;
+
+    return all.filter((s) => {
+      const displayFr = localizeSchoolName(s.nameFr ?? s.name, 'fr');
+      const displayEn = localizeSchoolName(s.nameEn ?? s.name, 'en');
+      const cat = normalizeSchoolCategory(s.institutionType, s.name);
+      const catLabel = getSchoolCategoryLabel(cat, locale);
+      const haystack = stripDiacritics(
+        `${s.name} ${displayFr} ${displayEn} ${s.campusLocation} ${catLabel}`
+      );
+      return haystack.includes(q);
+    });
+  }, [schools, remoteSchoolMatches, schoolQuery, locale]);
+
+  const handleSelectSuggestedSchool = (school: SchoolItem) => {
+    setSchoolId(school.id);
+    setSchoolQuery('');
+    setSchoolSearchOpen(false);
+    setSchoolActiveIndex(-1);
+    setSaveError(null);
   };
 
   const handleSkipSetup = () => {
@@ -869,55 +903,186 @@ export function OnboardingFlowView() {
                 </select>
               </div>
 
-              <div className="space-y-2 border-t border-border pt-4">
+              <div className="relative space-y-2 border-t border-border pt-4">
                 <label
                   htmlFor="ob-school-search"
                   className="block text-sm font-medium text-ink"
                 >
                   {t.onboarding.schoolSearchLabel}
                 </label>
-                <div className="flex gap-2">
+                <div className="relative">
+                  <Search
+                    className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-soft"
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
                   <input
+                    ref={schoolSearchInputRef}
                     id="ob-school-search"
                     type="text"
+                    role="combobox"
+                    aria-autocomplete="list"
+                    aria-expanded={schoolSearchOpen && schoolSuggestions.length > 0}
+                    aria-controls="ob-school-search-listbox"
+                    aria-activedescendant={
+                      schoolSearchOpen &&
+                      schoolActiveIndex >= 0 &&
+                      schoolSuggestions[schoolActiveIndex]
+                        ? `ob-school-option-${schoolActiveIndex}`
+                        : undefined
+                    }
+                    autoComplete="off"
                     value={schoolQuery}
-                    onChange={(e) => setSchoolQuery(e.target.value)}
+                    onFocus={() => {
+                      setSchoolSearchOpen(true);
+                      setSchoolActiveIndex(-1);
+                    }}
+                    onBlur={() => {
+                      window.setTimeout(() => {
+                        setSchoolSearchOpen(false);
+                        setSchoolActiveIndex(-1);
+                      }, 160);
+                    }}
+                    onKeyDown={(e) => {
+                      if (
+                        !schoolSearchOpen &&
+                        (e.key === 'ArrowDown' || e.key === 'ArrowUp')
+                      ) {
+                        setSchoolSearchOpen(true);
+                        setSchoolActiveIndex(0);
+                        e.preventDefault();
+                        return;
+                      }
+                      if (!schoolSearchOpen || schoolSuggestions.length === 0) return;
+                      if (e.key === 'ArrowDown') {
+                        e.preventDefault();
+                        setSchoolActiveIndex(
+                          (prev) => (prev + 1) % schoolSuggestions.length
+                        );
+                      } else if (e.key === 'ArrowUp') {
+                        e.preventDefault();
+                        setSchoolActiveIndex((prev) =>
+                          prev <= 0 ? schoolSuggestions.length - 1 : prev - 1
+                        );
+                      } else if (e.key === 'Enter' && schoolActiveIndex >= 0) {
+                        const chosen = schoolSuggestions[schoolActiveIndex];
+                        if (chosen) {
+                          e.preventDefault();
+                          handleSelectSuggestedSchool(chosen);
+                        }
+                      } else if (e.key === 'Escape') {
+                        e.preventDefault();
+                        setSchoolSearchOpen(false);
+                        setSchoolActiveIndex(-1);
+                      }
+                    }}
+                    onChange={(e) => {
+                      setSchoolQuery(e.target.value);
+                      setSchoolSearchOpen(true);
+                      setSchoolActiveIndex(-1);
+                    }}
                     placeholder={t.onboarding.schoolSearchPlaceholder}
-                    className="h-11 flex-1 rounded-[var(--radius-control)] border border-border bg-surface px-4 text-sm text-ink"
+                    className="h-11 w-full rounded-[var(--radius-control)] border border-border bg-surface pl-9 pr-9 text-sm text-ink placeholder:text-ink-soft/75 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
                   />
-                  <Button
-                    variant="outline"
-                    loading={searchingSchool}
-                    onClick={() => void handleSearchSchool()}
-                  >
-                    <Search className="h-4 w-4" aria-hidden="true" />
-                    {t.onboarding.schoolSearchButton}
-                  </Button>
-                </div>
-                {schoolCandidates.length > 0 && (
-                  <ul className="space-y-2 pt-2">
-                    {schoolCandidates.map((c) => (
-                      <li
-                        key={c.placeId}
-                        className="flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-border bg-surface p-3"
+                  {searchingSchool ? (
+                    <Spinner
+                      className="pointer-events-none absolute right-2.5 top-1/2 size-3.5 -translate-y-1/2 text-brand"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    schoolQuery.length > 0 && (
+                      <button
+                        type="button"
+                        tabIndex={-1}
+                        aria-label={t.offers.clearFilters}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => {
+                          setSchoolQuery('');
+                          setSchoolActiveIndex(-1);
+                          setSchoolSearchOpen(true);
+                          schoolSearchInputRef.current?.focus();
+                        }}
+                        className="absolute right-2 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-[var(--radius-control)] text-ink-soft transition-colors hover:bg-surface-muted hover:text-ink"
                       >
-                        <div>
-                          <p className="text-sm font-medium text-ink">{c.name}</p>
-                          <p className="text-xs text-ink-soft">
-                            {c.formattedAddress}
-                          </p>
-                        </div>
-                        <Button
-                          variant="outline"
-                          size="compact"
-                          onClick={() => void handleRegisterCustomSchool(c.name, c)}
-                        >
-                          {t.onboarding.schoolAddCustom}
-                        </Button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
+                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    )
+                  )}
+                </div>
+
+                <AnimatePresence initial={false}>
+                  {schoolSearchOpen && (
+                    <motion.ul
+                      id="ob-school-search-listbox"
+                      role="listbox"
+                      aria-label={t.onboarding.schoolSearchLabel}
+                      initial={{ opacity: 0, y: -4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -4 }}
+                      transition={{ duration: 0.14, ease: 'easeOut' }}
+                      className="absolute left-0 right-0 z-30 mt-1 max-h-60 overflow-y-auto rounded-[var(--radius-control)] border border-border bg-surface p-1 shadow-[var(--shadow-elevated)]"
+                    >
+                      {schoolSuggestions.length === 0 ? (
+                        <li className="px-3 py-2.5 text-xs text-ink-soft">
+                          {t.nav.commandEmpty}
+                        </li>
+                      ) : (
+                        schoolSuggestions.map((s, idx) => {
+                          const isHighlighted = idx === schoolActiveIndex;
+                          const isSelected = s.id === schoolId;
+                          return (
+                            <li
+                              key={s.id}
+                              id={`ob-school-option-${idx}`}
+                              role="option"
+                              aria-selected={isHighlighted || isSelected}
+                            >
+                              <button
+                                type="button"
+                                tabIndex={-1}
+                                onMouseDown={(e) => {
+                                  e.preventDefault();
+                                  handleSelectSuggestedSchool(s);
+                                }}
+                                onMouseEnter={() => setSchoolActiveIndex(idx)}
+                                className={cn(
+                                  'flex min-h-[42px] w-full items-start gap-2.5 rounded-[var(--radius-control)] px-2.5 py-1.5 text-left transition-colors duration-150',
+                                  isHighlighted || isSelected
+                                    ? 'bg-brand/10'
+                                    : 'hover:bg-surface-muted'
+                                )}
+                              >
+                                <MapPin
+                                  className={cn(
+                                    'mt-0.5 h-3.5 w-3.5 shrink-0',
+                                    isHighlighted || isSelected
+                                      ? 'text-brand'
+                                      : 'text-ink-soft'
+                                  )}
+                                  aria-hidden="true"
+                                />
+                                <span className="min-w-0 flex-1">
+                                  <span className="block truncate text-sm font-medium text-ink">
+                                    {localizeSchoolName(s.nameFr ?? s.name, locale)}
+                                  </span>
+                                  <span className="block truncate text-xs text-ink-soft">
+                                    {s.campusLocation}
+                                  </span>
+                                </span>
+                                {isSelected && (
+                                  <Check
+                                    className="mt-1 h-4 w-4 shrink-0 text-brand"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                              </button>
+                            </li>
+                          );
+                        })
+                      )}
+                    </motion.ul>
+                  )}
+                </AnimatePresence>
               </div>
             </motion.div>
           )}
