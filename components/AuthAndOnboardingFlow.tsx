@@ -52,20 +52,20 @@ export const ONBOARDING_DONE_KEY = 'ridemate_onboarding_done_v1';
 
 type WizardStepId = 'welcome' | OnboardingStepId;
 
-function hasCompletedOnboarding(): boolean {
-  try {
-    return Boolean(window.localStorage.getItem(ONBOARDING_DONE_KEY));
-  } catch {
-    return false;
-  }
-}
-
 function markOnboardingDone(userId?: number): void {
   try {
     window.localStorage.setItem(
       ONBOARDING_DONE_KEY,
       JSON.stringify({ userId: userId ?? null, completedAt: new Date().toISOString() })
     );
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function clearOnboardingDraft(): void {
+  try {
+    window.localStorage.removeItem(ONBOARDING_DRAFT_KEY);
   } catch {
     // Ignore storage errors
   }
@@ -110,12 +110,17 @@ export function AuthFlowView() {
   const [formBusy, setFormBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const navigateAfterAuth = (signedInRole?: 'student' | 'admin') => {
-    if (signedInRole === 'admin') {
+  const navigateAfterAuth = (
+    signedInUser?: { id?: number; role?: 'student' | 'admin' },
+    registrationMode: 'signin' | 'signup' | 'setup_password' = 'signin'
+  ) => {
+    if (signedInUser?.role === 'admin') {
+      markOnboardingDone(signedInUser.id);
       router.push('/admin');
       return;
     }
-    if (!hasCompletedOnboarding() || mode === 'signup') {
+    if (registrationMode === 'signup') {
+      clearOnboardingDraft();
       const target =
         nextPath !== '/'
           ? `/onboarding?next=${encodeURIComponent(nextPath)}`
@@ -123,6 +128,7 @@ export function AuthFlowView() {
       router.push(target);
       return;
     }
+    markOnboardingDone(signedInUser?.id);
     router.push(nextPath);
   };
 
@@ -135,7 +141,7 @@ export function AuthFlowView() {
     setErrorMsg(null);
     try {
       const user = await signInPilot(role);
-      navigateAfterAuth(user.role);
+      navigateAfterAuth(user, 'signin');
     } catch (err) {
       const apiErr = err as ApiError;
       setErrorMsg(
@@ -183,7 +189,7 @@ export function AuthFlowView() {
         locale,
       });
       await refreshAll();
-      navigateAfterAuth(res.user?.role);
+      navigateAfterAuth(res.user, registrationMode);
     } catch (err) {
       const apiErr = err as ApiError;
       if (apiErr.code === 'password_setup_required') {
@@ -343,8 +349,9 @@ export function OnboardingFlowView() {
   const safeStepIdx = Math.min(stepIdx, flowSteps.length - 1);
   const currentStepId = flowSteps[safeStepIdx];
 
-  // Restore saved onboarding draft asynchronously if interrupted
+  // Restore saved onboarding draft asynchronously if interrupted (scoped to current user)
   useEffect(() => {
+    if (!currentUser?.id) return;
     let active = true;
     void Promise.resolve().then(() => {
       if (!active) return;
@@ -352,6 +359,7 @@ export function OnboardingFlowView() {
         const raw = window.localStorage.getItem(ONBOARDING_DRAFT_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
+          if (parsed.userId && parsed.userId !== currentUser.id) return;
           if (parsed.commuteRole) setCommuteRole(parsed.commuteRole);
           if (typeof parsed.stepIdx === 'number' && parsed.stepIdx >= 0) {
             setStepIdx(parsed.stepIdx);
@@ -390,14 +398,15 @@ export function OnboardingFlowView() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [currentUser?.id]);
 
   useEffect(() => {
-    if (completed) return;
+    if (completed || !currentUser?.id) return;
     try {
       window.localStorage.setItem(
         ONBOARDING_DRAFT_KEY,
         JSON.stringify({
+          userId: currentUser.id,
           stepIdx: safeStepIdx,
           commuteRole,
           firstName,
@@ -437,6 +446,7 @@ export function OnboardingFlowView() {
     allowDirectMessages,
     bio,
     completed,
+    currentUser?.id,
   ]);
 
   // Automatic live CSSDA establishment suggestions as the user types (like route autocomplete)
