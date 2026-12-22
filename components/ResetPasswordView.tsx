@@ -446,8 +446,8 @@ export function ResetPasswordView() {
   );
 
   return (
-    <div className="mx-auto flex min-h-[calc(100vh-8rem)] max-w-lg flex-col justify-center px-4 py-10 sm:px-6">
-      <div className="space-y-6 rounded-[var(--radius-card)] border border-border bg-surface p-6 shadow-xs sm:p-8">
+    <div className="mx-auto flex min-h-[calc(100vh-8rem)] max-w-xl flex-col justify-center px-4 py-10 sm:px-6">
+      <div className="min-w-0 space-y-6 rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-xs sm:p-8">
         <div className="space-y-4 text-center">
           <Link
             href="/auth?mode=signin"

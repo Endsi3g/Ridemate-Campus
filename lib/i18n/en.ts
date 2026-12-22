@@ -291,7 +291,7 @@ export const EN_TRANSLATIONS: Translations = {
         'Choose a secure new personal password for your RideMate CSSDA account.',
       stepEmailLabel: 'Account',
       stepVerifyLabel: 'Verification',
-      stepNewPasswordLabel: 'New password',
+      stepNewPasswordLabel: 'Password',
       continueButton: 'Continue',
       sendCodeButton: 'Send verification code',
       resetCodeLabel: '6-digit verification code',
