@@ -284,6 +284,48 @@ export const FR_TRANSLATIONS: Translations = {
     passwordSetupNotice:
       'Première connexion sans code : choisissez et confirmez votre mot de passe personnel pour activer votre accès.',
     passwordSetupSubmitButton: 'Définir mon mot de passe et entrer',
+    forgotPasswordLink: 'Mot de passe oublié ?',
+    passwordReset: {
+      pageTitle: 'Réinitialiser votre mot de passe',
+      pageSubtitle:
+        'Choisissez un nouveau mot de passe sécurisé pour votre compte RideMate CSSDA.',
+      stepEmailLabel: 'Compte',
+      stepVerifyLabel: 'Vérification',
+      stepNewPasswordLabel: 'Nouveau mot de passe',
+      continueButton: 'Continuer',
+      sendCodeButton: 'Envoyer un code de vérification',
+      resetCodeLabel: 'Code de vérification à 6 chiffres',
+      resetCodePlaceholder: 'Ex. 482910',
+      codeSentNotice: (email) =>
+        `Si un compte existe pour ${email}, un code à 6 chiffres et un lien direct ont été envoyés (vérifiez aussi vos courriels indésirables).`,
+      tokenVerifiedNotice:
+        'Lien de réinitialisation vérifié. Vous pouvez définir votre nouveau mot de passe immédiatement.',
+      adminUnlockedNotice:
+        'Votre accès a été réinitialisé par un administrateur CSSDA. Définissez votre nouveau mot de passe ci-dessous.',
+      invalidTokenError:
+        'Ce lien de réinitialisation est invalide, déjà utilisé ou expiré. Saisissez votre courriel pour en recevoir un nouveau.',
+      verificationRequiredError:
+        'Veuillez saisir le code reçu par courriel ou ouvrir un lien de réinitialisation valide.',
+      deliveryUnavailableHint:
+        'L’envoi automatique de courriel n’est pas encore activé sur ce serveur. Demandez à un administrateur CSSDA de générer un lien de réinitialisation en 1 clic dans /admin.',
+      newPasswordLabel: 'Nouveau mot de passe',
+      confirmNewPasswordLabel: 'Confirmer le nouveau mot de passe',
+      submitResetButton: 'Enregistrer le mot de passe et me connecter',
+      strengthLabel: 'Robustesse du mot de passe',
+      strengthWeak: 'À renforcer',
+      strengthMedium: 'Correct',
+      strengthStrong: 'Robuste',
+      ruleMinLength: 'Au moins 8 caractères',
+      ruleMixedCase: 'Majuscules et minuscules',
+      ruleNumberOrSymbol: 'Un chiffre ou symbole',
+      ruleMatch: 'Confirmation identique',
+      successTitle: 'Mot de passe mis à jour',
+      successBody:
+        'Votre nouveau mot de passe est actif et votre session vient d’être ouverte en toute sécurité.',
+      continueToAppCta: 'Accéder à RideMate',
+      backToSignInCta: 'Retour à la connexion',
+      changeEmailCta: 'Utiliser une autre adresse',
+    },
     codeLabel: 'Code de vérification à 6 chiffres',
     codePlaceholder: '123456',
     verifyButton: 'Valider et accéder',
@@ -1584,6 +1626,27 @@ export const FR_TRANSLATIONS: Translations = {
     kpiApprovedStudents: 'Élèves autorisés',
     kpiApprovedDrivers: 'Conducteurs approuvés',
     kpiTotalMembers: 'Membres actifs',
+    kpiOpenReports: 'Signalements ouverts',
+    openReportsBannerTitle: (count) =>
+      count === 1
+        ? '1 signalement de sécurité à examiner'
+        : `${count} signalements de sécurité à examiner`,
+    openReportsBannerBody: (count) =>
+      count === 1
+        ? 'Un membre vient de soumettre un signalement nécessitant une vérification.'
+        : `${count} signalements ouverts nécessitent une vérification par l’administration.`,
+    newReportToast: (count) =>
+      count === 1
+        ? 'Nouveau signalement de sécurité reçu.'
+        : `${count} nouveaux signalements de sécurité reçus.`,
+    openReportsAction: 'Voir les signalements',
+    reportsSectionHeading: 'File de modération — Signalements',
+    reporterLabel: (name) => `Signalé par ${name}`,
+    targetTypeLabels: {
+      offer: 'Trajet',
+      message: 'Message',
+      user: 'Utilisateur',
+    },
     preauthorizeHeading: 'Autoriser un élève ou conducteur par courriel',
     preauthorizeSubtitle:
       'Pré-autorisez un membre CSSDA pour qu’il soit accepté automatiquement dès sa connexion.',
@@ -1650,6 +1713,19 @@ export const FR_TRANSLATIONS: Translations = {
     removeConfirmBody: (email) =>
       `Le compte ${email} sera désactivé et ses trajets ouverts seront retirés. Cette action est irréversible depuis l’interface.`,
     removeConfirmCta: 'Retirer définitivement',
+    resetPasswordConfirmTitle: 'Réinitialiser le mot de passe ?',
+    resetPasswordConfirmBody: (email) =>
+      `L’ancien mot de passe et les sessions actives de ${email} seront révoqués. Un lien sécurisé de réinitialisation en 1 clic (valide 24 h) sera généré.`,
+    resetPasswordConfirmCta: 'Générer le lien de réinitialisation',
+    resetPasswordResultTitle: 'Lien de réinitialisation prêt',
+    resetPasswordEmailSentBody: (email) =>
+      `Un courriel contenant le lien sécurisé a été envoyé à ${email}. Vous pouvez aussi copier le lien ci-dessous si besoin.`,
+    resetPasswordManualBody: (email) =>
+      `L’accès de ${email} est prêt pour un nouveau mot de passe. Copiez ce lien sécurisé (valide 24 h) et transmettez-le au membre :`,
+    resetPasswordLinkLabel: 'Lien personnel de réinitialisation',
+    resetPasswordCopyLink: 'Copier le lien',
+    resetPasswordCopied: 'Lien copié !',
+    resetPasswordOpenPage: 'Ouvrir la page',
     noteLabel: 'Note CSSDA',
   },
   guide: {

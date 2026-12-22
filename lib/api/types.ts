@@ -258,6 +258,34 @@ export interface RideMateApiClient {
     registrationMode?: 'signin' | 'signup';
     locale?: Locale;
   }): Promise<{ ok: boolean; codeSent: boolean; isCampusDomain: boolean; previewCode?: string }>;
+  inspectPasswordReset(params: {
+    email?: string;
+    token?: string;
+  }): Promise<{
+    valid: boolean;
+    mode: 'token' | 'admin_reset' | 'code';
+    reason?: string;
+    email?: string;
+    setupRequired: boolean;
+    emailProviderConfigured: boolean;
+  }>;
+  requestPasswordReset(params: {
+    email: string;
+    locale?: Locale;
+  }): Promise<{
+    ok: boolean;
+    setupReady: boolean;
+    codeSent: boolean;
+    delivered?: boolean;
+    previewCode?: string;
+    previewResetLink?: string;
+  }>;
+  confirmPasswordReset(params: {
+    email: string;
+    password: string;
+    code?: string;
+    token?: string;
+  }): Promise<{ ok: true; token: string; user: UserProfile }>;
   verifyEmailCode(params: {
     email: string;
     code: string;
@@ -449,7 +477,11 @@ export interface RideMateApiClient {
       resetPassword?: boolean;
       approvalNote?: string;
     }
-  ): Promise<{ member: AdminMemberItem }>;
+  ): Promise<{
+    member: AdminMemberItem;
+    resetLink?: string;
+    emailDelivered?: boolean;
+  }>;
   deleteAdminMember(id: number): Promise<{ deleted: boolean; id: number }>;
 
   // Routing, Nurturing, Alerts & Grounding

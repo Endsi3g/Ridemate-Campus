@@ -6,9 +6,11 @@ import {
   hashPassword,
   isValidPasswordInput,
   signAppToken,
+  signPasswordResetToken,
   verifyAppToken,
   verifyOtpCodeHash,
   verifyPassword,
+  verifyPasswordResetToken,
 } from '@/src/lib/auth-server';
 import {
   SlidingWindowRateLimiter,
@@ -155,4 +157,44 @@ test('security: scrypt password hashing uses per-user salt and timing-safe verif
   assert.equal(verifyPassword('Campus2026!', h1), true);
   assert.equal(verifyPassword('WrongPassword!', h1), false);
   assert.equal(verifyPassword('Campus2026!', null), false);
+});
+
+test('security: password reset tokens sign, verify, enforce ttl/purpose, and reject tampering', () => {
+  const token = signPasswordResetToken({
+    uid: 'school_reset.user@cssda.ca',
+    email: 'reset.user@cssda.ca',
+    ver: 2,
+    ttlMinutes: 60,
+  });
+
+  assert.equal(token.startsWith('rmpr_'), true);
+  assert.deepEqual(verifyPasswordResetToken(token), {
+    uid: 'school_reset.user@cssda.ca',
+    email: 'reset.user@cssda.ca',
+    ver: 2,
+  });
+
+  // App token must NOT verify as a password reset token
+  const sessionToken = signAppToken({
+    uid: 'school_reset.user@cssda.ca',
+    email: 'reset.user@cssda.ca',
+    ver: 2,
+  });
+  assert.equal(verifyPasswordResetToken(sessionToken), null);
+
+  // Tampered signature must fail
+  assert.equal(verifyPasswordResetToken(`${token}x`), null);
+  assert.equal(verifyPasswordResetToken('rmpr_bad.sig'), null);
+
+  // Expired reset token must fail
+  const expired = signPasswordResetToken({
+    uid: 'school_reset.user@cssda.ca',
+    email: 'reset.user@cssda.ca',
+    ver: 2,
+    ttlMinutes: -5,
+  });
+  assert.equal(verifyPasswordResetToken(expired), null);
+
+  // Rate-limit tier includes /api/auth/reset-password
+  assert.equal(resolveRateLimitTier('/api/auth/reset-password', 'POST').tier, 'auth');
 });

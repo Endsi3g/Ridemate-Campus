@@ -10,8 +10,10 @@ import {
   hashPassword,
   isValidPasswordInput,
   signAppToken,
+  signPasswordResetToken,
   verifyOtpCodeHash,
   verifyPassword,
+  verifyPasswordResetToken,
 } from './auth-server.ts';
 import { getBlockedUsersDetails } from '../db/repository.ts';
 import {
@@ -22,8 +24,8 @@ import {
   normalizeEmail,
 } from '../../lib/ridemate-rules.ts';
 import { apiError } from './api-utils.ts';
-import { getAdminEmails, isPilotLoginAllowed } from './env.ts';
-import { sendTransactionalEmail } from './mailer.ts';
+import { getAdminEmails, getPublicAppUrl, isPilotLoginAllowed } from './env.ts';
+import { isEmailProviderConfigured, sendTransactionalEmail } from './mailer.ts';
 
 const MAX_OTP_ATTEMPTS = 5;
 const MAX_PASSWORD_ATTEMPTS = 8;
@@ -716,5 +718,408 @@ export async function verifyEmailOtpChallenge(params: {
   }
   const res = NextResponse.json(payload);
   attachSessionCookie(res, token);
+  return res;
+}
+
+/**
+ * Inspects a password reset link token or email account status (e.g. admin-cleared reset).
+ */
+export async function inspectPasswordReset(params: {
+  email?: string;
+  token?: string;
+}): Promise<NextResponse> {
+  const emailProviderConfigured = isEmailProviderConfigured();
+  const rawToken = params.token?.trim() ?? '';
+
+  if (rawToken) {
+    const verified = verifyPasswordResetToken(rawToken);
+    if (!verified) {
+      return NextResponse.json({
+        valid: false,
+        mode: 'token',
+        reason: 'invalid_reset_token',
+        setupRequired: false,
+        emailProviderConfigured,
+      });
+    }
+
+    const [row] = await db
+      .select({
+        id: users.id,
+        schoolEmail: users.schoolEmail,
+        tokenVersion: users.tokenVersion,
+        passwordHash: users.passwordHash,
+      })
+      .from(users)
+      .where(and(isNull(users.deletedAt), eq(users.uid, verified.uid)))
+      .limit(1);
+
+    if (!row || row.tokenVersion !== verified.ver) {
+      return NextResponse.json({
+        valid: false,
+        mode: 'token',
+        reason: 'invalid_reset_token',
+        setupRequired: false,
+        emailProviderConfigured,
+      });
+    }
+
+    return NextResponse.json({
+      valid: true,
+      mode: 'token',
+      email: row.schoolEmail,
+      setupRequired: !row.passwordHash,
+      emailProviderConfigured,
+    });
+  }
+
+  const normalized = params.email ? normalizeEmail(params.email) : '';
+  if (!normalized || !isValidEmailAddress(normalized)) {
+    return NextResponse.json({
+      valid: false,
+      mode: 'code',
+      setupRequired: false,
+      emailProviderConfigured,
+    });
+  }
+
+  const uid = `school_${normalized}`;
+  const [row] = await db
+    .select({
+      schoolEmail: users.schoolEmail,
+      passwordHash: users.passwordHash,
+    })
+    .from(users)
+    .where(
+      and(
+        isNull(users.deletedAt),
+        or(eq(users.uid, uid), eq(users.schoolEmail, normalized))
+      )
+    )
+    .orderBy(asc(users.id))
+    .limit(1);
+
+  const setupRequired = Boolean(row && !row.passwordHash);
+  return NextResponse.json({
+    valid: true,
+    mode: setupRequired ? 'admin_reset' : 'code',
+    email: row?.schoolEmail ?? normalized,
+    setupRequired,
+    emailProviderConfigured,
+  });
+}
+
+/**
+ * Initiates a self-service password reset:
+ * - If an admin cleared the password (`passwordHash === null`), immediately allows setting a new password.
+ * - Otherwise sends both a 6-digit verification code and a 1-click signed link.
+ */
+export async function requestPasswordReset(params: {
+  email: string;
+  locale?: 'fr' | 'en';
+  requestId: string;
+}): Promise<NextResponse> {
+  const locale = params.locale === 'en' ? 'en' : 'fr';
+  const uid = `school_${params.email}`;
+  const [row] = await db
+    .select()
+    .from(users)
+    .where(
+      and(
+        isNull(users.deletedAt),
+        or(eq(users.uid, uid), eq(users.schoolEmail, params.email))
+      )
+    )
+    .orderBy(asc(users.id))
+    .limit(1);
+
+  if (row && !row.passwordHash) {
+    return NextResponse.json({
+      ok: true,
+      setupReady: true,
+      codeSent: false,
+      delivered: false,
+    });
+  }
+
+  const allowDevPreview =
+    process.env.ALLOW_DEV_OTP_PREVIEW === 'true' ||
+    process.env.NODE_ENV === 'test';
+
+  if (!isEmailProviderConfigured() && !allowDevPreview) {
+    return apiError('email_delivery_unavailable', 503, {
+      message:
+        locale === 'en'
+          ? 'Automatic email delivery is not configured on this server yet. Ask a CSSDA administrator to send you a 1-click reset link.'
+          : 'L’envoi automatique de courriels n’est pas activé sur ce serveur. Demandez à un administrateur CSSDA un lien de réinitialisation en 1 clic.',
+      requestId: params.requestId,
+    });
+  }
+
+  if (!row) {
+    // Avoid disclosing whether arbitrary accounts exist
+    return NextResponse.json({
+      ok: true,
+      setupReady: false,
+      codeSent: true,
+      delivered: isEmailProviderConfigured(),
+    });
+  }
+
+  if (row.verificationCode && row.verificationExpiresAt) {
+    const issuedAtMs = row.verificationExpiresAt.getTime() - OTP_TTL_MS;
+    const elapsedMs = Date.now() - issuedAtMs;
+    if (elapsedMs >= 0 && elapsedMs < OTP_RESEND_COOLDOWN_MS) {
+      const retryAfterSeconds = Math.max(
+        1,
+        Math.ceil((OTP_RESEND_COOLDOWN_MS - elapsedMs) / 1000)
+      );
+      return NextResponse.json(
+        {
+          error: 'otp_cooldown_active',
+          message:
+            locale === 'en'
+              ? `Please wait ${retryAfterSeconds}s before requesting another code.`
+              : `Veuillez patienter ${retryAfterSeconds} s avant de demander un nouveau code.`,
+          retryAfterSeconds,
+        },
+        {
+          status: 429,
+          headers: {
+            'Retry-After': String(retryAfterSeconds),
+            'Cache-Control': 'no-store',
+          },
+        }
+      );
+    }
+  }
+
+  const code = generateSecureOtpCode();
+  const hashedCode = hashOtpCode(row.uid, code);
+  const expiresAt = new Date(Date.now() + OTP_TTL_MS);
+  const resetToken = signPasswordResetToken({
+    uid: row.uid,
+    email: row.schoolEmail,
+    ver: row.tokenVersion,
+    ttlMinutes: 30,
+  });
+  const resetLink = `${getPublicAppUrl()}/auth/reset-password?email=${encodeURIComponent(row.schoolEmail)}&token=${encodeURIComponent(resetToken)}`;
+
+  await db
+    .update(users)
+    .set({
+      verificationCode: hashedCode,
+      verificationExpiresAt: expiresAt,
+      verificationAttempts: 0,
+      updatedAt: new Date(),
+    })
+    .where(eq(users.id, row.id));
+
+  const subject =
+    locale === 'en'
+      ? `RideMate CSSDA · Password reset (${code})`
+      : `RideMate CSSDA · Réinitialisation du mot de passe (${code})`;
+  const text =
+    locale === 'en'
+      ? [
+          `Hello ${row.firstName},`,
+          ``,
+          `Use this 6-digit code to reset your RideMate CSSDA password (valid 15 minutes): ${code}`,
+          `Or open this direct 1-click link (valid 30 minutes): ${resetLink}`,
+          ``,
+          `If you did not request a password reset, you can safely ignore this email.`,
+        ].join('\n')
+      : [
+          `Bonjour ${row.firstName},`,
+          ``,
+          `Utilisez ce code à 6 chiffres pour réinitialiser votre mot de passe RideMate CSSDA (valide 15 minutes) : ${code}`,
+          `Ou ouvrez directement ce lien sécurisé (valide 30 minutes) : ${resetLink}`,
+          ``,
+          `Si vous n'êtes pas à l'origine de cette demande, ignorez ce courriel.`,
+        ].join('\n');
+
+  const mailResult = await sendTransactionalEmail({
+    to: row.schoolEmail,
+    subject,
+    text,
+  });
+
+  if (!mailResult.delivered && !allowDevPreview) {
+    await db
+      .update(users)
+      .set({ verificationCode: null, verificationExpiresAt: null })
+      .where(eq(users.id, row.id));
+    return apiError('email_delivery_unavailable', 503, {
+      message:
+        locale === 'en'
+          ? 'Email delivery is currently unavailable. Ask a CSSDA administrator for a 1-click reset link.'
+          : 'L’envoi de courriel est indisponible. Demandez à un administrateur CSSDA un lien de réinitialisation en 1 clic.',
+      requestId: params.requestId,
+    });
+  }
+
+  const exposePreview = allowDevPreview && !mailResult.delivered;
+
+  return NextResponse.json({
+    ok: true,
+    setupReady: false,
+    codeSent: true,
+    delivered: mailResult.delivered,
+    ...(exposePreview ? { previewCode: code, previewResetLink: resetLink } : {}),
+  });
+}
+
+/**
+ * Completes a password reset using a signed reset token, verified 6-digit code, or admin-unlocked reset.
+ */
+export async function confirmPasswordReset(params: {
+  email: string;
+  password: string;
+  code?: string;
+  token?: string;
+  requestId: string;
+  includeBlockedUsers?: boolean;
+}): Promise<NextResponse> {
+  if (!isValidPasswordInput(params.password)) {
+    return apiError('invalid_password_format', 400, {
+      message: 'Password must be between 8 and 128 characters.',
+      requestId: params.requestId,
+    });
+  }
+
+  const uid = `school_${params.email}`;
+  const cleanCode = params.code?.trim() ?? '';
+  const cleanToken = params.token?.trim() ?? '';
+
+  const txVerdict = await db.transaction(async (tx) => {
+    const existing = await tx
+      .select()
+      .from(users)
+      .where(
+        and(
+          isNull(users.deletedAt),
+          or(eq(users.uid, uid), eq(users.schoolEmail, params.email))
+        )
+      )
+      .orderBy(asc(users.id))
+      .for('update')
+      .limit(1);
+
+    if (existing.length === 0) {
+      return {
+        ok: false as const,
+        kind: cleanToken ? ('invalid_reset_token' as const) : ('invalid_code' as const),
+      };
+    }
+
+    const row = existing[0];
+
+    let authorized = false;
+    if (cleanToken) {
+      const verifiedToken = verifyPasswordResetToken(cleanToken);
+      if (
+        !verifiedToken ||
+        verifiedToken.uid !== row.uid ||
+        verifiedToken.ver !== row.tokenVersion
+      ) {
+        return { ok: false as const, kind: 'invalid_reset_token' as const };
+      }
+      authorized = true;
+    } else if (cleanCode) {
+      if (row.verificationAttempts >= MAX_OTP_ATTEMPTS) {
+        return { ok: false as const, kind: 'too_many_attempts' as const };
+      }
+      const notExpired =
+        Boolean(row.verificationExpiresAt) &&
+        row.verificationExpiresAt!.getTime() > Date.now();
+      const matches = verifyOtpCodeHash(row.uid, cleanCode, row.verificationCode);
+      if (!matches || !notExpired) {
+        const nextAttempts = row.verificationAttempts + 1;
+        await tx
+          .update(users)
+          .set({
+            verificationAttempts: nextAttempts,
+            ...(nextAttempts >= MAX_OTP_ATTEMPTS
+              ? { verificationCode: null, verificationExpiresAt: null }
+              : {}),
+            updatedAt: new Date(),
+          })
+          .where(eq(users.id, row.id));
+        return { ok: false as const, kind: 'invalid_code' as const };
+      }
+      authorized = true;
+    } else if (!row.passwordHash) {
+      authorized = true;
+    }
+
+    if (!authorized) {
+      return { ok: false as const, kind: 'verification_required' as const };
+    }
+
+    const [updated] = await tx
+      .update(users)
+      .set({
+        passwordHash: hashPassword(params.password),
+        emailVerified: true,
+        verificationCode: null,
+        verificationExpiresAt: null,
+        verificationAttempts: 0,
+        tokenVersion: row.tokenVersion + 1,
+        updatedAt: new Date(),
+      })
+      .where(eq(users.id, row.id))
+      .returning();
+
+    return { ok: true as const, updated };
+  });
+
+  if (!txVerdict.ok) {
+    if (txVerdict.kind === 'too_many_attempts') {
+      return apiError('too_many_attempts', 429, {
+        message: 'Too many invalid attempts. Request a new reset code.',
+        requestId: params.requestId,
+      });
+    }
+    if (txVerdict.kind === 'invalid_reset_token') {
+      return apiError('invalid_reset_token', 400, {
+        message: 'This password reset link is invalid or expired.',
+        requestId: params.requestId,
+      });
+    }
+    if (txVerdict.kind === 'verification_required') {
+      return apiError('reset_verification_required', 403, {
+        message: 'Enter the verification code or use a valid reset link.',
+        requestId: params.requestId,
+      });
+    }
+    return apiError('invalid_code', 400, {
+      message: 'Verification code is invalid or expired.',
+      requestId: params.requestId,
+    });
+  }
+
+  const updated = txVerdict.updated;
+  const user = await getOrCreateDbUser({
+    uid: updated.uid,
+    email: updated.schoolEmail,
+    firstName: updated.firstName,
+    lastName: updated.lastName,
+    schoolId: updated.schoolId,
+    authProvider: 'email',
+    emailVerified: true,
+  });
+
+  const sessionToken = signAppToken({
+    uid: user.uid,
+    email: user.schoolEmail,
+    ver: updated.tokenVersion,
+  });
+
+  const payload: Record<string, unknown> = { ok: true, token: sessionToken, user };
+  if (params.includeBlockedUsers) {
+    payload.blockedUsers = await getBlockedUsersDetails(user.id);
+  }
+  const res = NextResponse.json(payload);
+  attachSessionCookie(res, sessionToken);
   return res;
 }

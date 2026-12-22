@@ -57,6 +57,7 @@ interface RideMateStoreContextValue {
   adminReports: AdminReportItem[];
   adminMembers: AdminMemberItem[];
   pendingApprovalsCount: number;
+  openReportsCount: number;
   rideTemplates: RideTemplate[];
   driverLedger: DriverFuelLedgerEntry[];
   ledgerSummary: DriverLedgerSummary;
@@ -121,6 +122,8 @@ export function RideMateStoreProvider({
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const lastNotifiedMsgByConvRef = useRef<Map<number, number>>(new Map());
   const convNotificationsSeededRef = useRef(false);
+  const lastNotifiedReportIdsRef = useRef<Set<number>>(new Set());
+  const reportNotificationsSeededRef = useRef(false);
   const [adminReports, setAdminReports] = useState<AdminReportItem[]>([]);
   const [adminMembers, setAdminMembers] = useState<AdminMemberItem[]>([]);
   const [rideTemplates, setRideTemplates] = useState<RideTemplate[]>([]);
@@ -329,13 +332,24 @@ export function RideMateStoreProvider({
       inFlight = true;
       lastSyncMs = Date.now();
       try {
-        const [pubRes, mineRes, bksRes, convsRes] = await Promise.allSettled([
-          api.listPublicOffers(),
-          api.listMyOffers(),
-          api.listBookings(),
-          api.listConversations(),
-        ]);
-        const anyUnauthorized = [pubRes, mineRes, bksRes, convsRes].some(
+        const isAdmin = currentUser.role === 'admin';
+        const [pubRes, mineRes, bksRes, convsRes, reportsRes, membersRes] =
+          await Promise.allSettled([
+            api.listPublicOffers(),
+            api.listMyOffers(),
+            api.listBookings(),
+            api.listConversations(),
+            isAdmin ? api.listAdminReports() : Promise.resolve(null),
+            isAdmin ? api.listAdminMembers() : Promise.resolve(null),
+          ]);
+        const anyUnauthorized = [
+          pubRes,
+          mineRes,
+          bksRes,
+          convsRes,
+          reportsRes,
+          membersRes,
+        ].some(
           (r) =>
             r.status === 'rejected' &&
             typeof r.reason === 'object' &&
@@ -347,12 +361,20 @@ export function RideMateStoreProvider({
           setMyOffers([]);
           setBookings([]);
           setConversations([]);
+          setAdminReports([]);
+          setAdminMembers([]);
           return;
         }
         if (pubRes.status === 'fulfilled') setPublicOffers(pubRes.value);
         if (mineRes.status === 'fulfilled') setMyOffers(mineRes.value);
         if (bksRes.status === 'fulfilled') setBookings(bksRes.value);
         if (convsRes.status === 'fulfilled') setConversations(convsRes.value);
+        if (isAdmin && reportsRes.status === 'fulfilled' && reportsRes.value) {
+          setAdminReports(reportsRes.value);
+        }
+        if (isAdmin && membersRes.status === 'fulfilled' && membersRes.value) {
+          setAdminMembers(membersRes.value);
+        }
       } catch {
         // Keep current UI state on transient background sync failure
       } finally {
@@ -423,6 +445,71 @@ export function RideMateStoreProvider({
       }
     }
   }, [conversations, currentUser, sessionReady, pushToast, t.messages]);
+
+  // Global in-app & device notification for administrators whenever safety reports are open/submitted
+  useEffect(() => {
+    if (!currentUser || currentUser.role !== 'admin') {
+      lastNotifiedReportIdsRef.current.clear();
+      reportNotificationsSeededRef.current = false;
+      return;
+    }
+
+    const openReports = adminReports.filter((r) => r.status === 'open');
+    const navigateToReports = () => {
+      if (typeof window === 'undefined') return;
+      if (window.location.pathname.startsWith('/admin')) {
+        const el = document.getElementById('moderation-reports');
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          return;
+        }
+      }
+      window.location.assign('/admin#moderation-reports');
+    };
+
+    if (!reportNotificationsSeededRef.current) {
+      if (!sessionReady) return;
+      for (const rep of openReports) {
+        lastNotifiedReportIdsRef.current.add(rep.id);
+      }
+      reportNotificationsSeededRef.current = true;
+      if (openReports.length > 0) {
+        pushToast({
+          message: t.adminApprovals.openReportsBannerTitle(openReports.length),
+          variant: 'warning',
+          actionLabel: t.adminApprovals.openReportsAction,
+          onAction: navigateToReports,
+          durationMs: 7000,
+        });
+      }
+      return;
+    }
+
+    const newlyOpened = openReports.filter(
+      (rep) => !lastNotifiedReportIdsRef.current.has(rep.id)
+    );
+    if (newlyOpened.length === 0) return;
+
+    for (const rep of newlyOpened) {
+      lastNotifiedReportIdsRef.current.add(rep.id);
+    }
+
+    const latest = newlyOpened[0];
+    pushToast({
+      message: t.adminApprovals.newReportToast(newlyOpened.length),
+      variant: 'warning',
+      actionLabel: t.adminApprovals.openReportsAction,
+      onAction: navigateToReports,
+      durationMs: 8000,
+    });
+    void dispatchAppNotification({
+      title: `${t.brand} · ${t.adminApprovals.newReportToast(newlyOpened.length)}`,
+      body: latest.details?.trim()
+        ? latest.details
+        : t.adminApprovals.openReportsBannerBody(newlyOpened.length),
+      tag: `admin-report-${latest.id}`,
+    });
+  }, [adminReports, currentUser, sessionReady, pushToast, t.adminApprovals, t.brand]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !mockMode) return;
@@ -629,6 +716,11 @@ export function RideMateStoreProvider({
     ).length;
   }, [adminMembers, currentUser?.role]);
 
+  const openReportsCount = useMemo(() => {
+    if (currentUser?.role !== 'admin') return 0;
+    return adminReports.filter((r) => r.status === 'open').length;
+  }, [adminReports, currentUser?.role]);
+
   const activePersona = useMemo(() => inferPersona(currentUser), [currentUser]);
   const isOffline = browserOffline || resilience.offlineMode;
 
@@ -652,6 +744,7 @@ export function RideMateStoreProvider({
       adminReports,
       adminMembers,
       pendingApprovalsCount,
+      openReportsCount,
       rideTemplates,
       driverLedger,
       ledgerSummary,
@@ -696,6 +789,7 @@ export function RideMateStoreProvider({
       adminReports,
       adminMembers,
       pendingApprovalsCount,
+      openReportsCount,
       rideTemplates,
       driverLedger,
       ledgerSummary,

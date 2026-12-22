@@ -244,6 +244,52 @@ export class HttpApiClient implements RideMateApiClient {
     return data;
   }
 
+  async inspectPasswordReset(params: { email?: string; token?: string }) {
+    return this.request<{
+      valid: boolean;
+      mode: 'token' | 'admin_reset' | 'code';
+      reason?: string;
+      email?: string;
+      setupRequired: boolean;
+      emailProviderConfigured: boolean;
+    }>('/api/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'inspect', ...params }),
+    });
+  }
+
+  async requestPasswordReset(params: { email: string; locale?: Locale }) {
+    return this.request<{
+      ok: boolean;
+      setupReady: boolean;
+      codeSent: boolean;
+      delivered?: boolean;
+      previewCode?: string;
+      previewResetLink?: string;
+    }>('/api/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'request', ...params }),
+    });
+  }
+
+  async confirmPasswordReset(params: {
+    email: string;
+    password: string;
+    code?: string;
+    token?: string;
+  }) {
+    const data = await this.request<{
+      ok: true;
+      token: string;
+      user: UserProfile;
+    }>('/api/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'confirm', ...params }),
+    });
+    this.token = data.token;
+    return data;
+  }
+
   async signOut(): Promise<void> {
     try {
       await this.request<{ signedOut: true }>('/api/auth/logout', {
@@ -803,14 +849,19 @@ export class HttpApiClient implements RideMateApiClient {
       resetPassword?: boolean;
       approvalNote?: string;
     }
-  ): Promise<{ member: AdminMemberItem }> {
-    return this.request<{ member: AdminMemberItem }>(
-      `/api/admin/members/${id}`,
-      {
-        method: 'PATCH',
-        body: JSON.stringify(params),
-      }
-    );
+  ): Promise<{
+    member: AdminMemberItem;
+    resetLink?: string;
+    emailDelivered?: boolean;
+  }> {
+    return this.request<{
+      member: AdminMemberItem;
+      resetLink?: string;
+      emailDelivered?: boolean;
+    }>(`/api/admin/members/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(params),
+    });
   }
 
   async deleteAdminMember(

@@ -15,6 +15,7 @@ import {
   parseJsonBody,
 } from '../../../src/lib/api-utils.ts';
 import { logger } from '../../../src/lib/logger.ts';
+import { notifyAdminsSafetyReportEmail } from '../../../src/lib/notifications.ts';
 
 export const dynamic = 'force-dynamic';
 
@@ -119,6 +120,15 @@ export async function POST(req: NextRequest) {
       targetType as ReportTargetType,
       created.id
     );
+
+    await notifyAdminsSafetyReportEmail({
+      caseRef,
+      targetType: created.targetType,
+      targetId: created.targetId,
+      reason: created.reason,
+      details: created.details,
+      reporterFirstName: authUser.firstName,
+    });
 
     return NextResponse.json(
       {

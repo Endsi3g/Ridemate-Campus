@@ -216,6 +216,68 @@ export function verifyAppToken(
   }
 }
 
+export function signPasswordResetToken(payload: {
+  uid: string;
+  email: string;
+  ver: number;
+  ttlMinutes?: number;
+}): string {
+  const ttlMs = (payload.ttlMinutes ?? 30) * 60_000;
+  const data = Buffer.from(
+    JSON.stringify({
+      purpose: 'password_reset',
+      uid: payload.uid,
+      email: payload.email,
+      ver: payload.ver,
+      exp: Date.now() + ttlMs,
+    })
+  ).toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', getSigningSecret())
+    .update(`pr_${data}`)
+    .digest('base64url');
+  return `rmpr_${data}.${sig}`;
+}
+
+export function verifyPasswordResetToken(
+  token: string
+): { uid: string; email: string; ver: number } | null {
+  if (!token.startsWith('rmpr_')) return null;
+  const raw = token.slice(5);
+  const parts = raw.split('.');
+  if (parts.length !== 2) return null;
+  const [data, sig] = parts;
+  let expectedSig: string;
+  try {
+    expectedSig = crypto
+      .createHmac('sha256', getSigningSecret())
+      .update(`pr_${data}`)
+      .digest('base64url');
+  } catch {
+    return null;
+  }
+  const sigBuf = Buffer.from(sig);
+  const expectedBuf = Buffer.from(expectedSig);
+  if (
+    sigBuf.length !== expectedBuf.length ||
+    !crypto.timingSafeEqual(sigBuf, expectedBuf)
+  ) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(Buffer.from(data, 'base64url').toString('utf8'));
+    if (parsed.purpose !== 'password_reset') return null;
+    if (typeof parsed.exp !== 'number' || parsed.exp < Date.now()) return null;
+    if (typeof parsed.uid !== 'string' || typeof parsed.email !== 'string') {
+      return null;
+    }
+    if (typeof parsed.ver !== 'number') return null;
+    return { uid: parsed.uid, email: parsed.email, ver: parsed.ver };
+  } catch {
+    return null;
+  }
+}
+
 export function attachSessionCookie(res: NextResponse, token: string): void {
   res.cookies.set(SESSION_COOKIE_NAME, token, {
     httpOnly: true,

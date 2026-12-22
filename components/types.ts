@@ -366,7 +366,7 @@ export interface BlockedUserItem {
 
 export interface AdminReportItem {
   id: number;
-  targetType: 'offer' | 'message';
+  targetType: 'offer' | 'message' | 'user';
   targetId: number;
   reason: string;
   details: string;

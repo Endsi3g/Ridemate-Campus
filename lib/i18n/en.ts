@@ -284,6 +284,48 @@ export const EN_TRANSLATIONS: Translations = {
     passwordSetupNotice:
       'First sign-in: choose and confirm a personal password to activate your account.',
     passwordSetupSubmitButton: 'Set password and sign in',
+    forgotPasswordLink: 'Forgot password?',
+    passwordReset: {
+      pageTitle: 'Reset your password',
+      pageSubtitle:
+        'Choose a secure new personal password for your RideMate CSSDA account.',
+      stepEmailLabel: 'Account',
+      stepVerifyLabel: 'Verification',
+      stepNewPasswordLabel: 'New password',
+      continueButton: 'Continue',
+      sendCodeButton: 'Send verification code',
+      resetCodeLabel: '6-digit verification code',
+      resetCodePlaceholder: 'e.g. 482910',
+      codeSentNotice: (email) =>
+        `If an account exists for ${email}, a 6-digit code and a direct reset link have been sent (also check spam/junk).`,
+      tokenVerifiedNotice:
+        'Reset link verified. You can choose your new password right away.',
+      adminUnlockedNotice:
+        'A CSSDA administrator unlocked your password reset. Choose your new password below.',
+      invalidTokenError:
+        'This reset link is invalid, already used, or expired. Enter your email to request a new one.',
+      verificationRequiredError:
+        'Please enter the verification code sent by email or open a valid reset link.',
+      deliveryUnavailableHint:
+        'Automatic email delivery is not active on this server yet. Ask a CSSDA administrator to generate a 1-click reset link in /admin.',
+      newPasswordLabel: 'New password',
+      confirmNewPasswordLabel: 'Confirm new password',
+      submitResetButton: 'Save new password and sign in',
+      strengthLabel: 'Password strength',
+      strengthWeak: 'Weak',
+      strengthMedium: 'Fair',
+      strengthStrong: 'Strong',
+      ruleMinLength: 'At least 8 characters',
+      ruleMixedCase: 'Uppercase & lowercase letters',
+      ruleNumberOrSymbol: 'Number or symbol',
+      ruleMatch: 'Passwords match',
+      successTitle: 'Password updated',
+      successBody:
+        'Your new password is active and you are now securely signed in.',
+      continueToAppCta: 'Go to RideMate',
+      backToSignInCta: 'Back to sign in',
+      changeEmailCta: 'Use another email',
+    },
     codeLabel: '6-digit verification code',
     codePlaceholder: '123456',
     verifyButton: 'Verify and continue',
@@ -1575,6 +1617,27 @@ export const EN_TRANSLATIONS: Translations = {
     kpiApprovedStudents: 'Approved students',
     kpiApprovedDrivers: 'Approved drivers',
     kpiTotalMembers: 'Active members',
+    kpiOpenReports: 'Open reports',
+    openReportsBannerTitle: (count) =>
+      count === 1
+        ? '1 safety report awaiting review'
+        : `${count} safety reports awaiting review`,
+    openReportsBannerBody: (count) =>
+      count === 1
+        ? 'A member submitted a safety report that requires administrator review.'
+        : `${count} open safety reports require administrator review.`,
+    newReportToast: (count) =>
+      count === 1
+        ? 'New safety report received.'
+        : `${count} new safety reports received.`,
+    openReportsAction: 'View reports',
+    reportsSectionHeading: 'Moderation queue — Safety reports',
+    reporterLabel: (name) => `Reported by ${name}`,
+    targetTypeLabels: {
+      offer: 'Ride',
+      message: 'Message',
+      user: 'Member',
+    },
     preauthorizeHeading: 'Authorize a student or driver by email',
     preauthorizeSubtitle:
       'Pre-authorize a CSSDA member so their account is active immediately on first sign-in.',
@@ -1641,6 +1704,19 @@ export const EN_TRANSLATIONS: Translations = {
     removeConfirmBody: (email) =>
       `Account ${email} will be deactivated and any open rides will be removed. This cannot be undone from the UI.`,
     removeConfirmCta: 'Remove member',
+    resetPasswordConfirmTitle: 'Reset member password?',
+    resetPasswordConfirmBody: (email) =>
+      `The previous password and active sessions for ${email} will be revoked. A secure 1-click reset link (valid 24 hours) will be generated.`,
+    resetPasswordConfirmCta: 'Generate reset link',
+    resetPasswordResultTitle: 'Reset link ready',
+    resetPasswordEmailSentBody: (email) =>
+      `An email with the secure reset link has been sent to ${email}. You can also copy the link below if needed.`,
+    resetPasswordManualBody: (email) =>
+      `${email} is unlocked for a new password. Copy this secure 1-click link (valid 24 hours) and share it with the member:`,
+    resetPasswordLinkLabel: 'Personal password reset link',
+    resetPasswordCopyLink: 'Copy link',
+    resetPasswordCopied: 'Copied!',
+    resetPasswordOpenPage: 'Open page',
     noteLabel: 'CSSDA note',
   },
   guide: {
