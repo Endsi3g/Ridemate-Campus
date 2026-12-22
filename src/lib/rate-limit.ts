@@ -115,6 +115,7 @@ export function resolveRateLimitTier(
   if (
     pathname.startsWith('/api/auth/login') ||
     pathname.startsWith('/api/auth/school-verify') ||
+    pathname.startsWith('/api/auth/reset-password') ||
     (pathname.startsWith('/api/nurturing') && method === 'POST')
   ) {
     return { tier: 'auth', config: RATE_LIMIT_TIERS.auth };

@@ -193,9 +193,10 @@ export function AuthFlowView() {
     } catch (err) {
       const apiErr = err as ApiError;
       if (apiErr.code === 'password_setup_required') {
-        setSetupPasswordMode(true);
-        setPasswordConfirm('');
         setErrorMsg(null);
+        router.push(
+          `/auth/reset-password?email=${encodeURIComponent(email.trim())}&mode=setup`
+        );
       } else {
         setErrorMsg(
           apiErr.code === 'cssda_domain_required'

@@ -606,6 +606,167 @@ export class MockApiClient implements RideMateApiClient {
     return { token: session.token!, user: session.user! };
   }
 
+  async inspectPasswordReset(params: {
+    email?: string;
+    token?: string;
+  }): Promise<{
+    valid: boolean;
+    mode: 'token' | 'admin_reset' | 'code';
+    reason?: string;
+    email?: string;
+    setupRequired: boolean;
+    emailProviderConfigured: boolean;
+  }> {
+    await applyResilienceGate({ allowOffline: true });
+    const store = loadMockStore();
+    if (params.token) {
+      const tokenRaw = params.token.trim();
+      const matched = store.users.find(
+        (u) =>
+          !u.deletedAt &&
+          (tokenRaw === `mock_reset_${u.id}` ||
+            (params.email && normalizeEmail(u.schoolEmail) === normalizeEmail(params.email)))
+      );
+      if (!matched || !tokenRaw.startsWith('mock_reset_')) {
+        return {
+          valid: false,
+          mode: 'token',
+          reason: 'invalid_reset_token',
+          setupRequired: false,
+          emailProviderConfigured: true,
+        };
+      }
+      return {
+        valid: true,
+        mode: 'token',
+        email: matched.schoolEmail,
+        setupRequired: !matched.passwordSecret,
+        emailProviderConfigured: true,
+      };
+    }
+
+    const email = params.email ? normalizeEmail(params.email) : '';
+    const user = store.users.find(
+      (u) => !u.deletedAt && normalizeEmail(u.schoolEmail) === email
+    );
+    const setupRequired = Boolean(user && !user.passwordSecret);
+    return {
+      valid: true,
+      mode: setupRequired ? 'admin_reset' : 'code',
+      email: user?.schoolEmail ?? email,
+      setupRequired,
+      emailProviderConfigured: true,
+    };
+  }
+
+  async requestPasswordReset(params: {
+    email: string;
+    locale?: Locale;
+  }): Promise<{
+    ok: boolean;
+    setupReady: boolean;
+    codeSent: boolean;
+    delivered?: boolean;
+    previewCode?: string;
+    previewResetLink?: string;
+  }> {
+    await applyResilienceGate();
+    const store = loadMockStore();
+    const email = normalizeEmail(params.email);
+    if (!isValidEmailAddress(email)) {
+      throw new ApiError('Invalid email.', { code: 'invalid_email', status: 400 });
+    }
+    if (!isAcceptedMemberEmail(email)) {
+      throw new ApiError('CSSDA email required.', {
+        code: 'cssda_domain_required',
+        status: 403,
+      });
+    }
+    const user = store.users.find(
+      (u) => !u.deletedAt && normalizeEmail(u.schoolEmail) === email
+    );
+    if (user && !user.passwordSecret) {
+      return { ok: true, setupReady: true, codeSent: false, delivered: false };
+    }
+    const code = generateVerificationCode();
+    if (user) {
+      user.verificationCode = code;
+      user.verificationExpiresAt = new Date(Date.now() + 15 * 60_000).toISOString();
+      saveMockStore(store);
+    }
+    return {
+      ok: true,
+      setupReady: false,
+      codeSent: true,
+      delivered: false,
+      previewCode: code,
+    };
+  }
+
+  async confirmPasswordReset(params: {
+    email: string;
+    password: string;
+    code?: string;
+    token?: string;
+  }): Promise<{ ok: true; token: string; user: UserProfile }> {
+    await applyResilienceGate();
+    const store = loadMockStore();
+    const email = normalizeEmail(params.email);
+    if (!isValidEmailAddress(email)) {
+      throw new ApiError('Invalid email.', { code: 'invalid_email', status: 400 });
+    }
+    if (params.password.length < 8 || params.password.length > 128) {
+      throw new ApiError('Invalid password.', {
+        code: 'invalid_password_format',
+        status: 400,
+      });
+    }
+    const user = store.users.find(
+      (u) => !u.deletedAt && normalizeEmail(u.schoolEmail) === email
+    );
+    if (!user) {
+      throw new ApiError('Invalid reset verification', {
+        code: params.token ? 'invalid_reset_token' : 'invalid_code',
+        status: 400,
+      });
+    }
+    if (params.token) {
+      if (params.token.trim() !== `mock_reset_${user.id}`) {
+        throw new ApiError('Invalid reset token', {
+          code: 'invalid_reset_token',
+          status: 400,
+        });
+      }
+    } else if (params.code) {
+      if (
+        !user.verificationCode ||
+        user.verificationCode !== params.code.trim() ||
+        (user.verificationExpiresAt &&
+          new Date(user.verificationExpiresAt).getTime() < Date.now())
+      ) {
+        throw new ApiError('Invalid verification code', {
+          code: 'invalid_code',
+          status: 400,
+        });
+      }
+    } else if (user.passwordSecret) {
+      throw new ApiError('Verification required', {
+        code: 'reset_verification_required',
+        status: 403,
+      });
+    }
+
+    user.passwordSecret = params.password;
+    user.emailVerified = true;
+    user.verificationCode = null;
+    user.verificationExpiresAt = null;
+    store.activeUserId = user.id;
+    appendMockEvent(store, 'auth', 'password_reset', `Password reset for ${email}`);
+    saveMockStore(store);
+    const session = buildSessionPayload(store);
+    return { ok: true, token: session.token!, user: session.user! };
+  }
+
   async requestEmailVerification(params: {
     email: string;
     firstName?: string;
@@ -2927,7 +3088,11 @@ export class MockApiClient implements RideMateApiClient {
       resetPassword?: boolean;
       approvalNote?: string;
     }
-  ): Promise<{ member: AdminMemberItem }> {
+  ): Promise<{
+    member: AdminMemberItem;
+    resetLink?: string;
+    emailDelivered?: boolean;
+  }> {
     await applyResilienceGate();
     const store = loadMockStore();
     const adminUser = requireActiveUser(store);
@@ -2961,7 +3126,10 @@ export class MockApiClient implements RideMateApiClient {
         target.commuteRole = 'both';
       }
     }
+    let resetLink: string | undefined;
     if (params.resetPassword) {
+      target.passwordSecret = null;
+      resetLink = `http://localhost:3000/auth/reset-password?email=${encodeURIComponent(target.schoolEmail)}&token=${encodeURIComponent(`mock_reset_${target.id}`)}`;
       appendMockEvent(
         store,
         'system',
@@ -2996,7 +3164,10 @@ export class MockApiClient implements RideMateApiClient {
       `${target.schoolEmail} → account:${target.accountApprovalStatus}, driver:${target.driverApprovalStatus}`
     );
     saveMockStore(store);
-    return { member: this.toAdminMemberItem(target) };
+    return {
+      member: this.toAdminMemberItem(target),
+      ...(resetLink ? { resetLink, emailDelivered: false } : {}),
+    };
   }
 
   async deleteAdminMember(

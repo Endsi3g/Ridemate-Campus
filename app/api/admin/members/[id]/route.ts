@@ -4,8 +4,15 @@ import { z } from 'zod';
 import { db } from '../../../../../src/db/index.ts';
 import { offers, schools, users } from '../../../../../src/db/schema.ts';
 import { ensureSeedData } from '../../../../../src/db/repository.ts';
-import { resolveAuthFromRequest } from '../../../../../src/lib/auth-server.ts';
-import { getAdminEmails } from '../../../../../src/lib/env.ts';
+import {
+  resolveAuthFromRequest,
+  signPasswordResetToken,
+} from '../../../../../src/lib/auth-server.ts';
+import { getAdminEmails, getPublicAppUrl } from '../../../../../src/lib/env.ts';
+import {
+  isEmailProviderConfigured,
+  sendTransactionalEmail,
+} from '../../../../../src/lib/mailer.ts';
 import {
   apiError,
   getRequestId,
@@ -147,12 +154,43 @@ export async function PATCH(
         )[0]
       : null;
 
+    let resetLink: string | undefined;
+    let emailDelivered: boolean | undefined;
+
+    if (body.resetPassword) {
+      const resetToken = signPasswordResetToken({
+        uid: updated.uid,
+        email: updated.schoolEmail,
+        ver: updated.tokenVersion,
+        ttlMinutes: 24 * 60,
+      });
+      resetLink = `${getPublicAppUrl()}/auth/reset-password?email=${encodeURIComponent(updated.schoolEmail)}&token=${encodeURIComponent(resetToken)}`;
+
+      if (isEmailProviderConfigured()) {
+        const mailResult = await sendTransactionalEmail({
+          to: updated.schoolEmail,
+          subject: 'RideMate CSSDA · Réinitialisation de votre mot de passe',
+          text: [
+            `Bonjour ${updated.firstName},`,
+            ``,
+            `Un administrateur RideMate CSSDA a réinitialisé l'accès à votre mot de passe.`,
+            `Ouvrez ce lien sécurisé (valide 24 heures) pour choisir un nouveau mot de passe :`,
+            resetLink,
+          ].join('\n'),
+        });
+        emailDelivered = mailResult.delivered;
+      } else {
+        emailDelivered = false;
+      }
+    }
+
     return NextResponse.json({
       member: serializeAdminMemberRow(
         updated,
         matchedSchool,
         getAdminEmails()
       ),
+      ...(resetLink ? { resetLink, emailDelivered } : {}),
     });
   } catch (error) {
     logger.error('PATCH /api/admin/members/[id] error', { requestId, error });

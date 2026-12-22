@@ -170,7 +170,21 @@ export function LoginForm({
     autoComplete: 'current-password' | 'new-password'
   ) => (
     <Field data-invalid={Boolean(fieldPasswordError) || undefined}>
-      <FieldLabel htmlFor={inputId}>{t.auth.passwordLabel}</FieldLabel>
+      <div className="flex items-center justify-between gap-2">
+        <FieldLabel htmlFor={inputId}>{t.auth.passwordLabel}</FieldLabel>
+        {mode === 'signin' && !setupPasswordMode && (
+          <Link
+            href={
+              email.trim()
+                ? `/auth/reset-password?email=${encodeURIComponent(email.trim())}`
+                : '/auth/reset-password'
+            }
+            className="text-xs font-medium text-brand underline-offset-4 hover:underline"
+          >
+            {t.auth.forgotPasswordLink}
+          </Link>
+        )}
+      </div>
       <div className="relative">
         <Input
           id={inputId}

@@ -472,3 +472,98 @@ test('I6: direct in-app signup without Teams + admin acceptance for students and
   });
   assert.equal(signedInPw.user.id, createdPw.user.id);
 });
+
+test('I8: dedicated password reset flow (OTP code, admin reset link token, and error cases)', async () => {
+  resetMockStore();
+  const api = new MockApiClient();
+
+  // 1. Register user with a password
+  const created = await api.authenticateWithPassword({
+    email: 'reset.student@ele.cssda.ca',
+    password: 'InitialPassword2026',
+    registrationMode: 'signup',
+    locale: 'fr',
+  });
+  await api.signOut();
+
+  // 2. User-initiated reset via /auth/reset-password OTP flow
+  const inspectExisting = await api.inspectPasswordReset({
+    email: 'reset.student@ele.cssda.ca',
+  });
+  assert.equal(inspectExisting.mode, 'code');
+  assert.equal(inspectExisting.setupRequired, false);
+
+  const reqRes = await api.requestPasswordReset({
+    email: 'reset.student@ele.cssda.ca',
+    locale: 'fr',
+  });
+  assert.equal(reqRes.codeSent, true);
+  assert.ok(reqRes.previewCode);
+
+  await assert.rejects(
+    () =>
+      api.confirmPasswordReset({
+        email: 'reset.student@ele.cssda.ca',
+        password: 'NewPassword2026!',
+        code: '000000',
+      }),
+    (err: unknown) =>
+      err instanceof ApiError && err.status === 400 && err.code === 'invalid_code'
+  );
+
+  const confirmOtp = await api.confirmPasswordReset({
+    email: 'reset.student@ele.cssda.ca',
+    password: 'NewPassword2026!',
+    code: reqRes.previewCode,
+  });
+  assert.equal(confirmOtp.ok, true);
+  assert.equal(confirmOtp.user.id, created.user.id);
+
+  await api.signOut();
+  const signedInNew = await api.authenticateWithPassword({
+    email: 'reset.student@ele.cssda.ca',
+    password: 'NewPassword2026!',
+    registrationMode: 'signin',
+  });
+  assert.equal(signedInNew.user.id, created.user.id);
+  await api.signOut();
+
+  // 3. Admin triggers password reset -> returns 1-click resetLink with signed token
+  await api.switchDemoPersona('admin');
+  const members = await api.listAdminMembers();
+  const target = members.find(
+    (m) => m.schoolEmail.toLowerCase() === 'reset.student@ele.cssda.ca'
+  );
+  assert.ok(target, 'Target member should be listed for admin');
+
+  const adminResetRes = await api.updateAdminMemberApproval(target.id, {
+    resetPassword: true,
+  });
+  assert.ok(adminResetRes.resetLink);
+  const parsedLink = new URL(adminResetRes.resetLink, 'http://localhost');
+  const resetToken = parsedLink.searchParams.get('token');
+  assert.ok(resetToken, 'Admin resetLink should include a signed token');
+  await api.signOut();
+
+  // 4. Inspect token & reject bad token, then complete reset with valid token
+  const badInspect = await api.inspectPasswordReset({
+    token: 'invalid-token-123',
+  });
+  assert.equal(badInspect.valid, false);
+  assert.equal(badInspect.reason, 'invalid_reset_token');
+
+  const tokenInspect = await api.inspectPasswordReset({
+    email: 'reset.student@ele.cssda.ca',
+    token: resetToken,
+  });
+  assert.equal(tokenInspect.valid, true);
+  assert.equal(tokenInspect.mode, 'token');
+
+  const confirmToken = await api.confirmPasswordReset({
+    email: 'reset.student@ele.cssda.ca',
+    password: 'AdminLinkPassword2026!',
+    token: resetToken,
+  });
+  assert.equal(confirmToken.ok, true);
+  assert.equal(confirmToken.user.id, created.user.id);
+});

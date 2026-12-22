@@ -123,6 +123,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     unreadMessagesCount,
     pendingDriverRequestsCount,
     pendingApprovalsCount,
+    openReportsCount,
     isOffline,
     hideMobileBottomNav,
     signOut,
@@ -654,7 +655,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             href: '/admin',
             label: t.nav.admin,
             icon: ShieldCheck,
-            badge: pendingApprovalsCount,
+            badge: pendingApprovalsCount + openReportsCount,
           },
         ]
       : []),
@@ -1254,6 +1255,39 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </div>
             </div>
           )}
+
+        {/* Admin Safety Reports Notification Banner */}
+        {currentUser?.role === 'admin' && openReportsCount > 0 && (
+          <div
+            role="status"
+            className="border-b border-danger/30 bg-danger/10 px-4 py-2.5 text-sm text-ink sm:px-6"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex items-start gap-2.5">
+                <ShieldAlert
+                  className="mt-0.5 h-4 w-4 shrink-0 text-danger"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+                <div>
+                  <p className="font-semibold text-ink">
+                    {t.adminApprovals.openReportsBannerTitle(openReportsCount)}
+                  </p>
+                  <p className="text-xs text-ink-soft">
+                    {t.adminApprovals.openReportsBannerBody(openReportsCount)}
+                  </p>
+                </div>
+              </div>
+              <Link
+                href="/admin#moderation-reports"
+                className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-[var(--radius-control)] border border-danger/40 bg-surface px-3 text-xs font-semibold text-ink transition-colors hover:bg-surface-muted"
+              >
+                <ShieldAlert className="h-3.5 w-3.5 text-danger" aria-hidden="true" />
+                <span>{t.adminApprovals.openReportsAction}</span>
+              </Link>
+            </div>
+          </div>
+        )}
 
         {/* Main Content */}
         <main

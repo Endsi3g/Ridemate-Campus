@@ -5,8 +5,11 @@ import Link from 'next/link';
 import {
   Ban,
   Car,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
+  ExternalLink,
   KeyRound,
   MailCheck,
   Search,
@@ -30,17 +33,29 @@ import { useAppRouter } from '@/components/layout/RouteTransitionProvider';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorBanner } from '@/components/ui/error-banner';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { LoadingStateCard } from '@/components/ui/loading-state-card';
 import { getApiClient, type ApiError } from '@/lib/api/client';
+import { formatRideDate } from '@/lib/i18n';
 import {
+  formatSafetyCaseReference,
   groupSchoolsByCategory,
   isAcceptedMemberEmail,
   isValidEmailAddress,
   localizeSchoolName,
+  type ReportReason,
+  type ReportTargetType,
 } from '@/lib/ridemate-rules';
 import { cn } from '@/lib/utils';
 
@@ -71,6 +86,8 @@ export function AdminApprovalsView() {
     sessionReady,
     schools,
     adminMembers,
+    adminReports,
+    openReportsCount,
     refreshAdminMembers,
     refreshAll,
   } = useRideMateStore();
@@ -81,7 +98,19 @@ export function AdminApprovalsView() {
   const [searchQuery, setSearchQuery] = useState('');
   const [busyMemberId, setBusyMemberId] = useState<number | null>(null);
   const [memberToRemove, setMemberToRemove] = useState<AdminMemberItem | null>(null);
+  const [memberToResetPassword, setMemberToResetPassword] =
+    useState<AdminMemberItem | null>(null);
+  const [resetPasswordResult, setResetPasswordResult] = useState<{
+    email: string;
+    resetLink?: string;
+    emailDelivered: boolean;
+  } | null>(null);
+  const [copiedResetLink, setCopiedResetLink] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [reportFilter, setReportFilter] = useState<
+    'all' | 'open' | 'reviewed' | 'resolved'
+  >('all');
+  const [reportBusyId, setReportBusyId] = useState<number | null>(null);
 
   const [preauthorizeOpen, setPreauthorizeOpen] = useState(false);
   const [preEmail, setPreEmail] = useState('');
@@ -142,8 +171,24 @@ export function AdminApprovalsView() {
       approvedStudents,
       approvedDrivers,
       total: adminMembers.length,
+      openReports: openReportsCount,
     };
-  }, [adminMembers]);
+  }, [adminMembers, openReportsCount]);
+
+  const filteredReports = useMemo(() => {
+    const base =
+      reportFilter === 'all'
+        ? adminReports
+        : adminReports.filter((r) => r.status === reportFilter);
+    const statusOrder: Record<string, number> = {
+      open: 0,
+      reviewed: 1,
+      resolved: 2,
+    };
+    return [...base].sort(
+      (a, b) => (statusOrder[a.status] ?? 9) - (statusOrder[b.status] ?? 9)
+    );
+  }, [adminReports, reportFilter]);
 
   const filteredMembers = useMemo(() => {
     const q = searchQuery
@@ -223,8 +268,17 @@ export function AdminApprovalsView() {
     setBusyMemberId(member.id);
     setActionError(null);
     try {
-      await api.updateAdminMemberApproval(member.id, patch);
+      const res = await api.updateAdminMemberApproval(member.id, patch);
       await refreshAdminMembers();
+      if (patch.resetPassword) {
+        setMemberToResetPassword(null);
+        setCopiedResetLink(false);
+        setResetPasswordResult({
+          email: member.schoolEmail,
+          resetLink: res.resetLink,
+          emailDelivered: Boolean(res.emailDelivered),
+        });
+      }
       pushToast({ message: t.adminApprovals.updatedToast, variant: 'success' });
     } catch (err) {
       const apiErr = err as ApiError;
@@ -344,18 +398,33 @@ export function AdminApprovalsView() {
                 : t.adminApprovals.preauthorizeToggleOpen}
             </span>
           </Button>
-          <Link
-            href="/profile"
+          <a
+            href="#moderation-reports"
+            onClick={() => {
+              if (openReportsCount > 0) setReportFilter('open');
+            }}
             className="inline-flex min-h-[40px] items-center gap-2 rounded-[var(--radius-control)] border border-border bg-surface px-3.5 text-sm font-medium text-ink transition-colors hover:bg-surface-muted"
           >
-            <ShieldAlert className="h-4 w-4 text-ink-soft" strokeWidth={1.75} aria-hidden="true" />
+            <ShieldAlert
+              className={cn(
+                'h-4 w-4',
+                openReportsCount > 0 ? 'text-danger' : 'text-ink-soft'
+              )}
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
             <span>{t.adminApprovals.openProfileModeration}</span>
-          </Link>
+            {openReportsCount > 0 && (
+              <Badge variant="danger" className="font-mono text-[11px] tabular-nums">
+                {openReportsCount}
+              </Badge>
+            )}
+          </a>
         </div>
       </div>
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <div className="rounded-[var(--radius-container)] border border-border bg-surface p-4">
           <div className="flex items-center justify-between text-xs font-medium text-ink-soft">
             <span>{t.adminApprovals.kpiPending}</span>
@@ -395,6 +464,39 @@ export function AdminApprovalsView() {
             {stats.total}
           </p>
         </div>
+
+        <a
+          href="#moderation-reports"
+          onClick={() => {
+            if (openReportsCount > 0) setReportFilter('open');
+          }}
+          className={cn(
+            'rounded-[var(--radius-container)] border p-4 transition-colors hover:bg-surface-muted/60',
+            stats.openReports > 0
+              ? 'border-danger/40 bg-danger/5'
+              : 'border-border bg-surface'
+          )}
+        >
+          <div className="flex items-center justify-between text-xs font-medium text-ink-soft">
+            <span>{t.adminApprovals.kpiOpenReports}</span>
+            <ShieldAlert
+              className={cn(
+                'h-4 w-4',
+                stats.openReports > 0 ? 'text-danger' : 'text-ink-soft'
+              )}
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+          </div>
+          <p
+            className={cn(
+              'mt-2 font-mono text-2xl font-bold tabular-nums',
+              stats.openReports > 0 ? 'text-danger' : 'text-ink'
+            )}
+          >
+            {stats.openReports}
+          </p>
+        </a>
       </div>
 
       {/* Inline Pre-authorize Form */}
@@ -644,7 +746,7 @@ export function AdminApprovalsView() {
             return (
               <li
                 key={member.id}
-                className="flex flex-col gap-4 rounded-[var(--radius-container)] border border-border bg-surface p-5 lg:flex-row lg:items-center lg:justify-between"
+                className="flex flex-col gap-4 rounded-[var(--radius-container)] border border-border bg-surface p-5"
               >
                 <div className="min-w-0 space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
@@ -698,7 +800,7 @@ export function AdminApprovalsView() {
                 </div>
 
                 {!isSelf && (
-                  <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
                     {member.role === 'admin' ? (
                       <Button
                         type="button"
@@ -888,11 +990,7 @@ export function AdminApprovalsView() {
                       variant="outline"
                       size="compact"
                       loading={isBusy}
-                      onClick={() =>
-                        void handleUpdateMember(member, {
-                          resetPassword: true,
-                        })
-                      }
+                      onClick={() => setMemberToResetPassword(member)}
                     >
                       <KeyRound className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                       <span>{t.adminApprovals.actions.resetPassword}</span>
@@ -917,6 +1015,169 @@ export function AdminApprovalsView() {
         </ul>
       )}
 
+      {/* Safety Reports Moderation Queue directly in /admin */}
+      <section
+        id="moderation-reports"
+        className="scroll-mt-16 space-y-4 rounded-[var(--radius-container)] border border-border bg-surface p-5 sm:p-6"
+      >
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1">
+            <h2 className="flex items-center gap-2 font-display text-xl font-semibold text-ink">
+              <ShieldAlert
+                className={cn(
+                  'h-5 w-5',
+                  openReportsCount > 0 ? 'text-danger' : 'text-brand'
+                )}
+                aria-hidden="true"
+              />
+              <span>{t.adminApprovals.reportsSectionHeading}</span>
+              {openReportsCount > 0 && (
+                <Badge variant="danger" className="font-mono text-[11px] tabular-nums">
+                  {openReportsCount}
+                </Badge>
+              )}
+            </h2>
+            <p className="text-sm text-ink-soft">{t.profile.moderationSubtitle}</p>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                { id: 'all', label: t.profile.filterAll },
+                { id: 'open', label: t.profile.filterOpen },
+                { id: 'reviewed', label: t.profile.filterReviewed },
+                { id: 'resolved', label: t.profile.filterResolved },
+              ] as const
+            ).map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                aria-pressed={reportFilter === f.id}
+                onClick={() => setReportFilter(f.id)}
+                className={cn(
+                  'min-h-[36px] rounded-[var(--radius-control)] border px-3 text-xs font-medium transition-colors duration-150',
+                  reportFilter === f.id
+                    ? 'border-brand bg-brand/10 text-brand'
+                    : 'border-border bg-bg text-ink-soft hover:text-ink'
+                )}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {filteredReports.length === 0 ? (
+          <p className="text-sm text-ink-soft">{t.profile.moderationEmpty}</p>
+        ) : (
+          <ul className="space-y-3">
+            {filteredReports.map((rep) => {
+              const targetType = rep.targetType as ReportTargetType;
+              const caseRef = formatSafetyCaseReference(targetType, rep.id);
+              return (
+                <li
+                  key={rep.id}
+                  className={cn(
+                    'space-y-3 rounded-[var(--radius-control)] border bg-bg p-4',
+                    rep.status === 'open' ? 'border-danger/35' : 'border-border'
+                  )}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge
+                        variant={
+                          rep.status === 'open'
+                            ? 'danger'
+                            : rep.status === 'reviewed'
+                              ? 'warning'
+                              : 'success'
+                        }
+                      >
+                        {rep.status}
+                      </Badge>
+                      <Badge variant="neutral">
+                        {t.adminApprovals.targetTypeLabels[targetType] ?? rep.targetType}
+                      </Badge>
+                      <span className="font-mono text-xs text-ink-soft">
+                        {caseRef} · {formatRideDate(rep.createdAt, locale)}
+                      </span>
+                      <span className="text-xs text-ink-soft">
+                        · {t.adminApprovals.reporterLabel(rep.reporterFirstName)}
+                      </span>
+                    </div>
+
+                    {rep.targetType === 'offer' && rep.targetId > 0 && (
+                      <Link
+                        href={`/trajets/${rep.targetId}`}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-brand hover:underline"
+                      >
+                        <span>{t.myOffers.viewOffer}</span>
+                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                      </Link>
+                    )}
+                    {targetType === 'user' && rep.targetId > 0 && (
+                      <Link
+                        href={`/drivers/${rep.targetId}`}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-brand hover:underline"
+                      >
+                        <span>{t.messages.viewDriverLink}</span>
+                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                      </Link>
+                    )}
+                  </div>
+
+                  <p className="text-sm font-semibold text-ink">
+                    {t.report.reasons[rep.reason as ReportReason] ?? rep.reason}
+                  </p>
+                  {rep.details && (
+                    <p className="text-sm text-ink-soft">{rep.details}</p>
+                  )}
+
+                  {rep.status !== 'resolved' && (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {rep.status === 'open' && (
+                        <Button
+                          variant="outline"
+                          size="compact"
+                          loading={reportBusyId === rep.id}
+                          onClick={async () => {
+                            setReportBusyId(rep.id);
+                            try {
+                              await api.updateReportStatus(rep.id, 'reviewed');
+                              await refreshAll();
+                            } finally {
+                              setReportBusyId(null);
+                            }
+                          }}
+                        >
+                          {t.profile.markReviewed}
+                        </Button>
+                      )}
+                      <Button
+                        variant="outline"
+                        size="compact"
+                        loading={reportBusyId === rep.id}
+                        onClick={async () => {
+                          setReportBusyId(rep.id);
+                          try {
+                            await api.updateReportStatus(rep.id, 'resolved');
+                            await refreshAll();
+                          } finally {
+                            setReportBusyId(null);
+                          }
+                        }}
+                      >
+                        {t.profile.markResolved}
+                      </Button>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
       <ConfirmDialog
         open={Boolean(memberToRemove)}
         onOpenChange={(open) => {
@@ -940,6 +1201,131 @@ export function AdminApprovalsView() {
           }
         }}
       />
+
+      <ConfirmDialog
+        open={Boolean(memberToResetPassword)}
+        onOpenChange={(open) => {
+          if (!open) setMemberToResetPassword(null);
+        }}
+        title={t.adminApprovals.resetPasswordConfirmTitle}
+        description={
+          memberToResetPassword
+            ? t.adminApprovals.resetPasswordConfirmBody(
+                memberToResetPassword.schoolEmail
+              )
+            : ''
+        }
+        confirmLabel={t.adminApprovals.resetPasswordConfirmCta}
+        cancelLabel={t.common.cancel}
+        loading={
+          memberToResetPassword !== null &&
+          busyMemberId === memberToResetPassword.id
+        }
+        onConfirm={() => {
+          if (memberToResetPassword) {
+            void handleUpdateMember(memberToResetPassword, {
+              resetPassword: true,
+            });
+          }
+        }}
+      />
+
+      <Dialog
+        open={Boolean(resetPasswordResult)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setResetPasswordResult(null);
+            setCopiedResetLink(false);
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{t.adminApprovals.resetPasswordResultTitle}</DialogTitle>
+            <DialogDescription>
+              {resetPasswordResult
+                ? resetPasswordResult.emailDelivered
+                  ? t.adminApprovals.resetPasswordEmailSentBody(
+                      resetPasswordResult.email
+                    )
+                  : t.adminApprovals.resetPasswordManualBody(
+                      resetPasswordResult.email
+                    )
+                : ''}
+            </DialogDescription>
+          </DialogHeader>
+
+          {resetPasswordResult?.resetLink && (
+            <div className="space-y-2">
+              <p className="text-xs font-medium text-ink-soft">
+                {t.adminApprovals.resetPasswordLinkLabel}
+              </p>
+              <Input
+                readOnly
+                value={resetPasswordResult.resetLink}
+                onFocus={(e) => e.currentTarget.select()}
+                className="h-10 rounded-[var(--radius-control)] border-border bg-surface-muted px-3 font-mono text-xs text-ink"
+              />
+            </div>
+          )}
+
+          <DialogFooter className="gap-2 sm:justify-between">
+            {resetPasswordResult?.resetLink ? (
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="compact"
+                  onClick={async () => {
+                    if (!resetPasswordResult.resetLink) return;
+                    try {
+                      await navigator.clipboard.writeText(
+                        resetPasswordResult.resetLink
+                      );
+                      setCopiedResetLink(true);
+                    } catch {
+                      // Clipboard blocked in non-HTTPS context; input remains selectable.
+                    }
+                  }}
+                >
+                  {copiedResetLink ? (
+                    <Check className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                  )}
+                  <span>
+                    {copiedResetLink
+                      ? t.adminApprovals.resetPasswordCopied
+                      : t.adminApprovals.resetPasswordCopyLink}
+                  </span>
+                </Button>
+                <Link
+                  href={resetPasswordResult.resetLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[var(--radius-control)] border border-border bg-surface px-3 text-xs font-medium text-ink hover:bg-surface-muted"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                  <span>{t.adminApprovals.resetPasswordOpenPage}</span>
+                </Link>
+              </div>
+            ) : (
+              <span />
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              size="compact"
+              onClick={() => {
+                setResetPasswordResult(null);
+                setCopiedResetLink(false);
+              }}
+            >
+              {t.common.close}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

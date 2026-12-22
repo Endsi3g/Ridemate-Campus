@@ -24,7 +24,7 @@ export type WeekdayCode = 'mon' | 'tue' | 'wed' | 'thu' | 'fri';
 
 export type OnboardingStepId = 'role' | 'school' | 'vehicle' | 'profile';
 
-export type ReportTargetType = 'offer' | 'message';
+export type ReportTargetType = 'offer' | 'message' | 'user';
 
 export type ReportReason =
   | 'unsafe_behavior'
@@ -1385,11 +1385,16 @@ export function getAdaptiveOnboardingSteps(
 }
 
 export function formatSafetyCaseReference(
-  targetType: 'offer' | 'message',
+  targetType: ReportTargetType,
   targetId: number,
   timestampMs = Date.now()
 ): string {
-  const prefix = targetType === 'offer' ? 'RM-OFF' : 'RM-MSG';
+  const prefix =
+    targetType === 'offer'
+      ? 'RM-OFF'
+      : targetType === 'user'
+        ? 'RM-USR'
+        : 'RM-MSG';
   const suffix = String(Math.abs(Math.floor(timestampMs / 1000)) % 10000).padStart(
     4,
     '0'
